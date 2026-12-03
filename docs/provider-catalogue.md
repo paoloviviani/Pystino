@@ -345,8 +345,9 @@ embedding or transcription call, and `scripts/` has no live check for it).
   `endpoints` that serve it. Discovery reads them and converts to per million;
   embedding models are listed at `/embeddings/models` and transcription models
   at `/audio/transcriptions/models` (USD per second, stored per minute). Image,
-  rerank, decision and other lists are not discovered. Models with no usable
-  price are left out rather than imported free.
+  rerank and other lists are not discovered. Decision models
+  (`/alpha/decisions/models`) and OCR engines are, as [below](#eden-ai-ocr-and-decision-models).
+  Models with no usable price are left out rather than imported free.
 - **How models are priced.** Discovery offers **pinned `provider/model` ids**
   (`cohere/command-a-03-2025`), each priced exactly from its own endpoint's rate
   (after Eden AI's discounts). **Bare names and `~` aliases are not offered by
@@ -370,3 +371,56 @@ embedding or transcription call, and `scripts/` has no live check for it).
 - **Retention.** Eden AI stores no content by default; each upstream's policy applies,
   and zero data retention is an opt-in (organization setting or
   `routing.zero_data_retention`) that the gateway does not set.
+
+### Eden AI OCR and decision models
+
+Read from Eden AI's documentation on 2026-12-03 (`/v3/expert-models/features/ocr/ocr.md`,
+`.../ocr-async.md`, `/v3/llms/file-upload.md`, `/v3/llms/decisions.md`, the
+universal-ai OpenAPI reference) and its key-less `GET /v3/info/ocr/ocr_async` and
+`GET /v3/alpha/decisions/models`. **Not observed with an account key**: the job and
+answer bodies are as documented.
+
+**OCR (`POST /v1/ocr`, ADR 0083).** Eden AI's OCR is its own shape
+(`POST /v3/universal-ai`, `input.file`, an answer of `text`), not Mistral's, so the
+`edenai` plugin translates both ways. Only the **async engines**
+(`ocr/ocr_async/{provider}[/{model}]`, for instance `ocr/ocr_async/mistral/mistral-ocr-3`)
+are offered. The synchronous `ocr/ocr/*` ones return `{text, bounding_boxes}` with no
+page count and OCR is metered per page; the async output carries `number_of_pages`.
+The model's upstream name is the Eden AI engine id.
+
+- Request: an `https:` `document_url` / `image_url` is sent as `input.file`; a `data:`
+  URI is first uploaded to `POST /v3/upload` and sent by file id (7-day retention on
+  Eden AI's side). The job is `POST /v3/universal-ai/async`, polled at
+  `GET /v3/universal-ai/async/{id}` for up to **120 seconds** (one second apart); a job
+  still running then is a 504 (`upstream_timeout`) and Eden AI may still bill it.
+- **`pages` is refused** (400 `pages_not_supported`): Eden AI's OCR has no page
+  selection, so it would read and bill the whole document while the quota reserved the
+  subset. `include_image_base64` has no effect (no images come back); other fields are
+  not sent.
+- Response: `pages[].markdown` is each page's lines joined by newlines (Eden AI returns
+  lines and words, not markdown), with `model` and `usage_info.pages_processed`. If Eden
+  AI returns no `pages` the whole `raw_text` is page 0.
+- **Pages billed** are Eden AI's `number_of_pages`; if it is missing, the number of
+  `pages` returned; if neither is there the request is a 502 (`eden_no_page_count`) and
+  is recorded at zero, never at a count guessed from the text.
+- Errors: an Eden AI HTTP error keeps its status and becomes
+  `{"error": {"message", "type", "code": "eden_<status>"}}`; a failed job is a 502
+  (`eden_failed`).
+- Discovery lists `GET /v3/info/ocr/ocr_async` engines **priced per page** only (USD per
+  1,000 pages in Eden AI's quote, stored per page). Engines priced per request, file or
+  token are not offered. A provider-level id (`ocr/ocr_async/mistral`) is Eden AI's
+  default model for that provider at its listed price; a pinned one
+  (`.../mistral-ocr-3`) is cheaper.
+
+**Decisions (`/v1/decisions`, `/v1/systemone`, ADR 0100).** Eden AI's "decisions" are
+the same thing: typed questions about a text, answered with probabilities. Its body is
+TypeSafe's System One (`state` and a `questions` object of `noul`, `choice`, `score`),
+so it maps directly: `DecisionSupport(paths={"systemone": "/alpha/decisions"})`, and
+the gateway translates a `decisions`-form request to it (and the answer back). The
+endpoint is **alpha** and Eden AI says its shapes and prices can change without notice.
+`routing` and `fallbacks` are the provider row's settings and are refused with a 400.
+Billing is the configured input price on `usage.input_tokens` (Eden AI bills input only);
+its own `cost` (USD) is not read. Discovery lists `GET /v3/alpha/decisions/models` as kind
+Decision with a USD-per-token price (`ovhcloud/clef-flash` at $0.04 per million input
+tokens); some listed models carry `mode: evaluation` and are not documented, so check one
+before relying on it.

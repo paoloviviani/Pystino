@@ -38,6 +38,12 @@ providers:
       - url: https://www.edenai.co/docs/v3/llms/listing-models.md
         retrieved: 2026-12-03
         covers: model list, prices (USD per token)
+      - url: https://www.edenai.co/docs/v3/expert-models/features/ocr/ocr-async.md
+        retrieved: 2026-12-03
+        covers: async OCR engines, page count, per-page prices
+      - url: https://www.edenai.co/docs/v3/llms/decisions.md
+        retrieved: 2026-12-03
+        covers: decision models (System One), prices
       - url: https://www.edenai.co/docs/v3/overview/plans-prices.md
         retrieved: 2026-12-03
         covers: pricing (published per model, USD)
