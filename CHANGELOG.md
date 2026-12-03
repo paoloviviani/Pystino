@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.35.0 — 2026-12-03
+
+Paired with Cerea 0.70.1.
+
 - **Eden AI as a provider.** A built-in catalogue entry (`https://api.edenai.run/v3`, region `various`, retention `various`, with the EU host `https://api.eu.edenai.run/v3` offered as an endpoint choice) and a small `edenai` plugin on the OpenAI-compatible protocol. Discovery reads chat, embedding and transcription models, their limits, features and USD prices from Eden AI's public model lists (per token, converted to per million). Discovery offers pinned `provider/model` ids priced exactly; bare names and `~` aliases only with `?routed=true` on the catalogue URL, priced at the highest of their endpoints' rates. Billing is from the configured prices. Written from Eden AI's documentation without an account key: streamed usage and the `cost` field it advertises are unverified, and the entry says so.
 
 ## v0.34.1 — 2026-11-26
