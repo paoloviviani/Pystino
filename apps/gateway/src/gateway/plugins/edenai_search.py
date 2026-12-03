@@ -24,11 +24,17 @@ What Eden's search takes and returns (``POST /v3/search``, bearer auth):
   the date filters and ``search_language_filter`` are refused with 422, and
   there is **no page-text option and no depth** on this route (``deep`` exists
   only on ``/v3/universal-ai``, and not on three engines).
-* The answer: ``id``, ``results[]`` (``title``, ``url``, ``snippet``; ``date``
-  and ``last_updated`` are documented as always null), ``provider`` (the engine
-  that ran) and ``cost`` (a number, USD). Eden's own pages disagree on whether
-  ``cost`` is credits or USD; it is reported back as ``vendor.cost_usd`` for
-  reconciliation and never billed from.
+* The answer: ``id``, ``results[]`` (``title``, ``url``, ``snippet``, ``date``,
+  ``last_updated``), ``provider`` (the engine that ran) and ``cost`` (a number,
+  USD). **Observed live 2026-12-03** with the owner's key (``linkup`` and
+  ``tavily``, ``max_results`` 2): ``date`` *is* returned, although the docs say
+  it is always null, and ``cost`` was 0.005 (linkup) and 0.008 (tavily) USD, so
+  the unit is USD and Linkup is dearer than the docs' price list says. ``date``
+  is mapped to ``published_at`` as an ISO date; an unparsable one is ignored,
+  because the format was not recorded. A call without ``model`` answers 400
+  ``invalid_parameter`` asking for a provider (this plugin always sends one),
+  and ``GET /v3/search/models`` lists the six engines below. The cost is
+  reported back as ``vendor.cost_usd`` for reconciliation and never billed from.
 * Errors: the OpenAI envelope ``{"error": {...}}``; on Eden's own provider
   accounts 401/402/403/404/410 become 502 and rate limits 429.
 
@@ -47,7 +53,7 @@ plugin ``edenai``) and needs only a provider row of its own with an Eden key.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from gateway.plugins.base import ProviderKind
@@ -80,6 +86,10 @@ class EdenAISearchPlugin(GenericOpenAIPlugin):
     default_base_url: str | None = "https://api.edenai.run/v3"
     reports_authoritative_cost = False
 
+    #: ADR 0136: what the model card advertises (`search_capability`).
+    unified_options: frozenset[str] = frozenset({"include_domains", "exclude_domains"})
+    vendor_fields: frozenset[str] = frozenset({"engine", "country"})
+
     search_path = "/search"
 
     def auth_headers(self, credential: str) -> Mapping[str, str]:
@@ -104,13 +114,15 @@ class EdenAISearchPlugin(GenericOpenAIPlugin):
                 continue
             title = entry.get("title")
             snippet = entry.get("snippet")
-            out.append(
-                {
-                    "title": title if isinstance(title, str) and title else "untitled",
-                    "url": url,
-                    "snippet": snippet if isinstance(snippet, str) else "",
-                }
-            )
+            item: UnifiedSearchResult = {
+                "title": title if isinstance(title, str) and title else "untitled",
+                "url": url,
+                "snippet": snippet if isinstance(snippet, str) else "",
+            }
+            published = _iso_date(entry.get("date"))
+            if published is not None:
+                item["published_at"] = published
+            out.append(item)
         return out
 
     def translate_search(self, query: SearchQuery, now: datetime | None = None) -> TranslatedSearch:
@@ -166,3 +178,20 @@ class EdenAISearchPlugin(GenericOpenAIPlugin):
             if isinstance(cost, int | float) and not isinstance(cost, bool):
                 vendor["cost_usd"] = cost
         return SearchReading(results=self.read_search_results(payload), vendor=vendor)
+
+
+def _iso_date(value: Any) -> str | None:
+    """``value`` as an ISO date (``YYYY-MM-DD``), or ``None`` when it is not a
+    string this can read. Eden's ``date`` format was not recorded, so ISO dates
+    and date-times are taken and anything else is ignored rather than guessed."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    try:
+        return datetime.fromisoformat(text).date().isoformat()
+    except ValueError:
+        pass
+    try:
+        return date.fromisoformat(text[:10]).isoformat()
+    except ValueError:
+        return None

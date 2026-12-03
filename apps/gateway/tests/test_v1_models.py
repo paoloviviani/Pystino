@@ -182,6 +182,10 @@ class TestUnauthenticatedListing:
         # capabilities; it is null for a model nobody described, and OpenAI
         # clients ignore the field either way. `ocr` arrived with Eden AI's OCR: null
         # on everything but an OCR model, whose card says whether `pages` is honoured.
+        # `search` arrived with the unified
+        # search API (ADR 0136): null on everything but a search backend, whose
+        # card (listed only with `?include=search`) says what the route does
+        # with it; it holds no price and no grant.
         assert set(card) == {
             "id",
             "object",
@@ -196,6 +200,7 @@ class TestUnauthenticatedListing:
             "kind",
             "decision_forms",
             "ocr",
+            "search",
             "input_modalities",
             "output_modalities",
             "supported_features",

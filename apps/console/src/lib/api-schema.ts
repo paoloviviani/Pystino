@@ -6451,6 +6451,7 @@ export interface components {
              * @default gateway
              */
             owned_by: string;
+            search: components["schemas"]["SearchCapability"] | null;
             /** Supported Features */
             supported_features: string[];
         };
@@ -8807,6 +8808,24 @@ export interface components {
             cleared_groups: string[];
             /** Tiers Deleted */
             tiers_deleted: number;
+        };
+        /**
+         * SearchCapability
+         * @description What ``POST /v1/search`` does with one search backend (ADR 0136).
+         *
+         *     Present on a search backend's card, absent on an older gateway: a client
+         *     reads the card instead of probing the route for a 400.
+         */
+        SearchCapability: {
+            /** Options */
+            options: string[];
+            /**
+             * Unified
+             * @default true
+             */
+            unified: boolean;
+            /** Vendor Fields */
+            vendor_fields: string[];
         };
         /**
          * SearchPriceCreateRequest

@@ -384,3 +384,20 @@ def error_envelope(message: str, code: str, backend: str, vendor_status: int) ->
             "vendor_status": vendor_status,
         }
     }
+
+
+def search_capability(plugin: Any) -> dict[str, Any]:
+    """What ``POST /v1/search`` does with this backend, for the model card.
+
+    ``unified`` is always true on a gateway that has this function: the field's
+    *presence* is how a client learns the route accepts the unified options
+    without probing for a 400. ``options`` are the unified options the backend
+    acts on (an approximation counts, and warns); the rest are accepted and
+    reported as ignored. ``vendor_fields`` are the ``vendor`` keys it reads.
+    A plugin states them with two optional class attributes,
+    ``unified_options`` and ``vendor_fields``; one with neither (Jina,
+    DuckDuckGo, a third-party plugin) acts on none.
+    """
+    options: frozenset[str] = getattr(plugin, "unified_options", frozenset())
+    fields: frozenset[str] = getattr(plugin, "vendor_fields", frozenset())
+    return {"unified": True, "options": sorted(options), "vendor_fields": sorted(fields)}

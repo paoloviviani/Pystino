@@ -623,6 +623,19 @@ class OcrCapability(ResponseModel):
     #: false the request is refused with 400 ``pages_not_supported``: ask for the
     #: whole document once and keep the pages.
     page_selection: bool = True
+class SearchCapability(ResponseModel):
+    """What ``POST /v1/search`` does with one search backend (ADR 0136).
+
+    Present on a search backend's card, absent on an older gateway: a client
+    reads the card instead of probing the route for a 400.
+    """
+
+    unified: bool = True
+    #: The unified options the backend acts on; the others are accepted and
+    #: answered as warnings.
+    options: list[str] = Field(default_factory=list)
+    #: The ``vendor`` keys the backend reads.
+    vendor_fields: list[str] = Field(default_factory=list)
 
 
 class ModelCard(ResponseModel):
@@ -664,6 +677,9 @@ class ModelCard(ResponseModel):
     # An OCR model only: what the OCR route does with it (``page_selection``).
     # Null on every other kind.
     ocr: OcrCapability | None = None
+    #: A search backend only (``?include=search``): how the unified search route
+    #: treats it. Null on every other kind.
+    search: SearchCapability | None = None
     # True for a model behind a provider of kind `internal` — this deployment's
     # own extractor is the case today. Never true in the default listing, which
     # hides every internal-provider model outright; appears only on the ones

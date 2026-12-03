@@ -78,6 +78,12 @@ class LinkupSearchPlugin(GenericOpenAIPlugin):
     #: search backend: a search has no price row to pass through *to*.
     reports_authoritative_cost = False
 
+    #: ADR 0136: what the model card advertises (`search_capability`).
+    unified_options: frozenset[str] = frozenset(
+        {"include_text", "freshness", "include_domains", "exclude_domains"}
+    )
+    vendor_fields: frozenset[str] = frozenset()
+
     search_path = "/search"
 
     def auth_headers(self, credential: str) -> Mapping[str, str]:

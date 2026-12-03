@@ -81,6 +81,12 @@ class ExaSearchPlugin(GenericOpenAIPlugin):
     default_base_url: str | None = "https://api.exa.ai"
     reports_authoritative_cost = False
 
+    #: ADR 0136: what the model card advertises (`search_capability`).
+    unified_options: frozenset[str] = frozenset(
+        {"include_text", "freshness", "include_domains", "exclude_domains"}
+    )
+    vendor_fields: frozenset[str] = frozenset({"country", "category"})
+
     search_path = "/search"
 
     def auth_headers(self, credential: str) -> Mapping[str, str]:

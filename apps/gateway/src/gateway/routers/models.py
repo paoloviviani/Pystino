@@ -62,7 +62,8 @@ from gateway.plugins import registry as plugin_registry
 #: /v1/search and stay out of the default list for the reason in the docstring
 #: above.
 from gateway.plugins.base import DIALECT_DECISIONS, DIALECT_SYSTEMONE
-from gateway.schemas import ModelCard, ModelList, OcrCapability
+from gateway.plugins.search import SearchPlugin, search_capability
+from gateway.schemas import ModelCard, ModelList, OcrCapability, SearchCapability
 
 #: Both forms, for every decision model: the gateway translates whichever the provider lacks.
 DECISION_FORMS = (DIALECT_DECISIONS, DIALECT_SYSTEMONE)
@@ -242,6 +243,18 @@ def _ocr_capability(model: ModelDef, provider: Provider | None) -> OcrCapability
             plugin = None
         selection = bool(getattr(plugin, "ocr_page_selection", True))
     return OcrCapability(page_selection=selection)
+def _search_capability(provider: Provider | None) -> SearchCapability | None:
+    """The unified-search capability of a search backend's plugin, or ``None``
+    when the plugin is unknown or not a search backend."""
+    if provider is None:
+        return None
+    try:
+        plugin = plugin_registry.resolve(provider.plugin)
+    except plugin_registry.UnknownPluginError:
+        return None
+    if not isinstance(plugin, SearchPlugin):
+        return None
+    return SearchCapability(**search_capability(plugin))
 
 
 def _card(
@@ -280,6 +293,7 @@ def _card(
             kind=model.kind.value,
             decision_forms=_forms(model),
             ocr=_ocr_capability(model, model.provider),
+            search=_search_capability(model.provider) if model.kind == ModelKind.SEARCH else None,
             input_modalities=list(model.input_modalities or []),
             output_modalities=list(model.output_modalities or []),
             supported_features=list(model.supported_features or []),
@@ -307,6 +321,7 @@ def _card(
         kind=target.kind.value,
         decision_forms=_forms(target),
         ocr=_ocr_capability(target, target_provider),
+        search=_search_capability(target_provider) if target.kind == ModelKind.SEARCH else None,
         input_modalities=list(target.input_modalities or []),
         output_modalities=list(target.output_modalities or []),
         supported_features=list(target.supported_features or []),

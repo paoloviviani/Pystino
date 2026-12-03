@@ -87,14 +87,17 @@ a new required protocol member would unmake installed plugins.
 | `freshness` | `fromDate` (date granularity; `day` warned) | `startPublishedDate` | ignored, warned | ignored, warned |
 | `language` | none, warned | none, warned | none, warned | none, warned |
 | domains | `includeDomains`/`excludeDomains` | same | `search_domain_filter`, no mixing, warned | warned |
-| loses | score, images, language | snippet unless text, language, `category`/`type` beyond vendor field | dates, text, freshness, language; engine differences | everything beyond query |
+| loses | score, images, language | snippet unless text, language, `category`/`type` beyond vendor field | text, freshness, language, score; engine differences (dates arrive as `published_at`) | everything beyond query |
 
 Facts were read at source on 2026-12-03 and are cited in the plugin docstrings
 (Linkup and Exa OpenAPI documents; Eden's web-search docs and its
 unauthenticated `/v3/info/web/search`). Not re-read from schema: Exa's result
 fields `publishedDate`/`score` and `costDollars.total` (the fetch did not reach
 `SearchResult`); they are used from Exa's public documentation and tolerated when
-absent. Eden's docs disagree on whether `cost` is credits or USD.
+absent. Eden's docs say `date` is always null and disagree on whether `cost` is credits
+or USD; a live call on 2026-12-03 (owner's key, linkup and tavily) returned
+dates and a USD cost (0.005 linkup, 0.008 tavily), which is what the plugin
+follows.
 
 ### Eden AI
 
@@ -108,6 +111,20 @@ runs the default with a warning. The plugin uses Eden's flat `POST /v3/search`
 passthrough. The Eden *provider* work (PR #79, plugin `edenai`) is not needed:
 this plugin shares no code with it and needs only its own provider row and key,
 so it merges cleanly in either order (the one line both touch is the registry).
+
+### Capability signal
+
+A client must not learn what the route accepts by being refused. A search
+backend's model card (`GET /v1/models?include=search`, which a chat already
+reads and which grants already bound) carries
+`search: {unified: true, options: [...], vendor_fields: [...]}`, derived from the
+plugin (`unified_options`, `vendor_fields`), null on other kinds, absent on a
+gateway that predates this ADR. It sits on the card, not in a gateway-wide
+document, because support differs per backend (Eden acts on domains only). No
+existing `/v1/pystino` document carries a feature list (ADR 0074's routes are
+usage and privacy), and `/v1/me` capabilities are per-person flags.
+Considered and rejected: a new `/v1/pystino/capabilities` route, a second
+place to keep in step with the plugins.
 
 ### Metering
 

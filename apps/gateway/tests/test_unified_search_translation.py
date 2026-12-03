@@ -194,19 +194,36 @@ class TestEden:
         t = self.plugin.translate_search(q(freshness="day", language="fr", include_text=True), NOW)
         assert len(t.warnings) == 3
 
-    def test_reading_reports_engine_and_cost(self) -> None:
+    def test_reading_reports_engine_cost_and_dates(self) -> None:
+        # The shape observed live on 2026-12-03 (POST /v3/search, tavily).
         payload = {
-            "id": "x",
+            "id": "9d1c",
             "provider": "tavily",
             "cost": 0.008,
             "results": [
-                {"title": "T", "url": "https://a", "snippet": "s", "date": None},
+                {
+                    "title": "T",
+                    "url": "https://a",
+                    "snippet": "s",
+                    "date": "2026-11-02T08:30:00Z",
+                    "last_updated": None,
+                },
+                {"title": "dateless", "url": "https://b", "snippet": "", "date": None},
+                {"title": "odd", "url": "https://c", "snippet": "", "date": "last Tuesday"},
                 {"title": "bad"},
             ],
         }
         reading = self.plugin.read_search(payload, q())
-        assert reading.results == [{"title": "T", "url": "https://a", "snippet": "s"}]
+        assert reading.results == [
+            {"title": "T", "url": "https://a", "snippet": "s", "published_at": "2026-11-02"},
+            {"title": "dateless", "url": "https://b", "snippet": ""},
+            {"title": "odd", "url": "https://c", "snippet": ""},
+        ]
         assert reading.vendor == {"engine": "tavily", "cost_usd": 0.008}
+
+    def test_a_plain_date_is_kept(self) -> None:
+        payload = {"results": [{"title": "T", "url": "https://a", "date": "2026-11-02"}]}
+        assert self.plugin.read_search(payload, q()).results[0]["published_at"] == "2026-11-02"
 
 
 class TestErrorEnvelope:
@@ -377,7 +394,15 @@ class TestRoute:
                 "id": "1",
                 "provider": "tavily",
                 "cost": 0.008,
-                "results": [{"title": "T", "url": "https://a", "snippet": "s"}],
+                "results": [
+                    {
+                        "title": "T",
+                        "url": "https://a",
+                        "snippet": "s",
+                        "date": "2026-11-02",
+                        "last_updated": None,
+                    }
+                ],
             }
         )
 
@@ -391,6 +416,7 @@ class TestRoute:
         answer = response.json()
         assert answer["backend"] == "edenai_search"
         assert answer["vendor"] == {"engine": "tavily", "cost_usd": 0.008}
+        assert answer["results"][0]["published_at"] == "2026-11-02"
         assert answer["warnings"] == [
             "freshness is not supported by eden ai search and was ignored."
         ]
@@ -439,3 +465,42 @@ class TestRoute:
         refused = await client.post("/v1/search/linkup", json=body, headers=seeded.auth)
         assert refused.status_code == 402
         assert refused.json() == {"error": "insufficient credits"}
+
+
+class TestCapabilityAdvertised:
+    """ADR 0136: a search backend's card says what the unified route does with
+    it, so the chat reads it up front instead of probing for a 400."""
+
+    async def _cards(self, client: httpx.AsyncClient, seeded: Seeded) -> dict[str, dict[str, Any]]:
+        response = await client.get("/v1/models?include=search", headers=seeded.auth)
+        assert response.status_code == 200, response.text
+        return {card["id"]: card for card in response.json()["data"]}
+
+    async def test_each_backend_states_its_options_and_vendor_fields(
+        self, client: httpx.AsyncClient, seeded: Seeded, session: AsyncSession
+    ) -> None:
+        for plugin in ("linkup", "exa", "edenai_search", "jina"):
+            await add_backend(session, seeded, plugin=plugin)
+        cards = await self._cards(client, seeded)
+        assert cards["linkup"]["search"] == {
+            "unified": True,
+            "options": ["exclude_domains", "freshness", "include_domains", "include_text"],
+            "vendor_fields": [],
+        }
+        assert cards["exa"]["search"]["vendor_fields"] == ["category", "country"]
+        assert "include_text" in cards["exa"]["search"]["options"]
+        assert cards["edenai_search"]["search"] == {
+            "unified": True,
+            "options": ["exclude_domains", "include_domains"],
+            "vendor_fields": ["country", "engine"],
+        }
+        # A backend with no translation is still unified (the route accepts the
+        # options and warns) but acts on none.
+        assert cards["jina"]["search"] == {"unified": True, "options": [], "vendor_fields": []}
+
+    async def test_a_chat_model_has_no_search_capability(
+        self, client: httpx.AsyncClient, seeded: Seeded
+    ) -> None:
+        response = await client.get("/v1/models", headers=seeded.auth)
+        assert response.status_code == 200, response.text
+        assert all(card["search"] is None for card in response.json()["data"])

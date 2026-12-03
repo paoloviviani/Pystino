@@ -76,11 +76,30 @@ billed from).
 | `language` | ignored, warning | ignored, warning | ignored, warning | ignored, warning |
 | domains | `includeDomains` / `excludeDomains` | same | one `search_domain_filter`; include and exclude cannot be mixed (include wins, warning) | ignored, warning |
 | `score` | no | yes | no | no |
-| `published_at` | yes | yes | no (Eden's date is always null) | no |
+| `published_at` | yes | yes | yes (Eden's `date`, as an ISO date; unparsable ignored) | no |
 | `vendor` | none | `country` (two letters), `category` | `engine` (`linkup` default, `tavily`, `firecrawl`, `perplexityai`, `deepseek`, `zai`), `country` (tavily, perplexityai, firecrawl only) | none |
 | snippet | extract | none unless `include_text` | snippet | per backend |
 
 Exa returns links and titles and no snippet unless page text is requested.
+
+### Capability, read up front
+
+A search backend's card on `GET /v1/models?include=search` (the listing a chat
+already reads, bounded by your grants) carries a `search` object:
+
+```json
+{"id": "exa", "kind": "search",
+ "search": {"unified": true,
+            "options": ["exclude_domains", "freshness", "include_domains", "include_text"],
+            "vendor_fields": ["category", "country"]}}
+```
+
+`unified: true` means this gateway accepts the unified fields on `POST
+/v1/search`. `options` are the unified options *this backend acts on* (an
+approximation counts and warns); any other option is accepted and answered as a
+warning. `vendor_fields` are the `vendor` keys it reads. The field is null on
+every other kind of model and absent from the card of an older gateway: a
+missing `search` means send only `query`, `model` and `max_results`.
 
 ### Errors
 
@@ -125,6 +144,10 @@ the body) and records no tier.
 
 Implement against `POST /v1/search` only:
 
+0. Read the backend's `search` object on `GET /v1/models?include=search` once,
+   and send only the options it lists (an older gateway's card has no `search`
+   and answers 400 "Extra inputs are not permitted" to the new fields: send
+   `query`, `model`, `max_results` only). Do not probe by refusal.
 1. Send `{query, model, max_results, include_text?, freshness?}`. `model` is the
    backend the user picked (or omit it for the group's policy). Keep the vendor
    dialect out of the client.
