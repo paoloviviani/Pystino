@@ -84,7 +84,7 @@ class TestShippedCatalogue:
 
 
 #: Router entries: their location and retention are the routed upstream's.
-ROUTERS = {"cortecs", "openrouter"}
+ROUTERS = {"cortecs", "openrouter", "edenai"}
 
 
 class TestBuiltInFacts:
