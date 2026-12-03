@@ -50,7 +50,7 @@ together they are the intended setup (see [the rest of the stack](#the-rest-of-t
   [Bring your own key](byok.md): one name over several providers, who pays,
   and users' own providers.
 - [Provider catalogue](provider-catalogue.md) and [Decision models](decision-models.md):
-  the providers Pystino knows (including Melious), the model kinds (chat,
+  the providers Pystino knows (including Melious and Eden AI), the model kinds (chat,
   embedding, rerank, decision and the rest) and the typed-question models.
 - [Redaction](redaction.md): the engine, the policy model, and why a scope can
   only tighten.

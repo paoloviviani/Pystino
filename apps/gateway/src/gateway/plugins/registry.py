@@ -28,6 +28,7 @@ from gateway.plugins.anthropic import AnthropicPlugin
 from gateway.plugins.base import ProviderPlugin, protocol_of
 from gateway.plugins.cortecs import CortecsRouterPlugin
 from gateway.plugins.duckduckgo import DuckDuckGoSearchPlugin
+from gateway.plugins.edenai import EdenAIPlugin
 from gateway.plugins.exa import ExaSearchPlugin
 from gateway.plugins.extractor import LocalExtractorPlugin
 from gateway.plugins.generic import GenericOpenAIPlugin
@@ -62,6 +63,7 @@ _BUILTIN: dict[str, PluginFactory] = {
     "mistral": MistralPlugin,
     "nebius": NebiusPlugin,
     "melious": MeliousPlugin,
+    "edenai": EdenAIPlugin,
     "tensorix": TensorixPlugin,
     "cortecs": CortecsRouterPlugin,
     "openrouter": OpenRouterPlugin,

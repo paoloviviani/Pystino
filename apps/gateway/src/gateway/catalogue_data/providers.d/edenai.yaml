@@ -1,0 +1,68 @@
+# Built-in facts, read from the provider's own pages on 2026-12-03 (see sources). Only what
+# the provider states is recorded; where it does not say, the value is left null
+# or marked not published, never guessed. Re-verify before relying on it.
+providers:
+  - id: edenai
+    name: Eden AI
+    description: >-
+      A gateway to many model vendors behind one OpenAI-compatible API. A bare
+      model name lets Eden AI pick the provider; provider/model pins one.
+    plugin: edenai
+    base_url: https://api.edenai.run/v3
+    region: various
+    region_note: >-
+      A router: where a request is processed depends on the upstream provider
+      that serves it, and Eden AI publishes no single location for that. Eden
+      AI's own infrastructure is hosted in the EU (AWS Paris), and the company
+      is Eden AI SAS, Villeurbanne, France. The EU host https://api.eu.edenai.run/v3
+      (same key and API, choose it as the provider's endpoint) routes only to
+      providers cleared for EU data residency, rejects anything else with
+      HTTP 451 and never falls back to the global host. Without it, any
+      provider, including non-EU ones, may serve. An organization can also
+      restrict regions in its Eden AI compliance settings.
+    retention:
+      status: various
+      zero_data_retention_available: true
+      note: >-
+        Eden AI stores no request or response content by default (billing
+        metadata only; async results 7 days; content only if log retention is
+        on) and says it never trains on customer data. The upstream provider's
+        own policy applies: most do not train, some keep data (30 days at
+        Anthropic, Cohere, OpenAI), some may train (LLMs: DeepSeek, MiniMax,
+        Moonshot). Zero data retention is opt-in (organization setting or
+        routing.zero_data_retention); the gateway sends none.
+    sources:
+      - url: https://www.edenai.co/docs/v3/llms/chat-completions.md
+        retrieved: 2026-12-03
+        covers: endpoint, authentication, model ids
+      - url: https://www.edenai.co/docs/v3/llms/listing-models.md
+        retrieved: 2026-12-03
+        covers: model list, prices (USD per token)
+      - url: https://www.edenai.co/docs/v3/overview/plans-prices.md
+        retrieved: 2026-12-03
+        covers: pricing (no markup on provider prices, 5.5 percent platform fee, USD)
+      - url: https://www.edenai.co/docs/v3/data-governance/eu-endpoint.md
+        retrieved: 2026-12-03
+        covers: EU host, location
+      - url: https://www.edenai.co/docs/v3/data-governance/servers-location.md
+        retrieved: 2026-12-03
+        covers: location
+      - url: https://www.edenai.co/docs/v3/data-governance/compliance-policies.md
+        retrieved: 2026-12-03
+        covers: zero data retention, region policies
+      - url: https://www.edenai.co/docs/v3/data-governance/data-retention.md
+        retrieved: 2026-12-03
+        covers: retention, training
+      - url: https://www.edenai.co/docs/v3/data-governance/provider-data-policies.md
+        retrieved: 2026-12-03
+        covers: upstream retention and training
+      - url: https://www.edenai.co/privacy-policy
+        retrieved: 2026-12-03
+        covers: company, location, retention
+    notes:
+      - Model ids come from GET /v3/models. A bare name (gpt-5.6-sol, ~claude-sonnet-latest) lets Eden AI choose the provider; provider/model pins one.
+      - Discovery prices a bare name at its cheapest endpoint, in USD, so a request served by a dearer provider is billed below what Eden AI charges. Add a provider/model id by hand, with its own price, to pin one provider.
+      - Eden AI says each response carries its own cost (USD); the gateway bills from the configured prices and does not read it.
+    # No price hints: GET /v3/models lists each model's USD price per token and
+    # discovery reads them from there (plugins/edenai.py), so there is no table
+    # here to go stale.
