@@ -331,18 +331,27 @@ embedding or transcription call, and `scripts/` has no live check for it).
   `~claude-sonnet-latest`) lets Eden AI choose the provider; `provider/model`
   (`cohere/command-a-03-2025`) pins one.
 - **Catalogue.** `GET /models` needs no key and is not OpenAI's list: each entry
-  has `pricing` in **USD per token**, `capabilities` and limits. Discovery
-  reads them and converts to per million; embedding models are listed at
-  `/embeddings/models` and transcription models at `/audio/transcriptions/models`
-  (USD per second, stored per minute). Image, rerank, decision and other lists are
-  not discovered. A bare name is priced at its **cheapest** endpoint, so a request
-  Eden AI sends to a dearer provider is billed here below what Eden AI charges;
-  add a `provider/model` model by hand to pin one. Models with no usable price are
-  left out rather than imported free.
+  has `pricing` in **USD per token**, `capabilities`, limits and, nested, the
+  `endpoints` that serve it. Discovery reads them and converts to per million;
+  embedding models are listed at `/embeddings/models` and transcription models
+  at `/audio/transcriptions/models` (USD per second, stored per minute). Image,
+  rerank, decision and other lists are not discovered. Models with no usable
+  price are left out rather than imported free.
+- **How models are priced.** Discovery offers **pinned `provider/model` ids**
+  (`cohere/command-a-03-2025`), each priced exactly from its own endpoint's rate
+  (after Eden AI's discounts). **Bare names and `~` aliases are not offered by
+  default**, because Eden AI chooses the serving provider and the charge is not
+  known in advance. Give the catalogue URL `?routed=true`
+  (`https://api.edenai.run/v3/models?routed=true`) to list them as well; each is then
+  priced at the **highest** of its endpoints' rates (input, output and cache read
+  each taken separately), with the smallest context window and output limit and
+  only the features and input types every endpoint has, so the ledger never records
+  less than Eden AI charges. A request that lands on a cheaper endpoint is therefore
+  billed above Eden AI's charge: the safe direction.
 - **Billing.** From the configured prices. Eden AI says each response has a
   `cost` in USD, but its schema defines none in a chat `usage` block, so it is
-  not read. Eden AI adds no markup on provider prices; its 5.5 % platform fee is
-  charged at credit purchase and is not in these prices.
+  not read. Eden AI's checkout fee is billed by Eden AI and is not modelled by
+  the gateway.
 - **Region.** `various`: a router. Its own infrastructure is in the EU (AWS Paris)
   and the company is French, but the upstream decides where a request runs. Choose
   the **EU endpoint** (`https://api.eu.edenai.run/v3`, offered in the endpoint

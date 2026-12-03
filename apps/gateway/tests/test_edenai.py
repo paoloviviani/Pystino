@@ -31,6 +31,34 @@ CAPS = {
     "supports_response_schema": True,
 }
 
+
+def endpoint(model_id: str, **fields: Any) -> dict[str, Any]:
+    return {"id": model_id, "object": "model", "capabilities": CAPS, **fields}
+
+
+# One routable name with two endpoints at different prices, the way GET /v3/models
+# nests them. The group's own ``pricing`` is the cheapest endpoint's.
+FLASH_CHEAP = endpoint(
+    "tencent/hy4-flash",
+    context_length=1000000,
+    max_output_tokens=64000,
+    pricing={
+        "input_cost_per_token": 3.5e-08,
+        "output_cost_per_token": 1.405e-07,
+        "cache_read_input_token_cost": 1.5e-09,
+    },
+)
+FLASH_DEAR = endpoint(
+    "deepinfra/tencent/Hy4-flash",
+    context_length=104857,
+    max_output_tokens=None,
+    capabilities={**CAPS, "supports_reasoning": False, "input_modalities": ["text"]},
+    pricing={
+        "input_cost_per_token": 1e-07,
+        "output_cost_per_token": 3e-07,
+        "cache_read_input_token_cost": 1e-08,
+    },
+)
 CHAT_LIST: dict[str, Any] = {
     "object": "list",
     "data": [
@@ -38,29 +66,39 @@ CHAT_LIST: dict[str, Any] = {
             "id": "hy4-flash",
             "object": "model",
             "mode": "chat",
-            "context_length": 1048576,
-            "max_output_tokens": 64000,
-            "capabilities": CAPS,
-            "pricing": {
-                "input_cost_per_token": 3.5e-08,
-                "output_cost_per_token": 1.405e-07,
-                "cache_read_input_token_cost": 1.5e-09,
-            },
+            "pricing": FLASH_CHEAP["pricing"],
+            "endpoints": [FLASH_CHEAP, FLASH_DEAR],
         },
         {
             "id": "~gemini-flash-latest",
             "object": "model",
             "mode": "chat",
-            "context_length": None,
-            "max_output_tokens": None,
-            "capabilities": {"input_modalities": ["text"]},
+            "alias_of": "gemini-4-hydrogen",
             "pricing": {"input_cost_per_token": 3e-07, "output_cost_per_token": 2.5e-06},
+            "endpoints": [
+                endpoint(
+                    "google/gemini-4-hydrogen",
+                    pricing={"input_cost_per_token": 3e-07, "output_cost_per_token": 2.5e-06},
+                )
+            ],
         },
-        # The caller's own routing policy (listed only with an API key): no price.
-        {"id": "policy/cheapest", "object": "model", "mode": "chat", "pricing": None},
+        # The caller's own routing policy (listed only with an API key): no endpoints.
+        {"id": "policy/cheapest", "object": "model", "mode": "chat", "endpoints": []},
         # No usable price at all: left out rather than imported as free.
-        {"id": "unpriced", "object": "model", "mode": "chat", "pricing": {}},
+        {
+            "id": "unpriced",
+            "object": "model",
+            "mode": "chat",
+            "endpoints": [endpoint("acme/unpriced", pricing={})],
+        },
     ],
+}
+EMBEDDING_ENDPOINT = {
+    "id": "nebius/Qwen/Qwen3-Embedding-8B",
+    "object": "model",
+    "context_length": 40960,
+    "capabilities": {"output_modalities": ["text", "embeddings"]},
+    "pricing": {"input_cost_per_token": 1e-08, "output_cost_per_token": 0.0},
 }
 EMBEDDING_LIST: dict[str, Any] = {
     "object": "list",
@@ -69,11 +107,16 @@ EMBEDDING_LIST: dict[str, Any] = {
             "id": "qwen3-embedding-8b",
             "object": "model",
             "mode": "embedding",
-            "context_length": 40960,
-            "capabilities": {"output_modalities": ["text", "embeddings"]},
-            "pricing": {"input_cost_per_token": 1e-08, "output_cost_per_token": 0.0},
+            "pricing": EMBEDDING_ENDPOINT["pricing"],
+            "endpoints": [EMBEDDING_ENDPOINT],
         }
     ],
+}
+TRANSCRIPTION_ENDPOINT = {
+    "id": "mistral/voxtral-mini-transcribe-latest",
+    "object": "model",
+    "capabilities": {"input_modalities": ["text"], "output_modalities": ["text"]},
+    "pricing": {"input_cost_per_second": 0.0000583333},
 }
 TRANSCRIPTION_LIST: dict[str, Any] = {
     "object": "list",
@@ -82,8 +125,8 @@ TRANSCRIPTION_LIST: dict[str, Any] = {
             "id": "voxtral-mini-transcribe-latest",
             "object": "model",
             "mode": "stt",
-            "capabilities": {"input_modalities": ["text"], "output_modalities": ["text"]},
-            "pricing": {"input_cost_per_second": 0.0000583333},
+            "pricing": TRANSCRIPTION_ENDPOINT["pricing"],
+            "endpoints": [TRANSCRIPTION_ENDPOINT],
         }
     ],
 }
@@ -150,54 +193,78 @@ class TestDiscovery:
             "https://api.eu.edenai.run/v3/audio/transcriptions/models",
         ]
 
-    async def test_per_token_usd_prices_become_per_million(self) -> None:
+    async def test_by_default_only_pinned_provider_models_are_offered(self) -> None:
+        payload, _ = await discovered()
+        assert {e["id"] for e in payload["data"]} == {
+            "tencent/hy4-flash",
+            "deepinfra/tencent/Hy4-flash",
+            "google/gemini-4-hydrogen",
+            "nebius/Qwen/Qwen3-Embedding-8B",
+            "mistral/voxtral-mini-transcribe-latest",
+        }
+
+    async def test_per_token_usd_prices_become_per_million_each_at_its_own_rate(self) -> None:
         payload, _ = await discovered()
         prices, unpriced = parse_catalogue(payload)
         by_id = {p.model_id: p for p in prices}
-        flash = by_id["hy4-flash"]
+        cheap, dear = by_id["tencent/hy4-flash"], by_id["deepinfra/tencent/Hy4-flash"]
         # 3.5e-08 USD per token is 0.035 per million: reading it as already per
         # million would price the model a million times too low.
-        assert (flash.input_per_mtok, flash.output_per_mtok) == (
+        assert (cheap.input_per_mtok, cheap.output_per_mtok) == (
             Decimal("0.035"),
             Decimal("0.1405"),
         )
-        assert flash.cache_read_per_mtok == Decimal("0.0015") and flash.currency == "USD"
-        assert by_id["~gemini-flash-latest"].output_per_mtok == Decimal("2.5")
+        assert cheap.cache_read_per_mtok == Decimal("0.0015") and cheap.currency == "USD"
+        assert (dear.input_per_mtok, dear.output_per_mtok) == (Decimal("0.1"), Decimal("0.3"))
         # Not imported as free, and not reported as a model somebody should find.
-        assert "unpriced" not in by_id and "policy/cheapest" not in by_id
+        assert not {"acme/unpriced", "unpriced", "policy/cheapest"} & set(by_id)
         assert unpriced == []
 
-    async def test_limits_modalities_and_features_come_with_each_model(self) -> None:
+    async def test_an_opted_in_bare_name_is_priced_at_the_highest_endpoint(self) -> None:
+        payload, seen = await discovered(url="https://api.edenai.run/v3/models?routed=true")
+        # The option is not sent to Eden AI.
+        assert seen[0] == "https://api.edenai.run/v3/models"
+        prices, _ = parse_catalogue(payload)
+        by_id = {p.model_id: p for p in prices}
+        routed = by_id["hy4-flash"]
+        # The group's own price is the cheap endpoint's (0.035 / 0.1405): never used.
+        assert (routed.input_per_mtok, routed.output_per_mtok) == (Decimal("0.1"), Decimal("0.3"))
+        assert routed.cache_read_per_mtok == Decimal("0.01")
+        # The weakest endpoint's limits and features, not the union.
+        assert routed.context_window == 104857 and routed.max_output_tokens is None
+        assert set(routed.supported_features) == {"tools", "json_mode"}
+        assert set(routed.input_modalities) == {"text"}
+        assert by_id["~gemini-flash-latest"].output_per_mtok == Decimal("2.5")
+        # The pinned ids are still there, and the policy and unpriced stay out.
+        assert {"tencent/hy4-flash", "deepinfra/tencent/Hy4-flash"} <= set(by_id)
+        assert not {"unpriced", "policy/cheapest"} & set(by_id)
+
+    async def test_limits_modalities_and_features_come_with_each_pinned_model(self) -> None:
         payload, _ = await discovered()
         prices, _ = parse_catalogue(payload)
-        flash = {p.model_id: p for p in prices}["hy4-flash"]
+        flash = {p.model_id: p for p in prices}["tencent/hy4-flash"]
         assert flash.kind is ModelKind.CHAT
-        assert flash.context_window == 1048576 and flash.max_output_tokens == 64000
+        assert flash.context_window == 1000000 and flash.max_output_tokens == 64000
         assert set(flash.input_modalities) == {"image", "text"}
         assert set(flash.supported_features) == {"tools", "json_mode", "reasoning"}
 
     async def test_embedding_and_transcription_models_are_their_own_kinds(self) -> None:
         payload, _ = await discovered()
-        assert kinds_by_id(payload) == {
-            "hy4-flash": ModelKind.CHAT,
-            "~gemini-flash-latest": ModelKind.CHAT,
-            "qwen3-embedding-8b": ModelKind.EMBEDDING,
-            "voxtral-mini-transcribe-latest": ModelKind.TRANSCRIPTION,
-        }
+        kinds = kinds_by_id(payload)
+        assert kinds["nebius/Qwen/Qwen3-Embedding-8B"] is ModelKind.EMBEDDING
+        assert kinds["mistral/voxtral-mini-transcribe-latest"] is ModelKind.TRANSCRIPTION
+        assert kinds["tencent/hy4-flash"] is ModelKind.CHAT
         prices, _ = parse_catalogue(payload)
         by_id = {p.model_id: p for p in prices}
-        assert by_id["qwen3-embedding-8b"].input_per_mtok == Decimal("0.01")
-        assert by_id["qwen3-embedding-8b"].output_per_mtok == 0
+        assert by_id["nebius/Qwen/Qwen3-Embedding-8B"].input_per_mtok == Decimal("0.01")
+        assert by_id["nebius/Qwen/Qwen3-Embedding-8B"].output_per_mtok == 0
         # 0.0000583333 per second.
-        assert by_id["voxtral-mini-transcribe-latest"].per_minute == Decimal("0.003499998")
+        assert by_id["mistral/voxtral-mini-transcribe-latest"].per_minute == Decimal("0.003499998")
 
     async def test_a_failing_side_list_leaves_its_models_out(self) -> None:
         payload, _ = await discovered(fail=frozenset({"/v3/embeddings/models"}))
-        assert {e["id"] for e in payload["data"]} == {
-            "hy4-flash",
-            "~gemini-flash-latest",
-            "voxtral-mini-transcribe-latest",
-        }
+        assert "nebius/Qwen/Qwen3-Embedding-8B" not in {e["id"] for e in payload["data"]}
+        assert "tencent/hy4-flash" in {e["id"] for e in payload["data"]}
 
     async def test_a_failing_chat_list_fails_the_discovery(self) -> None:
         with pytest.raises(CatalogueUnavailable):

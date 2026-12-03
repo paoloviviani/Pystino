@@ -20,8 +20,10 @@ Findings that drive the code:
   embedding and transcription models are on separate lists. The default parser
   would read none of the prices (wrong key names, wrong unit), so ``fetch_catalogue``
   reshapes them. A model id is a routable name (``gpt-5.6-sol``, ``~claude-sonnet-latest``,
-  Eden picks the provider) or ``provider/model`` (pins one); discovery lists the
-  routable names, priced at the **cheapest** endpoint's rate.
+  Eden picks the provider) or ``provider/model`` (pins one). Each name's endpoints
+  are nested in it, with their own rates. Discovery offers the pinned
+  ``provider/model`` ids, priced exactly; bare names only on request
+  (``?routed=true``), priced at the **highest** of their endpoints' rates.
 * **Cost is not read.** Eden says every response carries a ``cost`` in USD, but
   its OpenAPI schema defines no such field in a chat ``usage`` block and it was not
   observed, so the gateway bills from the configured prices, as for Melious.
@@ -59,6 +61,55 @@ def _decimal(value: Any) -> Decimal | None:
 def _rate(value: Any, factor: Decimal) -> str | None:
     amount = _decimal(value)
     return None if amount is None or amount < 0 else format(amount * factor, "f")
+
+
+def _top(values: list[Any]) -> Any:
+    """The highest of the values that are numbers, or ``None``."""
+    numbers = [v for v in values if (d := _decimal(v)) is not None and d >= 0]
+    return max(numbers, key=lambda v: Decimal(str(v))) if numbers else None
+
+
+def _routed(group: dict[str, Any]) -> dict[str, Any] | None:
+    """A bare name or ``~`` alias as one entry that never under-prices a request.
+
+    Eden AI chooses the serving endpoint, so the charge is one of the endpoints'
+    rates and which one is not known in advance. The entry takes the **highest**
+    rate of each kind among its endpoints, so the ledger never records less than
+    Eden AI charges; the group's own ``pricing`` is the cheapest endpoint's and
+    is never used. Limits and capabilities take the weakest endpoint's, so a
+    model is not promised more than every endpoint can do.
+    """
+    endpoints = [e for e in group.get("endpoints") or [] if isinstance(e, dict)]
+    if not endpoints or not all(isinstance(e.get("pricing"), dict) for e in endpoints):
+        return None
+    quotes = [e["pricing"] for e in endpoints]
+    pricing = {
+        key: top
+        for key in (
+            "input_cost_per_token",
+            "output_cost_per_token",
+            "cache_read_input_token_cost",
+            "input_cost_per_second",
+        )
+        if (top := _top([q.get(key) for q in quotes])) is not None
+    }
+    caps: list[dict[str, Any]] = [
+        c if isinstance(c := e.get("capabilities"), dict) else {} for e in endpoints
+    ]
+    flags = {
+        key: all(c.get(key) for c in caps)
+        for key in ("supports_function_calling", "supports_response_schema", "supports_reasoning")
+    }
+    modalities = [set(c.get("input_modalities") or []) for c in caps]
+    merged: dict[str, Any] = {
+        **flags,
+        "input_modalities": sorted(set.intersection(*modalities)) if modalities else [],
+    }
+    floors = {}
+    for key in ("context_length", "max_output_tokens"):
+        known = [e[key] for e in endpoints if isinstance(e.get(key), int)]
+        floors[key] = min(known) if known and len(known) == len(endpoints) else None
+    return {"id": group.get("id"), "pricing": pricing, "capabilities": merged, **floors}
 
 
 def _entry(model: dict[str, Any], mode: str) -> dict[str, Any] | None:
@@ -137,29 +188,45 @@ class EdenAIPlugin(GenericOpenAIPlugin):
     async def fetch_catalogue(
         self, http: httpx.AsyncClient, url: str, api_key: str | None
     ) -> dict[str, Any]:
-        """The chat list at ``url``, plus embedding and transcription models.
+        """Pinned ``provider/model`` entries, and with ``?routed=true`` bare names too.
 
-        The embedding and transcription lists are other paths under the same
-        base; a failure there leaves those models out rather than failing the
-        discovery of the chat models.
+        Eden AI lists each routable name with its endpoints nested. Every endpoint
+        is offered as its own ``provider/model`` model, priced exactly from its own
+        rate. The bare names and ``~`` aliases, where Eden AI picks the provider
+        and the charge is not known in advance, are offered only when the
+        catalogue URL carries ``routed=true`` (the administrator's catalogue URL
+        override), and are then priced at the highest of their endpoints' rates.
+
+        Embedding and transcription lists are other paths under the same base; a
+        failure there leaves those models out rather than failing the chat models.
         """
         from gateway.pricing import CatalogueUnavailable, fetch_catalogue
 
-        entries: list[dict[str, Any]] = []
-        base = url.removesuffix("/models")
-        for path, mode in (
+        address, _, query = url.partition("?")
+        routed = "routed=true" in query.lower().split("&")
+        base = address.removesuffix("/models")
+        entries: dict[str, dict[str, Any]] = {}
+        lists = (
             ("/models", "chat"),
             (_EMBEDDING_PATH, "embedding"),
             (_TRANSCRIPTION_PATH, "transcription"),
-        ):
+        )
+        for path, mode in lists:
             try:
                 payload = await fetch_catalogue(http, f"{base}{path}", api_key)
             except CatalogueUnavailable:
                 if mode == "chat":
                     raise
                 continue
-            items = payload.get("data") if isinstance(payload, dict) else None
-            for item in items if isinstance(items, list) else []:
-                if isinstance(item, dict) and (entry := _entry(item, mode)) is not None:
-                    entries.append(entry)
-        return {"data": entries}
+            groups = payload.get("data") if isinstance(payload, dict) else None
+            for group in groups if isinstance(groups, list) else []:
+                if not isinstance(group, dict):
+                    continue
+                offered = [e for e in group.get("endpoints") or [] if isinstance(e, dict)]
+                if routed and (merged := _routed(group)) is not None:
+                    offered.append(merged)
+                for item in offered:
+                    entry = _entry(item, mode)
+                    if entry is not None:
+                        entries.setdefault(entry["id"], entry)
+        return {"data": list(entries.values())}
