@@ -387,6 +387,10 @@ class EdenAIPlugin(GenericOpenAIPlugin):
         routing_fields=("routing", "fallbacks"),
     )
 
+    #: Eden AI's OCR has no page selection, so ``pages`` is refused; the model card
+    #: says so (``ocr.page_selection``) and a client asks for the whole document.
+    ocr_page_selection = False
+
     #: How long one OCR request waits for its Eden AI job, and between polls.
     #: Class attributes so a test can shorten them.
     ocr_deadline_seconds: float = 120.0

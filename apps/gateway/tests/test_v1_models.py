@@ -180,7 +180,8 @@ class TestUnauthenticatedListing:
         # anything that leaks. `description` arrived with model aliases
         # (ADR 0101), which need their own text beside the target's
         # capabilities; it is null for a model nobody described, and OpenAI
-        # clients ignore the field either way.
+        # clients ignore the field either way. `ocr` arrived with Eden AI's OCR: null
+        # on everything but an OCR model, whose card says whether `pages` is honoured.
         assert set(card) == {
             "id",
             "object",
@@ -194,6 +195,7 @@ class TestUnauthenticatedListing:
             "description",
             "kind",
             "decision_forms",
+            "ocr",
             "input_modalities",
             "output_modalities",
             "supported_features",
@@ -452,6 +454,90 @@ class TestInternalOcrListing:
         assert response.status_code == 200, response.text
         by_id = {entry["id"]: entry for entry in response.json()["data"]}
         assert by_id["mistral-ocr-4.1"]["local"] is False
+
+
+class TestOcrCapability:
+    """``ocr.page_selection`` on an OCR card: false where ``pages`` is refused."""
+
+    async def _ocr_card(
+        self,
+        client: Any,
+        seeded: Seeded,
+        signing_key: RSAKey,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        plugin: str,
+        kind: ModelKind = ModelKind.OCR,
+    ) -> dict[str, Any]:
+        from gateway.models import ModelDef
+        from gateway.secrets import SecretBox, hint_for
+
+        async with session_factory() as session:
+            provider = Provider(
+                name=f"{plugin}-ocr",
+                base_url="https://example.invalid/v1",
+                api_key_encrypted=SecretBox(["test-encryption-key-not-for-production"]).encrypt(
+                    "k"
+                ),
+                api_key_hint=hint_for("k"),
+                plugin=plugin,
+                kind=ProviderKind.PROVIDER,
+            )
+            session.add(provider)
+            await session.flush()
+            model = ModelDef(
+                name="reader", upstream_model="reader", provider_id=provider.id, kind=kind
+            )
+            session.add(model)
+            await session.flush()
+            session.add(GroupModelAccess(group_id=seeded.group.id, model_id=model.id))
+            await session.commit()
+        response = await client.get("/v1/models", headers=auth(make_token(signing_key)))
+        assert response.status_code == 200, response.text
+        return {entry["id"]: entry for entry in response.json()["data"]}["reader"]
+
+    async def test_an_eden_ai_ocr_card_says_pages_are_not_honoured(
+        self,
+        bearer_app: FastAPI,
+        client: Any,
+        seeded: Seeded,
+        signing_key: RSAKey,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        card = await self._ocr_card(client, seeded, signing_key, session_factory, plugin="edenai")
+        assert card["kind"] == "ocr" and card["ocr"] == {"page_selection": False}
+
+    @pytest.mark.parametrize("plugin", ["cortecs", "mistral", "generic"])
+    async def test_other_ocr_cards_say_pages_are_honoured(
+        self,
+        bearer_app: FastAPI,
+        client: Any,
+        seeded: Seeded,
+        signing_key: RSAKey,
+        session_factory: async_sessionmaker[AsyncSession],
+        plugin: str,
+    ) -> None:
+        card = await self._ocr_card(client, seeded, signing_key, session_factory, plugin=plugin)
+        assert card["ocr"] == {"page_selection": True}
+
+    async def test_a_chat_card_has_a_null_ocr(
+        self,
+        bearer_app: FastAPI,
+        client: Any,
+        seeded: Seeded,
+        signing_key: RSAKey,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        # Even behind the Eden AI plugin: only the kind decides.
+        card = await self._ocr_card(
+            client, seeded, signing_key, session_factory, plugin="edenai", kind=ModelKind.CHAT
+        )
+        assert card["ocr"] is None
+
+    def test_the_built_in_extractor_reads_the_whole_document(self) -> None:
+        from gateway.plugins.registry import resolve
+
+        assert resolve("extractor").ocr_page_selection is False  # type: ignore[attr-defined]
 
 
 class TestListingFollowsTheBillingGroup:

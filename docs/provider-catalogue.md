@@ -403,7 +403,10 @@ The model's upstream name is the Eden AI engine id.
   still running then is a 504 (`upstream_timeout`) and Eden AI may still bill it.
 - **`pages` is refused** (400 `pages_not_supported`): Eden AI's OCR has no page
   selection, so it would read and bill the whole document while the quota reserved the
-  subset. `include_image_base64` has no effect (no images come back); other fields are
+  subset. The model's card in `GET /v1/models` says so up front, `"ocr":
+  {"page_selection": false}` (true for Mistral-shaped providers, null for non-OCR
+  models; see [the model list](gateway.md#surfaces)), so a client asks
+  for the whole document once and caches the pages instead of taking the 400. `include_image_base64` has no effect (no images come back); other fields are
   not sent.
 - Response: `pages[].markdown` is each page's lines joined by newlines (Eden AI returns
   lines and words, not markdown), with `model` and `usage_info.pages_processed`. If Eden

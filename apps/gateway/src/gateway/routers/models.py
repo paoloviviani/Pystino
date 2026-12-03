@@ -56,12 +56,13 @@ from gateway.capabilities import holds_byok
 from gateway.deps import ControlHttpDep, OptionalPrincipalDep, PrincipalDep, SessionDep, SettingsDep
 from gateway.errors import BadRequestError
 from gateway.models import ModelDef, ModelKind, ModelRouteTarget, Provider, ProviderKind
+from gateway.plugins import registry as plugin_registry
 
 #: The `?include=` vocabulary. Search is the odd one out — its tiers answer
 #: /v1/search and stay out of the default list for the reason in the docstring
 #: above.
 from gateway.plugins.base import DIALECT_DECISIONS, DIALECT_SYSTEMONE
-from gateway.schemas import ModelCard, ModelList
+from gateway.schemas import ModelCard, ModelList, OcrCapability
 
 #: Both forms, for every decision model: the gateway translates whichever the provider lacks.
 DECISION_FORMS = (DIALECT_DECISIONS, DIALECT_SYSTEMONE)
@@ -223,6 +224,26 @@ def _forms(model: ModelDef) -> list[str]:
     return list(DECISION_FORMS) if model.kind is ModelKind.DECISION else []
 
 
+def _ocr_capability(model: ModelDef, provider: Provider | None) -> OcrCapability | None:
+    """What the OCR route does with an OCR model, or ``None`` for any other kind.
+
+    ``page_selection`` is the plugin's ``ocr_page_selection`` (default true: a
+    provider forwarding Mistral's shape, Cortecs among them, honours ``pages``).
+    Eden AI's OCR and the built-in extractor read the whole document, so their
+    plugins say false and ``pages`` is refused (Eden AI) or has no effect.
+    """
+    if model.kind is not ModelKind.OCR:
+        return None
+    selection = True
+    if provider is not None:
+        try:
+            plugin = plugin_registry.resolve(provider.plugin)
+        except plugin_registry.UnknownPluginError:
+            plugin = None
+        selection = bool(getattr(plugin, "ocr_page_selection", True))
+    return OcrCapability(page_selection=selection)
+
+
 def _card(
     model: ModelDef, target: ModelDef | None, target_provider: Provider | None
 ) -> ModelCard | None:
@@ -258,6 +279,7 @@ def _card(
             description=model.description,
             kind=model.kind.value,
             decision_forms=_forms(model),
+            ocr=_ocr_capability(model, model.provider),
             input_modalities=list(model.input_modalities or []),
             output_modalities=list(model.output_modalities or []),
             supported_features=list(model.supported_features or []),
@@ -284,6 +306,7 @@ def _card(
         description=model.description,
         kind=target.kind.value,
         decision_forms=_forms(target),
+        ocr=_ocr_capability(target, target_provider),
         input_modalities=list(target.input_modalities or []),
         output_modalities=list(target.output_modalities or []),
         supported_features=list(target.supported_features or []),

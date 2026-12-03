@@ -100,6 +100,9 @@ class LocalExtractorPlugin(GenericOpenAIPlugin):
     #: row exists so grants, prices and the ledger have something to hang on;
     #: `ProviderKind.INTERNAL` is what listings read to leave it out.
     kind = ProviderKind.INTERNAL
+    #: It reads the whole document whatever ``pages`` says (checked against the OCR
+    #: route, which never passes it to the extractor), so the card says false.
+    ocr_page_selection = False
     #: The service on the compose network. A default rather than a requirement:
     #: a deployment that scales the extractor separately points the provider row
     #: at wherever it put it.

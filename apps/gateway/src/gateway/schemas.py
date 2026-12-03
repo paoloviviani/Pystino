@@ -570,6 +570,20 @@ class ImageGenerationRequest(BaseModel):
         return payload
 
 
+class OcrCapability(ResponseModel):
+    """What ``POST /v1/ocr`` does with one OCR model.
+
+    Present on an OCR model's card, null on every other kind, and absent on an
+    older gateway: a client reads the card instead of sending ``pages`` and
+    learning from a 400.
+    """
+
+    #: Whether the model honours ``pages`` (a list or an inclusive range). When
+    #: false the request is refused with 400 ``pages_not_supported``: ask for the
+    #: whole document once and keep the pages.
+    page_selection: bool = True
+
+
 class ModelCard(ResponseModel):
     """One entry of ``GET /v1/models``, in OpenAI's shape."""
 
@@ -606,6 +620,9 @@ class ModelCard(ResponseModel):
     # For a decision model: the request forms it accepts, each served by
     # translation when the provider speaks the other dialect. Empty otherwise.
     decision_forms: list[str] = Field(default_factory=list)
+    # An OCR model only: what the OCR route does with it (``page_selection``).
+    # Null on every other kind.
+    ocr: OcrCapability | None = None
     # True for a model behind a provider of kind `internal` — this deployment's
     # own extractor is the case today. Never true in the default listing, which
     # hides every internal-provider model outright; appears only on the ones

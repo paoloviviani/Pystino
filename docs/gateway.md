@@ -83,6 +83,17 @@ reservation is made, and it is unset for most models — no catalogue reports
 a provider's real input cap, so an operator records it by hand and null
 means "no local limit", never zero.
 
+**For chat clients: an OCR card carries `ocr`.** Every card has an `ocr` field: for an
+OCR model `{"page_selection": <bool>}`, `null` for every other kind, absent on a
+gateway older than the release that added it (read it as "unknown, try `pages`").
+`page_selection` is true when the model honours `pages` (a list of indices or an
+inclusive range such as `"0-5"`) and false when it does not: Eden AI's OCR models and
+the built-in extractor, which read the whole document. For a model with `false`,
+send the request **without `pages`**, once, and keep the pages you want from the
+answer; a request that sends `pages` to an Eden AI OCR model is refused with 400
+`pages_not_supported`. Read it from the card (`/v1/models?include=ocr` lists the
+extractor's models too) instead of learning it from the refusal.
+
 ### A model's name and its display name
 
 **A model's name and its display name answer different questions.** `id` is
