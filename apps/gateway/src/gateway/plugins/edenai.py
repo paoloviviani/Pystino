@@ -1,10 +1,13 @@
 """Eden AI: a unified gateway to many model vendors behind an OpenAI-shaped API.
 
 Read from Eden AI's documentation and its public model lists on 2026-12-03
-(sources in ``catalogue_data/providers.d/edenai.yaml``). **Not measured with an
-account key**: no Eden AI key was available, so request and response behaviour
-on the key-protected routes is as documented, not as observed. What was observed
-is the unauthenticated ``GET /v3/models`` family, which answers without a key.
+(sources in ``catalogue_data/providers.d/edenai.yaml``), and confirmed on
+2026-12-03 with the owner's short-lived key: streamed chat usage (a usage object
+on the last chunk before ``[DONE]`` when ``stream_options.include_usage`` is sent),
+the async OCR job and the System One decision call, as recorded below. Everything
+else behind a key (embeddings, transcription, rerank, images, the upload route, a
+failed job) is as documented, not observed. The unauthenticated ``GET /v3/models``
+family was observed without a key.
 
 Findings that drive the code:
 
@@ -34,17 +37,23 @@ Findings that drive the code:
   ``/v3/expert-models/features/ocr/ocr.md`` and ``.../ocr-async.md``,
   ``GET /v3/info/ocr/ocr_async`` (the engines and their per-page USD prices, no key
   needed), the universal-ai OpenAPI reference and ``/v3/llms/file-upload.md``, all
-  read 2026-12-03. Not measured with an account key: the job and response shapes
-  are as documented.
+  read 2026-12-03. **Observed live 2026-12-03**: create answers ``processing`` with a
+  ``public_id`` (HTTP 200 or 202, both accepted), the poll answers ``success`` with
+  ``output {number_of_pages, pages, raw_text}`` and ``cost`` (0.0015 for one page at
+  $1.5 per 1,000), a bare https URL in ``input.file`` works, and a URL Eden AI cannot
+  fetch is refused at create time as ``{"detail": "Unable to access file URL (status
+  403)"}``. Not observed: the ``/v3/upload`` route and a ``fail`` job.
 * **Decisions are System One, so they map directly** (``decisions`` below, ADR
   0100). Eden AI's ``POST /v3/alpha/decisions`` takes TypeSafe's System One body
   (``state`` and a ``questions`` object of ``noul`` / ``choice`` / ``score``) and
-  answers ``{model, answers, usage: {input_tokens, output_tokens}, cost}``. The
+  answers ``{status, id, model, answers, usage: {input_tokens, output_tokens}, cost,
+  provider}`` (observed live 2026-12-03 on ``clef-flash``). The
   list is ``GET /v3/alpha/decisions/models``, shaped like the chat list. Source:
   ``/v3/llms/decisions.md`` (marked **alpha** by Eden AI), read 2026-12-03.
-* **Cost is not read.** Eden says every response carries a ``cost`` in USD, but
-  its OpenAPI schema defines no such field in a chat ``usage`` block and it was not
-  observed, so the gateway bills from the configured prices, as for Melious.
+* **Cost is not read.** A non-streamed chat response carries a top-level ``cost``
+  (USD; observed 2026-12-03), and OCR polls and decisions carry one too, but it is
+  Eden AI's figure including its own rounding and it is not in a chat ``usage``
+  block, so the gateway bills from the configured prices, as for Melious.
 """
 
 from __future__ import annotations

@@ -68,7 +68,7 @@ providers:
     notes:
       - Discovery offers pinned provider/model ids (cohere/command-a-03-2025), each priced exactly from its own rate in GET /v3/models (USD, per token, after Eden AI's discounts).
       - Bare names (gpt-5.6-sol) and ~ aliases let Eden AI choose the provider, so they are not offered by default. Give the catalogue URL ?routed=true (https://api.edenai.run/v3/models?routed=true) to list them too; each is then priced at the HIGHEST of its endpoints' rates, input, output and cache read separately, so the ledger never records less than Eden AI charges.
-      - Eden AI says each response carries its own cost (USD); the gateway bills from the configured prices and does not read it. Eden AI's checkout fee is billed by Eden AI and is not modelled by the gateway.
+      - Streamed chat usage arrives on the last chunk before [DONE] when stream_options.include_usage is sent (observed 2026-12-03). Non-streamed responses carry a top-level cost (USD); the gateway bills from the configured prices and does not read it. Eden AI's checkout fee is billed by Eden AI and is not modelled by the gateway.
     # No price hints: GET /v3/models lists each model's USD price per token and
     # discovery reads them from there (plugins/edenai.py), so there is no table
     # here to go stale.

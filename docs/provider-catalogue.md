@@ -326,17 +326,19 @@ plugin carries what is particular to it.
 Eden AI (`https://api.edenai.run/v3`) is a gateway to many model vendors. It is a
 vendor entry on the OpenAI-compatible protocol, like Melious: its provider type is
 the protocol, and the `edenai` plugin carries what is particular to it. Read from
-its documentation and its public model lists on 2026-12-03; **no Eden AI key was
-available, so nothing behind the key was observed** (no live chat, stream,
-embedding or transcription call, and `scripts/` has no live check for it).
+its documentation and its public model lists on 2026-12-03, and checked on the same
+day with the owner's short-lived key: streamed chat usage, the async OCR job and a
+decision call were observed live (below). **Not observed**: embeddings,
+transcription, rerank and images, the `/v3/upload` route, a failed OCR job; and
+`scripts/` has no live check for Eden AI.
 
 - **Shape.** Bearer auth. `POST /chat/completions`, `/embeddings` and
   `/audio/transcriptions` are OpenAI-shaped, `/images/generations` too (image
   models answer only there, never on chat), and `/rerank` is Cohere v2. Tools,
-  `response_format` and `stream_options` are accepted request fields, but the
-  documentation gives no streaming chunk example: whether usage arrives on the
-  last chunk when asked for is **unverified**. The gateway asks for it, as for
-  any OpenAI-compatible provider, and falls back to an estimate if none comes.
+  `response_format` and `stream_options` are accepted request fields. **Streamed usage
+  arrives** (observed 2026-12-03): a usage object on the last chunk before `[DONE]`
+  when the gateway asks for it with `stream_options.include_usage`, as it does for any
+  OpenAI-compatible provider.
 - **Model ids.** A bare name (`gpt-5.6-sol`, or an alias such as
   `~claude-sonnet-latest`) lets Eden AI choose the provider; `provider/model`
   (`cohere/command-a-03-2025`) pins one.
@@ -359,9 +361,9 @@ embedding or transcription call, and `scripts/` has no live check for it).
   only the features and input types every endpoint has, so the ledger never records
   less than Eden AI charges. A request that lands on a cheaper endpoint is therefore
   billed above Eden AI's charge: the safe direction.
-- **Billing.** From the configured prices. Eden AI says each response has a
-  `cost` in USD, but its schema defines none in a chat `usage` block, so it is
-  not read. Eden AI's checkout fee is billed by Eden AI and is not modelled by
+- **Billing.** From the configured prices. A non-streamed chat
+  response carries a top-level `cost` (USD; observed 2026-12-03), but it is not read:
+  it is Eden AI's own figure and not in the `usage` block the gateway reads. Eden AI's checkout fee is billed by Eden AI and is not modelled by
   the gateway.
 - **Region.** `various`: a router. Its own infrastructure is in the EU (AWS Paris)
   and the company is French, but the upstream decides where a request runs. Choose
@@ -377,8 +379,14 @@ embedding or transcription call, and `scripts/` has no live check for it).
 Read from Eden AI's documentation on 2026-12-03 (`/v3/expert-models/features/ocr/ocr.md`,
 `.../ocr-async.md`, `/v3/llms/file-upload.md`, `/v3/llms/decisions.md`, the
 universal-ai OpenAPI reference) and its key-less `GET /v3/info/ocr/ocr_async` and
-`GET /v3/alpha/decisions/models`. **Not observed with an account key**: the job and
-answer bodies are as documented.
+`GET /v3/alpha/decisions/models`, then **confirmed live on 2026-12-03** with the owner's
+short-lived key: an async OCR job (`amazon`, a bare https PDF URL, one page, create
+answered `processing` with a `public_id`, the poll `success` with
+`output {number_of_pages, pages, raw_text}` and `cost` 0.0015) and a `clef-flash`
+System One call (`usage {input_tokens: 210, output_tokens: 0}`). A URL Eden AI cannot
+fetch is refused at create time with `{"detail": "Unable to access file URL (status
+403)"}`. **Not observed**: the `/v3/upload` route used for `data:` URIs, a `fail` job,
+a job that outlasts the 120 s deadline.
 
 **OCR (`POST /v1/ocr`, ADR 0083).** Eden AI's OCR is its own shape
 (`POST /v3/universal-ai`, `input.file`, an answer of `text`), not Mistral's, so the
@@ -423,4 +431,5 @@ Billing is the configured input price on `usage.input_tokens` (Eden AI bills inp
 its own `cost` (USD) is not read. Discovery lists `GET /v3/alpha/decisions/models` as kind
 Decision with a USD-per-token price (`ovhcloud/clef-flash` at $0.04 per million input
 tokens); some listed models carry `mode: evaluation` and are not documented, so check one
-before relying on it.
+before relying on it. The model list on 2026-12-03: `mammoth-1`, `clef`, `clef-flash`,
+`jev-latest`, `jev-preview`, `metis`.

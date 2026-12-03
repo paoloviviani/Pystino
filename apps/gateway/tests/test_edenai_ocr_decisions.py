@@ -1,9 +1,10 @@
 """Eden AI OCR and decisions (follow-up to the provider entry).
 
-Fixtures are cut from what Eden AI documents or answered key-less on 2026-12-03
-(``GET /v3/info/ocr/ocr_async``, ``GET /v3/alpha/decisions/models``) and from the
-documented job envelope of ``/v3/universal-ai/async``. No call was made with an
-account key, so the job and answer bodies are as documented, not observed.
+Fixtures are cut from what Eden AI answered on 2026-12-03: key-less
+(``GET /v3/info/ocr/ocr_async``, ``GET /v3/alpha/decisions/models``) and, for the
+async OCR job envelope and the System One answer, to the owner's short-lived key
+(reported by the coordinator; ids and text replaced). The ``/v3/upload`` answer and a
+``fail`` job are as documented, not observed.
 
 What is pinned is what would otherwise be found on an invoice: pages are counted
 from Eden AI's own ``number_of_pages`` and billed per page, a decision is billed on
@@ -52,7 +53,7 @@ def job_done(**output: Any) -> dict[str, Any]:
     """The ``GET /v3/universal-ai/async/{id}`` envelope, finished."""
     return {
         "status": "success",
-        "cost": "0.0066",
+        "cost": 0.0015,
         "provider": "mistral",
         "feature": "ocr",
         "subfeature": "ocr_async",
@@ -75,8 +76,21 @@ class Eden:
         self.calls: list[tuple[str, str]] = []
         self.bodies: list[Any] = []
         self.polls: list[dict[str, Any]] = [THREE_PAGES]
+        # As observed live: processing, cost "0", null output and error. Eden AI
+        # answered 200 or 202 for the same call, so a test sets either.
+        self.create_status = 202
         self.create: Callable[[], httpx.Response] = lambda: httpx.Response(
-            202, json={"status": "processing", "public_id": JOB}
+            self.create_status,
+            json={
+                "status": "processing",
+                "cost": "0",
+                "provider": "amazon",
+                "feature": "ocr",
+                "subfeature": "ocr_async",
+                "output": None,
+                "error": None,
+                "public_id": JOB,
+            },
         )
         fake._responder = self.handle
 
@@ -174,6 +188,20 @@ class TestOcrRequest:
         assert eden.bodies == [{"model": ENGINE, "input": {"file": URL_DOC["document_url"]}}]
         assert eden.calls[0][0] == "POST" and eden.calls[0][1].endswith("/universal-ai/async")
         assert fake_upstream.headers[0]["authorization"].startswith("Bearer ")
+
+    @pytest.mark.parametrize("status", [200, 202])
+    async def test_a_job_created_with_200_or_202_is_polled(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        reader: ModelDef,
+        fake_upstream: FakeUpstream,
+        status: int,
+    ) -> None:
+        eden = Eden(fake_upstream)
+        eden.create_status = status
+        assert (await ocr(client, seeded)).status_code == 200
+        assert [m for m, _ in eden.calls].count("GET") == 1
 
     async def test_an_image_url_is_the_same_as_a_document_url(
         self,
@@ -351,6 +379,12 @@ class TestOcrErrors:
         ("status", "body", "message"),
         [
             (402, {"detail": "Insufficient credits"}, "Insufficient credits"),
+            # Observed live: a URL Eden AI cannot fetch, refused at create time.
+            (
+                400,
+                {"detail": "Unable to access file URL (status 403)"},
+                "Unable to access file URL (status 403)",
+            ),
             (
                 422,
                 {"detail": [{"loc": ["body", "input", "file"], "msg": "field required"}]},
@@ -510,7 +544,10 @@ STATE_BODY = {
     },
 }
 EDEN_ANSWER = {
-    "model": "jev-1.13.0",
+    "status": "success",
+    "id": "dec_0123456789",
+    "provider": "ovhcloud",
+    "model": "clef-flash",
     "answers": {
         "team": {
             "type": "choice",
