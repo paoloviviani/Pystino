@@ -8891,13 +8891,32 @@ export interface components {
         SearchRequest: {
             /** Backend */
             backend?: string | null;
+            /** Exclude Domains */
+            exclude_domains?: string[];
+            /** Freshness */
+            freshness?: ("day" | "week" | "month" | "year") | null;
+            /** Include Domains */
+            include_domains?: string[];
+            /**
+             * Include Text
+             * @default false
+             */
+            include_text?: boolean;
+            /** Language */
+            language?: string | null;
             /**
              * Max Results
              * @default 5
              */
             max_results?: number;
+            /** Model */
+            model?: string | null;
             /** Query */
             query: string;
+            /** Vendor */
+            vendor?: {
+                [key: string]: unknown;
+            };
         };
         /** SeenGroupImportResponse */
         SeenGroupImportResponse: {

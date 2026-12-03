@@ -244,6 +244,9 @@ class TestUnifiedFormSearch:
                 },
             ],
             "backend": "duckduckgo",
+            "model": "duckduckgo",
+            "usage": {"requests": 1},
+            "warnings": [],
         }
 
     async def test_one_search_is_one_count_with_no_cost(
@@ -286,7 +289,13 @@ class TestUnifiedFormSearch:
 
         response = await client.post("/v1/search", json={"query": "anything"}, headers=seeded.auth)
         assert response.status_code == 200, response.text
-        assert response.json() == {"results": [], "backend": "duckduckgo"}
+        assert response.json() == {
+            "results": [],
+            "backend": "duckduckgo",
+            "model": "duckduckgo",
+            "usage": {"requests": 1},
+            "warnings": [],
+        }
         record = await latest_record(session)
         assert record.own_search_requests == 1
         assert record.status is UsageStatus.COMPLETED
@@ -326,14 +335,18 @@ class TestUnifiedFormSearch:
         fake_upstream: FakeUpstream,
     ) -> None:
         """Summarised rather than verbatim — an HTML error cannot travel as
-        JSON — but the status is the vendor's own, and the count stays."""
+        JSON. The envelope maps a vendor 5xx to 502 and names the vendor's own
+        status; the count stays."""
         anchor = await add_duckduckgo(session, seeded)
         await set_policy(session, seeded.group.id, anchor)
         set_html(fake_upstream, "<html><body>error</body></html>", status=500)
 
         response = await client.post("/v1/search", json={"query": "anything"}, headers=seeded.auth)
-        assert response.status_code == 500, response.text
-        assert response.json() == {"error": {"message": "duckduckgo answered 500."}}
+        assert response.status_code == 502, response.text
+        error = response.json()["error"]
+        assert error["code"] == "backend_error"
+        assert error["backend"] == "duckduckgo"
+        assert error["vendor_status"] == 500
 
         record = await latest_record(session)
         assert record.own_search_requests == 1

@@ -502,8 +502,37 @@ class SearchRequest(BaseModel):
 
     query: str = Field(min_length=1, max_length=2000)
     #: A search backend by model name, among those the caller is granted.
-    #: Absent means the billing group's policy decides.
+    #: Absent means the billing group's policy decides. ``model`` is the
+    #: name ADR 0136 gives the field, for symmetry with every other ``/v1``
+    #: request; ``backend`` is the original spelling and keeps working. Sending
+    #: both with different values is a 400.
+    model: str | None = Field(default=None, min_length=1, max_length=200)
     backend: str | None = Field(default=None, min_length=1, max_length=200)
+    #: Ask for page text per result. Costs extra on some vendors (Exa), so the
+    #: ledger tier ``text`` records it. Off by default.
+    include_text: bool = False
+    #: A window back from now: a word, the same for every vendor.
+    freshness: Literal["day", "week", "month", "year"] | None = None
+    #: A language, as a BCP 47 tag. Few backends take one; those that do not
+    #: answer a warning, never a different language silently.
+    language: str | None = Field(default=None, min_length=2, max_length=35)
+    include_domains: list[str] = Field(default_factory=list, max_length=20)
+    exclude_domains: list[str] = Field(default_factory=list, max_length=20)
+    #: Fields only one backend understands (Eden's ``engine``, Exa's
+    #: ``category``). Unrecognised keys come back as warnings.
+    vendor: dict[str, Any] = Field(default_factory=dict, max_length=10)
+
+    @model_validator(mode="after")
+    def _one_backend_name(self) -> SearchRequest:
+        if self.model and self.backend and self.model != self.backend:
+            raise ValueError("send the backend as `model`; `backend` is its old spelling")
+        return self
+
+    @property
+    def backend_name(self) -> str | None:
+        """The backend the caller named, under whichever spelling."""
+        return self.model or self.backend
+
     #: How many results to ask for. Ten is the most a rendered answer can use,
     #: and Exa's per-result charge above ten is invisible to this ledger — a
     #: bound here rather than none because the number multiplies a vendor's
@@ -527,6 +556,10 @@ class SearchResultItem(BaseModel):
     title: str
     url: str
     snippet: str = ""
+    #: Absent, not empty, when the backend did not supply them (ADR 0136).
+    text: str | None = None
+    published_at: str | None = None
+    score: float | None = None
 
 
 class SearchResponse(BaseModel):
@@ -542,6 +575,14 @@ class SearchResponse(BaseModel):
 
     results: list[SearchResultItem] = Field(default_factory=list)
     backend: str
+    #: The model row (the backend as the caller names it), as ADR 0136 puts it.
+    model: str = ""
+    usage: dict[str, int] = Field(default_factory=lambda: {"requests": 1})
+    #: Every option the backend ignored or approximated; empty when none.
+    warnings: list[str] = Field(default_factory=list)
+    #: What the vendor said about how it served the search (engine, its own
+    #: reported cost). Informational, never billed from.
+    vendor: dict[str, Any] | None = None
 
 
 class ImageGenerationRequest(BaseModel):

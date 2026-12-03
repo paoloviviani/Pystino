@@ -12794,6 +12794,57 @@
             ],
             "title": "Backend"
           },
+          "exclude_domains": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Exclude Domains",
+            "type": "array"
+          },
+          "freshness": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "week",
+                  "month",
+                  "year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness"
+          },
+          "include_domains": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Include Domains",
+            "type": "array"
+          },
+          "include_text": {
+            "default": false,
+            "title": "Include Text",
+            "type": "boolean"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 35,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "max_results": {
             "default": 5,
             "maximum": 10.0,
@@ -12801,11 +12852,30 @@
             "title": "Max Results",
             "type": "integer"
           },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "query": {
             "maxLength": 2000,
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "vendor": {
+            "additionalProperties": true,
+            "maxProperties": 10,
+            "title": "Vendor",
+            "type": "object"
           }
         },
         "required": [

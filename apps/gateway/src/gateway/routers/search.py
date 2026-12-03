@@ -36,7 +36,14 @@ as a backend that does not exist: a 404, not a 403. A group with no policy
 cannot use this route at all — also a 404, with a message an administrator
 can act on rather than one the caller can route around.
 
-**It always runs at the vendor's default depth.** The unified body offers no
+**ADR 0136 widened the request** (page text, freshness, language, domain
+filters, a vendor field) and the answer (``model``, ``usage``, ``warnings``,
+optional ``text``/``published_at``/``score``), and vendor refusals now arrive
+as one error envelope (``plugins/search.py:vendor_error``). Each plugin
+translates what it can and reports the rest as a warning, never silently.
+Only page text is ever dearer, and it is the one tier the route records.
+
+**It runs at the vendor's default depth.** The unified body offers no
 tier, so the ledger records none — the honest state, matching the
 passthrough's ``tier=None``. A caller that needs Linkup ``deep`` or Exa
 ``deep-reasoning`` names the backend on the passthrough, where the tier is
@@ -84,6 +91,8 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -104,10 +113,18 @@ from gateway.deps import (
 from gateway.errors import BadRequestError, NotFoundError
 from gateway.models import ApiSurface, ModelDef, ModelKind
 from gateway.plugins import registry as plugin_registry
-from gateway.plugins.search import SearchPlugin
+from gateway.plugins.search import (
+    SearchPlugin,
+    SearchQuery,
+    SearchReading,
+    TranslatedSearch,
+    error_envelope,
+    unsupported_options,
+    vendor_error,
+)
 from gateway.routers import _metered
 from gateway.routers._metered import ResolvedModel
-from gateway.schemas import SearchRequest, SearchResponse
+from gateway.schemas import SearchRequest, SearchResponse, SearchResultItem
 
 logger = logging.getLogger(__name__)
 
@@ -185,14 +202,14 @@ async def unified_search(
 ) -> JSONResponse:
     request_id = _metered.request_id_for(request, settings)
 
-    if payload.backend is not None:
+    if payload.backend_name is not None:
         # A named backend, chosen by the caller's application (Cerea's admin
         # setting). It resolves through the passthrough's own access-checked
         # path, so it must be one this caller is granted: an ungranted or
         # unknown name is a 404 and is *not* retried against the policy — a
         # silent fallback would spend on a backend nobody asked for and hide a
         # stale setting from whoever has to fix it.
-        resolved, plugin = await _backend(payload.backend, principal, session)
+        resolved, plugin = await _backend(payload.backend_name, principal, session)
     else:
         # No name: the policy names the backend. None means the group cannot
         # use this route at all — a 404 with a message an administrator can act
@@ -252,9 +269,27 @@ async def unified_search(
     if isinstance(metered, JSONResponse):
         return metered
 
+    # The unified request as the plugin sees it, with the *redacted* query.
+    search_query = SearchQuery(
+        query=query,
+        max_results=payload.max_results,
+        include_text=payload.include_text,
+        freshness=payload.freshness,
+        language=payload.language,
+        include_domains=tuple(payload.include_domains),
+        exclude_domains=tuple(payload.exclude_domains),
+        vendor=payload.vendor,
+    )
+    form_capable = callable(getattr(plugin, "build_search_form", None)) and callable(
+        getattr(plugin, "read_search_results_text", None)
+    )
+    translated = _translate(plugin, search_query, form=form_capable)
+
     # Counted *before* the call, and never unwound — see the module docstring.
-    # No tier: the unified body offers none and the vendor runs its default.
-    metered.accounting.observe_own_search(1, backend=plugin.name, tier=None)
+    # The tier is set only when the translation asked the vendor for something
+    # it charges extra for (page text), so that call can be priced apart; it is
+    # otherwise none, the vendor's default depth.
+    metered.accounting.observe_own_search(1, backend=plugin.name, tier=translated.tier)
 
     # The backend's own credential, attached here and nowhere else: the caller
     # never sees a vendor key, and the gateway never forwards a caller body.
@@ -284,8 +319,8 @@ async def unified_search(
     # through the same never-redirecting client.
     build_form = getattr(plugin, "build_search_form", None)
     read_text = getattr(plugin, "read_search_results_text", None)
-    if callable(build_form) and callable(read_text):
-        form_body: dict[str, str] = build_form(query, payload.max_results)
+    if form_capable:
+        form_body: dict[str, str] = build_form(query, payload.max_results)  # type: ignore[misc]
         try:
             response = await upstream.post_form(
                 plugin.search_path,
@@ -297,15 +332,9 @@ async def unified_search(
             raise await metered.upstream_unreachable(exc) from exc
 
         if response.status_code >= 400:
-            # Summarised rather than verbatim: the vendor's error is HTML and
-            # cannot travel as JSON, so the answer names the backend and the
-            # status instead of inventing a vendor message.
-            form_error = f"{plugin.name} answered {response.status_code}."
-            return await metered.upstream_refused(
-                status_code=response.status_code,
-                message=form_error,
-                content={"error": {"message": form_error}},
-            )
+            # The vendor's error is HTML and cannot travel as JSON, so the
+            # envelope names the backend and the status instead.
+            return await _refused(metered, plugin, response, None)
 
         html = response.raw.decode("utf-8", errors="replace")
         is_challenge = getattr(plugin, "is_search_challenge", None)
@@ -322,52 +351,87 @@ async def unified_search(
             return await metered.upstream_refused(
                 status_code=502,
                 message=challenged,
-                content={"error": {"message": challenged}},
+                content=error_envelope(
+                    challenged, "backend_challenge", plugin.name, response.status_code
+                ),
                 upstream_status=response.status_code,
             )
 
-        answer = SearchResponse(
-            results=read_text(html, payload.max_results),
-            backend=plugin.name,
-        )
-        return JSONResponse(
-            status_code=200,
-            content=answer.model_dump(),
-            background=metered.completed_after_response(upstream_status=response.status_code),
-        )
+        reading = SearchReading(results=read_text(html, payload.max_results))  # type: ignore[misc]
+    else:
+        try:
+            response = await upstream.post_json(
+                plugin.search_path,
+                translated.body,
+                request_id=request_id,
+                extra_headers=call_headers or None,
+            )
+        except Exception as exc:
+            raise await metered.upstream_unreachable(exc) from exc
 
-    vendor_body = plugin.build_search_body(query, payload.max_results)
-    try:
-        response = await upstream.post_json(
-            plugin.search_path,
-            vendor_body,
-            request_id=request_id,
-            extra_headers=call_headers or None,
-        )
-    except Exception as exc:
-        raise await metered.upstream_unreachable(exc) from exc
+        if response.status_code >= 400:
+            return await _refused(metered, plugin, response, _metered.error_text(response.payload))
 
-    if response.status_code >= 400:
-        # The vendor's own error, verbatim rather than summarised, for the
-        # reason every other route does it: "insufficient credits" is more
-        # useful to whoever has to fix it than anything invented here.
-        return await metered.upstream_refused(
-            status_code=response.status_code,
-            message=_metered.error_text(response.payload),
-            content=response.payload,
+        read_search = getattr(plugin, "read_search", None)
+        reading = (
+            read_search(response.payload, search_query)
+            if callable(read_search)
+            else SearchReading(results=plugin.read_search_results(response.payload))
         )
 
     # Normalised, not verbatim: the caller asked in the gateway's shape and
     # gets the gateway's shape back, with the backend named because one
     # search never mixes backends and the ledger says the same.
+    usage = {"requests": 1}
+    if translated.tier == "text":
+        usage["text_results"] = sum(1 for r in reading.results if r.get("text"))
     answer = SearchResponse(
-        results=plugin.read_search_results(response.payload),
+        results=[SearchResultItem(**r) for r in reading.results],
         backend=plugin.name,
+        model=resolved.requested_name,
+        usage=usage,
+        warnings=[*translated.warnings, *reading.warnings],
+        vendor=reading.vendor or None,
     )
     return JSONResponse(
         status_code=200,
-        content=answer.model_dump(),
+        content=answer.model_dump(exclude_none=True),
         background=metered.completed_after_response(upstream_status=response.status_code),
+    )
+
+
+def _translate(plugin: SearchPlugin, query: SearchQuery, *, form: bool) -> TranslatedSearch:
+    """The plugin's own translation, or the old three-field one with every
+    other option reported as ignored (a third-party plugin that predates
+    ADR 0136, and the form backend)."""
+    translate = getattr(plugin, "translate_search", None)
+    if callable(translate) and not form:
+        result = translate(query, datetime.now(UTC))
+        assert isinstance(result, TranslatedSearch)
+        return result
+    warnings = unsupported_options(query, supported=frozenset())
+    warnings.extend(
+        f"vendor field {key!r} is not recognised by {plugin.name} and was ignored."
+        for key in sorted(query.vendor)
+    )
+    body = {} if form else plugin.build_search_body(query.query, query.max_results)
+    return TranslatedSearch(body=body, warnings=warnings)
+
+
+async def _refused(
+    metered: _metered.Metered, plugin: SearchPlugin, response: Any, message: str | None
+) -> JSONResponse:
+    """A vendor refusal as the gateway's error envelope (ADR 0136).
+
+    The ledger keeps what the vendor actually answered in ``upstream_status``;
+    the caller gets the status that says whose problem it is.
+    """
+    status, content = vendor_error(plugin.name, response.status_code, message, response.headers)
+    return await metered.upstream_refused(
+        status_code=status,
+        message=message or content["error"]["message"],
+        content=content,
+        upstream_status=response.status_code,
     )
 
 

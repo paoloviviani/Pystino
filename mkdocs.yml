@@ -20,6 +20,10 @@ copyright: Copyright &copy; Paolo Viviani — <a href="https://github.com/paolov
 
 strict: true
 
+# Draft ADRs live in docs/dev for review; they are not part of the site.
+exclude_docs: |
+  dev/
+
 theme:
   name: material
   # Self-contained: Inter is served from docs/stylesheets/fonts (see brand.css),
@@ -96,6 +100,7 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - Gateway: gateway.md
+  - Web search: search.md
   - Accounting and quotas: accounting-and-quotas.md
   - Billing groups: billing-groups.md
   - Model aliases: model-aliases.md
