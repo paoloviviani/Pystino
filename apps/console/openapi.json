@@ -5805,6 +5805,49 @@
         "title": "MessagesRequest",
         "type": "object"
       },
+      "ModelAdminPage": {
+        "description": "A page of models, plus per-kind counts over everything the filters match.\n\n`counts` honours `q`, `provider_id` and `local` but not `kind` or `status`:\nthe tabs of a screen must show every kind's number while one kind is\nselected. Search tiers and internal providers are not counted, since the\ncatalogue screen does not show them.",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModelKindCount"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ModelAdminResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "counts"
+        ],
+        "title": "ModelAdminPage",
+        "type": "object"
+      },
       "ModelAdminResponse": {
         "properties": {
           "aliases_pointing_here": {
@@ -6449,6 +6492,40 @@
           "warnings"
         ],
         "title": "ModelImportResult",
+        "type": "object"
+      },
+      "ModelKind": {
+        "description": "What a model does, and therefore which route may use it.\n\nImported from the provider catalogue where it says so — Cortecs reports it in\n`output_modalities` (ADR 0028). Asking the chat route for an embedding model\nis refused here rather than forwarded to fail upstream with a\nprovider-specific error nobody can act on.",
+        "enum": [
+          "chat",
+          "embedding",
+          "image",
+          "ocr",
+          "transcription",
+          "search",
+          "decision",
+          "rerank"
+        ],
+        "title": "ModelKind",
+        "type": "string"
+      },
+      "ModelKindCount": {
+        "description": "One kind's figures for the tabs of the Models screen.",
+        "properties": {
+          "needs_price": {
+            "title": "Needs Price",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "needs_price"
+        ],
+        "title": "ModelKindCount",
         "type": "object"
       },
       "ModelList": {
@@ -8018,40 +8095,6 @@
           "offset"
         ],
         "title": "Page[LimitRuleResponse]",
-        "type": "object"
-      },
-      "Page_ModelAdminResponse_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ModelAdminResponse"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "minimum": 1.0,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "minimum": 0.0,
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "minimum": 0.0,
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[ModelAdminResponse]",
         "type": "object"
       },
       "Page_MyLimitResponse_": {
@@ -17035,7 +17078,7 @@
     },
     "/api/admin/models": {
       "get": {
-        "description": "Every model, including inactive ones — an operator needs to see those.\n\n``q`` matches the model's own name or the upstream one it maps to. It is a\nsubstring match, deliberately: an operator looking for a model half-knows\nits name, and a prefix match on a catalogue full of\n``meta-llama/Llama-3.3-70B-Instruct`` finds nothing.\n\n**Aliases are not here** (ADR 0101, decision 8): they have no provider, no\nupstream model and no price, so every column this screen renders would be\neither empty or wrong, and an operator editing \"the model\" needs the row\nthat actually reaches a provider. They have their own tab.",
+        "description": "Every model, including inactive ones — an operator needs to see those.\n\n``q`` matches the model's own name or the upstream one it maps to. It is a\nsubstring match, deliberately: an operator looking for a model half-knows\nits name, and a prefix match on a catalogue full of\n``meta-llama/Llama-3.3-70B-Instruct`` finds nothing.\n\n``kind``, ``status`` (``active``, ``needs_price``, ``provider_off``,\n``inactive``; the rules are `gateway.model_status`) and ``local`` (models\nof a self-hosted provider) narrow the list. ``catalogue=true`` leaves out\nwhat the Models screen does not show (search tiers, the deployment's own\ninternal rows) and orders by provider then name, so a screen that groups by\nprovider gets each group contiguous across pages. Status and\nself-hosting are not columns (a price is chosen by date, self-hosting is\nwhat the provider's plugin says), so these are worked out per row here\nrather than in SQL; a catalogue is hundreds of rows, not millions.\n\n``counts`` is, per kind, the number of models and how many of them need a\nprice, over everything ``q``, ``provider_id``, ``include_inactive`` and\n``local`` match — and not ``kind`` or ``status``, so the tabs of a screen\nkeep showing every kind's number while one is selected.\n\n**Aliases are not here** (ADR 0101, decision 8): they have no provider, no\nupstream model and no price, so every column this screen renders would be\neither empty or wrong, and an operator editing \"the model\" needs the row\nthat actually reaches a provider. They have their own tab.",
         "operationId": "list_models_api_admin_models_get",
         "parameters": [
           {
@@ -17076,6 +17119,70 @@
             }
           },
           {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModelKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "active",
+                    "needs_price",
+                    "provider_off",
+                    "inactive"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "local",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local"
+            }
+          },
+          {
+            "in": "query",
+            "name": "catalogue",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Catalogue",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Rows to return, at most 200.",
             "in": "query",
             "name": "limit",
@@ -17108,7 +17215,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ModelAdminResponse_"
+                  "$ref": "#/components/schemas/ModelAdminPage"
                 }
               }
             },
@@ -21212,7 +21319,7 @@
     },
     "/api/me/models": {
       "get": {
-        "description": "Every model, including inactive ones — an operator needs to see those.\n\n``q`` matches the model's own name or the upstream one it maps to. It is a\nsubstring match, deliberately: an operator looking for a model half-knows\nits name, and a prefix match on a catalogue full of\n``meta-llama/Llama-3.3-70B-Instruct`` finds nothing.\n\n**Aliases are not here** (ADR 0101, decision 8): they have no provider, no\nupstream model and no price, so every column this screen renders would be\neither empty or wrong, and an operator editing \"the model\" needs the row\nthat actually reaches a provider. They have their own tab.",
+        "description": "Every model, including inactive ones — an operator needs to see those.\n\n``q`` matches the model's own name or the upstream one it maps to. It is a\nsubstring match, deliberately: an operator looking for a model half-knows\nits name, and a prefix match on a catalogue full of\n``meta-llama/Llama-3.3-70B-Instruct`` finds nothing.\n\n``kind``, ``status`` (``active``, ``needs_price``, ``provider_off``,\n``inactive``; the rules are `gateway.model_status`) and ``local`` (models\nof a self-hosted provider) narrow the list. ``catalogue=true`` leaves out\nwhat the Models screen does not show (search tiers, the deployment's own\ninternal rows) and orders by provider then name, so a screen that groups by\nprovider gets each group contiguous across pages. Status and\nself-hosting are not columns (a price is chosen by date, self-hosting is\nwhat the provider's plugin says), so these are worked out per row here\nrather than in SQL; a catalogue is hundreds of rows, not millions.\n\n``counts`` is, per kind, the number of models and how many of them need a\nprice, over everything ``q``, ``provider_id``, ``include_inactive`` and\n``local`` match — and not ``kind`` or ``status``, so the tabs of a screen\nkeep showing every kind's number while one is selected.\n\n**Aliases are not here** (ADR 0101, decision 8): they have no provider, no\nupstream model and no price, so every column this screen renders would be\neither empty or wrong, and an operator editing \"the model\" needs the row\nthat actually reaches a provider. They have their own tab.",
         "operationId": "list_models_api_me_models_get",
         "parameters": [
           {
@@ -21253,6 +21360,70 @@
             }
           },
           {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModelKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "active",
+                    "needs_price",
+                    "provider_off",
+                    "inactive"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "local",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local"
+            }
+          },
+          {
+            "in": "query",
+            "name": "catalogue",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Catalogue",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Rows to return, at most 200.",
             "in": "query",
             "name": "limit",
@@ -21285,7 +21456,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ModelAdminResponse_"
+                  "$ref": "#/components/schemas/ModelAdminPage"
                 }
               }
             },

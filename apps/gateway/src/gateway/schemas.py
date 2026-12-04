@@ -1558,6 +1558,26 @@ class ModelAdminResponse(ResponseModel):
 # -- aliases (ADR 0101) ------------------------------------------------------
 
 
+class ModelKindCount(ResponseModel):
+    """One kind's figures for the tabs of the Models screen."""
+
+    total: int
+    #: Models whose status is `needs_price` (see `gateway.model_status`).
+    needs_price: int
+
+
+class ModelAdminPage(Page[ModelAdminResponse]):
+    """A page of models, plus per-kind counts over everything the filters match.
+
+    `counts` honours `q`, `provider_id` and `local` but not `kind` or `status`:
+    the tabs of a screen must show every kind's number while one kind is
+    selected. Search tiers and internal providers are not counted, since the
+    catalogue screen does not show them.
+    """
+
+    counts: dict[str, ModelKindCount]
+
+
 class AliasTargetResponse(ResponseModel):
     """A model an alias may be served by, as the admin surface shows it.
 

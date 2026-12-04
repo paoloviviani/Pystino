@@ -135,6 +135,7 @@ from gateway.merge import (
     disable_dropped_bundled_login,
     merge_users,
 )
+from gateway.model_status import ModelStatus, model_status
 from gateway.models import (
     ApiKey,
     Base,
@@ -267,11 +268,13 @@ from gateway.schemas import (
     MergePreviewResponse,
     MergeRequest,
     MergeResponse,
+    ModelAdminPage,
     ModelAdminResponse,
     ModelCreateRequest,
     ModelImportRequest,
     ModelImportResponse,
     ModelImportResult,
+    ModelKindCount,
     ModelProbeProposal,
     ModelProbeResponse,
     ModelUpdateRequest,
@@ -1334,8 +1337,8 @@ async def test_provider(
 # -- models -----------------------------------------------------------------
 
 
-@router.get("/models", response_model=Page[ModelAdminResponse])
-@me_router.get("/models", response_model=Page[ModelAdminResponse])
+@router.get("/models", response_model=ModelAdminPage)
+@me_router.get("/models", response_model=ModelAdminPage)
 async def list_models(
     scope: CatalogueScopeDep,
     session: SessionDep,
@@ -1343,13 +1346,32 @@ async def list_models(
     include_inactive: bool = True,
     q: str = "",
     provider_id: uuid.UUID | None = None,
-) -> Page[ModelAdminResponse]:
+    kind: ModelKind | None = None,
+    status: ModelStatus | None = None,
+    local: bool | None = None,
+    catalogue: bool = False,
+) -> ModelAdminPage:
     """Every model, including inactive ones — an operator needs to see those.
 
     ``q`` matches the model's own name or the upstream one it maps to. It is a
     substring match, deliberately: an operator looking for a model half-knows
     its name, and a prefix match on a catalogue full of
     ``meta-llama/Llama-3.3-70B-Instruct`` finds nothing.
+
+    ``kind``, ``status`` (``active``, ``needs_price``, ``provider_off``,
+    ``inactive``; the rules are `gateway.model_status`) and ``local`` (models
+    of a self-hosted provider) narrow the list. ``catalogue=true`` leaves out
+    what the Models screen does not show (search tiers, the deployment's own
+    internal rows) and orders by provider then name, so a screen that groups by
+    provider gets each group contiguous across pages. Status and
+    self-hosting are not columns (a price is chosen by date, self-hosting is
+    what the provider's plugin says), so these are worked out per row here
+    rather than in SQL; a catalogue is hundreds of rows, not millions.
+
+    ``counts`` is, per kind, the number of models and how many of them need a
+    price, over everything ``q``, ``provider_id``, ``include_inactive`` and
+    ``local`` match — and not ``kind`` or ``status``, so the tabs of a screen
+    keep showing every kind's number while one is selected.
 
     **Aliases are not here** (ADR 0101, decision 8): they have no provider, no
     upstream model and no price, so every column this screen renders would be
@@ -1369,19 +1391,62 @@ async def list_models(
     if needle := q.strip():
         stmt = stmt.where(_matches(needle, ModelDef.name, ModelDef.upstream_model))
 
-    total = await count_of(session, stmt)
-    models = (await session.execute(page.apply(stmt))).scalars().all()
-    ids = [model.id for model in models]
+    rows: list[tuple[ModelDef, ModelStatus, bool]] = []
+    for model in (await session.execute(stmt)).scalars().all():
+        assert model.provider is not None, "guaranteed by ck_models_alias_or_served"
+        hosted = _plugin_is_self_hosted(model.provider.plugin)
+        if local is not None and hosted != local:
+            continue
+        rows.append(
+            (
+                model,
+                model_status(
+                    kind=model.kind,
+                    price=select_price(list(model.prices)),
+                    is_active=model.is_active,
+                    provider_is_active=model.provider.is_active,
+                    self_hosted=hosted,
+                ),
+                hosted,
+            )
+        )
+
+    def shown(model: ModelDef) -> bool:
+        assert model.provider is not None
+        return model.kind is not ModelKind.SEARCH and model.provider.kind.value != "internal"
+
+    counts: dict[str, ModelKindCount] = {}
+    for model, state, _ in rows:
+        if not shown(model):
+            continue
+        entry = counts.setdefault(model.kind.value, ModelKindCount(total=0, needs_price=0))
+        entry.total += 1
+        entry.needs_price += state == "needs_price"
+
+    chosen = [
+        row
+        for row in rows
+        if (kind is None or row[0].kind is kind)
+        and (status is None or row[1] == status)
+        and (not catalogue or shown(row[0]))
+    ]
+    if catalogue:
+        chosen.sort(key=lambda row: (row[0].provider.name.lower(), row[0].name))  # type: ignore[union-attr]
+    window = chosen[page.offset : page.offset + page.limit]
+    ids = [model.id for model, _, _ in window]
     grants = await _grants_by_model(session, ids)
     user_grants = await _user_grants_by_model(session, ids)
-    return page.page(
-        [
+    return ModelAdminPage(
+        items=[
             _model_response(
                 model, sorted(grants.get(model.id, [])), sorted(user_grants.get(model.id, []))
             )
-            for model in models
+            for model, _, _ in window
         ],
-        total,
+        total=len(chosen),
+        limit=page.limit,
+        offset=page.offset,
+        counts=counts,
     )
 
 

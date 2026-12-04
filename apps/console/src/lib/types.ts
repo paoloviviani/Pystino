@@ -98,6 +98,11 @@ export type AdminModel = Narrow<
   }
 >;
 
+/** A page of models with the per-kind counts the Models tabs show. */
+export type AdminModelPage = Omit<Schemas["ModelAdminPage"], "items"> & {
+  items: AdminModel[];
+};
+
 /** Which alias, and under what name — enough to link to it and to say whether
  *  it is switched on. Not the whole alias response: a model page showing twenty
  *  pointing aliases needs their names, not each one's visibility summary. */

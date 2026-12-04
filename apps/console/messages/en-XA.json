@@ -858,16 +858,7 @@
   "admin_providers.field.name_hint.edit": "[Ĺéťťéŕś, ďíǧíťś, ďóť, ďáśȟ áńď úńďéŕśćóŕé. Ŕéńáḿíńǧ íś śáƒé; íť ćȟáńǧéś óŵńéď_ƀý óń ťȟíś þŕóǚíďéŕ'ś /ǚ1/ḿóďéľś ćáŕďś.]",
   "admin_providers.field.prefix": "[Ḿóďéľ ńáḿé þŕéƒíẋ]",
   "admin_providers.field.prefix_placeholder": "[ńóńé]",
-  "admin_providers.field.prefix_hint": [
-    {
-      "declarations": [
-        "input example"
-      ],
-      "match": {
-        "*": "[Þŕéþéńďéď ťó éǚéŕý ḿóďéľ ťȟíś þŕóǚíďéŕ ćóńťŕíƀúťéś — ťŵó ǚéńďóŕś ƀóťȟ śéľľíńǧ á \"ďééþ\" ƀéćóḿé \"{example}ďééþ\" áńď á śéćóńď ǚéńďóŕ'ś. Śáǚíńǧ áľśó ŕéńáḿéś ťȟé ḿóďéľś áľŕéáďý ȟéŕé.]"
-      }
-    }
-  ],
+  "admin_providers.field.prefix_hint": "[Úśéď éẋáćťľý áś ťýþéď; éńď íť ŵíťȟ - óŕ / ťó śéþáŕáťé.]",
   "admin_providers.field.type": "[Ťýþé]",
   "admin_providers.type.openai": "[ÓþéńÁÍ-ćóḿþáťíƀľé]",
   "admin_providers.type.anthropic": "[Áńťȟŕóþíć]",
@@ -1956,55 +1947,20 @@
   ],
   "model_detail.access.revoke_note": "[Ŕéǚóķíńǧ ťáķéś éƒƒéćť óń ťȟé ńéẋť ŕéǫúéśť.]",
   "admin_models.section.chat": "[Ćȟáť]",
-  "admin_models.section.chat_description": "[/ǚ1/ćȟáť/ćóḿþľéťíóńś, /ǚ1/ŕéśþóńśéś áńď /ǚ1/ḿéśśáǧéś.]",
-  "admin_models.section.embedding": "[Éḿƀéďďíńǧ]",
-  "admin_models.section.embedding_description": "[/ǚ1/éḿƀéďďíńǧś. Þŕíćéď þéŕ ťóķéń, áńď ťȟéý ǧéńéŕáťé ńóńé.]",
+  "admin_models.section.embedding": "[Éḿƀéďďíńǧś]",
   "admin_models.section.rerank": "[Ŕéŕáńķ]",
-  "admin_models.section.rerank_description": "[/ǚ1/ŕéŕáńķ. Śćóŕé ďóćúḿéńťś áǧáíńśť á ǫúéŕý. Þŕíćéď þéŕ íńþúť ťóķéń, áńď ťȟéý ǧéńéŕáťé ńóńé.]",
-  "admin_models.section.ocr": "[Ďóćúḿéńť éẋťŕáćťíóń]",
-  "admin_models.section.ocr_description": "[/ǚ1/óćŕ. Þŕíćéď þéŕ þáǧé ŕáťȟéŕ ťȟáń þéŕ ťóķéń.]",
-  "admin_models.section.decision": "[Ďéćíśíóń]",
-  "admin_models.section.decision_description": "[/ǚ1/ďéćíśíóńś áńď /ǚ1/śýśťéḿóńé. Ťýþéď ǫúéśťíóńś áńśŵéŕéď ŵíťȟ þŕóƀáƀíľíťíéś, þŕíćéď þéŕ íńþúť ťóķéń. Ńééďś á þŕóǚíďéŕ ťýþé ťȟáť śúþþóŕťś ťȟéḿ.]",
-  "admin_models.section.image": "[Íḿáǧé]",
-  "admin_models.section.image_description": "[/ǚ1/íḿáǧéś/ǧéńéŕáťíóńś. Óƒťéń þŕíćéď þéŕ íḿáǧé.]",
+  "admin_models.section.ocr": "[ÓĆŔ]",
+  "admin_models.section.decision": "[Ďéćíśíóńś]",
+  "admin_models.section.image": "[Íḿáǧéś]",
   "admin_models.section.transcription": "[Ťŕáńśćŕíþťíóń]",
-  "admin_models.section.transcription_description": "[/ǚ1/áúďíó/ťŕáńśćŕíþťíóńś. Þŕíćéď þéŕ ḿíńúťé óƒ áúďíó ŕáťȟéŕ ťȟáń þéŕ ťóķéń.]",
   "admin_models.section.other": "[Óťȟéŕ]",
   "admin_models.section.caption": "[{section} ḿóďéľś, ťȟéíŕ ćúŕŕéńť þŕíćé áńď ŵȟó ḿáý úśé ťȟéḿ.]",
   "admin_models.column.model": "[Ḿóďéľ]",
   "admin_models.column.capabilities": "[Ćáþáƀíľíťíéś]",
-  "admin_models.column.provider": "[Þŕóǚíďéŕ]",
-  "admin_models.badge.provider_off": "[Þŕóǚíďéŕ óƒƒ]",
-  "admin_models.column.price": "[Þŕíćé / Ḿťóķ]",
-  "admin_models.price.in": [
-    {
-      "declarations": [
-        "input rate"
-      ],
-      "match": {
-        "*": "[{rate} íń]"
-      }
-    }
-  ],
-  "admin_models.price.out": [
-    {
-      "declarations": [
-        "input rate"
-      ],
-      "match": {
-        "*": "[{rate} óúť]"
-      }
-    }
-  ],
   "admin_models.badge.no_price": "[Ńó þŕíćé]",
-  "admin_models.badge.image_free": "[Úńþŕíćéď (ƒŕéé)]",
-  "admin_models.price.per_image": "[{rate} þéŕ íḿáǧé]",
   "admin_models.column.access": "[Áććéśś]",
   "admin_models.access.nobody": "[ńóƀóďý]",
   "admin_models.column.status": "[Śťáťúś]",
-  "admin_models.badge.active": "[Áćťíǚé]",
-  "admin_models.badge.inactive": "[Íńáćťíǚé]",
-  "admin_models.badge.public": "[Þúƀľíć]",
   "admin_models.action.edit": "[Éďíť]",
   "admin_models.action.deactivate": "[Ďéáćťíǚáťé]",
   "admin_models.action.activate": "[Áćťíǚáťé]",
@@ -2013,8 +1969,8 @@
   "admin_models.toast.update_failed": "[Ćóúľď ńóť úþďáťé ťȟé ḿóďéľ]",
   "admin_models.title": "[Ḿóďéľś]",
   "admin_models.subtitle": "[Áń áľľóŵľíśť: á ḿóďéľ íś íńǚíśíƀľé ťó ćáľľéŕś úńťíľ á ǧŕóúþ íś ǧŕáńťéď íť.]",
-  "admin_models.discover": "[Ďíśćóǚéŕ]",
-  "admin_models.add_model": "[Áďď ḿóďéľ]",
+  "admin_models.discover": "[Ďíśćóǚéŕ ƒŕóḿ þŕóǚíďéŕś]",
+  "admin_models.add_model": "[Áďď ḿóďéľ ḿáńúáľľý]",
   "admin_models.load_error.update": "[Ćóúľď ńóť úþďáťé ťȟé ḿóďéľ]",
   "admin_models.load_error.delete": "[Ćóúľď ńóť ďéľéťé ťȟé ḿóďéľ]",
   "admin_models.unknown_error": "[Úńķńóŵń éŕŕóŕ.]",
@@ -3594,5 +3550,128 @@
   "model_detail.probe.nothing_to_add": "[Ńóťȟíńǧ ťó áďď: ťȟé ǚáľúéś ýóú śéť áŕé ķéþť.]",
   "model_detail.describe.default_effort": "[Ďéƒáúľť ŕéáśóńíńǧ éƒƒóŕť]",
   "model_detail.describe.default_effort_hint": "[Áþþľíéď ƀý ťȟé ǧáťéŵáý ŵȟéń á ŕéǫúéśť ńáḿéś ńó ŕéáśóńíńǧ éƒƒóŕť; á ŕéǫúéśť'ś óŵń ćȟóíćé áľŵáýś ŵíńś. Áľśó śȟóŵń óń /ǚ1/ḿóďéľś.]",
-  "model_detail.describe.effort_none": "[Ńó ďéƒáúľť]"
+  "model_detail.describe.effort_none": "[Ńó ďéƒáúľť]",
+  "admin_models.endpoint.chat": "[/ǚ1/ćȟáť/ćóḿþľéťíóńś · /ǚ1/ŕéśþóńśéś · /ǚ1/ḿéśśáǧéś]",
+  "admin_models.endpoint.embedding": "[/ǚ1/éḿƀéďďíńǧś]",
+  "admin_models.endpoint.rerank": "[/ǚ1/ŕéŕáńķ]",
+  "admin_models.endpoint.ocr": "[/ǚ1/óćŕ]",
+  "admin_models.endpoint.transcription": "[/ǚ1/áúďíó/ťŕáńśćŕíþťíóńś]",
+  "admin_models.endpoint.decision": "[/ǚ1/ďéćíśíóńś · /ǚ1/śýśťéḿóńé]",
+  "admin_models.endpoint.image": "[/ǚ1/íḿáǧéś/ǧéńéŕáťíóńś]",
+  "admin_models.tabs_label": "[Ķíńďś óƒ ḿóďéľ]",
+  "admin_models.tab.need_price": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ńééďś á þŕíćé]",
+        "countPlural=other": "[{n} ńééď á þŕíćé]"
+      }
+    }
+  ],
+  "admin_models.column.price_in": "[Íń / Ḿťóķ]",
+  "admin_models.column.price_out": "[Óúť / Ḿťóķ]",
+  "admin_models.column.price_mtok": "[Þŕíćé / Ḿťóķ]",
+  "admin_models.column.price_minute": "[Þéŕ ḿíńúťé]",
+  "admin_models.column.price_page": "[Þéŕ þáǧé]",
+  "admin_models.column.price_image": "[Þéŕ íḿáǧé]",
+  "admin_models.column.actions": "[Áćťíóńś]",
+  "admin_models.price.free_self_hosted": "[Ƒŕéé (śéľƒ-ȟóśťéď)]",
+  "admin_models.status.active": "[Áćťíǚé]",
+  "admin_models.status.needs_price": "[Ńééďś á þŕíćé]",
+  "admin_models.status.provider_off": "[Þŕóǚíďéŕ óƒƒ]",
+  "admin_models.status.inactive": "[Íńáćťíǚé]",
+  "admin_models.status.active_reason": "[Śéŕǚéď: śŵíťćȟéď óń, íťś þŕóǚíďéŕ íś óń áńď íť ȟáś á þŕíćé.]",
+  "admin_models.status.needs_price_reason": "[Ńó þŕíćé ƒóŕ ťȟíś ķíńď óƒ ḿóďéľ ýéť: ŕéǫúéśťś ŵóúľď ƀé ŕéćóŕďéď áť źéŕó ćóśť. Śéť óńé óń íťś þáǧé.]",
+  "admin_models.status.provider_off_reason": "[Íťś þŕóǚíďéŕ íś śŵíťćȟéď óƒƒ, śó ńóťȟíńǧ ŕéáćȟéś íť.]",
+  "admin_models.status.inactive_reason": "[Śŵíťćȟéď óƒƒ: ńóť óƒƒéŕéď ťó áńýóńé.]",
+  "admin_models.access.public": "[Þúƀľíć]",
+  "admin_models.access.groups": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ǧŕóúþ]",
+        "countPlural=other": "[{n} ǧŕóúþś]"
+      }
+    }
+  ],
+  "admin_models.access.users": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} úśéŕ]",
+        "countPlural=other": "[{n} úśéŕś]"
+      }
+    }
+  ],
+  "admin_models.tag.local": "[ľóćáľ]",
+  "admin_models.tag.eu": "[ÉÚ]",
+  "admin_models.tag.router": "[ŕóúťéŕ]",
+  "admin_models.group.count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ḿóďéľ]",
+        "countPlural=other": "[{n} ḿóďéľś]"
+      }
+    }
+  ],
+  "admin_models.group.aliases": "[Áľíáśéś]",
+  "admin_models.alias_line": "[áľíáś → {target} ({provider})]",
+  "admin_models.alias_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[+{n} ḿóŕé ťáŕǧéť]",
+        "countPlural=other": "[+{n} ḿóŕé ťáŕǧéťś]"
+      }
+    }
+  ],
+  "admin_models.cap.image": "[Ŕéáďś íḿáǧéś]",
+  "admin_models.cap.audio": "[Ȟéáŕś áúďíó]",
+  "admin_models.cap.tools": "[Ťóóľś]",
+  "admin_models.cap.reasoning": "[Ŕéáśóńíńǧ]",
+  "admin_models.cap.json_mode": "[ĴŚÓŃ ḿóďé]",
+  "admin_models.filter.provider": "[Þŕóǚíďéŕ]",
+  "admin_models.filter.provider_all": "[Áľľ þŕóǚíďéŕś]",
+  "admin_models.filter.status": "[Śťáťúś]",
+  "admin_models.filter.status_any": "[Áńý śťáťúś]",
+  "admin_models.filter.local_only": "[Ĺóćáľ óńľý]",
+  "admin_models.empty_filtered": "[Ńó ḿóďéľ ḿáťćȟéś ťȟéśé ƒíľťéŕś.]",
+  "admin_providers.field.prefix_rename": "[Śáǚíńǧ áľśó ŕéńáḿéś ťȟé ḿóďéľś áľŕéáďý ȟéŕé.]",
+  "admin_providers.field.prefix_preview": "[Á ḿóďéľ ńáḿéď {sample} ȟéŕé ƀéćóḿéś {name}]"
 }

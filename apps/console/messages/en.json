@@ -858,16 +858,7 @@
   "admin_providers.field.name_hint.edit": "Letters, digits, dot, dash and underscore. Renaming is safe; it changes owned_by on this provider's /v1/models cards.",
   "admin_providers.field.prefix": "Model name prefix",
   "admin_providers.field.prefix_placeholder": "none",
-  "admin_providers.field.prefix_hint": [
-    {
-      "declarations": [
-        "input example"
-      ],
-      "match": {
-        "*": "Prepended to every model this provider contributes — two vendors both selling a \"deep\" become \"{example}deep\" and a second vendor's. Saving also renames the models already here."
-      }
-    }
-  ],
+  "admin_providers.field.prefix_hint": "Used exactly as typed; end it with - or / to separate.",
   "admin_providers.field.type": "Type",
   "admin_providers.type.openai": "OpenAI-compatible",
   "admin_providers.type.anthropic": "Anthropic",
@@ -1956,55 +1947,20 @@
   ],
   "model_detail.access.revoke_note": "Revoking takes effect on the next request.",
   "admin_models.section.chat": "Chat",
-  "admin_models.section.chat_description": "/v1/chat/completions, /v1/responses and /v1/messages.",
-  "admin_models.section.embedding": "Embedding",
-  "admin_models.section.embedding_description": "/v1/embeddings. Priced per token, and they generate none.",
+  "admin_models.section.embedding": "Embeddings",
   "admin_models.section.rerank": "Rerank",
-  "admin_models.section.rerank_description": "/v1/rerank. Score documents against a query. Priced per input token, and they generate none.",
-  "admin_models.section.ocr": "Document extraction",
-  "admin_models.section.ocr_description": "/v1/ocr. Priced per page rather than per token.",
-  "admin_models.section.decision": "Decision",
-  "admin_models.section.decision_description": "/v1/decisions and /v1/systemone. Typed questions answered with probabilities, priced per input token. Needs a provider type that supports them.",
-  "admin_models.section.image": "Image",
-  "admin_models.section.image_description": "/v1/images/generations. Often priced per image.",
+  "admin_models.section.ocr": "OCR",
+  "admin_models.section.decision": "Decisions",
+  "admin_models.section.image": "Images",
   "admin_models.section.transcription": "Transcription",
-  "admin_models.section.transcription_description": "/v1/audio/transcriptions. Priced per minute of audio rather than per token.",
   "admin_models.section.other": "Other",
   "admin_models.section.caption": "{section} models, their current price and who may use them.",
   "admin_models.column.model": "Model",
   "admin_models.column.capabilities": "Capabilities",
-  "admin_models.column.provider": "Provider",
-  "admin_models.badge.provider_off": "Provider off",
-  "admin_models.column.price": "Price / Mtok",
-  "admin_models.price.in": [
-    {
-      "declarations": [
-        "input rate"
-      ],
-      "match": {
-        "*": "{rate} in"
-      }
-    }
-  ],
-  "admin_models.price.out": [
-    {
-      "declarations": [
-        "input rate"
-      ],
-      "match": {
-        "*": "{rate} out"
-      }
-    }
-  ],
   "admin_models.badge.no_price": "No price",
-  "admin_models.badge.image_free": "Unpriced (free)",
-  "admin_models.price.per_image": "{rate} per image",
   "admin_models.column.access": "Access",
   "admin_models.access.nobody": "nobody",
   "admin_models.column.status": "Status",
-  "admin_models.badge.active": "Active",
-  "admin_models.badge.inactive": "Inactive",
-  "admin_models.badge.public": "Public",
   "admin_models.action.edit": "Edit",
   "admin_models.action.deactivate": "Deactivate",
   "admin_models.action.activate": "Activate",
@@ -2013,8 +1969,8 @@
   "admin_models.toast.update_failed": "Could not update the model",
   "admin_models.title": "Models",
   "admin_models.subtitle": "An allowlist: a model is invisible to callers until a group is granted it.",
-  "admin_models.discover": "Discover",
-  "admin_models.add_model": "Add model",
+  "admin_models.discover": "Discover from providers",
+  "admin_models.add_model": "Add model manually",
   "admin_models.load_error.update": "Could not update the model",
   "admin_models.load_error.delete": "Could not delete the model",
   "admin_models.unknown_error": "Unknown error.",
@@ -3594,5 +3550,128 @@
   "model_detail.probe.nothing_to_add": "Nothing to add: the values you set are kept.",
   "model_detail.describe.default_effort": "Default reasoning effort",
   "model_detail.describe.default_effort_hint": "Applied by the gateway when a request names no reasoning effort; a request's own choice always wins. Also shown on /v1/models.",
-  "model_detail.describe.effort_none": "No default"
+  "model_detail.describe.effort_none": "No default",
+  "admin_models.endpoint.chat": "/v1/chat/completions · /v1/responses · /v1/messages",
+  "admin_models.endpoint.embedding": "/v1/embeddings",
+  "admin_models.endpoint.rerank": "/v1/rerank",
+  "admin_models.endpoint.ocr": "/v1/ocr",
+  "admin_models.endpoint.transcription": "/v1/audio/transcriptions",
+  "admin_models.endpoint.decision": "/v1/decisions · /v1/systemone",
+  "admin_models.endpoint.image": "/v1/images/generations",
+  "admin_models.tabs_label": "Kinds of model",
+  "admin_models.tab.need_price": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} needs a price",
+        "countPlural=other": "{n} need a price"
+      }
+    }
+  ],
+  "admin_models.column.price_in": "In / Mtok",
+  "admin_models.column.price_out": "Out / Mtok",
+  "admin_models.column.price_mtok": "Price / Mtok",
+  "admin_models.column.price_minute": "Per minute",
+  "admin_models.column.price_page": "Per page",
+  "admin_models.column.price_image": "Per image",
+  "admin_models.column.actions": "Actions",
+  "admin_models.price.free_self_hosted": "Free (self-hosted)",
+  "admin_models.status.active": "Active",
+  "admin_models.status.needs_price": "Needs a price",
+  "admin_models.status.provider_off": "Provider off",
+  "admin_models.status.inactive": "Inactive",
+  "admin_models.status.active_reason": "Served: switched on, its provider is on and it has a price.",
+  "admin_models.status.needs_price_reason": "No price for this kind of model yet: requests would be recorded at zero cost. Set one on its page.",
+  "admin_models.status.provider_off_reason": "Its provider is switched off, so nothing reaches it.",
+  "admin_models.status.inactive_reason": "Switched off: not offered to anyone.",
+  "admin_models.access.public": "Public",
+  "admin_models.access.groups": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} group",
+        "countPlural=other": "{n} groups"
+      }
+    }
+  ],
+  "admin_models.access.users": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} user",
+        "countPlural=other": "{n} users"
+      }
+    }
+  ],
+  "admin_models.tag.local": "local",
+  "admin_models.tag.eu": "EU",
+  "admin_models.tag.router": "router",
+  "admin_models.group.count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} model",
+        "countPlural=other": "{n} models"
+      }
+    }
+  ],
+  "admin_models.group.aliases": "Aliases",
+  "admin_models.alias_line": "alias → {target} ({provider})",
+  "admin_models.alias_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "+{n} more target",
+        "countPlural=other": "+{n} more targets"
+      }
+    }
+  ],
+  "admin_models.cap.image": "Reads images",
+  "admin_models.cap.audio": "Hears audio",
+  "admin_models.cap.tools": "Tools",
+  "admin_models.cap.reasoning": "Reasoning",
+  "admin_models.cap.json_mode": "JSON mode",
+  "admin_models.filter.provider": "Provider",
+  "admin_models.filter.provider_all": "All providers",
+  "admin_models.filter.status": "Status",
+  "admin_models.filter.status_any": "Any status",
+  "admin_models.filter.local_only": "Local only",
+  "admin_models.empty_filtered": "No model matches these filters.",
+  "admin_providers.field.prefix_rename": "Saving also renames the models already here.",
+  "admin_providers.field.prefix_preview": "A model named {sample} here becomes {name}"
 }

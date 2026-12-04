@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AdminModel, CatalogueDiscovery } from "../lib/types";
+import type { AdminAlias, AdminModel, CatalogueDiscovery, Price } from "../lib/types";
 import { jsonResponse } from "../test-helpers";
 import { AdminModels } from "./AdminModels";
 
@@ -174,16 +174,62 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
   ],
 };
 
+/**
+ * What the gateway does with `kind`, `status`, `local`, `provider_id`,
+ * `catalogue`, `limit`/`offset` and the `counts` it adds. The rules themselves
+ * are the gateway's (tests/test_model_list_filters.py); here "needs a price"
+ * is the simple case of a model with no price at all.
+ */
+function serveModels(models: AdminModel[], query: URLSearchParams) {
+  const status = (m: AdminModel) =>
+    !m.is_active
+      ? "inactive"
+      : !m.provider_is_active
+        ? "provider_off"
+        : m.current_price === null
+          ? "needs_price"
+          : "active";
+  const shown = (m: AdminModel) => m.kind !== ("search" as never) && m.provider_kind !== "internal";
+  const wanted = (m: AdminModel) =>
+    (!query.get("provider_id") || m.provider_id === query.get("provider_id")) &&
+    (query.get("local") !== "true" || m.provider_self_hosted) &&
+    (!query.get("catalogue") || shown(m));
+  const base = models.filter(wanted);
+  const counts: Record<string, { total: number; needs_price: number }> = {};
+  for (const m of base.filter(shown)) {
+    const entry = (counts[m.kind] ??= { total: 0, needs_price: 0 });
+    entry.total += 1;
+    if (status(m) === "needs_price") entry.needs_price += 1;
+  }
+  const chosen = base.filter(
+    (m) =>
+      (!query.get("kind") || m.kind === query.get("kind")) &&
+      (!query.get("status") || status(m) === query.get("status")),
+  );
+  const limit = Number(query.get("limit") ?? 50);
+  const offset = Number(query.get("offset") ?? 0);
+  return {
+    items: chosen.slice(offset, offset + limit),
+    total: chosen.length,
+    limit,
+    offset,
+    counts,
+  };
+}
+
 function routes(
   models: AdminModel[],
   calls: {
     imported?: string[];
+    /** Every `GET /api/admin/models` URL, for tests that assert on what was asked. */
+    modelUrls?: string[];
     discoverUrls?: string[];
     importUrls?: string[];
     /** The import bodies as they were sent, for tests that assert the payload. */
     importBodies?: { models: { upstream_model: string; manual_price?: unknown }[] }[];
   } = {},
   captured: { bodies: unknown[] } = { bodies: [] },
+  extra: { providers?: unknown[]; aliases?: unknown[] } = {},
 ) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -195,8 +241,15 @@ function routes(
       return jsonResponse(models[0]);
     }
 
+    // The alias list is a plain array, not a page, unlike every other listing.
+    if (url.includes("/api/admin/aliases")) {
+      return new Response(JSON.stringify(extra.aliases ?? []), {
+        headers: { "content-type": "application/json" },
+      });
+    }
+
     if (url.includes("/api/admin/providers")) {
-      payload = [
+      payload = extra.providers ?? [
         {
           id: "pr1",
           name: "acme",
@@ -238,7 +291,10 @@ function routes(
                 : "provider",
         })),
       };
-    } else if (url.includes("/api/admin/models")) payload = models;
+    } else if (url.includes("/api/admin/models")) {
+      calls.modelUrls?.push(url);
+      return jsonResponse(serveModels(models, new URL(url, "http://x").searchParams));
+    }
     else if (url.includes("/api/admin/users")) payload = [];
     else if (url.includes("/api/admin/groups")) {
       payload = [
@@ -258,19 +314,22 @@ function routes(
  * path out, so a component that reports it is the only way to tell "Edit opened
  * the model" from "Edit did nothing at all".
  */
-const location = { pathname: "/" };
+const location = { pathname: "/", search: "" };
 
 function Probe() {
-  location.pathname = useLocation().pathname;
+  const current = useLocation();
+  location.pathname = current.pathname;
+  location.search = current.search;
   return null;
 }
 
-function renderScreen(element: ReactElement) {
+function renderScreen(element: ReactElement, entry = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   location.pathname = "/";
+  location.search = "";
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>
         {element}
         <Probe />
       </MemoryRouter>
@@ -315,7 +374,7 @@ describe("AdminModels", () => {
     expect(screen.queryByText("Unnamed")).not.toBeInTheDocument();
   });
 
-  it("groups the catalogue by what each model is for", async () => {
+  it("groups the catalogue by what each model is for, one tab per kind", async () => {
     // A chat model, an embedding model and an OCR model are not alternatives
     // an operator picks between — they are different things in one table, and
     // the columns that matter differ between them.
@@ -330,53 +389,49 @@ describe("AdminModels", () => {
     renderScreen(<AdminModels />);
 
     await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: /^Chat/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Embedding/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Document extraction/ })).toBeInTheDocument();
-    // Nothing of that kind, so no empty section: "no image models" is not
+    const tabs = within(screen.getByRole("tablist"));
+    expect(tabs.getByRole("tab", { name: /^Chat/ })).toBeInTheDocument();
+    expect(tabs.getByRole("tab", { name: /^Embeddings/ })).toBeInTheDocument();
+    expect(tabs.getByRole("tab", { name: /^OCR/ })).toBeInTheDocument();
+    // Nothing of that kind, so no empty tab: "no image models" is not
     // information anybody needs on this screen.
-    expect(screen.queryByRole("heading", { name: /^Image/ })).not.toBeInTheDocument();
+    expect(tabs.queryByRole("tab", { name: /^Images/ })).not.toBeInTheDocument();
+    // One kind at a time: the embedding model is not on the chat tab.
+    expect(screen.queryByText("vectoriser")).not.toBeInTheDocument();
   });
 
-  it("gives transcription models their own section, with the route that serves them", async () => {
+  it.each([
+    ["transcription", "Transcription", /\/v1\/audio\/transcriptions/],
+    ["rerank", "Rerank", /^\/v1\/rerank$/],
+    ["decision", "Decisions", /\/v1\/decisions · \/v1\/systemone/],
+  ] as const)(
+    "gives %s models their own tab, with the route that serves them beside the title",
+    async (kind, tab, endpoint) => {
+      vi.stubGlobal("fetch", routes([model(), model({ id: "m5", name: "other-one", kind })]));
+      renderScreen(<AdminModels />);
+
+      await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
+      await userEvent.click(screen.getByRole("tab", { name: new RegExp(`^${tab}`) }));
+      expect(screen.getByText("other-one")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: tab })).toBeInTheDocument();
+      expect(screen.getByText(endpoint)).toBeInTheDocument();
+    },
+  );
+
+  it("counts each tab, so a long catalogue is legible at a glance", async () => {
     vi.stubGlobal(
       "fetch",
-      routes([model(), model({ id: "m5", name: "whisper", kind: "transcription" })]),
-    );
-    renderScreen(<AdminModels />);
-
-    await waitFor(() => expect(screen.getByText("whisper")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: /^Transcription/ })).toBeInTheDocument();
-    expect(screen.getByText(/\/v1\/audio\/transcriptions/)).toBeInTheDocument();
-  });
-
-  it("gives rerank models their own section, with the route that serves them", async () => {
-    vi.stubGlobal("fetch", routes([model(), model({ id: "m5", name: "ranker", kind: "rerank" })]));
-    renderScreen(<AdminModels />);
-
-    await waitFor(() => expect(screen.getByText("ranker")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: /^Rerank/ })).toBeInTheDocument();
-    expect(screen.getByText(/^\/v1\/rerank\./)).toBeInTheDocument();
-  });
-
-  it("gives decision models their own section, with the routes that serve them", async () => {
-    vi.stubGlobal("fetch", routes([model(), model({ id: "m4", name: "triage", kind: "decision" })]));
-    renderScreen(<AdminModels />);
-
-    await waitFor(() => expect(screen.getByText("triage")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: /^Decision/ })).toBeInTheDocument();
-    expect(screen.getByText(/\/v1\/decisions and \/v1\/systemone/)).toBeInTheDocument();
-  });
-
-  it("counts each section, so a long catalogue is legible at a glance", async () => {
-    vi.stubGlobal(
-      "fetch",
-      routes([model(), model({ id: "m2", name: "second-chat" })]),
+      routes([
+        model(),
+        model({ id: "m2", name: "second-chat" }),
+        model({ id: "m3", name: "vectoriser", kind: "embedding" }),
+      ]),
     );
     renderScreen(<AdminModels />);
 
     await waitFor(() => expect(screen.getByText("second-chat")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: /^Chat/ })).toHaveTextContent("(2)");
+    expect(screen.getByRole("tab", { name: /^Chat/ })).toHaveTextContent("2");
+    expect(screen.getByRole("tab", { name: /^Embeddings/ })).toHaveTextContent("1");
   });
 
   it("shows a kind the console has never heard of rather than hiding it", async () => {
@@ -388,8 +443,10 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
+    // Its own tab, under the name the server gave it, and selected because
+    // it is the only one there is.
     await waitFor(() => expect(screen.getByText("future-thing")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: /^Other/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^hologram/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("does not render the deployment's own infrastructure as a catalogue row", async () => {
@@ -426,8 +483,8 @@ describe("AdminModels", () => {
     renderScreen(<AdminModels />);
 
     await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
-    expect(screen.getByText("€1.00 in")).toBeInTheDocument();
-    expect(screen.getByText("€2.00 out")).toBeInTheDocument();
+    expect(screen.getByText("€1.00")).toBeInTheDocument();
+    expect(screen.getByText("€2.00")).toBeInTheDocument();
   });
 
   it("flags an unpriced model", async () => {
@@ -437,6 +494,9 @@ describe("AdminModels", () => {
     renderScreen(<AdminModels />);
 
     await waitFor(() => expect(screen.getByText("No price")).toBeInTheDocument());
+    // …and the one status says so, rather than a model that looks fine.
+    // (Twice in the DOM: a phone shows the pill under the name instead of its column.)
+    expect(within(screen.getByRole("table")).getAllByText("Needs a price").length).toBeGreaterThan(0);
   });
 
   it("shows what a model can do", async () => {
@@ -455,11 +515,13 @@ describe("AdminModels", () => {
     // Scoped to the listing: the Add dialog is mounted from the start, closed,
     // and its capability boxes are called "image" and "text" too.
     const listing = within(screen.getByRole("table"));
-    // "text" is not shown: every model takes text, so a badge for it is noise
-    // that crowds out the ones that distinguish models from each other.
-    expect(listing.getByText("image")).toBeInTheDocument();
-    expect(listing.getByText("tools")).toBeInTheDocument();
-    expect(listing.queryByText("text")).not.toBeInTheDocument();
+    // Icons with the words as their label and tooltip. "text" is not shown:
+    // every model takes text, so an icon for it is noise that crowds out the
+    // ones that distinguish models from each other.
+    expect(listing.getByRole("img", { name: "Reads images" })).toBeInTheDocument();
+    expect(listing.getByRole("img", { name: "Tools" })).toBeInTheDocument();
+    expect(listing.getByRole("img", { name: "JSON mode" })).toBeInTheDocument();
+    expect(listing.queryByRole("img", { name: /text/i })).not.toBeInTheDocument();
   });
 
   it("says nothing was stated rather than implying a model cannot", async () => {
@@ -512,7 +574,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await screen.findByRole("dialog");
     expect(fetchMock.mock.calls.map(String).some((url) => url.includes("discover"))).toBe(false);
   });
@@ -527,7 +589,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()], calls));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await waitFor(() => expect(screen.getByText("new-1")).toBeInTheDocument());
 
@@ -547,7 +609,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()]));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await user.click(screen.getByRole("checkbox", { name: /fill missing prices/i }));
 
@@ -569,7 +631,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()], calls));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await user.click(screen.getByRole("checkbox", { name: /fill missing prices/i }));
     await waitFor(() => expect(screen.getByText("unpriced-1")).toBeInTheDocument());
@@ -587,7 +649,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()]));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
 
     await waitFor(() =>
@@ -642,7 +704,7 @@ describe("AdminModels", () => {
       }),
     );
     renderScreen(<AdminModels />);
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
 
     expect(await screen.findByText("Server: vLLM 0.10.1")).toBeInTheDocument();
@@ -688,7 +750,7 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
 
     expect(await screen.findByText("inactive")).toBeInTheDocument();
@@ -737,7 +799,7 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
 
     await waitFor(() => expect(screen.getByText("new-1")).toBeInTheDocument());
@@ -751,7 +813,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()]));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     const checkbox = await screen.findByLabelText("Import dollar-1");
     expect(checkbox).toBeEnabled();
@@ -766,7 +828,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()], calls));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     const dialog = await screen.findByRole("dialog");
 
@@ -792,7 +854,7 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await user.click(await screen.findByLabelText("Import new-1"));
     await user.click(
@@ -810,7 +872,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()], calls));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await user.click(await screen.findByLabelText("Import new-1"));
 
@@ -833,7 +895,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()]));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Add model" }));
+    await user.click(screen.getByRole("button", { name: "Add model manually" }));
     const dialog = await screen.findByRole("dialog");
 
     const provider = within(dialog).getByLabelText("Provider");
@@ -850,7 +912,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()]));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Add model" }));
+    await user.click(screen.getByRole("button", { name: "Add model manually" }));
     const dialog = await screen.findByRole("dialog");
     const features = within(within(dialog).getByRole("group", { name: "Features" }));
     const option = () => features.getByRole("checkbox", { name: /^Images in tool results/ });
@@ -902,7 +964,7 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Add model" }));
+    await user.click(screen.getByRole("button", { name: "Add model manually" }));
     const createDialog = await screen.findByRole("dialog");
     expect(
       within(within(createDialog).getByLabelText("Provider"))
@@ -911,7 +973,7 @@ describe("AdminModels", () => {
     ).toEqual(["Choose an endpoint…", "acme — https://pr1.test/v1"]);
     await user.click(within(createDialog).getByRole("button", { name: "Cancel" }));
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     const discoveryDialog = await screen.findByRole("dialog");
     expect(
       within(within(discoveryDialog).getByLabelText("Provider"))
@@ -933,7 +995,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()], calls));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await user.click(screen.getByRole("checkbox", { name: /fill missing prices/i }));
     await waitFor(() => expect(screen.getByText("nowhere-1")).toBeInTheDocument());
@@ -963,7 +1025,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()]));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await user.click(screen.getByRole("checkbox", { name: /fill missing prices/i }));
     await waitFor(() => expect(screen.getByText("nowhere-1")).toBeInTheDocument());
@@ -988,7 +1050,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model()]));
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await user.click(screen.getByRole("checkbox", { name: /fill missing prices/i }));
     await waitFor(() => expect(screen.getByText("nowhere-1")).toBeInTheDocument());
@@ -1055,7 +1117,7 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await waitFor(() => expect(screen.getByText("plain-chat")).toBeInTheDocument());
 
@@ -1116,7 +1178,7 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
-    await user.click(screen.getByRole("button", { name: "Discover" }));
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
     await waitFor(() => expect(screen.getByText("cheap-a")).toBeInTheDocument());
     await user.click(screen.getByRole("checkbox", { name: "Import cheap-a" }));
@@ -1186,7 +1248,7 @@ describe("AdminModels", () => {
         }),
       );
       renderScreen(<AdminModels />);
-      await user.click(screen.getByRole("button", { name: "Discover" }));
+      await user.click(screen.getByRole("button", { name: "Discover from providers" }));
       await openCatalogue(user);
       await waitFor(() => expect(screen.getByText(rows[0]!.suggested_name)).toBeInTheDocument());
       return { user, calls };
@@ -1341,5 +1403,411 @@ describe("AdminModels", () => {
         });
       }
     });
+  });
+});
+
+/** A price with only the rates a test names; the rest are absent, as the API sends them. */
+function price(overrides: Partial<Price> = {}): Price {
+  return { ...model().current_price!, ...overrides };
+}
+
+function alias(overrides: Partial<AdminAlias> = {}): AdminAlias {
+  const target = { id: "m1", name: "fast-summariser", kind: "chat", is_active: true, available: true, unavailable_reason: null, position: 0, weight: 1 };
+  return {
+    id: "a1",
+    name: "code",
+    display_name: null,
+    description: null,
+    kind: "chat",
+    is_active: true,
+    is_public: false,
+    granted_to: ["research"],
+    granted_to_users: [],
+    created_at: "2026-08-01T10:00:00Z",
+    route_rule: "first_available",
+    route_price_input_weight: 1,
+    route_price_output_weight: 1,
+    route_sticky_ttl_seconds: 0,
+    status: "available",
+    unavailable_reason: null,
+    target,
+    targets: [target],
+    ...overrides,
+  } as AdminAlias;
+}
+
+const table = () => within(screen.getByRole("table"));
+
+describe("AdminModels: the catalogue view (P45)", () => {
+  it("keeps the selected kind in the URL, so a reload lands on the same tab", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal(
+      "fetch",
+      routes([model(), model({ id: "m2", name: "whisper-small", kind: "transcription" })]),
+    );
+    renderScreen(<AdminModels />, "/?kind=transcription");
+
+    // Opened on the tab the link names, not on the first one.
+    await waitFor(() => expect(screen.getByText("whisper-small")).toBeInTheDocument());
+    expect(screen.getByRole("tab", { name: /^Transcription/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByText("fast-summariser")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /^Chat/ }));
+    expect(location.search).toBe("?kind=chat");
+    expect(screen.getByText("fast-summariser")).toBeInTheDocument();
+  });
+
+  it("falls back to the first tab when the URL names a kind with nothing in it", async () => {
+    vi.stubGlobal("fetch", routes([model()]));
+    renderScreen(<AdminModels />, "/?kind=image");
+
+    await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
+    expect(screen.getByRole("tab", { name: /^Chat/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("counts, in amber, the models of a kind that need a price", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes([
+        model(),
+        model({ id: "m2", name: "unpriced-a", current_price: null }),
+        model({ id: "m3", name: "unpriced-b", current_price: null }),
+        // Switched off: not counted — its price is not what keeps it from serving.
+        model({ id: "m4", name: "off", current_price: null, is_active: false }),
+        model({ id: "m5", name: "vec", kind: "embedding" }),
+      ]),
+    );
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
+    const chat = screen.getByRole("tab", { name: /^Chat/ });
+    expect(within(chat).getByRole("img", { name: "2 need a price" })).toHaveTextContent("2");
+    // Nothing unpriced in embeddings, so no amber count there.
+    expect(
+      within(screen.getByRole("tab", { name: /^Embeddings/ })).queryByRole("img"),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["chat", ["In / Mtok", "Out / Mtok"], price({ input_per_mtok: "0.270000", output_per_mtok: "1.100000" }), ["€0.27", "€1.10"]],
+    ["embedding", ["Price / Mtok"], price({ input_per_mtok: "0.020000" }), ["€0.02"]],
+    ["rerank", ["Price / Mtok"], price({ input_per_mtok: "0.050000" }), ["€0.05"]],
+    ["decision", ["Price / Mtok"], price({ input_per_mtok: "0.040000" }), ["€0.04"]],
+    ["transcription", ["Per minute"], price({ per_minute: "0.0053" }), ["€0.0053"]],
+    ["ocr", ["Per page"], price({ per_page: "0.001" }), ["€0.001"]],
+    ["image", ["Per image"], price({ per_image: "0.004" }), ["€0.004"]],
+  ] as const)(
+    "prices a %s model in its own unit",
+    async (kind, headers, current_price, shown) => {
+      vi.stubGlobal("fetch", routes([model({ kind, current_price })]));
+      renderScreen(<AdminModels />);
+
+      await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
+      for (const header of headers) {
+        expect(table().getByRole("columnheader", { name: header })).toBeInTheDocument();
+      }
+      for (const amount of shown) expect(table().getByText(amount)).toBeInTheDocument();
+      // The unit of another kind is not on this table.
+      if (kind !== "chat") {
+        expect(table().queryByRole("columnheader", { name: "Out / Mtok" })).not.toBeInTheDocument();
+      }
+    },
+  );
+
+  it("does not read a token price as the per-minute or per-page price", async () => {
+    // A transcription model whose price row carries only token rates is
+    // metered on a number nobody set: it needs a price, it is not €1.00.
+    vi.stubGlobal(
+      "fetch",
+      routes([model({ kind: "transcription" }), model({ id: "m2", name: "reader", kind: "ocr" })]),
+    );
+    renderScreen(<AdminModels />);
+
+    // OCR is the first tab; the transcription model is on the other.
+    await waitFor(() => expect(screen.getByText("reader")).toBeInTheDocument());
+    expect(table().getByText("No price")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /^Transcription/ }));
+    expect(table().getByText("No price")).toBeInTheDocument();
+    expect(table().queryByText("€1.00")).not.toBeInTheDocument();
+  });
+
+  it("shows Free (self-hosted) for a zero price on a self-hosted provider, and a plain zero elsewhere", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes([
+        model({
+          id: "m1",
+          name: "local-whisper",
+          kind: "transcription",
+          provider_id: "pr-local",
+          provider_name: "Local",
+          provider_self_hosted: true,
+          current_price: price({ per_minute: "0" }),
+        }),
+        model({
+          id: "m2",
+          name: "paid-for-zero",
+          kind: "transcription",
+          current_price: price({ per_minute: "0" }),
+        }),
+      ]),
+    );
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("local-whisper")).toBeInTheDocument());
+    expect(table().getAllByText("Free (self-hosted)")).toHaveLength(1);
+    const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+    expect(within(rowOf("local-whisper")).getByText("Free (self-hosted)")).toBeInTheDocument();
+    expect(within(rowOf("paid-for-zero")).queryByText("Free (self-hosted)")).not.toBeInTheDocument();
+    expect(within(rowOf("paid-for-zero")).getByText("€0.00")).toBeInTheDocument();
+  });
+
+  it("gives each row one status, with the reason as its tooltip", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes([
+        model({ id: "m1", name: "serves" }),
+        model({ id: "m2", name: "unpriced", current_price: null }),
+        model({ id: "m3", name: "orphaned", provider_is_active: false }),
+        model({ id: "m4", name: "switched-off", is_active: false }),
+        // Both off: the administrator's own switch is the one to show.
+        model({ id: "m5", name: "both-off", is_active: false, provider_is_active: false, current_price: null }),
+      ]),
+    );
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("serves")).toBeInTheDocument());
+    const statusOf = (name: string) => {
+      const cells = within(screen.getByText(name).closest("tr")!).getAllByRole("cell");
+      return cells[cells.length - 2]!;
+    };
+    expect(statusOf("serves")).toHaveTextContent(/^Active$/);
+    expect(statusOf("unpriced")).toHaveTextContent(/^Needs a price$/);
+    expect(statusOf("orphaned")).toHaveTextContent(/^Provider off$/);
+    expect(statusOf("switched-off")).toHaveTextContent(/^Inactive$/);
+    expect(statusOf("both-off")).toHaveTextContent(/^Inactive$/);
+    // The reason is the tooltip, and the old badge cluster is gone: one pill.
+    expect(within(statusOf("orphaned")).getByTitle(/provider is switched off/i)).toBeInTheDocument();
+    expect(within(statusOf("unpriced")).getByTitle(/No price/)).toBeInTheDocument();
+    expect(within(statusOf("serves")).getAllByText(/./)).toHaveLength(1);
+  });
+
+  it("shows access in its own column: Public, groups, users, or a dash", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes([
+        model({ id: "m1", name: "open", is_public: true, granted_to: [] }),
+        model({ id: "m2", name: "one-group", granted_to: ["research"] }),
+        model({ id: "m3", name: "mixed", granted_to: ["a", "b"], granted_to_users: ["x@y.test"] }),
+        model({ id: "m4", name: "no-one", granted_to: [] }),
+      ]),
+    );
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("open")).toBeInTheDocument());
+    expect(table().getByRole("columnheader", { name: "Access" })).toBeInTheDocument();
+    const access = (name: string) => within(screen.getByText(name).closest("tr")!).getAllByRole("cell")[4]!;
+    expect(access("open")).toHaveTextContent("Public");
+    expect(access("one-group")).toHaveTextContent("1 group");
+    expect(access("mixed")).toHaveTextContent("2 groups · 1 user");
+    expect(access("no-one")).toHaveTextContent("nobody");
+  });
+
+  it("groups rows by provider, tagged local, EU and router, with a count each", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes(
+        [
+          model({ id: "m1", name: "a1", provider_id: "p-local", provider_name: "Local box", provider_self_hosted: true }),
+          model({ id: "m2", name: "b1", provider_id: "p-eu", provider_name: "Euro AI" }),
+          model({ id: "m3", name: "b2", provider_id: "p-eu", provider_name: "Euro AI" }),
+          model({ id: "m4", name: "c1", provider_id: "p-r", provider_name: "Hub", provider_kind: "router" }),
+        ],
+        {},
+        { bodies: [] },
+        {
+          providers: [
+            { id: "p-eu", name: "Euro AI", kind: "provider", catalogue: { region: "eu" } },
+            { id: "p-r", name: "Hub", kind: "router", catalogue: { region: "various" } },
+          ],
+        },
+      ),
+    );
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("a1")).toBeInTheDocument());
+    const group = (name: string) => screen.getByRole("button", { name: new RegExp(name) });
+    expect(group("Local box")).toHaveTextContent("local");
+    expect(group("Local box")).not.toHaveTextContent("EU");
+    expect(group("Euro AI")).toHaveTextContent("EU");
+    expect(group("Euro AI")).toHaveTextContent("2 models");
+    expect(group("Hub")).toHaveTextContent("router");
+    expect(group("Hub")).not.toHaveTextContent("EU");
+  });
+
+  it("collapses and expands a provider group, from the keyboard too", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal(
+      "fetch",
+      routes([
+        model({ id: "m1", name: "kept", provider_id: "p1", provider_name: "Alpha" }),
+        model({ id: "m2", name: "hidden-soon", provider_id: "p2", provider_name: "Beta" }),
+      ]),
+    );
+    renderScreen(<AdminModels />);
+
+    const beta = await screen.findByRole("button", { name: /Beta/ });
+    expect(beta).toHaveAttribute("aria-expanded", "true");
+    await user.click(beta);
+    expect(beta).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("hidden-soon")).not.toBeInTheDocument();
+    // The other group is untouched.
+    expect(screen.getByText("kept")).toBeInTheDocument();
+
+    // Keyboard: focus lands on the header, Enter and Space both toggle it.
+    beta.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("hidden-soon")).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(screen.queryByText("hidden-soon")).not.toBeInTheDocument();
+  });
+
+  it("shows an alias as alias → target (provider), in the target's group", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes([model()], {}, { bodies: [] }, { aliases: [alias()] }),
+    );
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("code")).toBeInTheDocument());
+    const row = screen.getByText("code").closest("tr")!;
+    expect(row).toHaveTextContent("alias → fast-summariser (acme)");
+    // Not an upstream id: the alias has none.
+    expect(within(row).queryByText("provider/fast-1")).not.toBeInTheDocument();
+    // Grouped with the model it serves, and it prices as that model does.
+    expect(screen.getAllByRole("button", { name: /acme/ })).toHaveLength(1);
+    expect(within(row).getByText("€1.00")).toBeInTheDocument();
+    // Edited where aliases are edited.
+    expect(within(row).getByRole("link", { name: "code" })).toHaveAttribute("href", "/admin/routing");
+  });
+
+  it("filters by provider, by status and to local providers only, on the server", async () => {
+    const user = userEvent.setup({ delay: null });
+    const calls = { modelUrls: [] as string[] };
+    const pr = (id: string, name: string) => ({ id, name, kind: "provider", catalogue: null });
+    vi.stubGlobal(
+      "fetch",
+      routes(
+        [
+          model({ id: "m1", name: "on-local", provider_id: "p1", provider_name: "Local box", provider_self_hosted: true }),
+          model({ id: "m2", name: "on-cloud", provider_id: "p2", provider_name: "Cloud" }),
+          model({ id: "m3", name: "cloud-unpriced", provider_id: "p2", provider_name: "Cloud", current_price: null }),
+        ],
+        calls,
+        { bodies: [] },
+        { providers: [pr("p1", "Local box"), pr("p2", "Cloud")] },
+      ),
+    );
+    renderScreen(<AdminModels />);
+    await waitFor(() => expect(screen.getByText("on-local")).toBeInTheDocument());
+    const lastAsk = () => new URL(calls.modelUrls.at(-1)!, "http://x").searchParams;
+
+    await user.selectOptions(screen.getByLabelText("Provider"), "p2");
+    await waitFor(() => expect(screen.queryByText("on-local")).not.toBeInTheDocument());
+    expect(screen.getByText("on-cloud")).toBeInTheDocument();
+    expect(lastAsk().get("provider_id")).toBe("p2");
+
+    await user.selectOptions(screen.getByLabelText("Status"), "needs_price");
+    await waitFor(() => expect(screen.queryByText("on-cloud")).not.toBeInTheDocument());
+    expect(screen.getByText("cloud-unpriced")).toBeInTheDocument();
+    expect(lastAsk().get("status")).toBe("needs_price");
+    expect(lastAsk().get("kind")).toBe("chat");
+
+    // Nothing left: said, not a blank table. (The tabs vanish with it, since
+    // the counts are over what the filters match.)
+    await user.selectOptions(screen.getByLabelText("Provider"), "p1");
+    expect(await screen.findByText(/No model/)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Provider"), "");
+    await user.selectOptions(screen.getByLabelText("Status"), "");
+    await user.click(screen.getByRole("checkbox", { name: "Local only" }));
+    await waitFor(() => expect(screen.queryByText("on-cloud")).not.toBeInTheDocument());
+    expect(screen.getByText("on-local")).toBeInTheDocument();
+    expect(lastAsk().get("local")).toBe("true");
+  });
+
+  it("counts and pages over the whole catalogue, not the page it loaded", async () => {
+    // 120 chat models and 3 transcription ones, 50 to a page: the tabs say
+    // 120 and 3, the table shows 50, and the second page is the server's.
+    const user = userEvent.setup({ delay: null });
+    const many = [
+      ...Array.from({ length: 120 }, (_, n) =>
+        model({ id: `c${n}`, name: `chat-${String(n).padStart(3, "0")}`, current_price: n < 7 ? null : model().current_price }),
+      ),
+      ...Array.from({ length: 3 }, (_, n) =>
+        model({ id: `t${n}`, name: `whisper-${n}`, kind: "transcription" }),
+      ),
+    ];
+    const calls = { modelUrls: [] as string[] };
+    vi.stubGlobal("fetch", routes(many, calls));
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("chat-000")).toBeInTheDocument());
+    const chat = screen.getByRole("tab", { name: /^Chat/ });
+    expect(chat).toHaveTextContent("120");
+    expect(within(chat).getByRole("img", { name: "7 need a price" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Transcription/ })).toHaveTextContent("3");
+    expect(screen.queryByText("chat-050")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await waitFor(() => expect(screen.getByText("chat-050")).toBeInTheDocument());
+    const ask = new URL(calls.modelUrls.at(-1)!, "http://x").searchParams;
+    expect(ask.get("offset")).toBe("50");
+    expect(ask.get("kind")).toBe("chat");
+    // Counts did not shrink to the page.
+    expect(screen.getByRole("tab", { name: /^Chat/ })).toHaveTextContent("120");
+  });
+
+  it("asks the server for the selected kind only, and for the counts without a kind", async () => {
+    const calls = { modelUrls: [] as string[] };
+    vi.stubGlobal(
+      "fetch",
+      routes([model(), model({ id: "m2", name: "whisper", kind: "transcription" })], calls),
+    );
+    renderScreen(<AdminModels />, "/?kind=transcription");
+    await waitFor(() => expect(screen.getByText("whisper")).toBeInTheDocument());
+    const asks = calls.modelUrls.map((url) => new URL(url, "http://x").searchParams);
+    expect(asks.some((ask) => ask.get("kind") === "transcription" && ask.get("catalogue") === "true")).toBe(true);
+    // The counts request never narrows by kind or status, or the other tabs would empty.
+    expect(asks.filter((ask) => ask.get("limit") === "1").every((ask) => !ask.get("kind") && !ask.get("status"))).toBe(true);
+  });
+
+  it("lays a row out as a stacked block on a phone, with the whole menu in reach", async () => {
+    // jsdom does no layout, so the no-overflow measurement is made in a real
+    // browser (the 390px screenshots); this pins the contract it relies on: the
+    // row is a wrapping flex block below `sm`, nothing is a wide table cell, and
+    // Edit is inside the row's menu for when the button is dropped.
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal("fetch", routes([model()]));
+    renderScreen(<AdminModels />);
+    const row = (await screen.findByText("fast-summariser")).closest("tr")!;
+    expect(row.className).toContain("max-sm:flex");
+    expect(row.className).toContain("max-sm:flex-wrap");
+    expect(screen.getByRole("table").className).toContain("max-sm:block");
+    await user.click(within(row).getByRole("button", { name: /^Actions for / }));
+    expect(await screen.findByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("makes Discover from providers the primary button and Add model manually the secondary", async () => {
+    vi.stubGlobal("fetch", routes([model()]));
+    renderScreen(<AdminModels />);
+
+    const discover = await screen.findByRole("button", { name: "Discover from providers" });
+    const add = screen.getByRole("button", { name: "Add model manually" });
+    expect(discover.className).toContain("bg-accent-solid");
+    expect(add.className).not.toContain("bg-accent-solid");
   });
 });

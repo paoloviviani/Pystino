@@ -1,0 +1,73 @@
+"""What a catalogue row's status is, and whether it has a price for its kind.
+
+The console's Models screen shows one status per model and counts, per kind,
+the models that need a price. It used to work both out in the browser over the
+one page it had loaded, so tab counts and filters were page-local. They are now
+the server's, over the whole catalogue, and this module is the one definition:
+`apps/console/src/lib/modelCatalogue.ts` keeps a twin (`statusOf`, `ratesFor`)
+for the alias rows it builds itself, and `tests/test_model_list_filters.py`
+pins the rules both read.
+
+**Status, in this order.** A model an administrator switched off is
+``inactive`` whatever else is true of it. Then ``provider_off``: it explains
+why a live-looking model does not answer. Then ``needs_price``: an unpriced
+model serves and records a cost of zero, a quiet way to give money away. Else
+``active``. A model is counted as needing a price only when its price is the
+one thing between it and active.
+
+**A price is the rate the kind is metered on.** A transcription model whose
+price row has only token rates is unpriced for transcription; an image model
+at 0/0 with no per-image rate is a leftover import, not a free model, unless
+its provider is the administrator's own machine, where zero is the true cost.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Literal
+
+from gateway.models import ModelKind, ModelPrice
+
+ModelStatus = Literal["active", "needs_price", "provider_off", "inactive"]
+STATUSES: tuple[ModelStatus, ...] = ("active", "needs_price", "provider_off", "inactive")
+
+
+def _zero(value: Decimal | str | None) -> bool:
+    return value is None or Decimal(value) == 0
+
+
+def has_rate_for_kind(kind: ModelKind, price: ModelPrice | None, *, self_hosted: bool) -> bool:
+    """Whether *price* carries the rate this kind is metered on."""
+    if price is None:
+        return False
+    if kind is ModelKind.TRANSCRIPTION:
+        return price.per_minute is not None
+    if kind is ModelKind.OCR:
+        return price.per_page is not None
+    if kind is ModelKind.IMAGE:
+        if not _zero(price.per_image):
+            return True
+        if any(not _zero(rate) for rate in (price.per_image_by_size or {}).values()):
+            return True
+        if not _zero(price.input_per_mtok) or not _zero(price.output_per_mtok):
+            return True
+        return self_hosted
+    # chat, embedding, rerank, decision: the token rates are always present on a row.
+    return True
+
+
+def model_status(
+    *,
+    kind: ModelKind,
+    price: ModelPrice | None,
+    is_active: bool,
+    provider_is_active: bool,
+    self_hosted: bool,
+) -> ModelStatus:
+    if not is_active:
+        return "inactive"
+    if not provider_is_active:
+        return "provider_off"
+    if not has_rate_for_kind(kind, price, self_hosted=self_hosted):
+        return "needs_price"
+    return "active"

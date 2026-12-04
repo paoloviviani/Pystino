@@ -997,6 +997,21 @@ export interface paths {
          *     its name, and a prefix match on a catalogue full of
          *     ``meta-llama/Llama-3.3-70B-Instruct`` finds nothing.
          *
+         *     ``kind``, ``status`` (``active``, ``needs_price``, ``provider_off``,
+         *     ``inactive``; the rules are `gateway.model_status`) and ``local`` (models
+         *     of a self-hosted provider) narrow the list. ``catalogue=true`` leaves out
+         *     what the Models screen does not show (search tiers, the deployment's own
+         *     internal rows) and orders by provider then name, so a screen that groups by
+         *     provider gets each group contiguous across pages. Status and
+         *     self-hosting are not columns (a price is chosen by date, self-hosting is
+         *     what the provider's plugin says), so these are worked out per row here
+         *     rather than in SQL; a catalogue is hundreds of rows, not millions.
+         *
+         *     ``counts`` is, per kind, the number of models and how many of them need a
+         *     price, over everything ``q``, ``provider_id``, ``include_inactive`` and
+         *     ``local`` match — and not ``kind`` or ``status``, so the tabs of a screen
+         *     keep showing every kind's number while one is selected.
+         *
          *     **Aliases are not here** (ADR 0101, decision 8): they have no provider, no
          *     upstream model and no price, so every column this screen renders would be
          *     either empty or wrong, and an operator editing "the model" needs the row
@@ -2607,6 +2622,21 @@ export interface paths {
          *     substring match, deliberately: an operator looking for a model half-knows
          *     its name, and a prefix match on a catalogue full of
          *     ``meta-llama/Llama-3.3-70B-Instruct`` finds nothing.
+         *
+         *     ``kind``, ``status`` (``active``, ``needs_price``, ``provider_off``,
+         *     ``inactive``; the rules are `gateway.model_status`) and ``local`` (models
+         *     of a self-hosted provider) narrow the list. ``catalogue=true`` leaves out
+         *     what the Models screen does not show (search tiers, the deployment's own
+         *     internal rows) and orders by provider then name, so a screen that groups by
+         *     provider gets each group contiguous across pages. Status and
+         *     self-hosting are not columns (a price is chosen by date, self-hosting is
+         *     what the provider's plugin says), so these are worked out per row here
+         *     rather than in SQL; a catalogue is hundreds of rows, not millions.
+         *
+         *     ``counts`` is, per kind, the number of models and how many of them need a
+         *     price, over everything ``q``, ``provider_id``, ``include_inactive`` and
+         *     ``local`` match — and not ``kind`` or ``status``, so the tabs of a screen
+         *     keep showing every kind's number while one is selected.
          *
          *     **Aliases are not here** (ADR 0101, decision 8): they have no provider, no
          *     upstream model and no price, so every column this screen renders would be
@@ -6280,6 +6310,29 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * ModelAdminPage
+         * @description A page of models, plus per-kind counts over everything the filters match.
+         *
+         *     `counts` honours `q`, `provider_id` and `local` but not `kind` or `status`:
+         *     the tabs of a screen must show every kind's number while one kind is
+         *     selected. Search tiers and internal providers are not counted, since the
+         *     catalogue screen does not show them.
+         */
+        ModelAdminPage: {
+            /** Counts */
+            counts: {
+                [key: string]: components["schemas"]["ModelKindCount"];
+            };
+            /** Items */
+            items: components["schemas"]["ModelAdminResponse"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
         /** ModelAdminResponse */
         ModelAdminResponse: {
             /** Aliases Pointing Here */
@@ -6480,6 +6533,27 @@ export interface components {
             upstream_model: string;
             /** Warnings */
             warnings: string[];
+        };
+        /**
+         * ModelKind
+         * @description What a model does, and therefore which route may use it.
+         *
+         *     Imported from the provider catalogue where it says so — Cortecs reports it in
+         *     `output_modalities` (ADR 0028). Asking the chat route for an embedding model
+         *     is refused here rather than forwarded to fail upstream with a
+         *     provider-specific error nobody can act on.
+         * @enum {string}
+         */
+        ModelKind: "chat" | "embedding" | "image" | "ocr" | "transcription" | "search" | "decision" | "rerank";
+        /**
+         * ModelKindCount
+         * @description One kind's figures for the tabs of the Models screen.
+         */
+        ModelKindCount: {
+            /** Needs Price */
+            needs_price: number;
+            /** Total */
+            total: number;
         };
         /** ModelList */
         ModelList: {
@@ -7018,17 +7092,6 @@ export interface components {
         Page_LimitRuleResponse_: {
             /** Items */
             items: components["schemas"]["LimitRuleResponse"][];
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-            /** Total */
-            total: number;
-        };
-        /** Page[ModelAdminResponse] */
-        Page_ModelAdminResponse_: {
-            /** Items */
-            items: components["schemas"]["ModelAdminResponse"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -11077,6 +11140,10 @@ export interface operations {
                 include_inactive?: boolean;
                 q?: string;
                 provider_id?: string | null;
+                kind?: components["schemas"]["ModelKind"] | null;
+                status?: ("active" | "needs_price" | "provider_off" | "inactive") | null;
+                local?: boolean | null;
+                catalogue?: boolean;
                 /** @description Rows to return, at most 200. */
                 limit?: number;
                 /** @description Rows to skip. */
@@ -11094,7 +11161,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ModelAdminResponse_"];
+                    "application/json": components["schemas"]["ModelAdminPage"];
                 };
             };
             /** @description Validation Error */
@@ -13507,6 +13574,10 @@ export interface operations {
                 include_inactive?: boolean;
                 q?: string;
                 provider_id?: string | null;
+                kind?: components["schemas"]["ModelKind"] | null;
+                status?: ("active" | "needs_price" | "provider_off" | "inactive") | null;
+                local?: boolean | null;
+                catalogue?: boolean;
                 /** @description Rows to return, at most 200. */
                 limit?: number;
                 /** @description Rows to skip. */
@@ -13524,7 +13595,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ModelAdminResponse_"];
+                    "application/json": components["schemas"]["ModelAdminPage"];
                 };
             };
             /** @description Validation Error */

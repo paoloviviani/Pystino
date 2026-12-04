@@ -14,15 +14,17 @@ import {
 import type { Column } from "@llmp/ui";
 import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { ModelCatalogue, ModelFilters } from "../components/ModelCatalogue";
+import type { KindTabInfo } from "../components/ModelCatalogue";
+import { KIND_ORDER, NO_FILTERS, buildRows, filtersActive } from "../lib/modelCatalogue";
+import type { CatalogueRow, Filters } from "../lib/modelCatalogue";
 import {
-  Capabilities,
   CapabilityPicker,
   KNOWN_FEATURES,
   KNOWN_INPUTS,
   KNOWN_OUTPUTS,
 } from "../components/CapabilityPicker";
-import { ApiName } from "../components/ApiName";
 import { PageHeader } from "../components/PageHeader";
 import { formatNumber } from "../lib/format";
 import { Message } from "../components/Message";
@@ -30,13 +32,14 @@ import { m } from "../paraglide/messages.js";
 import {
   useCreateModel,
   useDeleteModel,
+  useAliases,
   useDiscovery,
   useImportModels,
   useModels,
   useProviders,
   useUpdateModel,
 } from "../lib/admin";
-import { CHIPS, CLAMP, CODE, FORM, MUTED, PAGE, ROW_ACTIONS } from "../lib/layout";
+import { CHIPS, CODE, FORM, MUTED, PAGE, ROW_ACTIONS } from "../lib/layout";
 import { usePaginated } from "../lib/paging";
 import type {
   AdminModel,
@@ -49,68 +52,6 @@ import { useScopeName } from "../lib/scope";
 import { useOptionalToast } from "../lib/toast";
 
 
-/**
- * The catalogue, grouped by what each model is for.
- *
- * One flat list stopped working when the fourth kind arrived: a chat model, an
- * embedding model and an OCR model are not alternatives an operator chooses
- * between, they are different things that happen to live in one table, and the
- * columns that matter differ — a per-page rate is meaningless on a chat row and
- * a context window is meaningless on an OCR one.
- *
- * Ordered by how often a deployment touches them, not alphabetically. A section
- * with nothing in it is omitted rather than rendered empty: "no image models"
- * is not information anybody needs on the screen where they manage the ones
- * they have.
- *
- * The pager stays on the page as a whole. Paginating each section separately
- * would mean four independent offsets in one URL, and the catalogue is not
- * large enough to earn that.
- */
-/** Message functions, not strings: the list is built once, at import. */
-const KIND_SECTIONS: {
-  kind: ModelKind;
-  title: () => string;
-  description: () => string;
-}[] = [
-  {
-    kind: "chat",
-    title: m["admin_models.section.chat"],
-    description: m["admin_models.section.chat_description"],
-  },
-  {
-    kind: "embedding",
-    title: m["admin_models.section.embedding"],
-    description: m["admin_models.section.embedding_description"],
-  },
-  {
-    kind: "rerank",
-    title: m["admin_models.section.rerank"],
-    description: m["admin_models.section.rerank_description"],
-  },
-  {
-    kind: "ocr",
-    title: m["admin_models.section.ocr"],
-    description: m["admin_models.section.ocr_description"],
-  },
-  {
-    kind: "transcription",
-    title: m["admin_models.section.transcription"],
-    description: m["admin_models.section.transcription_description"],
-  },
-  {
-    kind: "decision",
-    title: m["admin_models.section.decision"],
-    description: m["admin_models.section.decision_description"],
-  },
-  {
-    kind: "image",
-    title: m["admin_models.section.image"],
-    description: m["admin_models.section.image_description"],
-  },
-];
-
-
 export function AdminModels() {
   // Either audience (lib/scope.ts): the deployment's catalogue, or a user's own
   // private models. A private model has no grants, public flag or aliases, so
@@ -118,36 +59,68 @@ export function AdminModels() {
   const mine = useScopeName() === "me";
   const modelsPath = mine ? "/me/models" : "/admin/models";
 
-  // A rate is money too, so it follows the reader's precision preference. Read
-  // by hand rather than via <Money> because these figures sit inside a phrase
-  // ("0.117 in / 0.251 out").
-  const exact = useExactMoney();
   // A provider catalogue import can bring hundreds of models in one click, so
   // this is one of the two screens that genuinely needs the pager.
   const paged = usePaginated();
-  const models = useModels(paged.page);
-  // Rows this screen must not render as a catalogue entry.
-  //
-  // Search tiers are a different concept and have their own screen
-  // (ADR 0071): they answer /v1/search and were rendered here as though a
-  // model kind, which is how an operator came to manage a depth among the
-  // prices-per-million.
-  //
-  // The deployment's own infrastructure is the other: the extractor's
-  // `markitdown` row exists so grants, prices and the ledger have something
-  // to hang on, and it is seeded by default (migration 0041) — rendering it
-  // beside the catalogue made the screen present plumbing as a choice, with
-  // a "no price" warning attached that is the design and not an oversight.
-  // Hidden here, not gone: the row is still served by `/api/admin/models`,
-  // so the API stays complete and a future management screen can filter the
-  // other way, exactly as the search screen does.
-  const hiddenRowIds = new Set(
-    (models.data?.items ?? [])
-      .filter(
-        (model) => model.kind === "search" || model.provider_kind === "internal",
-      )
-      .map((model) => model.id),
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [params, setParams] = useSearchParams();
+  // The server narrows and counts (`GET /admin/models`: provider_id, local,
+  // status, kind, catalogue), so the tabs and filters are about the whole
+  // catalogue and not about the one page that happens to be loaded.
+  // `catalogue` leaves out search tiers and the deployment's own plumbing
+  // (the extractor's `markitdown` row, ADR 0071 and migration 0041): still
+  // served by the API, not a choice an operator makes on this screen.
+  const scopeQuery = {
+    catalogue: "true",
+    provider_id: filters.provider,
+    local: filters.localOnly ? "true" : "",
+  };
+  // Counts do not depend on the selected kind or status, so one cheap request
+  // names the tabs and the list below asks for the selected kind.
+  const overview = useModels({ limit: 1, q: paged.query }, scopeQuery);
+  // Aliases are not in `/admin/models` (ADR 0101) but are names a caller can
+  // use, so they are listed with the model they serve, on the first page of an
+  // unfiltered view. An administrator's catalogue only: a private model has no
+  // aliases.
+  const aliases = useAliases(!mine);
+  const aliasList = Array.isArray(aliases.data) ? aliases.data : [];
+  const unfiltered = !filtersActive(filters) && paged.query === "";
+  const counts = overview.data?.counts ?? {};
+  const kinds = [
+    ...new Set([...Object.keys(counts), ...(unfiltered ? aliasList.map((alias) => alias.kind) : [])]),
+  ];
+  const tabs: KindTabInfo[] = [
+    ...KIND_ORDER.filter((kind) => kinds.includes(kind)),
+    ...kinds.filter((kind) => !(KIND_ORDER as string[]).includes(kind)).sort(),
+  ].map((kind) => ({
+    kind,
+    count:
+      (counts[kind]?.total ?? 0) +
+      (unfiltered ? aliasList.filter((alias) => alias.kind === kind).length : 0),
+    needPrice: counts[kind]?.needs_price ?? 0,
+  }));
+  const asked = params.get("kind");
+  const selected = tabs.find((tab) => tab.kind === asked)?.kind ?? tabs[0]?.kind ?? "";
+  const models = useModels(
+    paged.page,
+    { ...scopeQuery, kind: selected, status: filters.status },
+    selected !== "",
   );
+  const selectKind = (kind: string) => {
+    paged.setOffset(0);
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("kind", kind);
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const changeFilters = (next: Filters) => {
+    paged.setOffset(0);
+    setFilters(next);
+  };
 
   const update = useUpdateModel();
   const deleteModel = useDeleteModel();
@@ -157,192 +130,79 @@ export function AdminModels() {
   const [creating, setCreating] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [deleting, setDeleting] = useState<AdminModel | null>(null);
+  const providers = useProviders();
+  const catalogueRows = buildRows(
+    models.data?.items ?? [],
+    unfiltered && paged.offset === 0 ? aliasList.filter((alias) => alias.kind === selected) : [],
+    modelsPath,
+    "/admin/routing",
+  );
 
-  const columns: Column<AdminModel>[] = [
-    {
-      key: "name",
-      header: m["admin_models.column.model"](),
-      render: (model) => (
-        <>
-          <div>
-            {/* The name is the link, not only the button beside it: it is what
-                someone points at, and a real anchor is what makes "open in a new
-                tab" and "copy link" work at all. */}
-            {/* A display name, when set, leads and the id follows: the id is
-                what a request carries and what every report is grouped by, so
-                it has to stay visible beside the friendlier name rather than
-                be replaced by it. */}
-            <Link to={`${modelsPath}/${model.id}`}>
-              {model.display_name || model.name}
-            </Link>{" "}
-            {model.kind !== "chat" && <Badge tone="accent">{model.kind}</Badge>}
-          </div>
-          {mine ? (
-            // What a request carries, with a button to copy it.
-            <div>
-              <ApiName name={model.name} />
-            </div>
-          ) : (
-            model.display_name && <div className={CODE}>{model.name}</div>
-          )}
-          <div className={`${MUTED} ${CODE} ${CLAMP}`} title={model.upstream_model}>
-            {model.upstream_model}
-          </div>
-        </>
-      ),
-    },
-    {
-      key: "capabilities",
-      header: m["admin_models.column.capabilities"](),
-      // Worth a column on a laptop, not worth the price column on a phone.
-      hideBelow: "lg",
-      render: (model) => <Capabilities model={model} />,
-    },
-    {
-      key: "provider",
-      header: m["admin_models.column.provider"](),
-      // The "Provider off" badge is the reason this is `md` and not `lg`: a
-      // model behind a deactivated provider is unreachable, and that has to be
-      // visible before someone spends time wondering why.
-      hideBelow: "md",
-      nowrap: true,
-      render: (model) => (
-        <>
-          <div>{model.provider_name}</div>
-          {/* Deactivating a provider silently takes every model behind it out
-              of service. The catalogue is where that has to be visible. */}
-          {!model.provider_is_active && (
-            <Badge tone="danger">{m["admin_models.badge.provider_off"]()}</Badge>
-          )}
-        </>
-      ),
-    },
-    {
-      key: "price",
-      header: m["admin_models.column.price"](),
-      numeric: true,
-      render: (model) =>
-        model.kind === "image" && model.current_price && imagePriceIsZero(model.current_price) ? (
-          // An image model imported before per-image prices were read carries a
-          // token price of 0/0 and generates pictures for nothing.
-          <Badge tone="warn">{m["admin_models.badge.image_free"]()}</Badge>
-        ) : model.kind === "image" && model.current_price?.per_image ? (
-          <div>
-            {m["admin_models.price.per_image"]({
-              rate: formatMoney(model.current_price.per_image, model.current_price.currency, {
-                exact,
-              }),
-            })}
-          </div>
-        ) : model.current_price ? (
-          <>
-            <div>
-              {m["admin_models.price.in"]({
-                rate: formatMoney(model.current_price.input_per_mtok, model.current_price.currency, {
-                  exact,
-                }),
-              })}
-            </div>
-            <div className={MUTED}>
-              {m["admin_models.price.out"]({
-                rate: formatMoney(
-                  model.current_price.output_per_mtok,
-                  model.current_price.currency,
-                  { exact },
-                ),
-              })}
-            </div>
-          </>
-        ) : (
-          // An unpriced model serves happily and records a cost of zero, which
-          // is a quiet way to give away money. Worth flagging in the list.
-          <Badge tone="warn">{m["admin_models.badge.no_price"]()}</Badge>
-        ),
-    },
-    ...(mine
-      ? []
-      : [
-        {
-          key: "access" as const,
-          header: m["admin_models.column.access"](),
-          hideBelow: "lg" as const,
-          render: (model: AdminModel) =>
-            model.granted_to.length === 0 && model.granted_to_users.length === 0 ? (
-              <span className={MUTED}>{m["admin_models.access.nobody"]()}</span>
-            ) : (
-              <div className={CHIPS}>
-                {model.granted_to.map((group) => (
-                  <Badge key={group}>{group}</Badge>
-                ))}
-                {/* Personal grants are unioned with group grants, so they are shown
-                    alongside rather than in a separate column. */}
-                {model.granted_to_users.map((user) => (
-                  <Badge key={user} tone="accent">
-                    {user}
-                  </Badge>
-                ))}
-              </div>
-            ),
-        },
-    ]),
-    {
-      key: "status",
-      header: m["admin_models.column.status"](),
-      hideBelow: "sm",
-      render: (model) => (
-        <div className={CHIPS}>
-          {model.is_active ? (
-            <Badge tone="ok">{m["admin_models.badge.active"]()}</Badge>
-          ) : (
-            <Badge>{m["admin_models.badge.inactive"]()}</Badge>
-          )}
-          {!mine && model.is_public && <Badge tone="accent">{m["admin_models.badge.public"]()}</Badge>}
-        </div>
-      ),
-    },
-    {
-      key: "actions",
-      header: "",
-      render: (model) => (
+  const renderActions = (row: CatalogueRow) => {
+    const model = row.model;
+    // An alias is edited on the Routing tab, which is what its link opens; the
+    // row menu below is for served models only.
+    if (row.alias || !model) {
+      return (
         <div className={ROW_ACTIONS}>
-          <Button variant="secondary" onClick={() => navigate(`${modelsPath}/${model.id}`)}>
+          <span className="max-sm:hidden">
+            <Button variant="secondary" onClick={() => navigate(row.href)}>
+              {m["admin_models.action.edit"]()}
+            </Button>
+          </span>
+          {/* Keeps Edit above Edit when the rows around it have a menu. */}
+          <span aria-hidden="true" className="size-8" />
+        </div>
+      );
+    }
+    return (
+      <div className={ROW_ACTIONS}>
+        {/* On a phone the name is the link and the menu is all that is kept. */}
+        <span className="max-sm:hidden">
+          <Button variant="secondary" onClick={() => navigate(row.href)}>
             {m["admin_models.action.edit"]()}
           </Button>
-          <RowActions
-            label={m["table.row_actions"]({ name: model.display_name || model.name })}
-            actions={[
-              {
-                key: "toggle",
-                label: model.is_active
-                  ? m["admin_models.action.deactivate"]()
-                  : m["admin_models.action.activate"](),
-                onSelect: () =>
-                  update.mutate(
-                    { id: model.id, is_active: !model.is_active },
-                    {
-                      onSuccess: () =>
-                        toast?.add({ title: m["admin_models.toast.updated"](), type: "success" }),
-                      onError: () =>
-                        toast?.add({
-                          title: m["admin_models.toast.update_failed"](),
-                          type: "error",
-                        }),
-                    },
-                  ),
-                disabled: update.isPending && update.variables?.id === model.id,
-              },
-              {
-                key: "delete",
-                label: m["admin_models.action.delete"](),
-                onSelect: () => setDeleting(model),
-                destructive: true,
-              },
-            ]}
-          />
-        </div>
-      ),
-    },
-  ];
+        </span>
+        <RowActions
+          label={m["table.row_actions"]({ name: model.display_name || model.name })}
+          actions={[
+            {
+              // On a phone this menu is all that is kept: Edit lives in it.
+              key: "edit",
+              label: m["admin_models.action.edit"](),
+              onSelect: () => navigate(row.href),
+            },
+            {
+              key: "toggle",
+              label: model.is_active
+                ? m["admin_models.action.deactivate"]()
+                : m["admin_models.action.activate"](),
+              onSelect: () =>
+                update.mutate(
+                  { id: model.id, is_active: !model.is_active },
+                  {
+                    onSuccess: () =>
+                      toast?.add({ title: m["admin_models.toast.updated"](), type: "success" }),
+                    onError: () =>
+                      toast?.add({
+                        title: m["admin_models.toast.update_failed"](),
+                        type: "error",
+                      }),
+                  },
+                ),
+              disabled: update.isPending && update.variables?.id === model.id,
+            },
+            {
+              key: "delete",
+              label: m["admin_models.action.delete"](),
+              onSelect: () => setDeleting(model),
+              destructive: true,
+            },
+          ]}
+        />
+      </div>
+    );
+  };
 
   return (
     <div className={PAGE}>
@@ -352,8 +212,12 @@ export function AdminModels() {
         subtitle={mine ? m["byok_models.subtitle"]() : m["admin_models.subtitle"]()}
         actions={
           <>
-            <Button onClick={() => setDiscovering(true)}>{m["admin_models.discover"]()}</Button>
-            <Button variant="primary" onClick={() => setCreating(true)}>
+            {/* Discovery is the primary way models arrive: most deployments import
+                a provider's catalogue and only hand-add what it does not list. */}
+            <Button variant="primary" onClick={() => setDiscovering(true)}>
+              {m["admin_models.discover"]()}
+            </Button>
+            <Button variant="secondary" onClick={() => setCreating(true)}>
               {m["admin_models.add_model"]()}
             </Button>
           </>
@@ -387,99 +251,46 @@ export function AdminModels() {
               placeholder={m["admin_models.search_placeholder"]()}
               hint={
                 models.data
-                  ? m["admin_models.search_hint_matching"]({ count: models.data.total })
+                  ? m["admin_models.search_hint_matching"]({ count: tabs.reduce((n, tab) => n + tab.count, 0) })
                   : m["admin_models.search_hint_default"]()
               }
             />
           </div>
+          <ModelFilters providers={providers.data?.items ?? []} filters={filters} onChange={changeFilters} />
         </div>
       </Card>
 
       <Card flush>
-        {models.isPending ? (
+        {overview.isPending || (selected !== "" && models.isPending) ? (
           <Spinner label={m["admin_models.loading"]()} />
-        ) : models.error ? (
+        ) : overview.error || models.error ? (
           <Notice tone="danger" title={m["admin_models.load_error.title"]()}>
             {/* i18n: server text — the API's own error message. */}
-            {byokErrorText(models.error, m["admin_models.unknown_error"]())}
+            {byokErrorText(overview.error ?? models.error, m["admin_models.unknown_error"]())}
           </Notice>
         ) : (
           <>
-            {(() => {
-              const all = models.data?.items ?? [];
-              if (all.length === 0) {
-                return (
-                  <Table
-                    columns={columns}
-                    rows={[]}
-                    rowKey={(model) => model.id}
-                    empty={
-                      paged.query
-                        ? m["admin_models.empty_query"]()
-                        : m["admin_models.empty"]()
-                    }
-                    caption={m["admin_models.caption"]()}
-                  />
-                );
-              }
-              // A kind the console does not know about must still be visible:
-              // the gateway's enum can gain a value before this file does, and
-              // a model that exists but renders nowhere is worse than one in a
-              // section headed by its raw name.
-              const rows = (models.data?.items ?? []).filter(
-                (model) => !hiddenRowIds.has(model.id),
-              );
-              const known = new Set(KIND_SECTIONS.map((section) => section.kind));
-              const unknown = rows.filter((model) => !known.has(model.kind));
-              const sections = [
-                ...KIND_SECTIONS.map((section) => ({
-                  ...section,
-                  rows: rows.filter((model) => model.kind === section.kind),
-                })),
-                ...(unknown.length
-                  ? [
-                      {
-                        kind: "other" as ModelKind,
-                        title: () => m["admin_models.section.other"](),
-                        description: () => "",
-                        rows: unknown,
-                      },
-                    ]
-                  : []),
-              ].filter((section) => section.rows.length > 0);
-
-              return sections.map((section, index) => (
-                <div
-                  key={section.kind}
-                  // Two sections in a flush card abutted: the first table's last
-                  // row ran straight into the next heading, so nothing marked
-                  // where one kind ended. The strong rule, like the table's own
-                  // header rule, because this separates *kinds* of row.
-                  className={index > 0 ? "border-t border-line" : undefined}
-                >
-                  {/* `px-5` is the table's cell padding, not a number picked to
-                      look right: the heading sat on the card's edge, one inset
-                      short of the "Model" column it heads. */}
-                  <div className="px-5 pt-5 pb-3">
-                    <h2 className="text-heading font-semibold leading-tight">
-                      {section.title()}{" "}
-                      <span className={`${MUTED} text-body font-normal`}>
-                        ({formatNumber(section.rows.length)})
-                      </span>
-                    </h2>
-                    {section.description() && (
-                      <p className={`${MUTED} mt-1 text-body`}>{section.description()}</p>
-                    )}
-                  </div>
-                  <Table
-                    columns={columns}
-                    rows={section.rows}
-                    rowKey={(model) => model.id}
-                    caption={m["admin_models.section.caption"]({ section: section.title() })}
-                  />
-                </div>
-              ));
-            })()}
+            {tabs.length === 0 ? (
+              <Table
+                columns={[]}
+                rows={[]}
+                rowKey={() => ""}
+                empty={paged.query ? m["admin_models.empty_query"]() : m["admin_models.empty"]()}
+                caption={m["admin_models.caption"]()}
+              />
+            ) : (
+              <ModelCatalogue
+                tabs={tabs}
+                selected={selected}
+                onSelect={selectKind}
+                rows={catalogueRows}
+                providers={providers.data?.items ?? []}
+                emptyFiltered={!unfiltered}
+                mine={mine}
+                renderActions={renderActions}
+                caption={(section) => m["admin_models.section.caption"]({ section })}
+              />
+            )}
             <Pagination
               total={models.data?.total ?? 0}
               limit={paged.limit}
@@ -855,24 +666,6 @@ const takesExtraMegapixel = (row: DiscoveredModel) => row.kind === "image";
  * either: none of its rates is required alone, but one of the two must be given. */
 const isImage = (row: DiscoveredModel) => row.kind === "image";
 const IMAGE_RATES = ["perImage", "input", "output"] as const;
-
-/** An image model whose price row charges nothing in any unit: not a decision,
- * a leftover (SDXL imported at 0/0 from Cortecs before per-image rates were
- * read). Flagged so an operator sees it; a re-import skips it as unchanged. */
-function imagePriceIsZero(price: {
-  input_per_mtok: string;
-  output_per_mtok: string;
-  per_image: string | null;
-  per_image_by_size?: Record<string, string> | null;
-}): boolean {
-  const zero = (v: string | null | undefined) => v == null || Number(v) === 0;
-  return (
-    zero(price.input_per_mtok) &&
-    zero(price.output_per_mtok) &&
-    zero(price.per_image) &&
-    Object.values(price.per_image_by_size ?? {}).every(zero)
-  );
-}
 
 /** Money is a string end to end, so a draft is judged by shape and never by
  * parsing it into a float: digits and one decimal point, nothing else. */

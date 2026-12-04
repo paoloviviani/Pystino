@@ -188,7 +188,14 @@ function gateway(seen: Seen, createFails = false) {
       return jsonResponse(PROVIDER, 201);
     }
     if (url.includes("/api/me/providers")) return jsonResponse([PROVIDER]);
-    if (url.includes("/api/me/models")) return jsonResponse([MODEL]);
+    if (url.includes("/api/me/models"))
+      return jsonResponse({
+        items: [MODEL],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        counts: { [MODEL.kind]: { total: 1, needs_price: 0 } },
+      });
     return jsonResponse([]);
   });
 }
@@ -320,7 +327,7 @@ describe("MyProviders: models", () => {
     vi.stubGlobal("fetch", gateway(seen));
     renderPage(me(true), "models");
 
-    await user.click(await screen.findByRole("button", { name: "Discover" }));
+    await user.click(await screen.findByRole("button", { name: "Discover from providers" }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.selectOptions(dialog.getByLabelText("Provider"), "pr1");
     await user.click(await screen.findByLabelText("Import new-1"));
@@ -343,7 +350,7 @@ describe("MyProviders: models", () => {
     vi.stubGlobal("fetch", gateway(seen));
     renderPage(me(true), "models");
 
-    await user.click(await screen.findByRole("button", { name: "Add model" }));
+    await user.click(await screen.findByRole("button", { name: "Add model manually" }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.selectOptions(dialog.getByLabelText("Provider"), "pr1");
     await user.type(dialog.getByLabelText("Name"), "my/llama");
