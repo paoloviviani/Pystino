@@ -219,7 +219,7 @@ def main() -> int:
     page = json.loads(body)
     expect(
         "a listing answers with an envelope",
-        set(page) == {"items", "total", "limit", "offset"},
+        set(page) == {"items", "total", "limit", "offset", "counts"},
         str(sorted(page)),
     )
     expect(
