@@ -355,6 +355,13 @@ class PriceSource(enum.StrEnum):
     #: is the operator's or the release's own statement about this provider, not a
     #: third party's file. Still not the provider's published price.
     HINT = "catalogue_hint"
+    #: A zero the gateway wrote because the provider is a server the administrator
+    #: runs (vLLM, SGLang, llama.cpp, ...): the hardware is theirs, so zero is the
+    #: true price, not a missing one. Written on import and discovery, and on a
+    #: price row an admin saves for such a model with a unit left blank. Kept apart
+    #: from `HINT` so the console and the ledger can say "free (self-hosted)"
+    #: (ADR 0008, amendment on self-hosted zero).
+    SELF_HOSTED_DEFAULT = "self_hosted_default"
     #: Historical. Written by the original Cortecs importer, and by every
     #: catalogue import until ADR 0053's fill made the distinction matter — which
     #: means existing rows labelled `cortecs` may hold a community figure, and

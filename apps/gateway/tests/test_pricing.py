@@ -8,11 +8,13 @@ uncertain by design — see the note in ``gateway.pricing``.
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any, ClassVar
 
 from conftest import Seeded
 from gateway.models import ModelDef, ModelKind, ModelPrice, PriceSource
 from gateway.pricing import (
     CataloguePrice,
+    facts_by_id,
     fill_missing_prices,
     import_prices,
     limits_by_id,
@@ -674,3 +676,57 @@ class TestDecisionCatalogueEntries:
         assert prices[0].input_per_mtok == Decimal("0.042")
         assert prices[0].output_per_mtok == Decimal(0)
         assert prices[0].context_window == 66000
+
+
+class TestModelListTask:
+    """P43: a listing's own `task` field says what a model is (speaches, Hugging Face)."""
+
+    SPEACHES: ClassVar[dict[str, Any]] = {
+        "data": [
+            {"id": "Systran/faster-whisper-small", "task": "automatic-speech-recognition"},
+            {"id": "silero_vad_v5", "task": "voice-activity-detection"},
+            {"id": "plain-model"},
+        ]
+    }
+    HF: ClassVar[dict[str, Any]] = {
+        "data": [
+            {"id": "BAAI/bge-m3", "task": "feature-extraction"},
+            {"id": "sentence-transformers/x", "task": "sentence-similarity"},
+            {"id": "meta/chat", "task": "text-generation"},
+            {"id": "vlm/chat", "task": "image-text-to-text"},
+            {"id": "sd/xl", "task": "text-to-image"},
+            {"id": "mystery/model", "task": "something-new"},
+        ]
+    }
+
+    def test_speaches_whisper_is_transcription_and_vad_is_not_offered(self) -> None:
+        facts = facts_by_id(self.SPEACHES)
+        assert facts["Systran/faster-whisper-small"]["kind"] is ModelKind.TRANSCRIPTION
+        assert "silero_vad_v5" not in facts
+        assert facts["plain-model"]["kind"] is ModelKind.CHAT
+
+    def test_hugging_face_tasks_map_to_kinds_and_unknown_tasks_are_not_offered(self) -> None:
+        kinds = {model_id: f["kind"] for model_id, f in facts_by_id(self.HF).items()}
+        assert kinds == {
+            "BAAI/bge-m3": ModelKind.EMBEDDING,
+            "sentence-transformers/x": ModelKind.EMBEDDING,
+            "meta/chat": ModelKind.CHAT,
+            "vlm/chat": ModelKind.CHAT,
+            "sd/xl": ModelKind.IMAGE,
+        }
+
+    def test_the_task_beats_a_misleading_inference(self) -> None:
+        payload = {
+            "data": [
+                {
+                    "id": "whisper-x",
+                    "task": "automatic-speech-recognition",
+                    "output_modalities": ["text"],
+                }
+            ]
+        }
+        assert facts_by_id(payload)["whisper-x"]["kind"] is ModelKind.TRANSCRIPTION
+
+    def test_a_non_callable_task_is_not_parsed_as_unpriced_either(self) -> None:
+        _, unpriced = parse_catalogue(self.SPEACHES)
+        assert "silero_vad_v5" not in unpriced

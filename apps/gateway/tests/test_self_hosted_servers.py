@@ -11,6 +11,7 @@ import pytest
 from conftest import FakeUpstream, Seeded
 from gateway.catalogue import load_catalogue
 from gateway.models import ModelDef, ModelPrice, PriceSource, Provider, UsageRecord
+from gateway.types import utcnow
 from helpers import chunk, completion_body, sse, usage_only_frame, usage_payload
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -209,7 +210,9 @@ class TestDiscoveryAndImport:
             await session.execute(select(ModelPrice).where(ModelPrice.model_id == model.id))
         ).scalar_one()
         assert price.input_per_mtok == 0 and price.output_per_mtok == 0
-        assert price.source is PriceSource.HINT
+        assert price.source is PriceSource.SELF_HOSTED_DEFAULT
+        # Every unit is an explicit 0, not blank: a known zero is a real price.
+        assert price.per_minute == 0 and price.per_image == 0 and price.cache_read_per_mtok == 0
 
     async def test_a_hosted_provider_is_never_probed(
         self,
@@ -330,6 +333,103 @@ class TestRefreshOfAnExistingModel:
         response = await client.post(f"/api/admin/models/{seeded.model.id}/probe")
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "not_self_hosted"
+
+
+class TestSelfHostedZeroIsARealPrice:
+    """ADR 0008 amendment: zero from a server the administrator runs is a price."""
+
+    async def test_discovery_marks_the_zeros_as_the_self_hosted_default(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        vllm: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        body = (
+            await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        ).json()
+        assert {r["price_source"] for r in body["available"]} == {"self_hosted_default"}
+
+    async def test_a_defaulted_zero_meters_at_cost_zero_and_references_the_price_row(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        vllm: list[httpx.Request],
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        async with session_factory() as db:
+            price = ModelPrice(
+                model_id=seeded.model.id,
+                input_per_mtok=Decimal(0),
+                output_per_mtok=Decimal(0),
+                currency="EUR",
+                source=PriceSource.SELF_HOSTED_DEFAULT,
+                effective_from=utcnow(),
+            )
+            db.add(price)
+            # The seeded 1/2 price is older; this row is the current one.
+            await db.commit()
+            price_id = price.id
+        fake_upstream.set_json(completion_body())
+        response = await client.post(
+            "/v1/chat/completions", json=basic_request(), headers=seeded.auth
+        )
+        assert response.status_code == 200, response.text
+        record = await latest_usage(session_factory)
+        assert record.cost == 0
+        assert record.price_id == price_id
+        assert record.total_tokens > 0
+
+    async def test_a_blank_unit_on_a_new_self_hosted_row_stores_zero(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        vllm: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            f"/api/admin/models/{seeded.model.id}/prices",
+            json={"input_per_mtok": "0", "output_per_mtok": "0"},
+        )
+        assert response.status_code == 201, response.text
+        async with session_factory() as db:
+            row = (
+                (await db.execute(select(ModelPrice).order_by(ModelPrice.created_at.desc())))
+                .scalars()
+                .first()
+            )
+        assert row is not None
+        assert row.per_minute == 0 and row.per_image == 0 and row.per_page == 0
+        assert row.cache_read_per_mtok == 0 and row.cache_write_per_mtok == 0
+        assert row.source is PriceSource.SELF_HOSTED_DEFAULT
+
+    async def test_a_blank_unit_on_a_paid_provider_stays_blank(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            f"/api/admin/models/{seeded.model.id}/prices",
+            json={"input_per_mtok": "1", "output_per_mtok": "2"},
+        )
+        assert response.status_code == 201, response.text
+        async with session_factory() as db:
+            row = (
+                (await db.execute(select(ModelPrice).order_by(ModelPrice.created_at.desc())))
+                .scalars()
+                .first()
+            )
+        assert row is not None
+        assert row.per_minute is None and row.cache_read_per_mtok is None
+        assert row.source is PriceSource.MANUAL
 
 
 class TestDefaultReasoningEffort:
