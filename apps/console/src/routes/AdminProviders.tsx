@@ -420,6 +420,9 @@ function endpointDiffers(provider: AdminProvider): boolean {
   return wanted.replace(/\/+$/, "") !== provider.base_url.replace(/\/+$/, "");
 }
 
+/** An upstream id typed into the prefix preview: any real one would do. */
+const PREFIX_SAMPLE = "faster-whisper-small";
+
 /**
  * A region tag as words. ``various`` (a router) and ``not-published`` are
  * statements about what is known, not places; every other tag is shown as the
@@ -834,9 +837,22 @@ export function ProviderDialog({
         value={prefix}
         onChange={(event) => setPrefix(event.target.value)}
         placeholder={m["admin_providers.field.prefix_placeholder"]()}
-        hint={m["admin_providers.field.prefix_hint"]({
-          example: prefix ? `${prefix}deep` : "deep",
-        })}
+        hint={
+          <>
+            {/* The prefix is joined with no separator and the owner asked for
+                that to stay true (P42): the preview is what makes "none" safe,
+                since "whisper" + "faster-whisper-small" reads as one word. */}
+            <span data-testid="prefix-preview" aria-live="polite">
+              {m["admin_providers.field.prefix_preview"]({
+                sample: PREFIX_SAMPLE,
+                name: `${prefix}${PREFIX_SAMPLE}`,
+              })}
+            </span>
+            <br />
+            {m["admin_providers.field.prefix_hint"]()}{" "}
+            {m["admin_providers.field.prefix_rename"]()}
+          </>
+        }
       />
 
       {llmForm ? (

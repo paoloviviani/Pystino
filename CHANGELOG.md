@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Models screen rebuilt for readability (console).** One tab per kind with counts (and an amber count of models needing a price; the tab is kept in the URL), prices in the kind's unit (per Mtok, per minute, per page, per image) with a *no price* chip or *Free (self-hosted)*, one status per row (*Active*, *Needs a price*, *Provider off*, *Inactive*) with the reason as its tooltip, access in its own column, rows grouped by provider (collapsible; `local`, `EU`, `router` tags), capability icons, aliases listed as `alias → target (provider)`, and provider, status and *Local only* filters (client-side over the loaded page; the API filters only by search text and provider). **Discover from providers** is the primary button and **Add model manually** the secondary. The provider form's *Model name prefix* now previews the resulting model name and says it is used exactly as typed.
+
 ## v0.35.0 — 2026-12-03
 
 Paired with Cerea 0.70.1.

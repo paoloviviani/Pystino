@@ -54,7 +54,19 @@ is the provisioning policy: who may come to exist, which claim names their
 groups, what an IdP group means here, and what new groups start with
 ([Chat-only people](identity.md#chat-only-people)).
 
-The **Models** screen's **Discover** button reads a provider's catalogue and
+The **Models** screen has one tab per kind of model (chat, embeddings, rerank,
+OCR, transcription, decisions, images; the selected tab is kept in the address),
+each with its count and, in amber, how many of its models still need a price.
+Rows are grouped by provider (collapsible, tagged `local`, `EU` or `router`),
+priced in the kind's own unit (per million tokens, per minute, per page, per
+image), and carry one status: *Active*, *Needs a price*, *Provider off* or
+*Inactive*, with the reason as its tooltip. Aliases are listed with the model
+they serve. The provider, status and *Local only* filters work on the models
+already loaded; the search box asks the server. In a provider's form, the
+**Model name prefix** shows the name it produces, because it is used exactly as
+typed: end it with `-` or `/` to separate it from the model's own id.
+
+The **Models** screen's **Discover from providers** button reads a provider's catalogue and
 offers its models for import. A model the provider lists without a price is
 listed too, marked *No price yet*: tick it and a price field opens on the row —
 per million tokens, per page for an OCR model, or per minute of audio for a

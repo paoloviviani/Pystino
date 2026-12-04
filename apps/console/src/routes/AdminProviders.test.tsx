@@ -437,6 +437,34 @@ describe("AdminProviders", () => {
   });
 });
 
+describe("AdminProviders: the prefix preview", () => {
+  it("shows the model name the prefix produces, with no separator added", async () => {
+    // P42: the prefix is used exactly as typed, so "whisper" and an upstream id
+    // run together. The preview is what lets the operator see that before
+    // saving, and the hint says how to separate.
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", routes([]));
+    renderScreen(<AdminProviders />);
+
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
+    const dialog = await screen.findByRole("dialog");
+    const preview = within(dialog).getByTestId("prefix-preview");
+    expect(preview).toHaveTextContent("becomes faster-whisper-small");
+
+    await user.type(within(dialog).getByLabelText("Model name prefix"), "whisper");
+    expect(preview).toHaveTextContent("becomes whisperfaster-whisper-small");
+    expect(preview).not.toHaveTextContent("whisper-faster-whisper-small");
+
+    // An explicit separator is respected exactly.
+    await user.type(within(dialog).getByLabelText("Model name prefix"), "-");
+    expect(preview).toHaveTextContent("becomes whisper-faster-whisper-small");
+
+    expect(
+      within(dialog).getByText(/Used exactly as typed; end it with - or \/ to separate\./),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("AdminProviders: choosing a type", () => {
   it("offers catalogue entries, then one generic option per protocol", async () => {
     // Type is the protocol: vendor plugins (OpenAI, Cortecs) are not types and

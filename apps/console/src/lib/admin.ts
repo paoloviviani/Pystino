@@ -645,8 +645,9 @@ export function useDeleteModel() {
 /** Every alias, available or not. Not paged: the gateway returns them as a
  *  plain list, and a deployment has as many aliases as an administrator chose
  *  to write rather than a catalogue's worth. */
-export function useAliases() {
+export function useAliases(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: adminKeys.aliases,
     queryFn: () => request<AdminAlias[]>("/api/admin/aliases"),
   });

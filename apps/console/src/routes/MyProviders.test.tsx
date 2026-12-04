@@ -320,7 +320,7 @@ describe("MyProviders: models", () => {
     vi.stubGlobal("fetch", gateway(seen));
     renderPage(me(true), "models");
 
-    await user.click(await screen.findByRole("button", { name: "Discover" }));
+    await user.click(await screen.findByRole("button", { name: "Discover from providers" }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.selectOptions(dialog.getByLabelText("Provider"), "pr1");
     await user.click(await screen.findByLabelText("Import new-1"));
@@ -343,7 +343,7 @@ describe("MyProviders: models", () => {
     vi.stubGlobal("fetch", gateway(seen));
     renderPage(me(true), "models");
 
-    await user.click(await screen.findByRole("button", { name: "Add model" }));
+    await user.click(await screen.findByRole("button", { name: "Add model manually" }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.selectOptions(dialog.getByLabelText("Provider"), "pr1");
     await user.type(dialog.getByLabelText("Name"), "my/llama");
