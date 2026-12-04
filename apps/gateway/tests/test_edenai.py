@@ -134,6 +134,9 @@ LISTS = {
     "/v3/models": CHAT_LIST,
     "/v3/embeddings/models": EMBEDDING_LIST,
     "/v3/audio/transcriptions/models": TRANSCRIPTION_LIST,
+    # Decisions and OCR have their own tests (test_edenai_ocr_decisions.py).
+    "/v3/alpha/decisions/models": {"object": "list", "data": []},
+    "/v3/info/ocr/ocr_async": {"models": []},
 }
 
 
@@ -191,6 +194,8 @@ class TestDiscovery:
             "https://api.eu.edenai.run/v3/models",
             "https://api.eu.edenai.run/v3/embeddings/models",
             "https://api.eu.edenai.run/v3/audio/transcriptions/models",
+            "https://api.eu.edenai.run/v3/alpha/decisions/models",
+            "https://api.eu.edenai.run/v3/info/ocr/ocr_async",
         ]
 
     async def test_by_default_only_pinned_provider_models_are_offered(self) -> None:

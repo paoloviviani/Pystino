@@ -14,7 +14,7 @@ per-group model availability and a pluggable redaction layer.
 | `POST /v1/rerank` | key or bearer | [Reranking](#reranking-v1rerank): score documents against a query (Cohere and Jina's shape), metered per input token, query and documents redacted like embedding input |
 | `POST /v1/decisions`, `POST /v1/systemone` | key or bearer | [Decision models](decision-models.md): typed questions about a text, answered with calibrated probabilities. Metered per token, redacted, the request and the answer passed through in the format they arrived in |
 | `POST /v1/images/generations` | key or bearer | Image generation, billed per picture or per token depending on the model |
-| `POST /v1/ocr` | key or bearer | Document extraction, metered per page. Two backends: an upstream OCR model, or this deployment's own extractor |
+| `POST /v1/ocr` | key or bearer | Document extraction, metered per page. Two backends: an upstream OCR model (Mistral's shape, or [Eden AI's](provider-catalogue.md#eden-ai-ocr-and-decision-models), translated), or this deployment's own extractor |
 | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | key or bearer | [Speech to text](#speech-to-text-v1audiotranscriptions), OpenAI's multipart shape, metered per second of audio and priced per minute. The audio is not screened by redaction |
 | `POST /v1/search` | key or bearer | Web search against a configured backend (Linkup, Exa, Jina, DuckDuckGo), metered per call and billed per request at the backend's price ([Web search: a price per request](accounting-and-quotas.md#web-search-a-price-per-request)). The backend is the billing group's search policy, or the one the body names in an optional `backend` (a search model the caller is granted; an ungranted name is a 404, never a fallback to the policy). `POST /v1/search/{backend}` is the verbatim passthrough |
 | `GET /v1/models` | key, bearer or none | Models this caller may use — billing-group grants (or the group named by `x-bill-to`), personal grants, and public models; and the caller's own [bring-your-own-key](byok.md) models as `my/<name>` with `"byok": true`. Unauthenticated: the full deployment catalogue, brochure fields only |
@@ -82,6 +82,17 @@ a prompt estimated above it is a 400 `prompt_too_long` before any
 reservation is made, and it is unset for most models — no catalogue reports
 a provider's real input cap, so an operator records it by hand and null
 means "no local limit", never zero.
+
+**For chat clients: an OCR card carries `ocr`.** Every card has an `ocr` field: for an
+OCR model `{"page_selection": <bool>}`, `null` for every other kind, absent on a
+gateway older than the release that added it (read it as "unknown, try `pages`").
+`page_selection` is true when the model honours `pages` (a list of indices or an
+inclusive range such as `"0-5"`) and false when it does not: Eden AI's OCR models and
+the built-in extractor, which read the whole document. For a model with `false`,
+send the request **without `pages`**, once, and keep the pages you want from the
+answer; a request that sends `pages` to an Eden AI OCR model is refused with 400
+`pages_not_supported`. Read it from the card (`/v1/models?include=ocr` lists the
+extractor's models too) instead of learning it from the refusal.
 
 ### A model's name and its display name
 

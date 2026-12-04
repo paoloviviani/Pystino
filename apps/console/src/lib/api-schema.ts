@@ -6443,6 +6443,7 @@ export interface components {
              * @constant
              */
             object: "model";
+            ocr: components["schemas"]["OcrCapability"] | null;
             /** Output Modalities */
             output_modalities: string[];
             /**
@@ -6760,6 +6761,21 @@ export interface components {
             name: string;
             /** Used By */
             used_by: string[];
+        };
+        /**
+         * OcrCapability
+         * @description What ``POST /v1/ocr`` does with one OCR model.
+         *
+         *     Present on an OCR model's card, null on every other kind, and absent on an
+         *     older gateway: a client reads the card instead of sending ``pages`` and
+         *     learning from a 400.
+         */
+        OcrCapability: {
+            /**
+             * Page Selection
+             * @default true
+             */
+            page_selection: boolean;
         };
         /**
          * OcrDocument

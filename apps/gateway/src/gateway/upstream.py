@@ -276,8 +276,41 @@ class OpenAICompatibleUpstream:
         The path is `/ocr`, which is what Cortecs and Mistral both serve. A
         provider that puts it elsewhere needs a plugin, not a branch here — the
         rule ADR 0032 exists for.
+
+        A plugin whose counterparty serves OCR in its own shape says so with an
+        ``ocr(upstream, payload, *, request_id)`` coroutine, read with
+        ``getattr`` like ``decisions``: it takes the request in Pystino's shape
+        (ADR 0083) and answers in it, so the route is the same for every
+        backend. Eden AI is the case (``plugins/edenai.py``).
         """
+        hook = getattr(self._plugin, "ocr", None)
+        if callable(hook):
+            result: UpstreamResponse = await hook(self, payload, request_id=request_id)
+            return result
         return await self.post_json("/ocr", payload, request_id=request_id)
+
+    async def get_json(self, path: str, *, request_id: str | None = None) -> UpstreamResponse:
+        """GET one of the provider's routes and parse the reply, as ``post_json``
+        does for a POST: a non-JSON body becomes a null payload with the raw bytes
+        kept. For a plugin that polls a job (Eden AI's async OCR)."""
+        try:
+            response = await self._client.get(
+                f"{self._settings.base_url}{path}", headers=self._headers(request_id=request_id)
+            )
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"upstream request failed: {exc}", cause=exc) from exc
+        raw = response.content
+        try:
+            candidate = orjson.loads(raw) if raw else None
+            parsed = candidate if isinstance(candidate, dict) else None
+        except orjson.JSONDecodeError:
+            parsed = None
+        return UpstreamResponse(
+            status_code=response.status_code,
+            payload=parsed,
+            raw=raw,
+            headers=dict(response.headers),
+        )
 
     async def transcribe(
         self,

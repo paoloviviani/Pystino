@@ -8,7 +8,7 @@ Convai's Laya are examples. Pystino serves them on two routes, behind the same
 keys, groups, quotas and reports as everything else (ADR 0100).
 
 The first provider with a Decisions API is Cortecs (in beta when this was
-written). Nothing in the route is specific to it: what is, lives in the provider
+written); Melious and Eden AI (alpha; System One at `/alpha/decisions`) serve them too. Nothing in the route is specific to it: what is, lives in the provider
 plugin ([below](#providers)).
 
 ## Setting one up
@@ -86,7 +86,7 @@ There are two **dialects**, the way chat has the OpenAI and the Anthropic
 protocol: `decisions` (`input` and a `questions` array) and `systemone` (`state`
 and a `questions` object). A provider speaks one or both natively, declared by
 its plugin as data with a path for each (`DecisionSupport.paths`): Cortecs both,
-Melious `systemone` only. The translation lives in `gateway/translate/decisions.py`, outside
+Melious and Eden AI `systemone` only. The translation lives in `gateway/translate/decisions.py`, outside
 every vendor plugin. A request in a dialect the provider speaks is forwarded
 untouched to that dialect's path, so a question type new to the provider works at once; any other is
 translated, and the answer is translated back into the form you sent. The

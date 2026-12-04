@@ -6163,6 +6163,16 @@
             "title": "Object",
             "type": "string"
           },
+          "ocr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OcrCapability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "output_modalities": {
             "items": {
               "type": "string"
@@ -6199,6 +6209,7 @@
           "supported_features",
           "kind",
           "decision_forms",
+          "ocr",
           "local",
           "byok"
         ],
@@ -7143,6 +7154,21 @@
           "used_by"
         ],
         "title": "NerEngineView",
+        "type": "object"
+      },
+      "OcrCapability": {
+        "description": "What ``POST /v1/ocr`` does with one OCR model.\n\nPresent on an OCR model's card, null on every other kind, and absent on an\nolder gateway: a client reads the card instead of sending ``pages`` and\nlearning from a 400.",
+        "properties": {
+          "page_selection": {
+            "default": true,
+            "title": "Page Selection",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "page_selection"
+        ],
+        "title": "OcrCapability",
         "type": "object"
       },
       "OcrDocument": {

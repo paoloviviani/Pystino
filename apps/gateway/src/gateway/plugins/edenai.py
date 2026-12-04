@@ -1,10 +1,13 @@
 """Eden AI: a unified gateway to many model vendors behind an OpenAI-shaped API.
 
 Read from Eden AI's documentation and its public model lists on 2026-12-03
-(sources in ``catalogue_data/providers.d/edenai.yaml``). **Not measured with an
-account key**: no Eden AI key was available, so request and response behaviour
-on the key-protected routes is as documented, not as observed. What was observed
-is the unauthenticated ``GET /v3/models`` family, which answers without a key.
+(sources in ``catalogue_data/providers.d/edenai.yaml``), and confirmed on
+2026-12-03 with the owner's short-lived key: streamed chat usage (a usage object
+on the last chunk before ``[DONE]`` when ``stream_options.include_usage`` is sent),
+the async OCR job and the System One decision call, as recorded below. Everything
+else behind a key (embeddings, transcription, rerank, images, the upload route, a
+failed job) is as documented, not observed. The unauthenticated ``GET /v3/models``
+family was observed without a key.
 
 Findings that drive the code:
 
@@ -24,20 +27,53 @@ Findings that drive the code:
   are nested in it, with their own rates. Discovery offers the pinned
   ``provider/model`` ids, priced exactly; bare names only on request
   (``?routed=true``), priced at the **highest** of their endpoints' rates.
-* **Cost is not read.** Eden says every response carries a ``cost`` in USD, but
-  its OpenAPI schema defines no such field in a chat ``usage`` block and it was not
-  observed, so the gateway bills from the configured prices, as for Melious.
+* **OCR is Eden AI's own shape, translated both ways** (``ocr`` below, ADR 0083).
+  Eden AI runs OCR through ``POST /v3/universal-ai`` (``ocr/ocr/{provider}``, sync)
+  and ``POST /v3/universal-ai/async`` (``ocr/ocr_async/{provider}[/{model}]``, a job
+  polled at ``GET /v3/universal-ai/async/{id}``). Only the async engines are offered:
+  the sync response is ``{text, bounding_boxes}`` with no page count, and OCR is
+  metered per page, so a page count would have to be guessed; the async response
+  carries ``number_of_pages`` and ``pages``. Sources: the OCR pages
+  ``/v3/expert-models/features/ocr/ocr.md`` and ``.../ocr-async.md``,
+  ``GET /v3/info/ocr/ocr_async`` (the engines and their per-page USD prices, no key
+  needed), the universal-ai OpenAPI reference and ``/v3/llms/file-upload.md``, all
+  read 2026-12-03. **Observed live 2026-12-03**: create answers ``processing`` with a
+  ``public_id`` (HTTP 200 or 202, both accepted), the poll answers ``success`` with
+  ``output {number_of_pages, pages, raw_text}`` and ``cost`` (0.0015 for one page at
+  $1.5 per 1,000), a bare https URL in ``input.file`` works, and a URL Eden AI cannot
+  fetch is refused at create time as ``{"detail": "Unable to access file URL (status
+  403)"}``. Not observed: the ``/v3/upload`` route and a ``fail`` job.
+* **Decisions are System One, so they map directly** (``decisions`` below, ADR
+  0100). Eden AI's ``POST /v3/alpha/decisions`` takes TypeSafe's System One body
+  (``state`` and a ``questions`` object of ``noul`` / ``choice`` / ``score``) and
+  answers ``{status, id, model, answers, usage: {input_tokens, output_tokens}, cost,
+  provider}`` (observed live 2026-12-03 on ``clef-flash``). The
+  list is ``GET /v3/alpha/decisions/models``, shaped like the chat list. Source:
+  ``/v3/llms/decisions.md`` (marked **alpha** by Eden AI), read 2026-12-03.
+* **Cost is not read.** A non-streamed chat response carries a top-level ``cost``
+  (USD; observed 2026-12-03), and OCR polls and decisions carry one too, but it is
+  Eden AI's figure including its own rounding and it is not in a chat ``usage``
+  block, so the gateway bills from the configured prices, as for Melious.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import time
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+import anyio
+
+from gateway.plugins.base import DIALECT_SYSTEMONE, DecisionSupport
 from gateway.plugins.generic import GenericOpenAIPlugin
+from gateway.upstream import UpstreamError, UpstreamResponse
 
 if TYPE_CHECKING:
     import httpx
+
+    from gateway.upstream import OpenAICompatibleUpstream
 
 #: USD per token to USD per million tokens, and per second to per minute.
 _PER_MTOK = Decimal(1_000_000)
@@ -47,6 +83,11 @@ _PER_MINUTE = Decimal(60)
 #: primary list; a failure of the others only leaves their models out.
 _EMBEDDING_PATH = "/embeddings/models"
 _TRANSCRIPTION_PATH = "/audio/transcriptions/models"
+_DECISION_PATH = "/alpha/decisions/models"
+#: The async OCR feature's description, which lists its engines with prices.
+_OCR_INFO_PATH = "/info/ocr/ocr_async"
+_OCR_ENGINE_PREFIX = "ocr/ocr_async/"
+_PAGES_PER_QUOTE = Decimal(1_000)
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -131,6 +172,9 @@ def _entry(model: dict[str, Any], mode: str) -> dict[str, Any] | None:
         entry["output_modalities"] = ["text"]
     elif mode == "embedding":
         entry["output_modalities"] = ["embeddings"]
+    elif mode == "decision":
+        # Text in, text out like a chat model: only the tag tells them apart.
+        entry["tags"] = ["Decision"]
     else:
         entry["tags"] = ["Transcription"]
     if isinstance(capabilities.get("input_modalities"), list) and mode == "chat":
@@ -149,7 +193,7 @@ def _entry(model: dict[str, Any], mode: str) -> dict[str, Any] | None:
         if input_rate is None:
             return None
         pricing["input"] = input_rate
-        # An embedding model is billed on input only.
+        # An embedding or decision model is billed on input only.
         pricing["output"] = _rate(quoted.get("output_cost_per_token"), _PER_MTOK) or "0"
         cache_read = _rate(quoted.get("cache_read_input_token_cost"), _PER_MTOK)
         if cache_read is not None:
@@ -169,6 +213,155 @@ def _entry(model: dict[str, Any], mode: str) -> dict[str, Any] | None:
     return entry
 
 
+def _ocr_entries(info: Any) -> list[dict[str, Any]]:
+    """The async OCR engines of ``GET /v3/info/ocr/ocr_async``, priced per page.
+
+    Only engines Eden AI prices **per page** are offered: a per-request or per-file
+    price (the sync ``api4ai``, ``sentisight``) or a per-token one is not what the
+    ledger's page unit multiplies, and offering them would bill a wrong amount that
+    looks exact. The price is quoted per ``price_unit_quantity`` pages (1,000 today),
+    which becomes the per-1,000-pages rate the parser divides.
+    """
+    models = info.get("models") if isinstance(info, dict) else None
+    entries: list[dict[str, Any]] = []
+    for item in models if isinstance(models, list) else []:
+        if not isinstance(item, dict):
+            continue
+        model_id = item.get("model")
+        quoted = item.get("pricing")
+        if not isinstance(model_id, str) or not model_id.startswith(_OCR_ENGINE_PREFIX):
+            continue
+        if not isinstance(quoted, dict) or quoted.get("price_unit_type") != "page":
+            continue
+        price, quantity = _decimal(quoted.get("price")), _decimal(quoted.get("price_unit_quantity"))
+        if price is None or quantity is None or price < 0 or quantity <= 0:
+            continue
+        entries.append(
+            {
+                "id": model_id,
+                "tags": ["OCR"],
+                "pricing": {
+                    "currency": str(quoted.get("currency") or "USD"),
+                    "input": "0",
+                    "output": "0",
+                    "ocr_cost": format(price * _PAGES_PER_QUOTE / quantity, "f"),
+                },
+            }
+        )
+    return entries
+
+
+def _error(status: int, message: str, code: str) -> UpstreamResponse:
+    """Pystino's error shape (the OpenAI one) as a response, for a failure that
+    Eden AI reported in its own."""
+    kind = "invalid_request_error" if status < 500 else "api_error"
+    body = {"error": {"message": message[:500], "type": kind, "code": code}}
+    return UpstreamResponse(status_code=status, payload=body, raw=b"")
+
+
+def _eden_message(payload: dict[str, Any] | None, raw: bytes) -> str:
+    """The message in an Eden AI error body: ``{"error": {"message"}}``, FastAPI's
+    ``{"detail": "..."}`` or ``{"detail": [{"loc", "msg"}]}``, else the status text."""
+    if isinstance(payload, dict):
+        error = payload.get("error")
+        if isinstance(error, dict) and error.get("message"):
+            return str(error["message"])
+        if isinstance(error, str) and error:
+            return error
+        detail = payload.get("detail")
+        if isinstance(detail, str) and detail:
+            return detail
+        if isinstance(detail, list):
+            parts = [
+                f"{'.'.join(str(p) for p in d.get('loc', []))}: {d.get('msg')}"
+                for d in detail
+                if isinstance(d, dict) and d.get("msg")
+            ]
+            if parts:
+                return "; ".join(parts)
+        if isinstance(payload.get("message"), str):
+            return str(payload["message"])
+    return raw.decode("utf-8", "replace")[:300] or "Eden AI refused the request"
+
+
+def _refusal(response: UpstreamResponse) -> UpstreamResponse:
+    """An Eden AI HTTP error, in Pystino's error shape and with its status."""
+    return _error(
+        response.status_code,
+        _eden_message(response.payload, response.raw),
+        f"eden_{response.status_code}",
+    )
+
+
+_SUFFIX_BY_MEDIA = {
+    "application/pdf": "pdf",
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/tiff": "tiff",
+}
+
+
+def _decode_data_uri(uri: str) -> tuple[bytes, str] | None:
+    header, _, encoded = uri.partition(",")
+    if not encoded or ";base64" not in header:
+        return None
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return data, header[5:].split(";")[0] or "application/octet-stream"
+
+
+def _page_text(page: Any) -> str:
+    """One page of Eden AI's ``pages[]`` as text: its lines, one per row."""
+    if not isinstance(page, dict):
+        return ""
+    lines = page.get("lines")
+    if isinstance(lines, list):
+        return "\n".join(
+            str(line["text"]) for line in lines if isinstance(line, dict) and line.get("text")
+        )
+    return str(page.get("text") or "")
+
+
+def ocr_response(output: Any, *, model: str) -> UpstreamResponse:
+    """Eden AI's ``ocr_async`` output as Pystino's OCR response (ADR 0083).
+
+    **The page count is Eden AI's own ``number_of_pages``**, a required field of the
+    async output and the quantity it prices (per page), so the ledger and Eden
+    AI's invoice count the same pages. If it is absent the count is the number of
+    ``pages`` returned; if neither is there the document was read and billed but not
+    counted, and the request is refused as a 502 rather than recorded at a guessed
+    count. It is never inferred from text length.
+
+    ``pages[].markdown`` is each page's lines joined by newlines (Eden AI returns
+    lines and words, not markdown). With no ``pages`` the whole ``raw_text`` is one
+    page, so a multi-page document in that case returns fewer entries than
+    ``pages_processed`` says it was billed for. No images are returned.
+    """
+    if not isinstance(output, dict):
+        return _error(502, "Eden AI returned no OCR output.", "eden_empty_output")
+    pages_in = output.get("pages")
+    pages_in = pages_in if isinstance(pages_in, list) else []
+    reported = output.get("number_of_pages")
+    if isinstance(reported, int) and not isinstance(reported, bool) and reported >= 0:
+        counted = reported
+    elif pages_in:
+        counted = len(pages_in)
+    else:
+        return _error(
+            502,
+            "Eden AI did not report how many pages it read, so the request cannot be metered.",
+            "eden_no_page_count",
+        )
+    if pages_in:
+        pages = [{"index": i, "markdown": _page_text(p)} for i, p in enumerate(pages_in)]
+    else:
+        pages = [{"index": 0, "markdown": str(output.get("raw_text") or "")}]
+    body = {"pages": pages, "model": model, "usage_info": {"pages_processed": counted}}
+    return UpstreamResponse(status_code=200, payload=body, raw=b"")
+
+
 class EdenAIPlugin(GenericOpenAIPlugin):
     """Eden AI: OpenAI-compatible, billed from the configured prices."""
 
@@ -184,6 +377,133 @@ class EdenAIPlugin(GenericOpenAIPlugin):
         ("https://api.edenai.run/v3", "api.edenai.run: global (default)"),
         ("https://api.eu.edenai.run/v3", "api.eu.edenai.run: EU-cleared providers only"),
     )
+
+    #: Eden AI's decision endpoint takes System One only, at ``/alpha/decisions``
+    #: (the gateway translates a ``decisions`` request). ``routing`` and
+    #: ``fallbacks`` choose providers, so they are the provider row's settings and
+    #: a caller sending them is refused, as for chat.
+    decisions = DecisionSupport(
+        paths={DIALECT_SYSTEMONE: "/alpha/decisions"},
+        routing_fields=("routing", "fallbacks"),
+    )
+
+    #: Eden AI's OCR has no page selection, so ``pages`` is refused; the model card
+    #: says so (``ocr.page_selection``) and a client asks for the whole document.
+    ocr_page_selection = False
+
+    #: How long one OCR request waits for its Eden AI job, and between polls.
+    #: Class attributes so a test can shorten them.
+    ocr_deadline_seconds: float = 120.0
+    ocr_poll_seconds: float = 1.0
+    ocr_upload_timeout_seconds: float = 60.0
+
+    async def ocr(
+        self,
+        upstream: OpenAICompatibleUpstream,
+        payload: dict[str, Any],
+        *,
+        request_id: str | None = None,
+    ) -> UpstreamResponse:
+        """``POST /v1/ocr`` served by an Eden AI async OCR engine (ADR 0083).
+
+        Request: ``model`` is the engine (``ocr/ocr_async/mistral/mistral-ocr-3``).
+        ``document_url`` / ``image_url`` with an ``https:`` address goes as
+        ``input.file`` (Eden AI fetches it); a ``data:`` URI is uploaded to
+        ``POST /v3/upload`` first and sent by file id. ``pages`` is **refused**
+        (Eden AI's OCR has no page selection, so it would read and bill the whole
+        document while the quota reserved the subset), and ``include_image_base64``
+        and any other field are not sent (no images come back).
+
+        Then ``POST /v3/universal-ai/async`` and a poll of
+        ``GET /v3/universal-ai/async/{id}`` until the job is ``success`` or
+        ``fail``, for at most ``ocr_deadline_seconds`` (120 s); a job still
+        running then is a 504 and its result is dropped, though Eden AI may still
+        bill it. Eden AI errors, and a failed job, become Pystino's error shape.
+        """
+        model = str(payload.get("model") or "")
+        if not model.startswith(_OCR_ENGINE_PREFIX):
+            return _error(
+                400,
+                f"Eden AI OCR is served by the async engines ('{_OCR_ENGINE_PREFIX}<provider>'); "
+                f"'{model}' is not one. The synchronous engines report no page count.",
+                "unsupported_ocr_engine",
+            )
+        if payload.get("pages") is not None:
+            return _error(
+                400,
+                "Eden AI OCR reads the whole document and has no page selection: send "
+                "the request without 'pages'.",
+                "pages_not_supported",
+            )
+        document = payload.get("document")
+        document = document if isinstance(document, dict) else {}
+        location = str(document.get("document_url") or document.get("image_url") or "")
+        if location.startswith("data:"):
+            decoded = _decode_data_uri(location)
+            if decoded is None:
+                return _error(400, "The document is not a base64 data URI.", "invalid_document")
+            data, media_type = decoded
+            name = str(document.get("document_name") or "")
+            name = name or f"document.{_SUFFIX_BY_MEDIA.get(media_type, 'bin')}"
+            uploaded = await upstream.transcribe(
+                "/upload",
+                [("purpose", "ocr")],
+                filename=name,
+                content=data,
+                content_type=media_type,
+                timeout_seconds=self.ocr_upload_timeout_seconds,
+                request_id=request_id,
+            )
+            file_id = (uploaded.payload or {}).get("file_id")
+            if uploaded.status_code >= 400 or not isinstance(file_id, str):
+                if uploaded.status_code < 400:
+                    return _error(502, "Eden AI did not accept the upload.", "eden_upload")
+                return _refusal(uploaded)
+            location = file_id
+        elif not location.startswith("https://"):
+            return _error(
+                400,
+                "The document must be an https URL or a base64 data URI.",
+                "invalid_document",
+            )
+
+        created = await upstream.post_json(
+            "/universal-ai/async",
+            {"model": model, "input": {"file": location}},
+            request_id=request_id,
+        )
+        job = (created.payload or {}).get("public_id")
+        if created.status_code >= 400:
+            return _refusal(created)
+        if not isinstance(job, str):
+            return _error(502, "Eden AI did not return a job id.", "eden_no_job")
+
+        deadline = time.monotonic() + self.ocr_deadline_seconds
+        while True:
+            try:
+                polled = await upstream.get_json(
+                    f"/universal-ai/async/{job}", request_id=request_id
+                )
+            except UpstreamError:
+                polled = None
+            body = polled.payload if polled is not None else None
+            if polled is not None and polled.status_code >= 400 and polled.status_code != 404:
+                return _refusal(polled)
+            status = (body or {}).get("status") if polled is not None else None
+            if status == "success":
+                return ocr_response((body or {}).get("output"), model=model)
+            if status == "fail":
+                error = (body or {}).get("error")
+                message = _eden_message({"error": error}, b"") if error else "the job failed"
+                return _error(502, f"Eden AI could not read the document: {message}", "eden_failed")
+            if time.monotonic() >= deadline:
+                return _error(
+                    504,
+                    f"Eden AI had not finished reading the document after "
+                    f"{self.ocr_deadline_seconds:.0f}s.",
+                    "upstream_timeout",
+                )
+            await anyio.sleep(self.ocr_poll_seconds)
 
     async def fetch_catalogue(
         self, http: httpx.AsyncClient, url: str, api_key: str | None
@@ -210,6 +530,7 @@ class EdenAIPlugin(GenericOpenAIPlugin):
             ("/models", "chat"),
             (_EMBEDDING_PATH, "embedding"),
             (_TRANSCRIPTION_PATH, "transcription"),
+            (_DECISION_PATH, "decision"),
         )
         for path, mode in lists:
             try:
@@ -229,4 +550,10 @@ class EdenAIPlugin(GenericOpenAIPlugin):
                     entry = _entry(item, mode)
                     if entry is not None:
                         entries.setdefault(entry["id"], entry)
+        try:
+            info = await fetch_catalogue(http, f"{base}{_OCR_INFO_PATH}", api_key)
+        except CatalogueUnavailable:
+            info = None
+        for entry in _ocr_entries(info):
+            entries.setdefault(entry["id"], entry)
         return {"data": list(entries.values())}
