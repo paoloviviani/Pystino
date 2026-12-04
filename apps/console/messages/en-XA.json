@@ -3673,5 +3673,54 @@
   "admin_models.filter.local_only": "[Ĺóćáľ óńľý]",
   "admin_models.empty_filtered": "[Ńó ḿóďéľ ḿáťćȟéś ťȟéśé ƒíľťéŕś.]",
   "admin_providers.field.prefix_rename": "[Śáǚíńǧ áľśó ŕéńáḿéś ťȟé ḿóďéľś áľŕéáďý ȟéŕé.]",
-  "admin_providers.field.prefix_preview": "[Á ḿóďéľ ńáḿéď {sample} ȟéŕé ƀéćóḿéś {name}]"
+  "admin_providers.field.prefix_preview": "[Á ḿóďéľ ńáḿéď {sample} ȟéŕé ƀéćóḿéś {name}]",
+  "admin_models.discover.search.label": "[Śéáŕćȟ ťȟé þŕóǚíďéŕ'ś ḿóďéľś]",
+  "admin_models.discover.search.placeholder": "[Śéáŕćȟ ḿóďéľś, é.ǧ. ḿíśťŕáľ śḿáľľ]",
+  "admin_models.discover.kind_filter": "[Ƒíľťéŕ ƀý ķíńď]",
+  "admin_models.discover.no_match": "[Ńó ḿóďéľś ḿáťćȟ ťȟéśé ƒíľťéŕś.]",
+  "admin_models.discover.clear_filters": "[Ćľéáŕ śéáŕćȟ áńď ƒíľťéŕś]",
+  "admin_models.discover.select_shown": "[Śéľéćť áľľ śȟóŵń]",
+  "admin_models.discover.deselect_shown": "[Ďéśéľéćť áľľ śȟóŵń]",
+  "admin_models.discover.selected_only": "[Śȟóŵ óńľý śéľéćťéď]",
+  "admin_models.discover.kind_all": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "match": {
+        "*": "[Áľľ ({count})]"
+      }
+    }
+  ],
+  "admin_models.discover.no_match_query": [
+    {
+      "declarations": [
+        "input query"
+      ],
+      "match": {
+        "*": "[Ńó ḿóďéľś ḿáťćȟ “{query}”.]"
+      }
+    }
+  ],
+  "admin_models.discover.shown_of": [
+    {
+      "declarations": [
+        "input shown",
+        "input total"
+      ],
+      "match": {
+        "*": "[{shown} óƒ {total} śȟóŵń]"
+      }
+    }
+  ],
+  "admin_models.discover.selected_count": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "match": {
+        "*": "[{count} śéľéćťéď]"
+      }
+    }
+  ]
 }

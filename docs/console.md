@@ -75,7 +75,14 @@ makes the row importable; the import records it in the price history as a price
 entered by hand. A chat row also takes optional cache read and cache write rates;
 left empty, cached tokens are billed at the input rate. If the provider (or the community file) turns out to publish a
 price after all, theirs is the one that is kept and the result says your
-figure was not used. See
+figure was not used. A provider can list dozens or hundreds of models, so the
+list has a search box (every word must match the model id or name, in any
+case; `openai whisper` and `openai/whisper-1` both find `openai/whisper-1`),
+kind chips with counts, and a *Show only selected* switch. They only change
+what is on screen: ticked models and typed prices are kept while you search, and
+**Import** sends every ticked model, shown or not. *Select all shown* ticks the
+rows in view that can be imported. Models already in the catalogue are not
+listed. See
 [Importing models from a provider's catalogue](gateway.md#importing-models-from-a-providers-catalogue).
 
 A model's **Features** (on the model page, and when you add one by hand) are

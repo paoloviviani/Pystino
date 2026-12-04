@@ -1810,4 +1810,240 @@ describe("AdminModels: the catalogue view (P45)", () => {
     expect(discover.className).toContain("bg-accent-solid");
     expect(add.className).not.toContain("bg-accent-solid");
   });
+
+  describe("discovery search and filters", () => {
+    // An Eden-AI-shaped list: ~60 rows over five kinds, a few vendors repeated
+    // across kinds so a search has to narrow rather than merely find.
+    const row = (
+      upstream: string,
+      kind = "chat",
+      over: Partial<CatalogueDiscovery["available"][number]> = {},
+    ): CatalogueDiscovery["available"][number] => ({
+      upstream_model: upstream,
+      warnings: [],
+      suggested_name: upstream.split("/").pop()!,
+      input_per_mtok: "1.000000000000",
+      output_per_mtok: "2.000000000000",
+      per_page: null,
+      per_minute: null,
+      per_image: null,
+      per_extra_megapixel: null,
+      currency: "USD",
+      context_window: null,
+      kind: kind as "chat",
+      input_modalities: [],
+      output_modalities: [],
+      supported_features: [],
+      blocked_reason: null,
+      price_source: "provider",
+      max_input_tokens: null,
+      max_output_tokens: null,
+      ...over,
+    });
+    const unpriced = (upstream: string, kind = "chat") =>
+      row(upstream, kind, {
+        input_per_mtok: null,
+        output_per_mtok: null,
+        price_source: null,
+        blocked_reason: "the provider publishes no price: enter one to import it",
+      });
+    const ROWS = [
+      ...["small-latest", "large-latest", "medium-latest", "nemo", "codestral"].map((n) =>
+        row(`mistral/${n}`),
+      ),
+      ...Array.from({ length: 20 }, (_, i) => row(`openai/gpt-${i + 1}`)),
+      ...Array.from({ length: 12 }, (_, i) => row(`anthropic/claude-${i + 1}`)),
+      ...Array.from({ length: 8 }, (_, i) => row(`google/gemini-${i + 1}`)),
+      ...["openai/text-embedding-3", "mistral/mistral-embed", "cohere/embed-v4"].map((id) =>
+        row(id, "embedding"),
+      ),
+      ...["openai/whisper-1", "google/chirp-2", "deepgram/nova-3"].map((id) =>
+        row(id, "transcription"),
+      ),
+      ...["mistral/mistral-ocr-latest", "google/document-ai"].map((id) => row(id, "ocr")),
+      row("openai/dall-e-3", "image"),
+      row("stability/sd3", "image"),
+      // Offered, but refused with a reason that no typed price can fix.
+      row("vendor/locked", "chat", { blocked_reason: "not available in this region" }),
+      unpriced("mistral/unpriced-small"),
+    ];
+
+    const setup = async () => {
+      const user = userEvent.setup({ delay: null });
+      const calls: {
+        importBodies?: { models: { upstream_model: string; manual_price?: unknown }[] }[];
+      } = {};
+      const base = routes([model()], calls);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).includes("/models/discover")) {
+            return jsonResponse({ ...DISCOVERY, provider_model_count: ROWS.length, available: ROWS });
+          }
+          return base(input, init);
+        }),
+      );
+      renderScreen(<AdminModels />);
+      await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+      await openCatalogue(user);
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText(/57 of 57 shown/);
+      return { user, calls, dialog };
+    };
+    const search = (dialog: HTMLElement) =>
+      within(dialog).getByRole("searchbox", { name: "Search the provider's models" });
+    const checkboxCount = (dialog: HTMLElement) =>
+      within(dialog).queryAllByRole("checkbox", { name: /^Import / }).length;
+
+    it("shows every row and the totals before anything is typed", async () => {
+      const { dialog } = await setup();
+      expect(ROWS.length).toBe(57);
+      expect(within(dialog).getByText(/57 of 57 shown/)).toBeInTheDocument();
+      expect(checkboxCount(dialog)).toBe(57);
+    });
+
+    it("narrows the rows to a search, whatever the case, and counts them", async () => {
+      const { user, dialog } = await setup();
+      await user.type(search(dialog), "MISTRAL");
+      // 5 chat + embed + ocr + unpriced chat
+      expect(within(dialog).getByText(/8 of 57 shown/)).toBeInTheDocument();
+      expect(checkboxCount(dialog)).toBe(8);
+      expect(within(dialog).queryByLabelText("Import gpt-1")).not.toBeInTheDocument();
+    });
+
+    it("needs every word: 'mistral small' and 'openai whisper' find one row each", async () => {
+      const { user, dialog } = await setup();
+      await user.type(search(dialog), "mistral small");
+      expect(within(dialog).getAllByRole("checkbox", { name: /^Import / }).map((c) => c.getAttribute("aria-label"))).toEqual([
+        "Import small-latest",
+        "Import unpriced-small",
+      ]);
+      await user.clear(search(dialog));
+      await user.type(search(dialog), "openai whisper");
+      expect(within(dialog).getByText(/1 of 57 shown/)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText("Import whisper-1")).toBeInTheDocument();
+    });
+
+    it("matches across / and -, as typed or spaced", async () => {
+      const { user, dialog } = await setup();
+      await user.type(search(dialog), "openai/whisper-1");
+      expect(within(dialog).getByText(/1 of 57 shown/)).toBeInTheDocument();
+      await user.clear(search(dialog));
+      await user.type(search(dialog), "text embedding");
+      expect(within(dialog).getByLabelText("Import text-embedding-3")).toBeInTheDocument();
+    });
+
+    it("offers only the kinds present, with counts that follow the search, and filters by them", async () => {
+      const { user, dialog } = await setup();
+      const group = within(dialog).getByRole("group", { name: "Filter by kind" });
+      expect(within(group).getByRole("button", { name: "All (57)" })).toBeInTheDocument();
+      expect(within(group).getByRole("button", { name: "chat (47)" })).toBeInTheDocument();
+      expect(within(group).getByRole("button", { name: "embedding (3)" })).toBeInTheDocument();
+      expect(within(group).getByRole("button", { name: "transcription (3)" })).toBeInTheDocument();
+      expect(within(group).getByRole("button", { name: "ocr (2)" })).toBeInTheDocument();
+      expect(within(group).getByRole("button", { name: "image (2)" })).toBeInTheDocument();
+      expect(within(group).queryByRole("button", { name: /rerank/ })).not.toBeInTheDocument();
+
+      await user.click(within(group).getByRole("button", { name: "transcription (3)" }));
+      expect(within(dialog).getByText(/3 of 57 shown/)).toBeInTheDocument();
+      await user.type(search(dialog), "google");
+      expect(within(dialog).getByText(/1 of 57 shown/)).toBeInTheDocument();
+      // Counts follow the search; kinds with nothing left drop out.
+      expect(within(group).queryByRole("button", { name: /embedding/ })).not.toBeInTheDocument();
+      expect(within(group).getByRole("button", { name: "chat (8)" })).toBeInTheDocument();
+    });
+
+    it("keeps ticked rows through other searches and imports all of them, hidden ones too", async () => {
+      const { user, calls, dialog } = await setup();
+      await user.type(search(dialog), "whisper");
+      await user.click(within(dialog).getByLabelText("Import whisper-1"));
+      await user.clear(search(dialog));
+      await user.type(search(dialog), "claude-3");
+      await user.click(within(dialog).getByLabelText("Import claude-3"));
+      await user.clear(search(dialog));
+      await user.type(search(dialog), "nova");
+      // Neither ticked row is on screen; both are counted.
+      expect(within(dialog).queryByLabelText("Import whisper-1")).not.toBeInTheDocument();
+      expect(within(dialog).getByText(/2 selected/)).toBeInTheDocument();
+
+      await user.click(within(dialog).getByRole("button", { name: /^Import 2/ }));
+      await waitFor(() => expect(calls.importBodies).toHaveLength(1));
+      expect(calls.importBodies![0]!.models.map((x) => x.upstream_model).sort()).toEqual([
+        "anthropic/claude-3",
+        "openai/whisper-1",
+      ]);
+    });
+
+    it("shows only the selected rows on request", async () => {
+      const { user, dialog } = await setup();
+      await user.click(within(dialog).getByLabelText("Import nemo"));
+      await user.click(within(dialog).getByLabelText("Import gpt-4"));
+      await user.click(within(dialog).getByRole("checkbox", { name: "Show only selected" }));
+      expect(within(dialog).getByText(/2 of 57 shown/)).toBeInTheDocument();
+      expect(checkboxCount(dialog)).toBe(2);
+    });
+
+    it("selects all shown: only visible rows, and not the one that cannot be imported", async () => {
+      const { user, calls, dialog } = await setup();
+      await user.click(within(dialog).getByLabelText("Import nemo"));
+      await user.type(search(dialog), "google");
+      await user.click(within(dialog).getByRole("button", { name: "Select all shown" }));
+      expect(within(dialog).getByText(/11 selected/)).toBeInTheDocument();
+      await user.clear(search(dialog));
+      await user.type(search(dialog), "vendor");
+      expect(within(dialog).getByLabelText("Import locked")).toBeDisabled();
+      expect(within(dialog).getByRole("button", { name: "Select all shown" })).toBeDisabled();
+      await user.clear(search(dialog));
+      await user.click(within(dialog).getByRole("button", { name: /^Import 11/ }));
+      await waitFor(() => expect(calls.importBodies).toHaveLength(1));
+      const sent = calls.importBodies![0]!.models.map((x) => x.upstream_model);
+      expect(sent).toHaveLength(11);
+      expect(sent.every((id) => id === "mistral/nemo" || id.startsWith("google/"))).toBe(true);
+      expect(sent).not.toContain("openai/gpt-1");
+      expect(sent).not.toContain("vendor/locked");
+    });
+
+    it("says nothing matches, with a button that clears the search", async () => {
+      const { user, dialog } = await setup();
+      await user.type(search(dialog), "zzz-nothing");
+      expect(within(dialog).getByText("No models match “zzz-nothing”.")).toBeInTheDocument();
+      expect(within(dialog).getByText(/0 of 57 shown/)).toBeInTheDocument();
+      expect(checkboxCount(dialog)).toBe(0);
+      await user.click(within(dialog).getByRole("button", { name: "Clear search and filters" }));
+      expect(search(dialog)).toHaveValue("");
+      expect(checkboxCount(dialog)).toBe(57);
+    });
+
+    it("Escape empties the search without closing the dialog", async () => {
+      const { user, dialog } = await setup();
+      await user.type(search(dialog), "mistral");
+      await user.keyboard("{Escape}");
+      expect(search(dialog)).toHaveValue("");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(checkboxCount(dialog)).toBe(57);
+    });
+
+    it("keeps a price typed on an unpriced row while the row is searched away", async () => {
+      const { user, calls, dialog } = await setup();
+      await user.type(search(dialog), "unpriced-small");
+      await user.click(within(dialog).getByLabelText("Import unpriced-small"));
+      await user.type(within(dialog).getByLabelText("Input per Mtok"), "0.7");
+      await user.type(within(dialog).getByLabelText("Output per Mtok"), "2.1");
+      await user.clear(search(dialog));
+      await user.type(search(dialog), "nemo");
+      expect(within(dialog).queryByLabelText("Input per Mtok")).not.toBeInTheDocument();
+      await user.clear(search(dialog));
+      await user.type(search(dialog), "unpriced");
+      expect(within(dialog).getByLabelText("Input per Mtok")).toHaveValue("0.7");
+      await user.clear(search(dialog));
+      // Hidden or not, the draft is what goes with the import.
+      await user.type(search(dialog), "nemo");
+      await user.click(within(dialog).getByRole("button", { name: /^Import 1/ }));
+      await waitFor(() => expect(calls.importBodies).toHaveLength(1));
+      expect(calls.importBodies![0]!.models[0]).toMatchObject({
+        upstream_model: "mistral/unpriced-small",
+        manual_price: { input_per_mtok: "0.7", output_per_mtok: "2.1" },
+      });
+    });
+  });
 });

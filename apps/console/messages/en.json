@@ -3673,5 +3673,54 @@
   "admin_models.filter.local_only": "Local only",
   "admin_models.empty_filtered": "No model matches these filters.",
   "admin_providers.field.prefix_rename": "Saving also renames the models already here.",
-  "admin_providers.field.prefix_preview": "A model named {sample} here becomes {name}"
+  "admin_providers.field.prefix_preview": "A model named {sample} here becomes {name}",
+  "admin_models.discover.search.label": "Search the provider's models",
+  "admin_models.discover.search.placeholder": "Search models, e.g. mistral small",
+  "admin_models.discover.kind_filter": "Filter by kind",
+  "admin_models.discover.no_match": "No models match these filters.",
+  "admin_models.discover.clear_filters": "Clear search and filters",
+  "admin_models.discover.select_shown": "Select all shown",
+  "admin_models.discover.deselect_shown": "Deselect all shown",
+  "admin_models.discover.selected_only": "Show only selected",
+  "admin_models.discover.kind_all": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "match": {
+        "*": "All ({count})"
+      }
+    }
+  ],
+  "admin_models.discover.no_match_query": [
+    {
+      "declarations": [
+        "input query"
+      ],
+      "match": {
+        "*": "No models match “{query}”."
+      }
+    }
+  ],
+  "admin_models.discover.shown_of": [
+    {
+      "declarations": [
+        "input shown",
+        "input total"
+      ],
+      "match": {
+        "*": "{shown} of {total} shown"
+      }
+    }
+  ],
+  "admin_models.discover.selected_count": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "match": {
+        "*": "{count} selected"
+      }
+    }
+  ]
 }
