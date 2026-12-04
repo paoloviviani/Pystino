@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Search in Discover from providers (console).** The dialog has a search box (every word must match the model id or name, case-insensitive; `/` and `-` match naturally), kind chips with counts, an "N of M shown" line and a *Show only selected* switch, for providers such as Eden AI that list dozens or hundreds of models. Filtering is client-side over the list already loaded: ticked models and manually typed prices survive it, and **Import** sends every ticked model, shown or not. *Select all shown* ticks only the visible rows that can be imported. Esc clears the search. No API change.
+
 ## v0.36.0 — 2026-12-04
 
 Paired with Cerea 0.71.0.

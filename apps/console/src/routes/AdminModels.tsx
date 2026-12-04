@@ -13,7 +13,7 @@ import {
 } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { formatMoney, useExactMoney } from "@llmp/ui";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ModelCatalogue, ModelFilters } from "../components/ModelCatalogue";
 import type { KindTabInfo } from "../components/ModelCatalogue";
@@ -27,6 +27,7 @@ import {
 } from "../components/CapabilityPicker";
 import { PageHeader } from "../components/PageHeader";
 import { formatNumber } from "../lib/format";
+import { kindCounts, matchesSearch, searchWords } from "../lib/discoveryFilter";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
 import {
@@ -884,6 +885,111 @@ function ManualPriceFields({
 }
 
 /**
+ * Search and filters over a provider's list.
+ *
+ * Eden AI offers dozens of models and the router-style providers hundreds, so
+ * a flat list is a scroll rather than a choice. Everything here is a view over
+ * rows already loaded: no request, and no effect on what is ticked.
+ */
+function DiscoveryFilters({
+  query,
+  onQuery,
+  kinds,
+  activeKind,
+  onKind,
+  total,
+  shown,
+  selectedCount,
+  selectedOnly,
+  onSelectedOnly,
+  canSelectShown,
+  allShownTicked,
+  onToggleShown,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  kinds: [string, number][];
+  activeKind: string | null;
+  onKind: (kind: string | null) => void;
+  total: number;
+  shown: number;
+  selectedCount: number;
+  selectedOnly: boolean;
+  onSelectedOnly: (value: boolean) => void;
+  canSelectShown: boolean;
+  allShownTicked: boolean;
+  onToggleShown: () => void;
+}) {
+  const chip = (active: boolean) =>
+    active
+      ? "rounded-full border border-accent bg-accent-soft px-3 py-1 text-dense font-medium text-accent"
+      : "rounded-full border border-line px-3 py-1 text-dense text-ink-muted hover:border-accent";
+  return (
+    <div className="flex flex-col gap-3">
+      <Input
+        label={m["admin_models.discover.search.label"]()}
+        hideLabel
+        type="search"
+        autoFocus
+        autoComplete="off"
+        placeholder={m["admin_models.discover.search.placeholder"]()}
+        value={query}
+        onChange={(event) => onQuery(event.target.value)}
+        onKeyDown={(event) => {
+          // Esc empties the box first; only an already empty box lets the
+          // dialog take the key and close.
+          if (event.key === "Escape" && query !== "") {
+            event.preventDefault();
+            event.stopPropagation();
+            onQuery("");
+          }
+        }}
+      />
+      {kinds.length > 1 || activeKind !== null ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label={m["admin_models.discover.kind_filter"]()}>
+          <button type="button" className={chip(activeKind === null)} aria-pressed={activeKind === null} onClick={() => onKind(null)}>
+            {m["admin_models.discover.kind_all"]({ count: kinds.reduce((sum, [, n]) => sum + n, 0) })}
+          </button>
+          {kinds.map(([kind, count]) => (
+            <button
+              key={kind}
+              type="button"
+              className={chip(activeKind === kind)}
+              aria-pressed={activeKind === kind}
+              onClick={() => onKind(activeKind === kind ? null : kind)}
+            >
+              {/* i18n: server text — the kind is the API's enum value. */}
+              {kind} ({count})
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className={MUTED} role="status">
+          {m["admin_models.discover.shown_of"]({ shown, total })}
+          {" · "}
+          {m["admin_models.discover.selected_count"]({ count: selectedCount })}
+        </span>
+        <Button onClick={onToggleShown} disabled={!canSelectShown}>
+          {allShownTicked
+            ? m["admin_models.discover.deselect_shown"]()
+            : m["admin_models.discover.select_shown"]()}
+        </Button>
+        <label className="flex cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            checked={selectedOnly}
+            disabled={selectedCount === 0 && !selectedOnly}
+            onChange={(event) => onSelectedOnly(event.target.checked)}
+          />
+          {m["admin_models.discover.selected_only"]()}
+        </label>
+      </div>
+    </div>
+  );
+}
+
+/**
  * What the provider offers against what we carry.
  *
  * Fetched on open rather than on mount: it calls out to the provider, and a page
@@ -917,6 +1023,18 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
   // applied to a row nobody reviewed it against.
   const [manualPrices, setManualPrices] = useState<Record<string, ManualPriceDraft>>({});
   const forgetManualPrices = () => setManualPrices({});
+  // The view over the list, not the list: filtering hides rows, it never
+  // drops a tick or a typed price. `selected` and `manualPrices` stay keyed by
+  // upstream id and are indexed from the full response below, so an import
+  // after three different searches still sends every ticked row.
+  const [query, setQuery] = useState("");
+  const [kindFilter, setKindFilter] = useState<string | null>(null);
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const resetView = () => {
+    setQuery("");
+    setKindFilter(null);
+    setSelectedOnly(false);
+  };
 
   const choices = (providers.data?.items ?? []).filter(
     // Search backends are not catalogue importers: their grant anchor is
@@ -940,8 +1058,35 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
       current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
     );
 
+  const allRows = useMemo(() => discovery.data?.available ?? [], [discovery.data]);
+  const words = searchWords(query);
+  // Kind counts answer "what would this chip show", so they follow the search
+  // but not the kind choice itself.
+  const searched = allRows.filter((row) => matchesSearch(row, words));
+  const kinds = kindCounts(searched);
+  // A kind that the search emptied would leave the filter pointing at nothing
+  // with no chip to undo it; treat it as unset instead.
+  const activeKind = kindFilter && kinds.some(([kind]) => kind === kindFilter) ? kindFilter : null;
+  const visibleRows = searched.filter(
+    (row) =>
+      (activeKind === null || row.kind === activeKind) &&
+      (!selectedOnly || selected.includes(row.upstream_model)),
+  );
+  const filtering = words.length > 0 || activeKind !== null || selectedOnly;
+  const pickable = (row: DiscoveredModel) => row.blocked_reason === null || needsManualPrice(row);
+  const visiblePickable = visibleRows.filter(pickable);
+  const allShownTicked =
+    visiblePickable.length > 0 &&
+    visiblePickable.every((row) => selected.includes(row.upstream_model));
+  const toggleShown = () =>
+    setSelected((current) => {
+      const shown = visiblePickable.map((row) => row.upstream_model);
+      if (allShownTicked) return current.filter((id) => !shown.includes(id));
+      return [...current, ...shown.filter((id) => !current.includes(id))];
+    });
+
   const rowsById = new Map(
-    (discovery.data?.available ?? []).map((row) => [row.upstream_model, row]),
+    allRows.map((row) => [row.upstream_model, row]),
   );
   const selectedRows = selected
     .map((id) => rowsById.get(id))
@@ -1157,6 +1302,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
             setProviderId(event.target.value);
             setSelected([]);
             forgetManualPrices();
+            resetView();
           }}
         >
           <option value="">{m["admin_models.discover.choose_provider"]()}</option>
@@ -1299,10 +1445,43 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                 unpriced models nobody could import. The kind tag on each
                 discovered row is what splits them. */}
             {(() => {
-              const chatRows = discovery.data.available.filter((row) => row.kind !== "search");
-              const searchRows = discovery.data.available.filter((row) => row.kind === "search");
+              const chatRows = visibleRows.filter((row) => row.kind !== "search");
+              const searchRows = visibleRows.filter((row) => row.kind === "search");
               return (
                 <>
+                  {allRows.length > 0 && (
+                    <DiscoveryFilters
+                      query={query}
+                      onQuery={setQuery}
+                      kinds={kinds}
+                      activeKind={activeKind}
+                      onKind={setKindFilter}
+                      total={allRows.length}
+                      shown={visibleRows.length}
+                      selectedCount={selected.length}
+                      selectedOnly={selectedOnly}
+                      onSelectedOnly={setSelectedOnly}
+                      canSelectShown={visiblePickable.length > 0}
+                      allShownTicked={allShownTicked}
+                      onToggleShown={toggleShown}
+                    />
+                  )}
+                  {filtering && visibleRows.length === 0 && (
+                    <div className="flex flex-wrap items-baseline gap-2" role="status">
+                      <span>
+                        {words.length > 0
+                          ? m["admin_models.discover.no_match_query"]({ query: query.trim() })
+                          : m["admin_models.discover.no_match"]()}
+                      </span>
+                      <Button
+                        onClick={() => {
+                          resetView();
+                        }}
+                      >
+                        {m["admin_models.discover.clear_filters"]()}
+                      </Button>
+                    </div>
+                  )}
                   {priceSourceRow && copyableCount > 1 && (
                     <div className="flex items-baseline gap-2">
                       {/* A provider with many models at one rate would
@@ -1315,6 +1494,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                       </Button>
                     </div>
                   )}
+                  {!(filtering && visibleRows.length === 0) && (
                   <Table
                     columns={columns}
                     rows={chatRows}
@@ -1322,6 +1502,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                     empty={m["admin_models.discover.empty"]()}
                     caption={m["admin_models.discover.caption_models"]({ count: chatRows.length })}
                   />
+                  )}
                   {searchRows.length > 0 && (
                     <div className="mt-4">
                       <h4 className="mb-1 text-body font-semibold">
