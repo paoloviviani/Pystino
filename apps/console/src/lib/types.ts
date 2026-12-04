@@ -26,11 +26,10 @@ type Schemas = components["schemas"];
  * assignable to the generated field it replaces, so a field the gateway drops
  * or retypes stops compiling instead of silently surviving as a local lie.
  */
-type Narrow<T, N extends { [K in keyof N]: K extends keyof T ? T[K] : never }> = Omit<
+type Narrow<
   T,
-  keyof N
-> &
-  N;
+  N extends { [K in keyof N]: K extends keyof T ? T[K] : never },
+> = Omit<T, keyof N> & N;
 
 export type GroupSummary = Schemas["GroupSummary"];
 
@@ -40,7 +39,8 @@ export type Me = Schemas["MeResponse"];
 export type Capabilities = Schemas["CapabilityFlags"];
 
 /** A self-service default billing group choice, from the caller's own groups. */
-export type SetDefaultBillingGroupInput = Schemas["SetDefaultBillingGroupRequest"];
+export type SetDefaultBillingGroupInput =
+  Schemas["SetDefaultBillingGroupRequest"];
 
 export type PeriodInfo = Schemas["PeriodResponse"];
 
@@ -273,13 +273,17 @@ export type UserQuotaSummary = Narrow<
   { most_constrained: UserQuotaEntry | null }
 >;
 
-export type UserQuotaUsage = Narrow<Schemas["UserQuotaUsage"], { entries: UserQuotaEntry[] }>;
+export type UserQuotaUsage = Narrow<
+  Schemas["UserQuotaUsage"],
+  { entries: UserQuotaEntry[] }
+>;
 
 export type DiscoveredModel = Narrow<
   Schemas["DiscoveredModel"],
   {
     kind: ModelKind;
-    price_source: "provider" | "community" | "hint" | null;
+    price_source:
+      "provider" | "community" | "hint" | "self_hosted_default" | null;
   }
 >;
 
@@ -291,7 +295,6 @@ export type CatalogueDiscovery = Narrow<
     available: DiscoveredModel[];
   }
 >;
-
 
 /**
  * A price typed by an administrator on an unpriced discovery row, sent with
@@ -328,7 +331,13 @@ export type ModelImportItem = Narrow<
 export type ModelImportResult = Narrow<
   Schemas["ModelImportResult"],
   {
-    price_source: "provider" | "community" | "hint" | "manual" | null;
+    price_source:
+      | "provider"
+      | "community"
+      | "hint"
+      | "manual"
+      | "self_hosted_default"
+      | null;
   }
 >;
 
@@ -364,7 +373,12 @@ export type RedactionConfigChange = Schemas["RedactionConfigChange"];
  * Ordered weakest to strongest, which is the order the screen lists them.
  */
 export type EntityMode =
-  "off" | "detect_only" | "anonymise_restore" | "anonymise" | "redact" | "block";
+  | "off"
+  | "detect_only"
+  | "anonymise_restore"
+  | "anonymise"
+  | "redact"
+  | "block";
 
 /**
  * How a placeholder is written. `same_length` is `#TOKEN#` with the length of
@@ -589,12 +603,7 @@ export type IdentityProvider = Narrow<
 >;
 
 export type IdentityKind =
-  | "generic"
-  | "authelia"
-  | "entra"
-  | "okta"
-  | "authentik"
-  | "google";
+  "generic" | "authelia" | "entra" | "okta" | "authentik" | "google";
 export type GroupSource = "claim" | "directory" | "none";
 export type AdminSource = "console" | "claim";
 export type SyncAdapter = "none" | "authelia_file" | "scim";
@@ -659,7 +668,8 @@ export type AuthMethods = Schemas["AuthMethods"];
 // -- Quota notifications (ADR 0052) -------------------------------------------
 
 /** The caller's thresholds for one rule: percentages, arbitrary, user-owned. */
-export type MyNotificationThresholdsInput = Schemas["MyNotificationThresholdsRequest"];
+export type MyNotificationThresholdsInput =
+  Schemas["MyNotificationThresholdsRequest"];
 
 /** One request where redaction hid something or refused. No values. */
 export type RedactionEvent = Schemas["RedactionEventRow"];

@@ -209,3 +209,16 @@ def resolve(name: str | None) -> ProviderPlugin:
     raise UnknownPluginError(
         f"unknown provider plugin {wanted!r}. Available: {', '.join(available())}."
     )
+
+
+def is_self_hosted(name: str | None) -> bool:
+    """Whether the named plugin is a server the administrator runs (vLLM, ...).
+
+    The one place that answers "is a zero price true here": a self-hosted
+    provider has no invoice, so zero is its real price (ADR 0008, amendment).
+    An uninstalled plugin is not self-hosted.
+    """
+    try:
+        return bool(getattr(resolve(name), "self_hosted", False))
+    except UnknownPluginError:
+        return False

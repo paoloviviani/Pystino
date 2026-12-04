@@ -309,13 +309,16 @@ function ModelPage({ model }: { model: AdminModel }) {
             <Detail label={m["model_detail.detail.visibility"]()}>
               <div className={CHIPS}>
                 {model.is_public ? (
-                  <Badge tone="accent">{m["model_detail.badge.public"]()}</Badge>
+                  <Badge tone="accent">
+                    {m["model_detail.badge.public"]()}
+                  </Badge>
                 ) : (
                   <Badge>{m["model_detail.badge.private"]()}</Badge>
                 )}
                 <Button
                   busy={
-                    update.isPending && update.variables?.is_public !== undefined
+                    update.isPending &&
+                    update.variables?.is_public !== undefined
                   }
                   onClick={() =>
                     update.mutate(
@@ -343,7 +346,11 @@ function ModelPage({ model }: { model: AdminModel }) {
             </Detail>
           )}
           <Detail label={m["model_detail.detail.callers_name"]()}>
-            {mine ? <ApiName name={model.name} /> : <code className={CODE}>{model.name}</code>}
+            {mine ? (
+              <ApiName name={model.name} />
+            ) : (
+              <code className={CODE}>{model.name}</code>
+            )}
           </Detail>
           <Detail label={m["model_detail.detail.display_name"]()}>
             <div className="flex flex-wrap items-center gap-2">
@@ -500,7 +507,10 @@ function Describe({ model }: { model: AdminModel }) {
         {model.provider_self_hosted && model.kind === "chat" && (
           <div className="flex flex-col gap-2">
             <div>
-              <Button busy={probe.isPending} onClick={() => probe.mutate(model.id)}>
+              <Button
+                busy={probe.isPending}
+                onClick={() => probe.mutate(model.id)}
+              >
                 {m["model_detail.probe.button"]()}
               </Button>
             </div>
@@ -823,7 +833,13 @@ function Pricing({ model }: { model: AdminModel }) {
       key: "source",
       header: m["model_detail.price.column.source"](),
       // i18n: server text — the price's source is the API's enum value.
-      render: (price) => <Badge>{price.source}</Badge>,
+      render: (price) => (
+        <Badge>
+          {price.source === "self_hosted_default"
+            ? m["model_detail.price.source.self_hosted"]()
+            : price.source}
+        </Badge>
+      ),
     },
   ];
 
@@ -887,7 +903,7 @@ function Pricing({ model }: { model: AdminModel }) {
           </>
         )}
       </Card>
-      <AppendPrice model={model} />
+      <AppendPrice model={model} current={current} />
     </>
   );
 }
@@ -929,7 +945,13 @@ export function parseSizeRates(
   return rates;
 }
 
-function AppendPrice({ model }: { model: AdminModel }) {
+function AppendPrice({
+  model,
+  current,
+}: {
+  model: AdminModel;
+  current: Price | undefined;
+}) {
   const create = useCreatePrice();
   const toast = useOptionalToast();
   const [input, setInput] = useState("");
@@ -945,6 +967,28 @@ function AppendPrice({ model }: { model: AdminModel }) {
   const [effective, setEffective] = useState("");
 
   const sizes = parseSizeRates(perSize);
+
+  // A new row replaces the whole current price, never merges with it, so
+  // starting from the current figures is how a one-unit change is made without
+  // dropping the rest.
+  const copyCurrent = () => {
+    if (!current) return;
+    const text = (value: string | null | undefined) => value ?? "";
+    setInput(text(current.input_per_mtok));
+    setOutput(text(current.output_per_mtok));
+    setCacheRead(text(current.cache_read_per_mtok));
+    setCacheWrite(text(current.cache_write_per_mtok));
+    setPerImage(text(current.per_image));
+    setPerSize(
+      Object.entries(current.per_image_by_size ?? {})
+        .map(([size, rate]) => `${size}=${rate}`)
+        .join(", "),
+    );
+    setPerExtraMp(text(current.per_extra_megapixel));
+    setPerPage(text(current.per_page));
+    setPerMinute(text(current.per_minute));
+    setPerSearch(text(current.per_search));
+  };
 
   const submit = () => {
     if (sizes === undefined) return;
@@ -1008,6 +1052,12 @@ function AppendPrice({ model }: { model: AdminModel }) {
         ) : null}
         {create.isSuccess && !create.isPending && (
           <Notice tone="info">{m["model_detail.append.saved"]()}</Notice>
+        )}
+        <p className={MUTED}>{m["model_detail.append.replaces"]()}</p>
+        {model.provider_self_hosted && (
+          <p className={MUTED}>
+            {m["model_detail.append.self_hosted_blank"]()}
+          </p>
         )}
 
         <div className={FORM_ROW}>
@@ -1117,7 +1167,7 @@ function AppendPrice({ model }: { model: AdminModel }) {
           />
         </div>
 
-        <div>
+        <div className="flex gap-2">
           <Button
             variant="primary"
             busy={create.isPending}
@@ -1125,6 +1175,9 @@ function AppendPrice({ model }: { model: AdminModel }) {
             onClick={submit}
           >
             {m["model_detail.append.submit"]()}
+          </Button>
+          <Button variant="secondary" disabled={!current} onClick={copyCurrent}>
+            {m["model_detail.append.copy_current"]()}
           </Button>
         </div>
       </div>

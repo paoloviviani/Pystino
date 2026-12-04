@@ -209,7 +209,9 @@ describe("AdminModelDetail", () => {
     // Nothing is written by the probe itself.
     expect(captured.bodies).toHaveLength(0);
     await user.click(
-      screen.getByRole("button", { name: "Fill the form with what is missing" }),
+      screen.getByRole("button", {
+        name: "Fill the form with what is missing",
+      }),
     );
     await user.selectOptions(
       screen.getByLabelText("Default reasoning effort"),
@@ -822,6 +824,41 @@ describe("AdminModelDetail", () => {
     // something anybody can act on.
     expect(within(dialog).getByText(/1 alias points here/)).toBeInTheDocument();
     expect(within(dialog).getByText("fast")).toBeInTheDocument();
+  });
+});
+
+describe("AdminModelDetail price form", () => {
+  it("says a new price replaces the whole current one, and copies the current values", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal(
+      "fetch",
+      routes(model(), [
+        price({ per_minute: "0.006", cache_read_per_mtok: "0.1" }),
+      ]),
+    );
+    renderScreen();
+    await ready();
+    expect(
+      screen.getByText("A new price replaces the whole current price."),
+    ).toBeInTheDocument();
+
+    const copy = screen.getByRole("button", { name: "Copy current values" });
+    await waitFor(() => expect(copy).toBeEnabled());
+    await user.click(copy);
+    expect(screen.getByLabelText("Input per Mtok")).toHaveValue(1);
+    expect(screen.getByLabelText("Output per Mtok")).toHaveValue(2);
+    expect(screen.getByLabelText("Per minute of audio")).toHaveValue(0.006);
+    expect(screen.getByLabelText("Cache read per Mtok")).toHaveValue(0.1);
+  });
+
+  it("shows a self-hosted default price as free (self-hosted)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes(model(), [price({ source: "self_hosted_default" })]),
+    );
+    renderScreen();
+    await ready();
+    expect(await screen.findByText("free (self-hosted)")).toBeInTheDocument();
   });
 });
 

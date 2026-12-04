@@ -37,6 +37,7 @@ from gateway.models import (
     ModelDef,
     ModelKind,
     ModelPrice,
+    Provider,
     UsageRecord,
     UsageSource,
 )
@@ -45,7 +46,7 @@ from gateway.routers import _metered as metered
 from gateway.routers.transcription import redaction_in_force
 from joserfc.jwk import RSAKey
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_bill_to import BILL_TO, _second_group
 
@@ -1143,6 +1144,39 @@ class TestTokenPricedTranscription:
         assert response.json()["error"]["code"] == "no_per_minute_price"
         assert fake_upstream.bodies == []
         assert (await session.execute(select(UsageRecord))).first() is None
+
+    async def test_a_zero_priced_model_on_a_self_hosted_server_is_served(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        """Zero is the true price of a server the administrator runs (ADR 0008
+        amendment), so the refusal does not apply."""
+        await session.execute(
+            update(Provider).where(Provider.id == seeded.provider.id).values(plugin="vllm")
+        )
+        model = await self._priced(session, seeded, "selfhost")
+        fake_upstream.set_json({"text": "hello"})
+        response = await post_audio(client, seeded, model.name)
+        assert response.status_code == 200, response.text
+        assert (await latest_record(session)).cost == 0
+
+    async def test_the_refusal_on_a_paid_provider_says_the_token_prices_are_zero(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await self._priced(session, seeded, "paidzero")
+        response = await post_audio(client, seeded, model.name)
+        assert response.status_code == 400
+        assert response.json()["error"]["message"] == (
+            "'paidzero' has no per-minute price, and its token prices are zero. "
+            "An administrator needs to set a rate per minute of audio on the model."
+        )
 
     async def test_an_explicit_zero_minute_rate_is_free_by_decision(
         self,
