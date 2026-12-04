@@ -467,10 +467,7 @@ async def _unpriced_count(session: SessionDep, provider_id: uuid.UUID) -> int:
 
 def _plugin_is_self_hosted(name: str | None) -> bool:
     """Whether the named plugin is a server the administrator runs (vLLM, ...)."""
-    try:
-        return bool(getattr(plugin_registry.resolve(name), "self_hosted", False))
-    except plugin_registry.UnknownPluginError:
-        return False
+    return plugin_registry.is_self_hosted(name)
 
 
 def _plugin_kind(name: str | None) -> str | None:
@@ -1831,16 +1828,26 @@ def _free_prices(
     """Zero rates for every model a self-hosted server lists.
 
     The hardware is the administrator's own, so there is nothing to charge; the
-    ledger still counts tokens. Recorded as a catalogue price hint, which is what
-    it is: the catalogue's own statement that this provider's models cost nothing.
+    ledger still counts tokens. Every unit is an explicit 0, not a blank: a known
+    zero from a server the administrator runs is a real price (ADR 0008 amendment).
+    Recorded as `self_hosted_default` so the console and ledger say "free
+    (self-hosted)".
     """
     return [
         CataloguePrice(
-            model_id=model_id,
-            input_per_mtok=Decimal(0),
-            output_per_mtok=Decimal(0),
-            currency=currency,
-            **(facts.get(model_id) or {}),
+            **{
+                "model_id": model_id,
+                "input_per_mtok": Decimal(0),
+                "output_per_mtok": Decimal(0),
+                "cache_read_per_mtok": Decimal(0),
+                "cache_write_per_mtok": Decimal(0),
+                "per_page": Decimal(0),
+                "per_minute": Decimal(0),
+                "per_image": Decimal(0),
+                "per_extra_megapixel": Decimal(0),
+                "currency": currency,
+                **(facts.get(model_id) or {}),
+            }
         )
         for model_id in unpriced
         if model_id not in ANONYMOUS_UNPARSABLE
@@ -1936,7 +1943,7 @@ async def _catalogue_with_prices(
         # its models import at zero rather than being refused as unpriced.
         free = _free_prices(unpriced, facts_by_id(payload), currency)
         published = [*published, *free]
-        filled.update({price.model_id: "hint" for price in free})
+        filled.update({price.model_id: PriceSource.SELF_HOSTED_DEFAULT.value for price in free})
         unpriced = [u for u in unpriced if u not in filled]
     # A counterparty with no price API (Anthropic) has its dated hints applied
     # without the operator asking; the community file still needs the tick.
@@ -2535,6 +2542,8 @@ async def import_models(
             manual_set_aside = "the price entered by hand was not used: " + (
                 "the catalogue's price hint supplies one"
                 if fill_source == "hint"
+                else "this self-hosted server's models are free, which is the price recorded"
+                if fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
                 else "the community file supplies one"
                 if from_community
                 else "the provider publishes one"
@@ -2677,7 +2686,9 @@ async def import_models(
         # one — `manual` — because it is the same act: a person vouching for a
         # figure.
         source = (
-            PriceSource.HINT
+            PriceSource.SELF_HOSTED_DEFAULT
+            if fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
+            else PriceSource.HINT
             if fill_source == "hint"
             else PriceSource.COMMUNITY
             if from_community
@@ -2826,27 +2837,49 @@ async def create_price(
 
     currency = await _price_currency(payload.currency, settings, request.app.state.fx)
 
+    # A server the administrator runs has no invoice: a unit left blank on its
+    # model is a known zero, not an unknown cost, so it is stored as 0 and the
+    # row says why (ADR 0008 amendment). Paid providers keep blank as blank.
+    self_hosted = model.provider is not None and plugin_registry.is_self_hosted(
+        model.provider.plugin
+    )
+    zero = Decimal(0)
+
+    def unit(value: Decimal | None) -> Decimal | None:
+        return zero if value is None and self_hosted else value
+
+    defaulted = self_hosted and any(
+        value is None
+        for value in (
+            payload.cache_read_per_mtok,
+            payload.cache_write_per_mtok,
+            payload.per_image,
+            payload.per_extra_megapixel,
+            payload.per_page,
+            payload.per_minute,
+        )
+    )
     price = ModelPrice(
         id=uuid.uuid4(),
         model_id=model.id,
         input_per_mtok=payload.input_per_mtok,
         output_per_mtok=payload.output_per_mtok,
-        cache_read_per_mtok=payload.cache_read_per_mtok,
-        cache_write_per_mtok=payload.cache_write_per_mtok,
-        per_image=payload.per_image,
+        cache_read_per_mtok=unit(payload.cache_read_per_mtok),
+        cache_write_per_mtok=unit(payload.cache_write_per_mtok),
+        per_image=unit(payload.per_image),
         # Strings in JSON: an exact amount, never a float.
         per_image_by_size=(
             {size: format(rate, "f") for size, rate in payload.per_image_by_size.items()}
             if payload.per_image_by_size
             else None
         ),
-        per_extra_megapixel=payload.per_extra_megapixel,
-        per_page=payload.per_page,
-        per_minute=payload.per_minute,
+        per_extra_megapixel=unit(payload.per_extra_megapixel),
+        per_page=unit(payload.per_page),
+        per_minute=unit(payload.per_minute),
         per_search=payload.per_search,
         currency=currency,
         effective_from=payload.effective_from or utcnow(),
-        source=PriceSource.MANUAL,
+        source=PriceSource.SELF_HOSTED_DEFAULT if defaulted else PriceSource.MANUAL,
     )
     session.add(price)
     scope.audit(session, "price.create", "price", price.id, model.name, after=price_view(price))

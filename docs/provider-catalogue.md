@@ -226,8 +226,18 @@ under **Provider** when adding one, type the server's address (the field shows
 `http://host:8000/v1` as an example; nothing is pre-filled), and give a key only if
 the server was started with one.
 
-- **Free.** Every model the server lists imports at zero rates, recorded as a
-  catalogue price hint. Tokens are still counted, so quotas and usage reports work.
+- **Free.** Every model the server lists imports with an explicit 0 for every unit,
+  recorded with the price source `self_hosted_default` (the console says "free
+  (self-hosted)"). Tokens are still counted, so quotas and usage reports work. A
+  price you add yourself with a unit left blank stores 0 for that unit, and is
+  recorded the same way. Paid providers are unchanged: a model with no price still
+  cannot be imported.
+- **What the server calls a model.** Where the server's model list states a `task`
+  (speaches, Hugging Face style lists), discovery uses it: `automatic-speech-recognition`
+  is transcription; `feature-extraction` and `sentence-similarity` are embedding;
+  `text-generation` and `image-text-to-text` are chat; `text-to-image` is image. A
+  model with any other task (`voice-activity-detection`, or one we do not know) is not
+  offered, because no route could call it. No `task` means the usual inference.
 - **What each server needs started with.** The console shows these under the entry.
 
     | Server | Tools | Reasoning | Other |

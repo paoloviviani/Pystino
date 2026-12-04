@@ -53,6 +53,7 @@ from gateway.deps import (
 )
 from gateway.errors import BadRequestError, PayloadTooLargeError, PermissionError_
 from gateway.models import ApiSurface
+from gateway.plugins import registry as plugin_registry
 from gateway.routers import _metered
 from gateway.upstream import UpstreamError
 
@@ -277,17 +278,20 @@ async def _serve(
         )
 
     # A model with a price row that charges neither per minute nor per token
-    # would serve every request free. Refused here, before anything is spent;
-    # no price row at all stays unmetered by cost, as for every other kind.
+    # would serve every request free. Refused here, before anything is spent,
+    # unless the provider is a server the administrator runs: there zero is the
+    # true price (ADR 0008 amendment). No price row at all stays unmetered by
+    # cost, as for every other kind.
     price = select_price(list(model.prices))
     if (
         price is not None
         and price.per_minute is None
         and not price.input_per_mtok
         and not price.output_per_mtok
+        and not plugin_registry.is_self_hosted(resolved.provider.plugin)
     ):
         raise BadRequestError(
-            f"{model_name!r} has no per-minute price, and no token price to fall back on. "
+            f"{model_name!r} has no per-minute price, and its token prices are zero. "
             "An administrator needs to set a rate per minute of audio on the model.",
             code="no_per_minute_price",
         )

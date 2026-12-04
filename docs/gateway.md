@@ -460,7 +460,8 @@ a provider that reports more than the header said is charged what it reported.
 A model whose price has a per-token rate and no `per_minute` (gpt-4o-transcribe
 reports tokens, not a duration) is billed on the tokens the provider reports. A
 model with a price row that has neither is refused with a 400
-(`no_per_minute_price`) rather than served free; a model with no price row at
+(`no_per_minute_price`) rather than served free, unless its provider is a
+self-hosted server, where zero is the true price; a model with no price row at
 all is unmetered by cost, as for every other kind. The upload is counted as it
 arrives, so a chunked request with no declared length is cut off with a 413 at
 the cap and never spools more than the cap plus the form's framing to disk; the

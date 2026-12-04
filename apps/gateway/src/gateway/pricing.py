@@ -502,14 +502,7 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
     reported rather than skipped quietly, because a model that silently fails to
     import looks exactly like a free model.
     """
-    entries: Iterable[Any]
-    if isinstance(payload, list):
-        entries = payload
-    elif isinstance(payload, dict):
-        found = _first(payload, _LIST_KEYS)
-        entries = found if isinstance(found, list) else []
-    else:
-        entries = []
+    entries: Iterable[Any] = _catalogue_entries(payload)
 
     prices: list[CataloguePrice] = []
     unparsable: list[str] = []
@@ -633,6 +626,39 @@ _TRANSCRIPTION_TAGS = frozenset(
 )
 
 
+#: What a model list's own `task` field says a model is, for the servers that
+#: report one (speaches, Hugging Face-style lists). Hugging Face pipeline tags.
+_TASK_KINDS: dict[str, ModelKind] = {
+    "automatic-speech-recognition": ModelKind.TRANSCRIPTION,
+    "feature-extraction": ModelKind.EMBEDDING,
+    "sentence-similarity": ModelKind.EMBEDDING,
+    "text-generation": ModelKind.CHAT,
+    "image-text-to-text": ModelKind.CHAT,
+    "text-to-image": ModelKind.IMAGE,
+}
+
+
+def _task_of(entry: dict[str, Any]) -> str | None:
+    task = entry.get("task")
+    if isinstance(task, str) and task.strip():
+        return task.strip().lower()
+    return None
+
+
+def is_callable_entry(entry: Any) -> bool:
+    """Whether a listed model is something a Pystino route can call.
+
+    An entry that states a `task` we have no route for (``voice-activity-detection``
+    on speaches, or any task not in ``_TASK_KINDS``) is not offered for import:
+    it used to arrive as a chat model that fails on first use. No `task` (the
+    common case) is callable, and the kind is inferred as before.
+    """
+    if not isinstance(entry, dict):
+        return True
+    task = _task_of(entry)
+    return task is None or task in _TASK_KINDS
+
+
 def _kind_of(entry: dict[str, Any]) -> ModelKind:
     """What a catalogue entry says the model produces.
 
@@ -648,6 +674,12 @@ def _kind_of(entry: dict[str, Any]) -> ModelKind:
     take it off the chat route entirely — a worse failure than leaving an image
     model to be labelled by hand.
     """
+    # A stated task is the server's own word for what the model does, and beats
+    # every inference below (speaches lists a Whisper model as chat-shaped).
+    task = _task_of(entry)
+    if task is not None and task in _TASK_KINDS:
+        return _TASK_KINDS[task]
+
     # Tags first, and only for OCR. An OCR model reports `output_modalities:
     # ["text"]` exactly as a chat model does — the modalities genuinely cannot
     # tell them apart — while its `tags` say `OCR` and its `input_modalities`
@@ -729,10 +761,14 @@ def _catalogue_entries(payload: Any) -> Iterable[Any]:
     agreement about what an entry even is.
     """
     if isinstance(payload, list):
-        return payload
+        return [entry for entry in payload if is_callable_entry(entry)]
     if isinstance(payload, dict):
         found = _first(payload, _LIST_KEYS)
-        return found if isinstance(found, list) else []
+        return (
+            [entry for entry in found if is_callable_entry(entry)]
+            if isinstance(found, list)
+            else []
+        )
     return []
 
 
