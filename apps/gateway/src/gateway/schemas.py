@@ -623,6 +623,8 @@ class OcrCapability(ResponseModel):
     #: false the request is refused with 400 ``pages_not_supported``: ask for the
     #: whole document once and keep the pages.
     page_selection: bool = True
+
+
 class SearchCapability(ResponseModel):
     """What ``POST /v1/search`` does with one search backend (ADR 0136).
 

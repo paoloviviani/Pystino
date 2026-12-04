@@ -880,3 +880,55 @@ class TestListingFollowsTheBillingGroup:
         assert response.status_code == 200, response.text
         assert "fast" in {entry["id"] for entry in response.json()["data"]}
         assert (await client.get("/v1/models/fast", headers=billing)).status_code == 200
+
+
+class TestBothCapabilitiesOnOneListing:
+    """An Eden AI OCR model and a search tier in the same listing each carry
+    their own capability and a null for the other's (the two features were
+    built apart; this pins that they compose on ModelCard)."""
+
+    async def test_an_ocr_card_and_a_search_card_each_serialise_their_capability(
+        self,
+        bearer_app: FastAPI,
+        client: Any,
+        seeded: Seeded,
+        signing_key: RSAKey,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        from gateway.models import ModelDef
+        from gateway.secrets import SecretBox, hint_for
+
+        await _seed_search_tier(session_factory, seeded, granted=True)
+        async with session_factory() as session:
+            provider = Provider(
+                name="edenai-ocr",
+                base_url="https://example.invalid/v1",
+                api_key_encrypted=SecretBox(["test-encryption-key-not-for-production"]).encrypt(
+                    "k"
+                ),
+                api_key_hint=hint_for("k"),
+                plugin="edenai",
+                kind=ProviderKind.PROVIDER,
+            )
+            session.add(provider)
+            await session.flush()
+            model = ModelDef(
+                name="eden-reader",
+                upstream_model="eden-reader",
+                provider_id=provider.id,
+                kind=ModelKind.OCR,
+            )
+            session.add(model)
+            await session.flush()
+            session.add(GroupModelAccess(group_id=seeded.group.id, model_id=model.id))
+            await session.commit()
+
+        response = await client.get(
+            "/v1/models?include=ocr,search", headers=auth(make_token(signing_key))
+        )
+        assert response.status_code == 200, response.text
+        by_id = {entry["id"]: entry for entry in response.json()["data"]}
+        assert by_id["eden-reader"]["ocr"] == {"page_selection": False}
+        assert by_id["eden-reader"]["search"] is None
+        assert by_id["linkup-standard"]["search"]["unified"] is True
+        assert by_id["linkup-standard"]["ocr"] is None

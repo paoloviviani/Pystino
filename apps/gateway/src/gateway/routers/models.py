@@ -243,6 +243,8 @@ def _ocr_capability(model: ModelDef, provider: Provider | None) -> OcrCapability
             plugin = None
         selection = bool(getattr(plugin, "ocr_page_selection", True))
     return OcrCapability(page_selection=selection)
+
+
 def _search_capability(provider: Provider | None) -> SearchCapability | None:
     """The unified-search capability of a search backend's plugin, or ``None``
     when the plugin is unknown or not a search backend."""
