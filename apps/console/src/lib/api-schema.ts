@@ -6451,6 +6451,7 @@ export interface components {
              * @default gateway
              */
             owned_by: string;
+            search: components["schemas"]["SearchCapability"] | null;
             /** Supported Features */
             supported_features: string[];
         };
@@ -8809,6 +8810,24 @@ export interface components {
             tiers_deleted: number;
         };
         /**
+         * SearchCapability
+         * @description What ``POST /v1/search`` does with one search backend (ADR 0136).
+         *
+         *     Present on a search backend's card, absent on an older gateway: a client
+         *     reads the card instead of probing the route for a 400.
+         */
+        SearchCapability: {
+            /** Options */
+            options: string[];
+            /**
+             * Unified
+             * @default true
+             */
+            unified: boolean;
+            /** Vendor Fields */
+            vendor_fields: string[];
+        };
+        /**
          * SearchPriceCreateRequest
          * @description A new per-request price for a search backend. Append-only: it never
          *     edits an earlier row, and a future ``effective_from`` schedules a change.
@@ -8891,13 +8910,32 @@ export interface components {
         SearchRequest: {
             /** Backend */
             backend?: string | null;
+            /** Exclude Domains */
+            exclude_domains?: string[];
+            /** Freshness */
+            freshness?: ("day" | "week" | "month" | "year") | null;
+            /** Include Domains */
+            include_domains?: string[];
+            /**
+             * Include Text
+             * @default false
+             */
+            include_text?: boolean;
+            /** Language */
+            language?: string | null;
             /**
              * Max Results
              * @default 5
              */
             max_results?: number;
+            /** Model */
+            model?: string | null;
             /** Query */
             query: string;
+            /** Vendor */
+            vendor?: {
+                [key: string]: unknown;
+            };
         };
         /** SeenGroupImportResponse */
         SeenGroupImportResponse: {

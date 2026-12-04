@@ -234,8 +234,11 @@ what an earlier search was billed. A price is per backend (`exa`, `linkup`, the
 plugin name the ledger records as `own_search_backend`), with an optional
 per-tier override for a backend whose tiers cost differently: a search that
 reports a tier takes that tier's price when it has one, else the backend's.
-Today the gateway runs every search at the vendor's default depth and records
-no tier, so the backend price is the one that applies. Prices are read at the
+The gateway runs every search at the vendor's default depth and records no
+tier, with one exception: a unified search that asks for page text
+(`include_text`) on a backend that charges for it records the tier `text`, so
+you can price those calls separately ([Web search](search.md#metering-and-prices)).
+Without a `text` price row the backend's own price applies. Prices are read at the
 moment the request starts.
 
 **What lands on the row.** `cost` (in the billing currency), `cost_native` and

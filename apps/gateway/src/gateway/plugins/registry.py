@@ -29,6 +29,7 @@ from gateway.plugins.base import ProviderPlugin, protocol_of
 from gateway.plugins.cortecs import CortecsRouterPlugin
 from gateway.plugins.duckduckgo import DuckDuckGoSearchPlugin
 from gateway.plugins.edenai import EdenAIPlugin
+from gateway.plugins.edenai_search import EdenAISearchPlugin
 from gateway.plugins.exa import ExaSearchPlugin
 from gateway.plugins.extractor import LocalExtractorPlugin
 from gateway.plugins.generic import GenericOpenAIPlugin
@@ -93,6 +94,7 @@ _BUILTIN: dict[str, PluginFactory] = {
     # one line here.
     "linkup": LinkupSearchPlugin,
     "exa": ExaSearchPlugin,
+    "edenai_search": EdenAISearchPlugin,
     "jina": JinaSearchPlugin,
     # Keyless form+HTML search (`plugins/duckduckgo.py`): the first backend
     # on the form path the search protocol documents, creatable with no

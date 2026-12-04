@@ -38,8 +38,15 @@ What a backend must still tell the gateway for the passthrough is unchanged:
   passthrough too, and a header that reshapes the answer must never leak into
   a route that promises the vendor's answer verbatim.
 
-Everything fancier — date ranges, domain filters, page text — stays on the
-passthrough, where the vendor's own shape survives verbatim.
+Since ADR 0136 the route offers a little more than that (page text,
+freshness, language, domain filters) and translates it through two further
+members a plugin may offer, duck-typed for the same reason as the form path
+below: ``translate_search(query: SearchQuery, now: datetime) ->
+TranslatedSearch`` and ``read_search(payload, query) -> SearchReading``. A
+plugin without them still serves the route through ``build_search_body`` and
+``read_search_results``, and every option beyond query and count is reported
+as ignored. Anything vendor-specific beyond that stays on the passthrough,
+where the vendor's own shape survives verbatim.
 
 One backend does not speak JSON at all. DuckDuckGo's ``/html/`` takes a
 form-encoded POST and answers HTML, so the JSON body / parsed-payload pair
@@ -63,7 +70,9 @@ and kept on failure.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, Protocol, TypedDict, runtime_checkable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict, runtime_checkable
 
 from gateway.plugins.base import ProbeResult
 
@@ -82,6 +91,97 @@ class UnifiedSearchResult(TypedDict):
     title: str
     url: str
     snippet: str
+    #: The rest are optional because a vendor that does not supply them leaves
+    #: them out, never fills them with a guess (ADR 0136).
+    text: NotRequired[str]
+    published_at: NotRequired[str]
+    score: NotRequired[float]
+
+
+#: ``freshness`` words and how far back each reaches. Calendar-free on purpose:
+#: "month" is thirty days and "year" is 365, a window rather than a calendar
+#: boundary, and the same for every vendor so one word means one window.
+FRESHNESS_WINDOWS: dict[str, timedelta] = {
+    "day": timedelta(days=1),
+    "week": timedelta(days=7),
+    "month": timedelta(days=30),
+    "year": timedelta(days=365),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SearchQuery:
+    """The unified request, as the translating plugins see it (ADR 0136).
+
+    ``query`` is the *redacted* query: redaction runs in the route before any
+    plugin is asked to build a body. ``vendor`` carries the caller's optional
+    vendor-specific fields (Eden's engine, Exa's category), which only the
+    plugin that owns them may interpret; a plugin reports the keys it did not
+    recognise as warnings.
+    """
+
+    query: str
+    max_results: int = 5
+    include_text: bool = False
+    freshness: str | None = None
+    language: str | None = None
+    include_domains: tuple[str, ...] = ()
+    exclude_domains: tuple[str, ...] = ()
+    vendor: Mapping[str, Any] = field(default_factory=dict)
+
+    def freshness_since(self, now: datetime) -> datetime | None:
+        """The start of the freshness window, or ``None`` when none was asked."""
+        window = FRESHNESS_WINDOWS.get(self.freshness or "")
+        return None if window is None else now - window
+
+
+@dataclass(slots=True)
+class TranslatedSearch:
+    """What a plugin builds for a :class:`SearchQuery`.
+
+    ``warnings`` names every option the caller set that this vendor cannot
+    honour, and every one it honoured only approximately: the contract is that
+    a request is never silently answered differently from how it was asked.
+    ``tier`` is the ledger's ``own_search_tier`` for this call — set only when
+    the translation made the vendor do something it charges extra for (page
+    text), so an administrator can price that call separately.
+    """
+
+    body: dict[str, Any]
+    warnings: list[str] = field(default_factory=list)
+    tier: str | None = None
+
+
+@dataclass(slots=True)
+class SearchReading:
+    """What a plugin reads from the vendor's answer: results, plus anything the
+    vendor says about how it served them (``engine``, the vendor's own
+    reported cost). The latter is logged and shown, never billed from."""
+
+    results: list[UnifiedSearchResult]
+    vendor: dict[str, Any] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+
+def unsupported_options(query: SearchQuery, *, supported: frozenset[str]) -> list[str]:
+    """Warnings for each unified option set on ``query`` and not in ``supported``.
+
+    The one place the wording lives, so every plugin (and the route's fallback
+    for a third-party plugin that only knows the old three-field protocol)
+    says it the same way.
+    """
+    set_options = {
+        "include_text": query.include_text,
+        "freshness": query.freshness,
+        "language": query.language,
+        "include_domains": bool(query.include_domains),
+        "exclude_domains": bool(query.exclude_domains),
+    }
+    return [
+        f"{name} is not supported by this search backend and was ignored."
+        for name, value in set_options.items()
+        if value and name not in supported
+    ]
 
 
 @runtime_checkable
@@ -209,3 +309,95 @@ async def probe_search_backend(
         model_count=len(results),
         sample=tuple(entry["title"] for entry in results[:5] if entry.get("title")),
     )
+
+
+def vendor_error(
+    backend: str, status: int, message: str | None, headers: Mapping[str, str]
+) -> tuple[int, dict[str, Any]]:
+    """A vendor's refusal as the status to answer and the gateway's envelope.
+
+    ``{"error": {"message", "type", "code", "backend", "vendor_status"}}`` —
+    the OpenAI error shape every ``/v1`` client already parses, plus the
+    backend and the vendor's own status so an administrator can find the
+    cause. The status mapping answers *whose problem it is*:
+
+    * **402** stays 402, code ``payment_required``. Linkup and Exa answer an
+      unfunded key with an ``x402`` challenge (Linkup in a ``payment-required``
+      header); the vendor's body would be a payment instruction addressed to a
+      wallet, which the caller cannot act on and must not be shown, so the
+      message says what it means: the backend's key needs funding.
+    * **429** stays 429, ``backend_rate_limited``. (Linkup also uses it for
+      insufficient credits, which is why the vendor's message is kept.)
+    * **401/403** become 502, ``backend_credentials_rejected``: the key is the
+      operator's, so passing 401 on would tell the caller their own sign-in
+      failed.
+    * **400/422** become 400, ``search_request_rejected``: the vendor refused an
+      option combination, which is usually the caller's.
+    * anything else is 502, ``backend_error``.
+    """
+    detail = f" ({message})" if message else ""
+    challenge = "payment-required" in {k.lower() for k in headers}
+    if status == 402 or challenge:
+        return 402, error_envelope(
+            f"The {backend} search backend requires payment (x402 or no credit): its API "
+            f"key is missing, unfunded or out of budget. An administrator must fund it{detail}.",
+            "payment_required",
+            backend,
+            status,
+        )
+    if status == 429:
+        return 429, error_envelope(
+            f"The {backend} search backend is rate limiting or out of credit{detail}.",
+            "backend_rate_limited",
+            backend,
+            status,
+        )
+    if status in (401, 403):
+        return 502, error_envelope(
+            f"The {backend} search backend rejected the gateway's credential{detail}.",
+            "backend_credentials_rejected",
+            backend,
+            status,
+        )
+    if status in (400, 422):
+        return 400, error_envelope(
+            f"The {backend} search backend refused the request{detail}.",
+            "search_request_rejected",
+            backend,
+            status,
+        )
+    return 502, error_envelope(
+        f"The {backend} search backend failed with HTTP {status}{detail}.",
+        "backend_error",
+        backend,
+        status,
+    )
+
+
+def error_envelope(message: str, code: str, backend: str, vendor_status: int) -> dict[str, Any]:
+    return {
+        "error": {
+            "message": message,
+            "type": "search_backend_error",
+            "code": code,
+            "backend": backend,
+            "vendor_status": vendor_status,
+        }
+    }
+
+
+def search_capability(plugin: Any) -> dict[str, Any]:
+    """What ``POST /v1/search`` does with this backend, for the model card.
+
+    ``unified`` is always true on a gateway that has this function: the field's
+    *presence* is how a client learns the route accepts the unified options
+    without probing for a 400. ``options`` are the unified options the backend
+    acts on (an approximation counts, and warns); the rest are accepted and
+    reported as ignored. ``vendor_fields`` are the ``vendor`` keys it reads.
+    A plugin states them with two optional class attributes,
+    ``unified_options`` and ``vendor_fields``; one with neither (Jina,
+    DuckDuckGo, a third-party plugin) acts on none.
+    """
+    options: frozenset[str] = getattr(plugin, "unified_options", frozenset())
+    fields: frozenset[str] = getattr(plugin, "vendor_fields", frozenset())
+    return {"unified": True, "options": sorted(options), "vendor_fields": sorted(fields)}

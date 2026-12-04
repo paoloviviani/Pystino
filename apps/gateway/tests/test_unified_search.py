@@ -224,7 +224,12 @@ class TestPolicyResolution:
         fake_upstream.set_json(exa_body())
 
         response = await client.post(
-            "/v1/search", json={"query": "anything", "backend": "exa"}, headers=seeded.auth
+            "/v1/search",
+            json={
+                "query": "anything",
+                "backend": "exa",
+            },
+            headers=seeded.auth,
         )
         assert response.status_code == 200, response.text
         assert response.json()["backend"] == "exa"
@@ -241,7 +246,12 @@ class TestPolicyResolution:
         fake_upstream.set_json(linkup_body())
 
         response = await client.post(
-            "/v1/search", json={"query": "anything", "backend": "linkup"}, headers=seeded.auth
+            "/v1/search",
+            json={
+                "query": "anything",
+                "backend": "linkup",
+            },
+            headers=seeded.auth,
         )
         assert response.status_code == 200, response.text
         assert response.json()["backend"] == "linkup"
@@ -338,6 +348,9 @@ class TestNormalisedAnswer:
                 },
             ],
             "backend": "linkup",
+            "model": "linkup",
+            "usage": {"requests": 1},
+            "warnings": [],
         }
 
     async def test_exa_answers_come_back_in_the_same_shape(
@@ -369,6 +382,9 @@ class TestNormalisedAnswer:
                 {"title": "Bare", "url": "https://example.org/c", "snippet": ""},
             ],
             "backend": "exa",
+            "model": "exa",
+            "usage": {"requests": 1},
+            "warnings": [],
         }
 
     async def test_jina_answers_come_back_in_the_same_shape(
@@ -414,6 +430,9 @@ class TestNormalisedAnswer:
                 {"title": "Bare", "url": "https://example.org/c", "snippet": ""},
             ],
             "backend": "jina",
+            "model": "jina",
+            "usage": {"requests": 1},
+            "warnings": [],
         }
 
     async def test_a_jina_envelope_that_is_not_a_list_is_an_empty_answer(
@@ -431,7 +450,13 @@ class TestNormalisedAnswer:
 
         response = await client.post("/v1/search", json={"query": "anything"}, headers=seeded.auth)
         assert response.status_code == 200, response.text
-        assert response.json() == {"results": [], "backend": "jina"}
+        assert response.json() == {
+            "results": [],
+            "backend": "jina",
+            "model": "jina",
+            "usage": {"requests": 1},
+            "warnings": [],
+        }
         record = await latest_record(session)
         assert record.own_search_requests == 1
         assert record.status is UsageStatus.COMPLETED
@@ -465,6 +490,9 @@ class TestNormalisedAnswer:
                 {"title": "untitled", "url": "https://example.org/untitled", "snippet": ""},
             ],
             "backend": "linkup",
+            "model": "linkup",
+            "usage": {"requests": 1},
+            "warnings": [],
         }
 
     async def test_an_unreadable_answer_is_an_empty_answer_not_an_error(
@@ -482,7 +510,13 @@ class TestNormalisedAnswer:
 
         response = await client.post("/v1/search", json={"query": "anything"}, headers=seeded.auth)
         assert response.status_code == 200, response.text
-        assert response.json() == {"results": [], "backend": "linkup"}
+        assert response.json() == {
+            "results": [],
+            "backend": "linkup",
+            "model": "linkup",
+            "usage": {"requests": 1},
+            "warnings": [],
+        }
         record = await latest_record(session)
         assert record.own_search_requests == 1
         assert record.status is UsageStatus.COMPLETED
@@ -553,7 +587,12 @@ class TestMetering:
         assert response.status_code == 402
         # The vendor's own error, verbatim — the administrator pointed at
         # this backend, so they are the one who can act on it.
-        assert response.json() == {"error": {"message": "insufficient credits"}}
+        body = response.json()["error"]
+        # Normalised (ADR 0136): the vendor's 402 is the gateway's payment_required.
+        assert body["code"] == "payment_required"
+        assert body["backend"] == "linkup"
+        assert body["vendor_status"] == 402
+        assert "insufficient credits" in body["message"]
 
         record = await latest_record(session)
         assert record.own_search_requests == 1
@@ -575,7 +614,10 @@ class TestMetering:
 
         response = await client.post("/v1/search", json={"query": "anything"}, headers=seeded.auth)
         assert response.status_code == 402
-        assert response.json() == {"error": {"message": "insufficient balance"}}
+        body = response.json()["error"]
+        assert body["code"] == "payment_required"
+        assert body["backend"] == "jina"
+        assert "insufficient balance" in body["message"]
 
         record = await latest_record(session)
         assert record.own_search_requests == 1
