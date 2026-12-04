@@ -88,6 +88,10 @@ validation:
     not_found: warn
     anchors: warn
 
+# Design drafts (ADR amendments for the next release) are not site pages.
+exclude_docs: |
+  dev/**
+
 nav:
   - Home: index.md
   - Getting started: getting-started.md
