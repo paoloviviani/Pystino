@@ -14,9 +14,10 @@ import {
 import type { Column } from "@llmp/ui";
 import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { ModelCatalogue, ModelFilters } from "../components/ModelCatalogue";
-import { NO_FILTERS, buildRows } from "../lib/modelCatalogue";
+import type { KindTabInfo } from "../components/ModelCatalogue";
+import { KIND_ORDER, NO_FILTERS, buildRows, filtersActive } from "../lib/modelCatalogue";
 import type { CatalogueRow, Filters } from "../lib/modelCatalogue";
 import {
   CapabilityPicker,
@@ -61,29 +62,65 @@ export function AdminModels() {
   // A provider catalogue import can bring hundreds of models in one click, so
   // this is one of the two screens that genuinely needs the pager.
   const paged = usePaginated();
-  const models = useModels(paged.page);
-  // Rows this screen must not render as a catalogue entry.
-  //
-  // Search tiers are a different concept and have their own screen
-  // (ADR 0071): they answer /v1/search and were rendered here as though a
-  // model kind, which is how an operator came to manage a depth among the
-  // prices-per-million.
-  //
-  // The deployment's own infrastructure is the other: the extractor's
-  // `markitdown` row exists so grants, prices and the ledger have something
-  // to hang on, and it is seeded by default (migration 0041) — rendering it
-  // beside the catalogue made the screen present plumbing as a choice, with
-  // a "no price" warning attached that is the design and not an oversight.
-  // Hidden here, not gone: the row is still served by `/api/admin/models`,
-  // so the API stays complete and a future management screen can filter the
-  // other way, exactly as the search screen does.
-  const hiddenRowIds = new Set(
-    (models.data?.items ?? [])
-      .filter(
-        (model) => model.kind === "search" || model.provider_kind === "internal",
-      )
-      .map((model) => model.id),
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [params, setParams] = useSearchParams();
+  // The server narrows and counts (`GET /admin/models`: provider_id, local,
+  // status, kind, catalogue), so the tabs and filters are about the whole
+  // catalogue and not about the one page that happens to be loaded.
+  // `catalogue` leaves out search tiers and the deployment's own plumbing
+  // (the extractor's `markitdown` row, ADR 0071 and migration 0041): still
+  // served by the API, not a choice an operator makes on this screen.
+  const scopeQuery = {
+    catalogue: "true",
+    provider_id: filters.provider,
+    local: filters.localOnly ? "true" : "",
+  };
+  // Counts do not depend on the selected kind or status, so one cheap request
+  // names the tabs and the list below asks for the selected kind.
+  const overview = useModels({ limit: 1, q: paged.query }, scopeQuery);
+  // Aliases are not in `/admin/models` (ADR 0101) but are names a caller can
+  // use, so they are listed with the model they serve, on the first page of an
+  // unfiltered view. An administrator's catalogue only: a private model has no
+  // aliases.
+  const aliases = useAliases(!mine);
+  const aliasList = Array.isArray(aliases.data) ? aliases.data : [];
+  const unfiltered = !filtersActive(filters) && paged.query === "";
+  const counts = overview.data?.counts ?? {};
+  const kinds = [
+    ...new Set([...Object.keys(counts), ...(unfiltered ? aliasList.map((alias) => alias.kind) : [])]),
+  ];
+  const tabs: KindTabInfo[] = [
+    ...KIND_ORDER.filter((kind) => kinds.includes(kind)),
+    ...kinds.filter((kind) => !(KIND_ORDER as string[]).includes(kind)).sort(),
+  ].map((kind) => ({
+    kind,
+    count:
+      (counts[kind]?.total ?? 0) +
+      (unfiltered ? aliasList.filter((alias) => alias.kind === kind).length : 0),
+    needPrice: counts[kind]?.needs_price ?? 0,
+  }));
+  const asked = params.get("kind");
+  const selected = tabs.find((tab) => tab.kind === asked)?.kind ?? tabs[0]?.kind ?? "";
+  const models = useModels(
+    paged.page,
+    { ...scopeQuery, kind: selected, status: filters.status },
+    selected !== "",
   );
+  const selectKind = (kind: string) => {
+    paged.setOffset(0);
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("kind", kind);
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const changeFilters = (next: Filters) => {
+    paged.setOffset(0);
+    setFilters(next);
+  };
 
   const update = useUpdateModel();
   const deleteModel = useDeleteModel();
@@ -93,15 +130,10 @@ export function AdminModels() {
   const [creating, setCreating] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [deleting, setDeleting] = useState<AdminModel | null>(null);
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  // Aliases are not in `/admin/models` (ADR 0101) but are names a caller can
-  // use, so they are listed with the model they serve. An administrator's
-  // catalogue only: a private model has no aliases.
-  const aliases = useAliases(!mine);
   const providers = useProviders();
   const catalogueRows = buildRows(
-    (models.data?.items ?? []).filter((model) => !hiddenRowIds.has(model.id)),
-    Array.isArray(aliases.data) ? aliases.data : [],
+    models.data?.items ?? [],
+    unfiltered && paged.offset === 0 ? aliasList.filter((alias) => alias.kind === selected) : [],
     modelsPath,
     "/admin/routing",
   );
@@ -134,6 +166,12 @@ export function AdminModels() {
         <RowActions
           label={m["table.row_actions"]({ name: model.display_name || model.name })}
           actions={[
+            {
+              // On a phone this menu is all that is kept: Edit lives in it.
+              key: "edit",
+              label: m["admin_models.action.edit"](),
+              onSelect: () => navigate(row.href),
+            },
             {
               key: "toggle",
               label: model.is_active
@@ -213,26 +251,26 @@ export function AdminModels() {
               placeholder={m["admin_models.search_placeholder"]()}
               hint={
                 models.data
-                  ? m["admin_models.search_hint_matching"]({ count: models.data.total })
+                  ? m["admin_models.search_hint_matching"]({ count: tabs.reduce((n, tab) => n + tab.count, 0) })
                   : m["admin_models.search_hint_default"]()
               }
             />
           </div>
-          <ModelFilters rows={catalogueRows} filters={filters} onChange={setFilters} />
+          <ModelFilters providers={providers.data?.items ?? []} filters={filters} onChange={changeFilters} />
         </div>
       </Card>
 
       <Card flush>
-        {models.isPending ? (
+        {overview.isPending || (selected !== "" && models.isPending) ? (
           <Spinner label={m["admin_models.loading"]()} />
-        ) : models.error ? (
+        ) : overview.error || models.error ? (
           <Notice tone="danger" title={m["admin_models.load_error.title"]()}>
             {/* i18n: server text — the API's own error message. */}
-            {byokErrorText(models.error, m["admin_models.unknown_error"]())}
+            {byokErrorText(overview.error ?? models.error, m["admin_models.unknown_error"]())}
           </Notice>
         ) : (
           <>
-            {catalogueRows.length === 0 ? (
+            {tabs.length === 0 ? (
               <Table
                 columns={[]}
                 rows={[]}
@@ -242,9 +280,12 @@ export function AdminModels() {
               />
             ) : (
               <ModelCatalogue
+                tabs={tabs}
+                selected={selected}
+                onSelect={selectKind}
                 rows={catalogueRows}
                 providers={providers.data?.items ?? []}
-                filters={filters}
+                emptyFiltered={!unfiltered}
                 mine={mine}
                 renderActions={renderActions}
                 caption={(section) => m["admin_models.section.caption"]({ section })}

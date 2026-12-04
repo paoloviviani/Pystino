@@ -1,11 +1,8 @@
 import { Badge, Money, Select, Tooltip } from "@llmp/ui";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import {
-  KIND_ORDER,
-  OTHER_KIND,
-  applyFilters,
   groupByProvider,
   ratesFor,
   statusOf,
@@ -49,7 +46,7 @@ function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-const TITLES: Record<KindTab, () => string> = {
+const KNOWN_TITLES: Record<string, () => string> = {
   chat: m["admin_models.section.chat"],
   embedding: m["admin_models.section.embedding"],
   rerank: m["admin_models.section.rerank"],
@@ -57,10 +54,11 @@ const TITLES: Record<KindTab, () => string> = {
   transcription: m["admin_models.section.transcription"],
   decision: m["admin_models.section.decision"],
   image: m["admin_models.section.image"],
-  other: m["admin_models.section.other"],
 };
 
-const ENDPOINTS: Record<KindTab, () => string> = {
+const titleOf = (kind: string) => KNOWN_TITLES[kind]?.() ?? kind;
+
+const KNOWN_ENDPOINTS: Record<string, () => string> = {
   chat: m["admin_models.endpoint.chat"],
   embedding: m["admin_models.endpoint.embedding"],
   rerank: m["admin_models.endpoint.rerank"],
@@ -68,8 +66,9 @@ const ENDPOINTS: Record<KindTab, () => string> = {
   transcription: m["admin_models.endpoint.transcription"],
   decision: m["admin_models.endpoint.decision"],
   image: m["admin_models.endpoint.image"],
-  other: () => "",
 };
+
+const endpointOf = (kind: string) => KNOWN_ENDPOINTS[kind]?.() ?? "";
 
 const STATUS_LABEL: Record<ModelStatus, () => string> = {
   active: m["admin_models.status.active"],
@@ -96,19 +95,19 @@ const STATUSES: ModelStatus[] = ["active", "needs_price", "provider_off", "inact
 
 /** Provider, status and "Local only", for the row beside the search box. */
 export function ModelFilters({
-  rows,
+  providers,
   filters,
   onChange,
 }: {
-  rows: CatalogueRow[];
+  providers: AdminProvider[];
   filters: Filters;
   onChange: (next: Filters) => void;
 }) {
-  const providers = new Map<string, string>();
-  for (const row of rows) {
-    if (row.providerName) providers.set(row.providerKey, row.providerName);
-  }
-  const sorted = [...providers].sort((a, b) => a[1].localeCompare(b[1]));
+  // Search backends and the deployment's own plumbing are not on this screen.
+  const sorted = providers
+    .filter((provider) => provider.kind !== "search" && provider.kind !== "internal")
+    .map((provider) => [provider.id, provider.name] as const)
+    .sort((a, b) => a[1].localeCompare(b[1]));
   return (
     <>
       <div className="min-w-44">
@@ -153,50 +152,40 @@ export function ModelFilters({
   );
 }
 
+/** One tab: a kind, how many models it holds, how many of those need a price. */
+export interface KindTabInfo {
+  kind: KindTab;
+  count: number;
+  needPrice: number;
+}
+
 export function ModelCatalogue({
+  tabs,
+  selected,
+  onSelect,
   rows,
   providers,
-  filters,
+  emptyFiltered,
   mine = false,
   renderActions,
   caption,
 }: {
+  /** From the server's `counts`, over everything the search and filters match. */
+  tabs: KindTabInfo[];
+  selected: KindTab;
+  onSelect: (kind: KindTab) => void;
+  /** The selected kind's rows for the current page, already filtered by the server. */
   rows: CatalogueRow[];
   providers: AdminProvider[];
-  filters: Filters;
+  /** Whether a filter or search is narrowing the list, for the empty sentence. */
+  emptyFiltered: boolean;
   /** A user's own private models: no access column, and the request name is copyable. */
   mine?: boolean;
   renderActions: (row: CatalogueRow) => ReactNode;
   caption: (section: string) => string;
 }) {
-  const [params, setParams] = useSearchParams();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-
-  // Only kinds that have a row, plus "other" when something unknown is there:
-  // an empty tab is noise, a missing one would hide a model.
-  const tabs = ([...KIND_ORDER, OTHER_KIND] as KindTab[])
-    .map((kind) => {
-      const own = rows.filter((row) => row.kind === kind);
-      return {
-        kind,
-        count: own.length,
-        needPrice: own.filter((row) => statusOf(row) === "needs_price").length,
-      };
-    })
-    .filter((tab) => tab.count > 0);
-  if (tabs.length === 0) return null;
-
-  const asked = params.get("kind");
-  const selected = tabs.find((tab) => tab.kind === asked) ?? tabs[0]!;
-  const choose = (kind: KindTab) =>
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        next.set("kind", kind);
-        return next;
-      },
-      { replace: true },
-    );
+  const choose = onSelect;
 
   const move = (from: number, step: number) => {
     const target = tabs[(from + step + tabs.length) % tabs.length]!;
@@ -204,11 +193,9 @@ export function ModelCatalogue({
     document.getElementById(`models-tab-${target.kind}`)?.focus();
   };
 
-  const kindRows = rows.filter((row) => row.kind === selected.kind);
-  const shown = applyFilters(kindRows, filters);
-  const groups = groupByProvider(shown, providers);
-  const unit = unitOf(selected.kind);
-  const title = TITLES[selected.kind]();
+  const groups = groupByProvider(rows, providers);
+  const unit = unitOf(selected);
+  const title = titleOf(selected);
 
   const toggle = (key: string) =>
     setCollapsed((current) => {
@@ -225,7 +212,7 @@ export function ModelCatalogue({
         className="flex gap-1 overflow-x-auto border-b border-line px-3"
       >
         {tabs.map((tab, index) => {
-          const on = tab.kind === selected.kind;
+          const on = tab.kind === selected;
           return (
             <button
               key={tab.kind}
@@ -252,7 +239,7 @@ export function ModelCatalogue({
                   : "border-transparent text-ink-muted hover:text-ink",
               )}
             >
-              {TITLES[tab.kind]()}
+              {titleOf(tab.kind)}
               <span
                 className={cx(
                   "rounded-full px-2 text-small tabular-nums",
@@ -279,41 +266,43 @@ export function ModelCatalogue({
       <div
         role="tabpanel"
         id="models-panel"
-        aria-labelledby={`models-tab-${selected.kind}`}
+        aria-labelledby={`models-tab-${selected}`}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-5 pb-3">
           <h2 className="text-heading font-semibold leading-tight">{title}</h2>
-          {ENDPOINTS[selected.kind]() && (
-            <span className={`${CODE} ${MUTED} text-small`}>{ENDPOINTS[selected.kind]()}</span>
+          {endpointOf(selected) && (
+            <span className={`${CODE} ${MUTED} text-small`}>{endpointOf(selected)}</span>
           )}
         </div>
 
-        {shown.length === 0 ? (
-          <p className={`${MUTED} px-5 pb-6 text-center`}>{m["admin_models.empty_filtered"]()}</p>
+        {rows.length === 0 ? (
+          <p className={`${MUTED} px-5 pb-6 text-center`}>
+            {emptyFiltered ? m["admin_models.empty_filtered"]() : m["admin_models.empty"]()}
+          </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-dense [&_td_button]:px-2.5 [&_td_button]:py-1 [&_td_button]:text-dense">
+            <table className="w-full border-collapse text-dense max-sm:block [&_td_button]:px-2.5 [&_td_button]:py-1 [&_td_button]:text-dense">
               <caption className="sr-only">{caption(title)}</caption>
-              <thead>
+              <thead className="max-sm:sr-only">
                 <tr>
                   <Th>{m["admin_models.column.model"]()}</Th>
                   <Th hide="md">{m["admin_models.column.capabilities"]()}</Th>
                   <PriceHeads unit={unit} />
                   {!mine && <Th hide="lg">{m["admin_models.column.access"]()}</Th>}
-                  <Th hide="sm">{m["admin_models.column.status"]()}</Th>
+                  <Th>{m["admin_models.column.status"]()}</Th>
                   <Th>
                     <span className="sr-only">{m["admin_models.column.actions"]()}</span>
                   </Th>
                 </tr>
               </thead>
               {groups.map((group) => {
-                const key = `${selected.kind}:${group.key}`;
+                const key = `${selected}:${group.key}`;
                 const closed = collapsed.has(key);
                 const name = group.name || m["admin_models.group.aliases"]();
                 return (
-                  <tbody key={group.key}>
-                    <tr>
-                      <td colSpan={9} className="border-y border-line-quiet bg-sunken p-0">
+                  <tbody key={group.key} className="max-sm:block">
+                    <tr className="max-sm:block">
+                      <td colSpan={9} className="border-y border-line-quiet bg-sunken p-0 max-sm:block">
                         <button
                           type="button"
                           aria-expanded={!closed}
@@ -355,13 +344,26 @@ export function ModelCatalogue({
   );
 }
 
+/*
+ * Under `sm` a row is not a table row but a small block: the name and the
+ * actions menu on the first line, the status and the price on the second, what
+ * it can do and who may use it on the third. Same cells, same order in the
+ * document (so a screen reader and the tests read one row, not two); flex with
+ * `order`, and the row's own ::before/::after as the two line breaks.
+ */
 const CELL =
-  "border-b border-line-quiet px-2 py-2 align-baseline first:pl-4 last:pr-4 sm:px-3 sm:first:pl-5 sm:last:pr-5";
+  "border-b border-line-quiet px-3 py-2 align-baseline first:pl-5 last:pr-5 " +
+  "max-sm:border-0 max-sm:p-0! max-sm:text-left";
 const HIDE = {
-  sm: "hidden sm:table-cell",
-  md: "hidden md:table-cell",
-  lg: "hidden lg:table-cell",
+  // Hidden between sm and the breakpoint only: a phone's stacked row has room.
+  md: "sm:max-md:hidden",
+  lg: "sm:max-lg:hidden",
 } as const;
+const ROW =
+  "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1.5 " +
+  "max-sm:border-b max-sm:border-line-quiet max-sm:px-4 max-sm:py-3 " +
+  "max-sm:before:order-3 max-sm:before:basis-full max-sm:before:content-[''] " +
+  "max-sm:after:order-6 max-sm:after:basis-full max-sm:after:content-['']";
 
 function Th({
   children,
@@ -376,7 +378,7 @@ function Th({
     <th
       scope="col"
       className={cx(
-        "border-b border-line bg-sunken px-2 py-1.5 text-left text-dense font-semibold whitespace-nowrap text-ink first:pl-4 last:pr-4 sm:px-3 sm:first:pl-5 sm:last:pr-5",
+        "border-b border-line bg-sunken px-3 py-1.5 text-left text-dense font-semibold whitespace-nowrap text-ink first:pl-5 last:pr-5",
         numeric && "text-right",
         hide && HIDE[hide],
       )}
@@ -434,8 +436,8 @@ function ModelRow({
 }) {
   const status = statusOf(row);
   return (
-    <tr>
-      <td className={CELL}>
+    <tr className={ROW}>
+      <td className={cx(CELL, "max-sm:order-1 max-sm:min-w-0 max-sm:flex-1 max-sm:break-words")}>
         <div>
           <Link to={row.href}>{row.displayName || row.name}</Link>
         </div>
@@ -466,25 +468,20 @@ function ModelRow({
             </div>
           )
         )}
-        {/* The status column is dropped on a phone, where the row would scroll it
-            out of sight; the pill moves under the name instead. */}
-        <div className="mt-1 sm:hidden">
-          <StatusPill status={status} />
-        </div>
       </td>
-      <td className={cx(CELL, HIDE.md)}>
+      <td className={cx(CELL, HIDE.md, "max-sm:order-7")}>
         {row.model ? <CapabilityIcons model={row.model} /> : <span className={MUTED}>—</span>}
       </td>
       <PriceCells row={row} unit={unit} />
       {!mine && (
-        <td className={cx(CELL, HIDE.lg, "whitespace-nowrap text-ink-muted")}>
+        <td className={cx(CELL, HIDE.lg, "whitespace-nowrap text-ink-muted max-sm:order-8")}>
           <Access row={row} />
         </td>
       )}
-      <td className={cx(CELL, HIDE.sm, "whitespace-nowrap")}>
+      <td className={cx(CELL, "whitespace-nowrap max-sm:order-4")}>
         <StatusPill status={status} />
       </td>
-      <td className={CELL}>{actions}</td>
+      <td className={cx(CELL, "max-sm:order-2 max-sm:shrink-0")}>{actions}</td>
     </tr>
   );
 }
@@ -521,8 +518,21 @@ function Access({ row }: { row: CatalogueRow }) {
 
 function PriceCells({ row, unit }: { row: CatalogueRow; unit: PriceUnit }) {
   const rates = ratesFor(row.kind, row.price, row.selfHosted);
-  const span = unit === "chat" || rates.perToken ? 2 : 1;
-  const base = cx(CELL, "text-right tabular-nums whitespace-nowrap");
+  const tokens = unit === "chat" || rates.perToken;
+  const span = tokens ? 2 : 1;
+  // A phone has no column headers, so each figure carries its own unit.
+  const base = cx(
+    CELL,
+    "text-right tabular-nums whitespace-nowrap max-sm:order-5",
+    "max-sm:before:mr-1 max-sm:before:text-small max-sm:before:text-ink-muted max-sm:before:content-[attr(data-label)]",
+  );
+  const unitLabel = {
+    chat: m["admin_models.column.price_in"](),
+    mtok: m["admin_models.column.price_mtok"](),
+    minute: m["admin_models.column.price_minute"](),
+    page: m["admin_models.column.price_page"](),
+    image: m["admin_models.column.price_image"](),
+  }[unit];
   if (rates.primary === null) {
     return (
       <td className={base} colSpan={span}>
@@ -541,15 +551,23 @@ function PriceCells({ row, unit }: { row: CatalogueRow; unit: PriceUnit }) {
   }
   const digits = unit === "minute" || unit === "page" || unit === "image" ? 4 : undefined;
   const money = (value: string) => <Money amount={value} currency={currency} maxDecimals={digits} />;
-  if (unit === "chat" || rates.perToken) {
+  if (tokens) {
     return (
       <>
-        <td className={base}>{money(rates.primary)}</td>
-        <td className={base}>{rates.secondary !== null ? money(rates.secondary) : "—"}</td>
+        <td className={base} data-label={m["admin_models.column.price_in"]()}>
+          {money(rates.primary)}
+        </td>
+        <td className={base} data-label={m["admin_models.column.price_out"]()}>
+          {rates.secondary !== null ? money(rates.secondary) : "—"}
+        </td>
       </>
     );
   }
-  return <td className={base}>{money(rates.primary)}</td>;
+  return (
+    <td className={base} data-label={unitLabel}>
+      {money(rates.primary)}
+    </td>
+  );
 }
 
 const CAP_ICON: Record<string, typeof EyeIcon> = {

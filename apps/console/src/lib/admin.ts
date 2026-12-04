@@ -13,6 +13,7 @@ import type {
   AdminAlias,
   AdminGroup,
   AdminModel,
+  AdminModelPage,
   AdminProvider,
   AdminUser,
   BundledUserCreateInput,
@@ -401,12 +402,28 @@ export function useTestProvider() {
 
 // -- catalogue ---------------------------------------------------------------
 
-export function useModels(query: PageQuery = { limit: MAX_LIMIT }) {
+/** The server-side narrowing the Models screen asks for (all optional). */
+export interface ModelFilterQuery {
+  kind?: string;
+  status?: string;
+  provider_id?: string;
+  /** `"true"` for models of self-hosted providers only. */
+  local?: string;
+  /** Only what the Models screen shows, ordered by provider then name. */
+  catalogue?: string;
+}
+
+export function useModels(
+  query: PageQuery = { limit: MAX_LIMIT },
+  filters: ModelFilterQuery = {},
+  enabled = true,
+) {
   const { base, keys } = useScope();
-  const search = pageParams(query);
+  const search = pageParams(query, { ...filters });
   return useQuery({
+    enabled,
     queryKey: pagedKey(keys.models, search),
-    queryFn: () => request<Page<AdminModel>>(`${base}/models?${search}`),
+    queryFn: () => request<AdminModelPage>(`${base}/models?${search}`),
     ...pagedOptions,
   });
 }

@@ -174,10 +174,55 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
   ],
 };
 
+/**
+ * What the gateway does with `kind`, `status`, `local`, `provider_id`,
+ * `catalogue`, `limit`/`offset` and the `counts` it adds. The rules themselves
+ * are the gateway's (tests/test_model_list_filters.py); here "needs a price"
+ * is the simple case of a model with no price at all.
+ */
+function serveModels(models: AdminModel[], query: URLSearchParams) {
+  const status = (m: AdminModel) =>
+    !m.is_active
+      ? "inactive"
+      : !m.provider_is_active
+        ? "provider_off"
+        : m.current_price === null
+          ? "needs_price"
+          : "active";
+  const shown = (m: AdminModel) => m.kind !== ("search" as never) && m.provider_kind !== "internal";
+  const wanted = (m: AdminModel) =>
+    (!query.get("provider_id") || m.provider_id === query.get("provider_id")) &&
+    (query.get("local") !== "true" || m.provider_self_hosted) &&
+    (!query.get("catalogue") || shown(m));
+  const base = models.filter(wanted);
+  const counts: Record<string, { total: number; needs_price: number }> = {};
+  for (const m of base.filter(shown)) {
+    const entry = (counts[m.kind] ??= { total: 0, needs_price: 0 });
+    entry.total += 1;
+    if (status(m) === "needs_price") entry.needs_price += 1;
+  }
+  const chosen = base.filter(
+    (m) =>
+      (!query.get("kind") || m.kind === query.get("kind")) &&
+      (!query.get("status") || status(m) === query.get("status")),
+  );
+  const limit = Number(query.get("limit") ?? 50);
+  const offset = Number(query.get("offset") ?? 0);
+  return {
+    items: chosen.slice(offset, offset + limit),
+    total: chosen.length,
+    limit,
+    offset,
+    counts,
+  };
+}
+
 function routes(
   models: AdminModel[],
   calls: {
     imported?: string[];
+    /** Every `GET /api/admin/models` URL, for tests that assert on what was asked. */
+    modelUrls?: string[];
     discoverUrls?: string[];
     importUrls?: string[];
     /** The import bodies as they were sent, for tests that assert the payload. */
@@ -246,7 +291,10 @@ function routes(
                 : "provider",
         })),
       };
-    } else if (url.includes("/api/admin/models")) payload = models;
+    } else if (url.includes("/api/admin/models")) {
+      calls.modelUrls?.push(url);
+      return jsonResponse(serveModels(models, new URL(url, "http://x").searchParams));
+    }
     else if (url.includes("/api/admin/users")) payload = [];
     else if (url.includes("/api/admin/groups")) {
       payload = [
@@ -395,10 +443,10 @@ describe("AdminModels", () => {
     );
     renderScreen(<AdminModels />);
 
-    // Its own tab, under its raw kind's catch-all name, and selected because
+    // Its own tab, under the name the server gave it, and selected because
     // it is the only one there is.
     await waitFor(() => expect(screen.getByText("future-thing")).toBeInTheDocument());
-    expect(screen.getByRole("tab", { name: /^Other/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /^hologram/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("does not render the deployment's own infrastructure as a catalogue row", async () => {
@@ -1646,36 +1694,111 @@ describe("AdminModels: the catalogue view (P45)", () => {
     expect(within(row).getByRole("link", { name: "code" })).toHaveAttribute("href", "/admin/routing");
   });
 
-  it("filters by provider, by status and to local providers only", async () => {
+  it("filters by provider, by status and to local providers only, on the server", async () => {
     const user = userEvent.setup({ delay: null });
+    const calls = { modelUrls: [] as string[] };
+    const pr = (id: string, name: string) => ({ id, name, kind: "provider", catalogue: null });
     vi.stubGlobal(
       "fetch",
-      routes([
-        model({ id: "m1", name: "on-local", provider_id: "p1", provider_name: "Local box", provider_self_hosted: true }),
-        model({ id: "m2", name: "on-cloud", provider_id: "p2", provider_name: "Cloud" }),
-        model({ id: "m3", name: "cloud-unpriced", provider_id: "p2", provider_name: "Cloud", current_price: null }),
-      ]),
+      routes(
+        [
+          model({ id: "m1", name: "on-local", provider_id: "p1", provider_name: "Local box", provider_self_hosted: true }),
+          model({ id: "m2", name: "on-cloud", provider_id: "p2", provider_name: "Cloud" }),
+          model({ id: "m3", name: "cloud-unpriced", provider_id: "p2", provider_name: "Cloud", current_price: null }),
+        ],
+        calls,
+        { bodies: [] },
+        { providers: [pr("p1", "Local box"), pr("p2", "Cloud")] },
+      ),
     );
     renderScreen(<AdminModels />);
     await waitFor(() => expect(screen.getByText("on-local")).toBeInTheDocument());
+    const lastAsk = () => new URL(calls.modelUrls.at(-1)!, "http://x").searchParams;
 
     await user.selectOptions(screen.getByLabelText("Provider"), "p2");
-    expect(screen.queryByText("on-local")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("on-local")).not.toBeInTheDocument());
     expect(screen.getByText("on-cloud")).toBeInTheDocument();
+    expect(lastAsk().get("provider_id")).toBe("p2");
 
     await user.selectOptions(screen.getByLabelText("Status"), "needs_price");
-    expect(screen.queryByText("on-cloud")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("on-cloud")).not.toBeInTheDocument());
     expect(screen.getByText("cloud-unpriced")).toBeInTheDocument();
+    expect(lastAsk().get("status")).toBe("needs_price");
+    expect(lastAsk().get("kind")).toBe("chat");
 
-    // Nothing left: said, not a blank table.
+    // Nothing left: said, not a blank table. (The tabs vanish with it, since
+    // the counts are over what the filters match.)
     await user.selectOptions(screen.getByLabelText("Provider"), "p1");
-    expect(screen.getByText("No model matches these filters.")).toBeInTheDocument();
+    expect(await screen.findByText(/No model/)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Provider"), "");
     await user.selectOptions(screen.getByLabelText("Status"), "");
     await user.click(screen.getByRole("checkbox", { name: "Local only" }));
+    await waitFor(() => expect(screen.queryByText("on-cloud")).not.toBeInTheDocument());
     expect(screen.getByText("on-local")).toBeInTheDocument();
-    expect(screen.queryByText("on-cloud")).not.toBeInTheDocument();
+    expect(lastAsk().get("local")).toBe("true");
+  });
+
+  it("counts and pages over the whole catalogue, not the page it loaded", async () => {
+    // 120 chat models and 3 transcription ones, 50 to a page: the tabs say
+    // 120 and 3, the table shows 50, and the second page is the server's.
+    const user = userEvent.setup({ delay: null });
+    const many = [
+      ...Array.from({ length: 120 }, (_, n) =>
+        model({ id: `c${n}`, name: `chat-${String(n).padStart(3, "0")}`, current_price: n < 7 ? null : model().current_price }),
+      ),
+      ...Array.from({ length: 3 }, (_, n) =>
+        model({ id: `t${n}`, name: `whisper-${n}`, kind: "transcription" }),
+      ),
+    ];
+    const calls = { modelUrls: [] as string[] };
+    vi.stubGlobal("fetch", routes(many, calls));
+    renderScreen(<AdminModels />);
+
+    await waitFor(() => expect(screen.getByText("chat-000")).toBeInTheDocument());
+    const chat = screen.getByRole("tab", { name: /^Chat/ });
+    expect(chat).toHaveTextContent("120");
+    expect(within(chat).getByRole("img", { name: "7 need a price" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Transcription/ })).toHaveTextContent("3");
+    expect(screen.queryByText("chat-050")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await waitFor(() => expect(screen.getByText("chat-050")).toBeInTheDocument());
+    const ask = new URL(calls.modelUrls.at(-1)!, "http://x").searchParams;
+    expect(ask.get("offset")).toBe("50");
+    expect(ask.get("kind")).toBe("chat");
+    // Counts did not shrink to the page.
+    expect(screen.getByRole("tab", { name: /^Chat/ })).toHaveTextContent("120");
+  });
+
+  it("asks the server for the selected kind only, and for the counts without a kind", async () => {
+    const calls = { modelUrls: [] as string[] };
+    vi.stubGlobal(
+      "fetch",
+      routes([model(), model({ id: "m2", name: "whisper", kind: "transcription" })], calls),
+    );
+    renderScreen(<AdminModels />, "/?kind=transcription");
+    await waitFor(() => expect(screen.getByText("whisper")).toBeInTheDocument());
+    const asks = calls.modelUrls.map((url) => new URL(url, "http://x").searchParams);
+    expect(asks.some((ask) => ask.get("kind") === "transcription" && ask.get("catalogue") === "true")).toBe(true);
+    // The counts request never narrows by kind or status, or the other tabs would empty.
+    expect(asks.filter((ask) => ask.get("limit") === "1").every((ask) => !ask.get("kind") && !ask.get("status"))).toBe(true);
+  });
+
+  it("lays a row out as a stacked block on a phone, with the whole menu in reach", async () => {
+    // jsdom does no layout, so the no-overflow measurement is made in a real
+    // browser (the 390px screenshots); this pins the contract it relies on: the
+    // row is a wrapping flex block below `sm`, nothing is a wide table cell, and
+    // Edit is inside the row's menu for when the button is dropped.
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal("fetch", routes([model()]));
+    renderScreen(<AdminModels />);
+    const row = (await screen.findByText("fast-summariser")).closest("tr")!;
+    expect(row.className).toContain("max-sm:flex");
+    expect(row.className).toContain("max-sm:flex-wrap");
+    expect(screen.getByRole("table").className).toContain("max-sm:block");
+    await user.click(within(row).getByRole("button", { name: /^Actions for / }));
+    expect(await screen.findByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
   });
 
   it("makes Discover from providers the primary button and Add model manually the secondary", async () => {

@@ -188,7 +188,14 @@ function gateway(seen: Seen, createFails = false) {
       return jsonResponse(PROVIDER, 201);
     }
     if (url.includes("/api/me/providers")) return jsonResponse([PROVIDER]);
-    if (url.includes("/api/me/models")) return jsonResponse([MODEL]);
+    if (url.includes("/api/me/models"))
+      return jsonResponse({
+        items: [MODEL],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        counts: { [MODEL.kind]: { total: 1, needs_price: 0 } },
+      });
     return jsonResponse([]);
   });
 }

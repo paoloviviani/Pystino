@@ -22,10 +22,12 @@ export const KIND_ORDER: CatalogueKind[] = [
   "image",
 ];
 
-/** A kind the console does not know stays visible under this tab. */
-export const OTHER_KIND = "other";
-
-export type KindTab = CatalogueKind | typeof OTHER_KIND;
+/**
+ * A kind as the server names it. Known ones have a title and a unit; one the
+ * console has never heard of still gets its own tab, named as the server
+ * names it, so a model never renders nowhere.
+ */
+export type KindTab = CatalogueKind | (string & {});
 
 /** What a kind is priced in, which decides the price column(s). */
 export type PriceUnit = "chat" | "mtok" | "minute" | "page" | "image";
@@ -75,7 +77,7 @@ export interface CatalogueRow {
 }
 
 export function kindTabOf(kind: string): KindTab {
-  return (KIND_ORDER as string[]).includes(kind) ? (kind as CatalogueKind) : OTHER_KIND;
+  return kind;
 }
 
 export const ALIAS_GROUP_KEY = "\u0000aliases";
@@ -264,6 +266,7 @@ export function groupByProvider(
   return ordered;
 }
 
+/** What the Models screen's filters send to the server (see `useModels`). */
 export interface Filters {
   provider: string;
   status: ModelStatus | "";
@@ -272,11 +275,6 @@ export interface Filters {
 
 export const NO_FILTERS: Filters = { provider: "", status: "", localOnly: false };
 
-export function applyFilters(rows: CatalogueRow[], filters: Filters): CatalogueRow[] {
-  return rows.filter(
-    (row) =>
-      (!filters.provider || row.providerKey === filters.provider) &&
-      (!filters.status || statusOf(row) === filters.status) &&
-      (!filters.localOnly || row.selfHosted),
-  );
+export function filtersActive(filters: Filters): boolean {
+  return filters.provider !== "" || filters.status !== "" || filters.localOnly;
 }
