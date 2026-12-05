@@ -5165,6 +5165,10 @@ export interface components {
         DiscoveredModel: {
             /** Blocked Reason */
             blocked_reason: string | null;
+            /** Cache Read Per Mtok */
+            cache_read_per_mtok: string | null;
+            /** Cache Write Per Mtok */
+            cache_write_per_mtok: string | null;
             /** Context Window */
             context_window: number | null;
             /** Currency */

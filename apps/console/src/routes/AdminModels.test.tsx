@@ -75,6 +75,8 @@ const DISCOVERY: CatalogueDiscovery = {
       output_per_mtok: "1.500000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "EUR",
@@ -96,6 +98,8 @@ const DISCOVERY: CatalogueDiscovery = {
       output_per_mtok: "1.900000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "USD",
@@ -137,6 +141,8 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
       output_per_mtok: "0.750000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "USD",
@@ -158,6 +164,8 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1085,6 +1093,8 @@ describe("AdminModels", () => {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1132,7 +1142,7 @@ describe("AdminModels", () => {
     expect(screen.getByLabelText("Per page")).toBeInTheDocument();
     // And the search tier wants nothing at all — it was never priced per token.
     expect(screen.getAllByLabelText("Currency")).toHaveLength(3);
-    const searchTable = screen.getByRole("table", { name: /search tiers/i });
+    const searchTable = screen.getByRole("list", { name: /search tiers/i });
     expect(within(searchTable).queryAllByRole("textbox")).toHaveLength(0);
   });
 
@@ -1151,6 +1161,8 @@ describe("AdminModels", () => {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1219,6 +1231,8 @@ describe("AdminModels", () => {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1826,6 +1840,8 @@ describe("AdminModels: the catalogue view (P45)", () => {
       output_per_mtok: "2.000000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "USD",
@@ -2044,6 +2060,151 @@ describe("AdminModels: the catalogue view (P45)", () => {
         upstream_model: "mistral/unpriced-small",
         manual_price: { input_per_mtok: "0.7", output_per_mtok: "2.1" },
       });
+    });
+  });
+
+  describe("discovery entries: prices in the kind's own units, on two lines", () => {
+    const entry = (
+      upstream: string,
+      kind: string,
+      over: Partial<CatalogueDiscovery["available"][number]> = {},
+    ): CatalogueDiscovery["available"][number] => ({
+      upstream_model: upstream,
+      warnings: [],
+      suggested_name: upstream.split("/").pop()!,
+      input_per_mtok: "0.000000000000",
+      output_per_mtok: "0.000000000000",
+      per_page: null,
+      per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_image: null,
+      per_extra_megapixel: null,
+      currency: "USD",
+      context_window: null,
+      kind: kind as "chat",
+      input_modalities: [],
+      output_modalities: [],
+      supported_features: [],
+      blocked_reason: null,
+      price_source: "provider",
+      max_input_tokens: null,
+      max_output_tokens: null,
+      ...over,
+    });
+
+    const ROWS = [
+      entry("anthropic/claude-sonnet", "chat", {
+        input_per_mtok: "3.000000000000",
+        output_per_mtok: "15.000000000000",
+        cache_read_per_mtok: "0.300000000000",
+        cache_write_per_mtok: "3.750000000000",
+        context_window: 200000,
+        supported_features: ["tools"],
+      }),
+      entry("openai/whisper-1", "transcription", { per_minute: "0.006000000000" }),
+      entry("mistral/mistral-ocr", "ocr", { per_page: "0.001500000000" }),
+      entry("stability/sd3", "image", { per_image: "0.040000000000", per_extra_megapixel: "0.010000000000" }),
+      entry("openai/text-embedding-3", "embedding", { input_per_mtok: "0.100000000000" }),
+      // Eden lists dozens of these with a token rate of 0/0 and no per-minute
+      // price: not free, unpriced.
+      entry("eden/no-price-asr", "transcription", {
+        price_source: null,
+        blocked_reason: "the provider publishes no price: enter one to import it",
+        input_per_mtok: null,
+        output_per_mtok: null,
+        currency: null,
+      }),
+      entry("tavily/search", "search", { currency: null, input_per_mtok: null, output_per_mtok: null }),
+    ];
+
+    const open = async () => {
+      const user = userEvent.setup({ delay: null });
+      const base = routes([model()], {});
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).includes("/models/discover")) {
+            return jsonResponse({ ...DISCOVERY, provider_model_count: ROWS.length, available: ROWS });
+          }
+          return base(input, init);
+        }),
+      );
+      renderScreen(<AdminModels />);
+      await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+      await openCatalogue(user);
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText(/7 of 7 shown/);
+      return { user, dialog };
+    };
+    /** The entry (list item) a model's tick box sits in. */
+    const itemOf = (dialog: HTMLElement, name: string) =>
+      within(dialog).getByRole("checkbox", { name: `Import ${name}` }).closest("li")!;
+
+    it("prices a chat model in full: input, output and cache rates", async () => {
+      const { dialog } = await open();
+      const item = within(itemOf(dialog, "claude-sonnet"));
+      expect(item.getByText("In $3.00 / Mtok")).toBeInTheDocument();
+      expect(item.getByText(/Out \$15\.00 \/ Mtok/)).toBeInTheDocument();
+      expect(item.getByText(/Cache read \$0\.30 \/ Mtok/)).toBeInTheDocument();
+      expect(item.getByText(/Cache write \$3\.75 \/ Mtok/)).toBeInTheDocument();
+    });
+
+    it("prices a transcription model per minute, not as $0.00 / $0.00", async () => {
+      const { dialog } = await open();
+      const item = within(itemOf(dialog, "whisper-1"));
+      expect(item.getByText("Per minute $0.006")).toBeInTheDocument();
+      expect(item.queryByText(/\/ Mtok/)).not.toBeInTheDocument();
+      expect(item.queryByText(/\$0\.00(?!\d)/)).not.toBeInTheDocument();
+    });
+
+    it("prices OCR per page and an image model per image", async () => {
+      const { dialog } = await open();
+      expect(within(itemOf(dialog, "mistral-ocr")).getByText("Per page $0.0015")).toBeInTheDocument();
+      const image = within(itemOf(dialog, "sd3"));
+      expect(image.getByText("Per image $0.04")).toBeInTheDocument();
+      expect(image.getByText(/Per extra megapixel \$0\.01/)).toBeInTheDocument();
+    });
+
+    it("prices an embedding model on its input tokens only", async () => {
+      const { dialog } = await open();
+      const item = within(itemOf(dialog, "text-embedding-3"));
+      expect(item.getByText("In $0.10 / Mtok")).toBeInTheDocument();
+      expect(item.queryByText(/Out /)).not.toBeInTheDocument();
+    });
+
+    it("says a search tier is metered per request", async () => {
+      const { dialog } = await open();
+      expect(within(itemOf(dialog, "search")).getByText("per request")).toBeInTheDocument();
+    });
+
+    it("shows the No price yet chip, never $0.00, for a row with no rate in its unit", async () => {
+      const { user, dialog } = await open();
+      const item = within(itemOf(dialog, "no-price-asr"));
+      expect(item.getByText("No price yet")).toBeInTheDocument();
+      expect(item.getByText(/publishes no price/)).toBeInTheDocument();
+      expect(item.queryByText(/\$/)).not.toBeInTheDocument();
+      // The manual price fields still open on the entry once it is ticked.
+      await user.click(within(dialog).getByRole("checkbox", { name: "Import no-price-asr" }));
+      expect(within(itemOf(dialog, "no-price-asr")).getByLabelText("Per minute of audio")).toBeInTheDocument();
+    });
+
+    it("lays each model out as two lines in one entry, with no price column", async () => {
+      const { dialog } = await open();
+      expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
+      expect(within(dialog).queryByRole("columnheader")).not.toBeInTheDocument();
+      const item = itemOf(dialog, "claude-sonnet");
+      const [first, second] = Array.from(item.children) as HTMLElement[];
+      // Line 1: the choice — tick box, name, upstream id, capabilities, context.
+      expect(within(first!).getByRole("checkbox")).toBeInTheDocument();
+      expect(within(first!).getByText("claude-sonnet")).toBeInTheDocument();
+      expect(within(first!).getByText("anthropic/claude-sonnet")).toBeInTheDocument();
+      expect(within(first!).getByText("tools")).toBeInTheDocument();
+      expect(within(first!).getByText(/Context 200[\s\u00a0,.]000/)).toBeInTheDocument();
+      // Line 2: the price, and nothing of line 1.
+      expect(within(second!).getByText(/In \$3\.00/)).toBeInTheDocument();
+      expect(within(second!).queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(item.children).toHaveLength(2);
     });
   });
 });

@@ -1084,6 +1084,66 @@ def catalogue_by_tag(app: object) -> None:
     )
 
 
+#: One entry per metering unit, as a catalogue would publish them: tokens with
+#: cache rates, minutes of audio, pages, pictures.
+PER_UNIT_CATALOGUE = {
+    "data": [
+        {
+            "id": "vendor/chat-cached",
+            "pricing": {
+                "input_token": "3",
+                "output_token": "15",
+                "cache_read_cost": "0.30",
+                "cache_write_cost": "3.75",
+                "currency": "USD",
+            },
+        },
+        {
+            "id": "vendor/whisper",
+            "tags": ["Transcription"],
+            "pricing": {
+                "input_token": "0",
+                "output_token": "0",
+                "per_minute": "0.006",
+                "currency": "USD",
+            },
+        },
+    ]
+}
+
+
+class TestDiscoveryCarriesEachUnitsRate:
+    """The dialog shows a model's price in the units its kind is metered on, so
+    the response has to carry every rate the provider published: a transcription
+    row read "0 / 0" because only the two token rates were shown."""
+
+    async def test_cache_and_per_minute_rates_reach_the_dialog(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=PER_UNIT_CATALOGUE)
+
+        app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
+            transport=httpx.MockTransport(handler)
+        )
+        as_user(app, await make_admin(session_factory, seeded))
+        body = (
+            await client.get("/api/admin/models/discover?provider_id=" + str(seeded.provider.id))
+        ).json()
+        rows = {row["upstream_model"]: row for row in body["available"]}
+        chat = rows["vendor/chat-cached"]
+        assert Decimal(chat["cache_read_per_mtok"]) == Decimal("0.30")
+        assert Decimal(chat["cache_write_per_mtok"]) == Decimal("3.75")
+        audio = rows["vendor/whisper"]
+        assert audio["kind"] == "transcription"
+        assert Decimal(audio["per_minute"]) == Decimal("0.006")
+        assert audio["cache_read_per_mtok"] is None
+
+
 class TestDiscoveryIsWholeCatalogue:
     """Discovery fetches the provider's whole catalogue, never a tag slice.
 

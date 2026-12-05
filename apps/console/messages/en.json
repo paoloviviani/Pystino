@@ -2048,20 +2048,18 @@
     }
   ],
   "admin_models.discover.import_aria": "Import {name}",
-  "admin_models.discover.column.offered": "Offered upstream",
-  "admin_models.discover.column.context": "Context",
-  "admin_models.discover.column.price": "Price",
   "admin_models.discover.per_request": "per request",
-  "admin_models.discover.price_pair": [
-    {
-      "declarations": [
-        "input rin"
-      ],
-      "match": {
-        "*": "{rin} / {rout}"
-      }
-    }
-  ],
+  "admin_models.discover.context_tokens": "Context {count}",
+  "admin_models.discover.price.in": "In {amount} / Mtok",
+  "admin_models.discover.price.out": "Out {amount} / Mtok",
+  "admin_models.discover.price.cache_read": "Cache read {amount} / Mtok",
+  "admin_models.discover.price.cache_write": "Cache write {amount} / Mtok",
+  "admin_models.discover.price.minute": "Per minute {amount}",
+  "admin_models.discover.price.page": "Per page {amount}",
+  "admin_models.discover.price.image": "Per image {amount}",
+  "admin_models.discover.price.image_size": "Per image at {size} {amount}",
+  "admin_models.discover.price.extra_megapixel": "Per extra megapixel {amount}",
+  "admin_models.discover.price.request": "Per request {amount}",
   "admin_models.discover.provider": "Provider",
   "admin_models.discover.choose_provider": "Choose an endpoint…",
   "admin_models.discover.fill_missing": "Fill missing prices from LiteLLM",

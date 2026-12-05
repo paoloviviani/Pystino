@@ -168,18 +168,38 @@ export interface Rates {
   perToken: boolean;
 }
 
-export function ratesFor(kind: KindTab, price: Price | null, selfHosted = false): Rates {
+/**
+ * The rates ratesFor reads: what a stored price (`Price`) and a discovered
+ * model (`DiscoveredModel`) have in common, so the Models screen and the
+ * discovery dialog price a model by one rule and cannot disagree.
+ */
+export interface RateSource {
+  input_per_mtok?: string | null;
+  output_per_mtok?: string | null;
+  cache_read_per_mtok?: string | null;
+  cache_write_per_mtok?: string | null;
+  per_minute?: string | null;
+  per_page?: string | null;
+  per_image?: string | null;
+  per_image_by_size?: Record<string, string> | null;
+  per_extra_megapixel?: string | null;
+  per_search?: string | null;
+}
+
+export function ratesFor(kind: KindTab, price: RateSource | null, selfHosted = false): Rates {
   const none: Rates = { primary: null, secondary: null, perToken: false };
   if (!price) return none;
+  const input = price.input_per_mtok ?? null;
+  const output = price.output_per_mtok ?? null;
   switch (unitOf(kind)) {
     case "chat":
-      return { primary: price.input_per_mtok, secondary: price.output_per_mtok, perToken: false };
+      return { primary: input, secondary: output, perToken: false };
     case "mtok":
-      return { primary: price.input_per_mtok, secondary: null, perToken: false };
+      return { primary: input, secondary: null, perToken: false };
     case "minute":
-      return { ...none, primary: price.per_minute };
+      return { ...none, primary: price.per_minute ?? null };
     case "page":
-      return { ...none, primary: price.per_page };
+      return { ...none, primary: price.per_page ?? null };
     case "image": {
       const sized = Object.values(price.per_image_by_size ?? {}).find((v) => !isZero(v));
       if (price.per_image != null && !isZero(price.per_image)) {
@@ -187,8 +207,8 @@ export function ratesFor(kind: KindTab, price: Price | null, selfHosted = false)
       }
       if (sized !== undefined) return { ...none, primary: sized };
       // Priced per token (OpenAI's newer image models).
-      if (!isZero(price.input_per_mtok) || !isZero(price.output_per_mtok)) {
-        return { primary: price.input_per_mtok, secondary: price.output_per_mtok, perToken: true };
+      if (!isZero(input) || !isZero(output)) {
+        return { primary: input, secondary: output, perToken: true };
       }
       // A token price of 0/0 and no per-image rate is a leftover import that
       // generates pictures for nothing, not a free model: "no price" — unless
@@ -196,6 +216,77 @@ export function ratesFor(kind: KindTab, price: Price | null, selfHosted = false)
       return selfHosted ? { ...none, primary: price.per_image ?? "0" } : none;
     }
   }
+}
+
+/** One labelled figure of a model's price line. `key` names the label (and so
+ * the unit); `size` is set only on a per-size image rate. */
+export interface PricePart {
+  key:
+    | "in"
+    | "out"
+    | "cache_read"
+    | "cache_write"
+    | "minute"
+    | "page"
+    | "image"
+    | "image_size"
+    | "extra_megapixel"
+    | "request";
+  amount: string;
+  size?: string;
+}
+
+/**
+ * Every rate a model is metered on, in the order a reader wants them, worked
+ * out with `ratesFor` so that "has a price" means the same thing here as on the
+ * Models screen. Empty means no price in the unit this kind is metered on:
+ * a transcription model that publishes only a token rate has none, and shows
+ * "No price yet", never `$0.00 / $0.00`.
+ *
+ * `search` is metered per request whatever its kind's other fields say; a
+ * search backend carries `per_search` where the catalogue states one.
+ */
+export function pricePartsOf(
+  kind: KindTab,
+  source: RateSource | null,
+  selfHosted = false,
+): PricePart[] {
+  if (!source) return [];
+  if (kind === "search") {
+    return source.per_search != null ? [{ key: "request", amount: source.per_search }] : [];
+  }
+  const rates = ratesFor(kind, source, selfHosted);
+  if (rates.primary === null) return [];
+  const unit = unitOf(kind);
+  const parts: PricePart[] = [];
+  const cache = () => {
+    if (source.cache_read_per_mtok != null)
+      parts.push({ key: "cache_read", amount: source.cache_read_per_mtok });
+    if (source.cache_write_per_mtok != null)
+      parts.push({ key: "cache_write", amount: source.cache_write_per_mtok });
+  };
+  if (unit === "chat" || unit === "mtok" || rates.perToken) {
+    parts.push({ key: "in", amount: rates.primary });
+    if (rates.secondary !== null) parts.push({ key: "out", amount: rates.secondary });
+    // Cached tokens are billed on the token kinds only; an image or an audio
+    // minute has no cached slice.
+    if (unit === "chat" || unit === "mtok") cache();
+    return parts;
+  }
+  if (unit === "minute") return [{ key: "minute", amount: rates.primary }];
+  if (unit === "page") return [{ key: "page", amount: rates.primary }];
+  // Image, priced per picture.
+  if (source.per_image != null && !isZero(source.per_image)) {
+    parts.push({ key: "image", amount: source.per_image });
+  }
+  for (const [size, amount] of Object.entries(source.per_image_by_size ?? {})) {
+    if (!isZero(amount)) parts.push({ key: "image_size", amount, size });
+  }
+  if (parts.length === 0) parts.push({ key: "image", amount: rates.primary });
+  if (source.per_extra_megapixel != null && !isZero(source.per_extra_megapixel)) {
+    parts.push({ key: "extra_megapixel", amount: source.per_extra_megapixel });
+  }
+  return parts;
 }
 
 export function hasPrice(row: Pick<CatalogueRow, "kind" | "price" | "selfHosted">): boolean {

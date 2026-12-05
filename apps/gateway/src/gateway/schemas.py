@@ -3048,6 +3048,12 @@ class DiscoveredModel(ResponseModel):
     #: Per image, and per megapixel above the first, for an image model.
     per_image: Money | None = None
     per_extra_megapixel: Money | None = None
+    #: What a cached prompt token costs, per million, where the provider
+    #: publishes it. Carried so the dialog can show a model's whole price line
+    #: ("In 3.00 / Out 15.00 / Cache read 0.30") instead of only the two token
+    #: rates; the import already stores both (`CataloguePrice`).
+    cache_read_per_mtok: Money | None = None
+    cache_write_per_mtok: Money | None = None
     currency: str | None
     context_window: int | None
     #: The model's reply limit as the catalogue states it; imports onto

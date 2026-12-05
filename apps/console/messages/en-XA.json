@@ -2048,20 +2048,18 @@
     }
   ],
   "admin_models.discover.import_aria": "[Íḿþóŕť {name}]",
-  "admin_models.discover.column.offered": "[Óƒƒéŕéď úþśťŕéáḿ]",
-  "admin_models.discover.column.context": "[Ćóńťéẋť]",
-  "admin_models.discover.column.price": "[Þŕíćé]",
   "admin_models.discover.per_request": "[þéŕ ŕéǫúéśť]",
-  "admin_models.discover.price_pair": [
-    {
-      "declarations": [
-        "input rin"
-      ],
-      "match": {
-        "*": "[{rin} / {rout}]"
-      }
-    }
-  ],
+  "admin_models.discover.context_tokens": "[Ćóńťéẋť {count}]",
+  "admin_models.discover.price.in": "[Íń {amount} / Ḿťóķ]",
+  "admin_models.discover.price.out": "[Óúť {amount} / Ḿťóķ]",
+  "admin_models.discover.price.cache_read": "[Ćáćȟé ŕéáď {amount} / Ḿťóķ]",
+  "admin_models.discover.price.cache_write": "[Ćáćȟé ŵŕíťé {amount} / Ḿťóķ]",
+  "admin_models.discover.price.minute": "[Þéŕ ḿíńúťé {amount}]",
+  "admin_models.discover.price.page": "[Þéŕ þáǧé {amount}]",
+  "admin_models.discover.price.image": "[Þéŕ íḿáǧé {amount}]",
+  "admin_models.discover.price.image_size": "[Þéŕ íḿáǧé áť {size} {amount}]",
+  "admin_models.discover.price.extra_megapixel": "[Þéŕ éẋťŕá ḿéǧáþíẋéľ {amount}]",
+  "admin_models.discover.price.request": "[Þéŕ ŕéǫúéśť {amount}]",
   "admin_models.discover.provider": "[Þŕóǚíďéŕ]",
   "admin_models.discover.choose_provider": "[Ćȟóóśé áń éńďþóíńť…]",
   "admin_models.discover.fill_missing": "[Ƒíľľ ḿíśśíńǧ þŕíćéś ƒŕóḿ ĹíťéĹĹḾ]",

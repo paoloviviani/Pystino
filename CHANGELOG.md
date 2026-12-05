@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Discover from providers shows each model's price in its own units, on two lines (console).** The single *Price* column read `$0.00 / $0.00` for a transcription model priced per minute. Each model is now an entry of two lines: tick box, name, upstream id, capabilities and context on the first; its whole price on the second, in the units its kind is metered on (*In / Out / Cache read / Cache write* per Mtok, *Per minute*, *Per page*, *Per image*, *Per extra megapixel*), by the same rule as the Models screen's price cells. A model with no price in its unit shows *No price yet*, not `$0.00`. The entries stack without sideways scroll on a phone. `GET /api/admin/models/discover` rows now carry `cache_read_per_mtok` and `cache_write_per_mtok` where the provider publishes them (additive).
+
 ## v0.36.1 — 2026-12-04
 
 Paired with Cerea 0.72.0.

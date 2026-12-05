@@ -2839,6 +2839,28 @@
             ],
             "title": "Blocked Reason"
           },
+          "cache_read_per_mtok": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read Per Mtok"
+          },
+          "cache_write_per_mtok": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Per Mtok"
+          },
           "context_window": {
             "anyOf": [
               {
@@ -3011,6 +3033,8 @@
           "per_minute",
           "per_image",
           "per_extra_megapixel",
+          "cache_read_per_mtok",
+          "cache_write_per_mtok",
           "currency",
           "context_window",
           "max_output_tokens",

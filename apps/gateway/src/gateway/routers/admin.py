@@ -2067,6 +2067,8 @@ async def discover_models(
                 per_minute=price.per_minute,
                 per_image=price.per_image,
                 per_extra_megapixel=price.per_extra_megapixel,
+                cache_read_per_mtok=price.cache_read_per_mtok,
+                cache_write_per_mtok=price.cache_write_per_mtok,
                 currency=price.currency,
                 context_window=price.context_window or limits.get(upstream_id, (None, None))[0],
                 max_output_tokens=(
