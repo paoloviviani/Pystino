@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.37.0 — 2026-12-05
+
+Paired with Cerea 0.75.0.
+
 - **Eden AI search engines are separate search models.** Eden needs an engine named on every search and the engines differ in price (0.00075 to 0.01 USD a request), but only one anchor model existed and callers chose the engine per request with `vendor.engine`, so an administrator could neither limit nor price engines. Each engine is now its own search model: *Discover from providers* lists an Eden search provider's six engines with Eden's published price per request (from `GET /v3/search/models`, dated hints if it cannot be read) and importing creates the model and records its per-request price as a tier named after the engine; you grant each model like any search backend and the group's search policy decides the engine. The ledger prices each request at its engine's price and a cost limit reserves it. **`vendor.engine` is no longer read**: a request carrying it runs the model's engine and the answer's `warnings` say it was ignored; the model card's `vendor_fields` for Eden no longer lists `engine` and lists `country` only for the engines that take it. The passthrough (`POST /v1/search/{model}`) fills in the model's engine and refuses a body naming another (400 `search_engine_not_granted`). Existing Eden providers keep working unchanged: their single model runs `linkup` at the backend-wide price. API additions: `per_search` on discovered models, `offers_search_models` on provider plugins.
 - **No alias rows on the Models screen (console).** Aliases are names, not models of a provider; they looked like models of their target's provider and inflated the tab counts. They are edited on the Routing tab, which a line under the title links to when there are any.
 
