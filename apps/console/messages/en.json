@@ -1992,6 +1992,22 @@
   "admin_models.empty_query": "No model matches that.",
   "admin_models.empty": "No models catalogued. Use Discover to see what the provider offers.",
   "admin_models.caption": "Catalogued models.",
+  "admin_models.aliases_elsewhere": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} alias is on the {#link}Routing tab{/link}.",
+        "countPlural=other": "{n} aliases are on the {#link}Routing tab{/link}."
+      }
+    }
+  ],
   "admin_models.noun": "models",
   "admin_models.delete.title": "Delete {name}",
   "admin_models.delete.title_fallback": "this model",
@@ -2048,20 +2064,18 @@
     }
   ],
   "admin_models.discover.import_aria": "Import {name}",
-  "admin_models.discover.column.offered": "Offered upstream",
-  "admin_models.discover.column.context": "Context",
-  "admin_models.discover.column.price": "Price",
   "admin_models.discover.per_request": "per request",
-  "admin_models.discover.price_pair": [
-    {
-      "declarations": [
-        "input rin"
-      ],
-      "match": {
-        "*": "{rin} / {rout}"
-      }
-    }
-  ],
+  "admin_models.discover.context_tokens": "Context {count}",
+  "admin_models.discover.price.in": "In {amount} / Mtok",
+  "admin_models.discover.price.out": "Out {amount} / Mtok",
+  "admin_models.discover.price.cache_read": "Cache read {amount} / Mtok",
+  "admin_models.discover.price.cache_write": "Cache write {amount} / Mtok",
+  "admin_models.discover.price.minute": "Per minute {amount}",
+  "admin_models.discover.price.page": "Per page {amount}",
+  "admin_models.discover.price.image": "Per image {amount}",
+  "admin_models.discover.price.image_size": "Per image at {size} {amount}",
+  "admin_models.discover.price.extra_megapixel": "Per extra megapixel {amount}",
+  "admin_models.discover.price.request": "Per request {amount}",
   "admin_models.discover.provider": "Provider",
   "admin_models.discover.choose_provider": "Choose an endpoint…",
   "admin_models.discover.fill_missing": "Fill missing prices from LiteLLM",
@@ -2123,15 +2137,15 @@
       }
     }
   ],
-  "admin_models.discover.search_tiers": "Search tiers",
-  "admin_models.discover.search_tiers_body": "A search backend exposes no model list and no token price — what this provider calls a model is a depth (Linkup’s {#code}depth{/code}, Exa’s {#code}type{/code}). Metered per request; bound by the request ceiling you grant per group.",
-  "admin_models.discover.caption_tiers": [
+  "admin_models.discover.search_models": "Search models",
+  "admin_models.discover.search_models_body": "Each is a search engine this backend can run. Search is metered per request, at the per-request price shown, which is recorded for that engine when you import it. Importing grants nothing: grant each model to a group on the Web search screen, and the group’s search policy decides which engine runs.",
+  "admin_models.discover.caption_search_models": [
     {
       "declarations": [
         "input count"
       ],
       "match": {
-        "*": "{count: number} search tiers offered by the provider."
+        "*": "{count: number} search models offered by the provider."
       }
     }
   ],

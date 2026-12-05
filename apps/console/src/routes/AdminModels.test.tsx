@@ -75,6 +75,9 @@ const DISCOVERY: CatalogueDiscovery = {
       output_per_mtok: "1.500000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "EUR",
@@ -96,6 +99,9 @@ const DISCOVERY: CatalogueDiscovery = {
       output_per_mtok: "1.900000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "USD",
@@ -137,6 +143,9 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
       output_per_mtok: "0.750000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "USD",
@@ -158,6 +167,9 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1085,6 +1097,9 @@ describe("AdminModels", () => {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1132,7 +1147,7 @@ describe("AdminModels", () => {
     expect(screen.getByLabelText("Per page")).toBeInTheDocument();
     // And the search tier wants nothing at all — it was never priced per token.
     expect(screen.getAllByLabelText("Currency")).toHaveLength(3);
-    const searchTable = screen.getByRole("table", { name: /search tiers/i });
+    const searchTable = screen.getByRole("list", { name: /search models/i });
     expect(within(searchTable).queryAllByRole("textbox")).toHaveLength(0);
   });
 
@@ -1151,6 +1166,9 @@ describe("AdminModels", () => {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1219,6 +1237,9 @@ describe("AdminModels", () => {
       output_per_mtok: null,
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: null,
@@ -1675,23 +1696,39 @@ describe("AdminModels: the catalogue view (P45)", () => {
     expect(screen.queryByText("hidden-soon")).not.toBeInTheDocument();
   });
 
-  it("shows an alias as alias → target (provider), in the target's group", async () => {
+  it("lists no alias among the models and counts none, but says where they are", async () => {
     vi.stubGlobal(
       "fetch",
-      routes([model()], {}, { bodies: [] }, { aliases: [alias()] }),
+      routes(
+        [model()],
+        {},
+        { bodies: [] },
+        { aliases: [alias(), alias({ id: "a2", name: "other-alias" })] },
+      ),
     );
     renderScreen(<AdminModels />);
 
-    await waitFor(() => expect(screen.getByText("code")).toBeInTheDocument());
-    const row = screen.getByText("code").closest("tr")!;
-    expect(row).toHaveTextContent("alias → fast-summariser (acme)");
-    // Not an upstream id: the alias has none.
-    expect(within(row).queryByText("provider/fast-1")).not.toBeInTheDocument();
-    // Grouped with the model it serves, and it prices as that model does.
+    await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
+    // An alias is a name, not a model of a provider: no row, no "alias →" text,
+    // and it does not add to the Chat tab's count.
+    expect(screen.queryByText("code")).not.toBeInTheDocument();
+    expect(screen.queryByText(/alias →/)).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Chat/ })).toHaveTextContent("1");
     expect(screen.getAllByRole("button", { name: /acme/ })).toHaveLength(1);
-    expect(within(row).getByText("€1.00")).toBeInTheDocument();
-    // Edited where aliases are edited.
-    expect(within(row).getByRole("link", { name: "code" })).toHaveAttribute("href", "/admin/routing");
+    // One muted line, linking to where aliases are edited.
+    const note = await screen.findByText(/aliases are on the/);
+    expect(note).toHaveTextContent("2 aliases are on the Routing tab.");
+    expect(within(note).getByRole("link", { name: "Routing tab" })).toHaveAttribute(
+      "href",
+      "/admin/routing",
+    );
+  });
+
+  it("says nothing about aliases when there are none", async () => {
+    vi.stubGlobal("fetch", routes([model()]));
+    renderScreen(<AdminModels />);
+    await waitFor(() => expect(screen.getByText("fast-summariser")).toBeInTheDocument());
+    expect(screen.queryByText(/Routing tab/)).not.toBeInTheDocument();
   });
 
   it("filters by provider, by status and to local providers only, on the server", async () => {
@@ -1826,6 +1863,9 @@ describe("AdminModels: the catalogue view (P45)", () => {
       output_per_mtok: "2.000000000000",
       per_page: null,
       per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "USD",
@@ -2044,6 +2084,296 @@ describe("AdminModels: the catalogue view (P45)", () => {
         upstream_model: "mistral/unpriced-small",
         manual_price: { input_per_mtok: "0.7", output_per_mtok: "2.1" },
       });
+    });
+  });
+
+  describe("discovery entries: prices in the kind's own units, on two lines", () => {
+    const entry = (
+      upstream: string,
+      kind: string,
+      over: Partial<CatalogueDiscovery["available"][number]> = {},
+    ): CatalogueDiscovery["available"][number] => ({
+      upstream_model: upstream,
+      warnings: [],
+      suggested_name: upstream.split("/").pop()!,
+      input_per_mtok: "0.000000000000",
+      output_per_mtok: "0.000000000000",
+      per_page: null,
+      per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: null,
+      per_image: null,
+      per_extra_megapixel: null,
+      currency: "USD",
+      context_window: null,
+      kind: kind as "chat",
+      input_modalities: [],
+      output_modalities: [],
+      supported_features: [],
+      blocked_reason: null,
+      price_source: "provider",
+      max_input_tokens: null,
+      max_output_tokens: null,
+      ...over,
+    });
+
+    const ROWS = [
+      entry("anthropic/claude-sonnet", "chat", {
+        input_per_mtok: "3.000000000000",
+        output_per_mtok: "15.000000000000",
+        cache_read_per_mtok: "0.300000000000",
+        cache_write_per_mtok: "3.750000000000",
+        context_window: 200000,
+        supported_features: ["tools"],
+      }),
+      entry("openai/whisper-1", "transcription", { per_minute: "0.006000000000" }),
+      entry("mistral/mistral-ocr", "ocr", { per_page: "0.001500000000" }),
+      entry("stability/sd3", "image", { per_image: "0.040000000000", per_extra_megapixel: "0.010000000000" }),
+      entry("openai/text-embedding-3", "embedding", { input_per_mtok: "0.100000000000" }),
+      // Eden lists dozens of these with a token rate of 0/0 and no per-minute
+      // price: not free, unpriced.
+      entry("eden/no-price-asr", "transcription", {
+        price_source: null,
+        blocked_reason: "the provider publishes no price: enter one to import it",
+        input_per_mtok: null,
+        output_per_mtok: null,
+        currency: null,
+      }),
+      entry("tavily/search", "search", { currency: null, input_per_mtok: null, output_per_mtok: null }),
+    ];
+
+    const open = async () => {
+      const user = userEvent.setup({ delay: null });
+      const base = routes([model()], {});
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).includes("/models/discover")) {
+            return jsonResponse({ ...DISCOVERY, provider_model_count: ROWS.length, available: ROWS });
+          }
+          return base(input, init);
+        }),
+      );
+      renderScreen(<AdminModels />);
+      await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+      await openCatalogue(user);
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText(/7 of 7 shown/);
+      return { user, dialog };
+    };
+    /** The entry (list item) a model's tick box sits in. */
+    const itemOf = (dialog: HTMLElement, name: string) =>
+      within(dialog).getByRole("checkbox", { name: `Import ${name}` }).closest("li")!;
+
+    it("prices a chat model in full: input, output and cache rates", async () => {
+      const { dialog } = await open();
+      const item = within(itemOf(dialog, "claude-sonnet"));
+      expect(item.getByText("In $3.00 / Mtok")).toBeInTheDocument();
+      expect(item.getByText(/Out \$15\.00 \/ Mtok/)).toBeInTheDocument();
+      expect(item.getByText(/Cache read \$0\.30 \/ Mtok/)).toBeInTheDocument();
+      expect(item.getByText(/Cache write \$3\.75 \/ Mtok/)).toBeInTheDocument();
+    });
+
+    it("prices a transcription model per minute, not as $0.00 / $0.00", async () => {
+      const { dialog } = await open();
+      const item = within(itemOf(dialog, "whisper-1"));
+      expect(item.getByText("Per minute $0.006")).toBeInTheDocument();
+      expect(item.queryByText(/\/ Mtok/)).not.toBeInTheDocument();
+      expect(item.queryByText(/\$0\.00(?!\d)/)).not.toBeInTheDocument();
+    });
+
+    it("prices OCR per page and an image model per image", async () => {
+      const { dialog } = await open();
+      expect(within(itemOf(dialog, "mistral-ocr")).getByText("Per page $0.0015")).toBeInTheDocument();
+      const image = within(itemOf(dialog, "sd3"));
+      expect(image.getByText("Per image $0.04")).toBeInTheDocument();
+      expect(image.getByText(/Per extra megapixel \$0\.01/)).toBeInTheDocument();
+    });
+
+    it("prices an embedding model on its input tokens only", async () => {
+      const { dialog } = await open();
+      const item = within(itemOf(dialog, "text-embedding-3"));
+      expect(item.getByText("In $0.10 / Mtok")).toBeInTheDocument();
+      expect(item.queryByText(/Out /)).not.toBeInTheDocument();
+    });
+
+    it("says a search tier is metered per request", async () => {
+      const { dialog } = await open();
+      expect(within(itemOf(dialog, "search")).getByText("per request")).toBeInTheDocument();
+    });
+
+    it("shows the No price yet chip, never $0.00, for a row with no rate in its unit", async () => {
+      const { user, dialog } = await open();
+      const item = within(itemOf(dialog, "no-price-asr"));
+      expect(item.getByText("No price yet")).toBeInTheDocument();
+      expect(item.getByText(/publishes no price/)).toBeInTheDocument();
+      expect(item.queryByText(/\$/)).not.toBeInTheDocument();
+      // The manual price fields still open on the entry once it is ticked.
+      await user.click(within(dialog).getByRole("checkbox", { name: "Import no-price-asr" }));
+      expect(within(itemOf(dialog, "no-price-asr")).getByLabelText("Per minute of audio")).toBeInTheDocument();
+    });
+
+    it("lays each model out as two lines in one entry, with no price column", async () => {
+      const { dialog } = await open();
+      expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
+      expect(within(dialog).queryByRole("columnheader")).not.toBeInTheDocument();
+      const item = itemOf(dialog, "claude-sonnet");
+      const [first, second] = Array.from(item.children) as HTMLElement[];
+      // Line 1: the choice — tick box, name, upstream id, capabilities, context.
+      expect(within(first!).getByRole("checkbox")).toBeInTheDocument();
+      expect(within(first!).getByText("claude-sonnet")).toBeInTheDocument();
+      expect(within(first!).getByText("anthropic/claude-sonnet")).toBeInTheDocument();
+      expect(within(first!).getByText("tools")).toBeInTheDocument();
+      expect(within(first!).getByText(/Context 200[\s\u00a0,.]000/)).toBeInTheDocument();
+      // Line 2: the price, and nothing of line 1.
+      expect(within(second!).getByText(/In \$3\.00/)).toBeInTheDocument();
+      expect(within(second!).queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(item.children).toHaveLength(2);
+    });
+  });
+
+  describe("discovery of a search backend's engines (Eden AI)", () => {
+    const engine = (
+      upstream: string,
+      perSearch: string | null,
+      over: Partial<CatalogueDiscovery["available"][number]> = {},
+    ): CatalogueDiscovery["available"][number] => ({
+      upstream_model: upstream,
+      warnings: [],
+      suggested_name: `edenai_search-${upstream}`,
+      input_per_mtok: null,
+      output_per_mtok: null,
+      per_page: null,
+      per_minute: null,
+      cache_read_per_mtok: null,
+      cache_write_per_mtok: null,
+      per_search: perSearch,
+      per_image: null,
+      per_extra_megapixel: null,
+      currency: perSearch === null ? null : "USD",
+      context_window: null,
+      kind: "search",
+      input_modalities: ["text"],
+      output_modalities: ["text"],
+      supported_features: [],
+      blocked_reason: null,
+      price_source: perSearch === null ? null : "provider",
+      max_input_tokens: null,
+      max_output_tokens: null,
+      ...over,
+    });
+    const searchProvider = (id: string, name: string, plugin: string) => ({
+      id,
+      name,
+      description: null,
+      base_url: "https://x.test/v3",
+      api_key_hint: "",
+      has_api_key: true,
+      extra_headers: {},
+      is_active: true,
+      plugin,
+      kind: "search",
+      model_count: 1,
+      created_at: "2026-08-01T10:00:00Z",
+      updated_at: "2026-08-01T10:00:00Z",
+    });
+    const plugin = (name: string, offers: boolean) => ({
+      name,
+      label: name,
+      description: "",
+      kind: "search",
+      protocol: "openai",
+      billing_modes: ["own_prices"],
+      default_base_url: "https://x.test/v3",
+      base_url_options: [],
+      requires_api_key: true,
+      self_hosted: false,
+      supports_decisions: false,
+      offers_search_models: offers,
+      is_default: false,
+    });
+    const open = async (imports: unknown[] = []) => {
+      const user = userEvent.setup({ delay: null });
+      const base = routes([model()], {}, { bodies: [] }, {
+        providers: [
+          searchProvider("ps-eden", "edenai_search", "edenai_search"),
+          searchProvider("ps-linkup", "linkup", "linkup"),
+        ],
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.includes("/provider-plugins")) {
+            // A plain array on the wire, unlike the paged listings.
+            return new Response(
+              JSON.stringify([plugin("edenai_search", true), plugin("linkup", false)]),
+              { headers: { "content-type": "application/json" } },
+            );
+          }
+          if (url.includes("/models/discover")) {
+            return jsonResponse({
+              ...DISCOVERY,
+              provider_model_count: 4,
+              available: [
+                engine("tavily", "0.008000000000"),
+                engine("zai", "0.010000000000"),
+                engine("firecrawl", null),
+                engine("deepseek", "0.000750000000"),
+              ],
+            });
+          }
+          if (url.includes("/models/import") && init?.method === "POST") {
+            imports.push(JSON.parse(String(init.body)));
+          }
+          return base(input, init);
+        }),
+      );
+      renderScreen(<AdminModels />);
+      await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+      const dialog = await screen.findByRole("dialog");
+      return { user, dialog };
+    };
+
+    it("offers an engine backend and not a search backend with one model", async () => {
+      const { dialog } = await open();
+      const options = await within(dialog).findAllByRole("option");
+      const names = options.map((option) => option.textContent);
+      expect(names).toContain("edenai_search");
+      expect(names).not.toContain("linkup");
+    });
+
+    it("shows each engine as a search model with its price per request", async () => {
+      const { user, dialog } = await open();
+      await user.selectOptions(within(dialog).getByLabelText("Provider"), "ps-eden");
+      const list = await within(dialog).findByRole("list", { name: /4 search models/i });
+      expect(within(dialog).getByRole("heading", { name: "Search models" })).toBeInTheDocument();
+      const tavily = within(within(list).getByRole("checkbox", { name: "Import edenai_search-tavily" }).closest("li")!);
+      expect(tavily.getByText("Per request $0.008")).toBeInTheDocument();
+      expect(
+        within(list).getByRole("checkbox", { name: "Import edenai_search-zai" }).closest("li")!,
+      ).toHaveTextContent("Per request $0.01");
+      expect(within(dialog).queryByText(/nothing that is not already catalogued/)).not.toBeInTheDocument();
+      // No rate published for this one: the muted per-request note, not $0.00.
+      const unpriced = within(within(list).getByRole("checkbox", { name: "Import edenai_search-firecrawl" }).closest("li")!);
+      expect(unpriced.getByText("per request")).toBeInTheDocument();
+      expect(unpriced.queryByText(/\$/)).not.toBeInTheDocument();
+      // The cheapest engine's real price, not rounded to $0.0008.
+      expect(
+        within(list).getByRole("checkbox", { name: "Import edenai_search-deepseek" }).closest("li")!,
+      ).toHaveTextContent("Per request $0.00075");
+    });
+
+    it("imports the ticked engines with no price typed: the provider's is recorded", async () => {
+      const imports: { models: { upstream_model: string; manual_price?: unknown }[] }[] = [];
+      const { user, dialog } = await open(imports);
+      await user.selectOptions(within(dialog).getByLabelText("Provider"), "ps-eden");
+      await user.click(await within(dialog).findByRole("checkbox", { name: "Import edenai_search-tavily" }));
+      expect(within(dialog).queryAllByRole("textbox", { name: /^(?!Search)/ })).toHaveLength(0);
+      await user.click(within(dialog).getByRole("button", { name: /^Import 1/ }));
+      await waitFor(() => expect(imports).toHaveLength(1));
+      expect(imports[0]!.models).toEqual([{ upstream_model: "tavily" }]);
     });
   });
 });

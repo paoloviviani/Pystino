@@ -60,14 +60,24 @@ each with its count and, in amber, how many of its models still need a price.
 Rows are grouped by provider (collapsible, tagged `local`, `EU` or `router`),
 priced in the kind's own unit (per million tokens, per minute, per page, per
 image), and carry one status: *Active*, *Needs a price*, *Provider off* or
-*Inactive*, with the reason as its tooltip. Aliases are listed with the model
-they serve. The provider, status and *Local only* filters work on the models
+*Inactive*, with the reason as its tooltip. Aliases are not listed here, and
+are not counted in the tabs: they are names, not models of a provider, and are
+edited on the **Routing** tab, which a line under the title links to when there
+are any. The provider, status and *Local only* filters work on the models
 already loaded; the search box asks the server. In a provider's form, the
 **Model name prefix** shows the name it produces, because it is used exactly as
 typed: end it with `-` or `/` to separate it from the model's own id.
 
 The **Models** screen's **Discover from providers** button reads a provider's catalogue and
-offers its models for import. A model the provider lists without a price is
+offers its models for import. Each model is an entry of two lines: the first is
+the choice (tick box, name, upstream id, capabilities, context window), the
+second is its whole price in the units its kind is metered on: *In / Out / Cache
+read / Cache write* per million tokens for a chat model, *Per minute* for
+transcription, *Per page* for OCR, *Per image* (and *Per extra megapixel*) for
+an image model, *In* per million tokens for an embedding or rerank model. These
+are the same figures, by the same rule, as the Models screen's price cells. A
+model the provider publishes no price for in its own unit shows *No price yet*,
+never `$0.00`. A model the provider lists without a price is
 listed too, marked *No price yet*: tick it and a price field opens on the row —
 per million tokens, per page for an OCR model, or per minute of audio for a
 transcription model — and typing one there is what

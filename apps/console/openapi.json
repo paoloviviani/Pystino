@@ -2839,6 +2839,28 @@
             ],
             "title": "Blocked Reason"
           },
+          "cache_read_per_mtok": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read Per Mtok"
+          },
+          "cache_write_per_mtok": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Per Mtok"
+          },
           "context_window": {
             "anyOf": [
               {
@@ -2968,6 +2990,17 @@
             ],
             "title": "Per Page"
           },
+          "per_search": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Search"
+          },
           "price_source": {
             "anyOf": [
               {
@@ -3011,6 +3044,9 @@
           "per_minute",
           "per_image",
           "per_extra_megapixel",
+          "cache_read_per_mtok",
+          "cache_write_per_mtok",
+          "per_search",
           "currency",
           "context_window",
           "max_output_tokens",
@@ -9871,6 +9907,11 @@
             "title": "Name",
             "type": "string"
           },
+          "offers_search_models": {
+            "default": false,
+            "title": "Offers Search Models",
+            "type": "boolean"
+          },
           "protocol": {
             "default": "openai",
             "enum": [
@@ -9908,6 +9949,7 @@
           "requires_api_key",
           "self_hosted",
           "supports_decisions",
+          "offers_search_models",
           "is_default"
         ],
         "title": "ProviderPluginResponse",

@@ -178,6 +178,10 @@ def describe() -> list[dict[str, object]]:
                 "requires_api_key": bool(getattr(plugin, "requires_api_key", True)),
                 # A self-hosted server: models import free and the server is probed.
                 "self_hosted": bool(getattr(plugin, "self_hosted", False)),
+                # A search backend whose models are engines the administrator
+                # imports one by one (Eden AI): the only search type Discover
+                # can read a model list from.
+                "offers_search_models": callable(getattr(plugin, "parse_search_models", None)),
                 "is_default": plugin.name == DEFAULT_PLUGIN,
             }
         )

@@ -906,6 +906,7 @@ async def _admit(
     worst_case: TokenCounts,
     worst_case_own_searches: int,
     search_backend: str | None,
+    search_tier: str | None = None,
     surface: ApiSurface,
 ) -> Reservation | JSONResponse:
     """Admission: evaluate the quota rules and reserve the worst case, or refuse.
@@ -924,7 +925,11 @@ async def _admit(
                 session,
                 fx=fx,
                 backend=search_backend,
-                tier=None,
+                # The tier the call will be priced at, so the reservation holds
+                # what the call will cost and not the backend-wide price: an
+                # Eden engine dearer than the default would otherwise be
+                # admitted on a figure it then exceeds.
+                tier=search_tier,
                 count=worst_case_own_searches,
                 billing_currency=settings.billing_currency,
             )
@@ -1022,6 +1027,10 @@ async def begin(
     # they cost. Without it the searches are counted and not priced here, as
     # before; with it the cost metric sees the search price like any other cost.
     search_backend: str | None = None,
+    #: The ledger tier the search is priced at (a backend that serves several
+    #: engines under one key prices each as a tier: Eden AI). None is the
+    #: backend's own price.
+    search_tier: str | None = None,
     outcome: RedactionOutcome | None = None,
     streamed: bool = False,
     tag: str | None = None,
@@ -1062,6 +1071,7 @@ async def begin(
             worst_case=worst_case,
             worst_case_own_searches=worst_case_own_searches,
             search_backend=search_backend,
+            search_tier=search_tier,
             surface=surface,
         )
         if isinstance(reservation, JSONResponse):

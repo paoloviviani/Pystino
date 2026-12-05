@@ -51,7 +51,7 @@ from sqlalchemy.orm import InstrumentedAttribute, aliased, selectinload
 
 from gateway import identity_policy
 from gateway.accounting.cost import select_price
-from gateway.accounting.search_price import select_search_price
+from gateway.accounting.search_price import load_search_prices, select_search_price
 from gateway.admin_audit import (
     headers_snapshot,
     limit_view,
@@ -192,6 +192,7 @@ from gateway.oidc_policy import (
 from gateway.pagination import Page, PageDep, count_of
 from gateway.periods import PeriodKind
 from gateway.plugins import registry as plugin_registry
+from gateway.plugins.search import SearchModelOffer
 from gateway.pricing import (
     ANONYMOUS_UNPARSABLE,
     LITELLM_CATALOGUE_URL,
@@ -977,7 +978,11 @@ async def create_provider(
         session.add(
             ModelDef(
                 name=provider.name,
-                upstream_model="search",
+                # A backend whose models are engines (Eden AI) starts on its
+                # default engine; every other backend has one model, "search".
+                upstream_model=getattr(
+                    plugin_registry.resolve(provider.plugin), "default_search_model", "search"
+                ),
                 provider_id=provider.id,
                 kind=ModelKind.SEARCH,
                 input_modalities=["text"],
@@ -2023,6 +2028,8 @@ async def discover_models(
     # A private provider's catalogue is read through the guarded client, after
     # the network guard has judged its host: the URL is the member's.
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
+    if _offers_search_models(provider):
+        return await _discover_search_models(session, http, provider, api_key)
     by_upstream, unpriced, filled, kinds, limits = await _catalogue_with_prices(
         http,
         provider,
@@ -2067,6 +2074,8 @@ async def discover_models(
                 per_minute=price.per_minute,
                 per_image=price.per_image,
                 per_extra_megapixel=price.per_extra_megapixel,
+                cache_read_per_mtok=price.cache_read_per_mtok,
+                cache_write_per_mtok=price.cache_write_per_mtok,
                 currency=price.currency,
                 context_window=price.context_window or limits.get(upstream_id, (None, None))[0],
                 max_output_tokens=(
@@ -2188,6 +2197,222 @@ async def discover_models(
         # rest are now reported as rows an operator can see and act on.
         unparsable=[entry for entry in unpriced if entry in ANONYMOUS_UNPARSABLE],
     )
+
+
+def _offers_search_models(provider: Provider) -> bool:
+    """Whether this is a search backend whose models are engines to import
+    (Eden AI): its plugin lists them (``parse_search_models``)."""
+    if provider.kind != ProviderKind.SEARCH:
+        return False
+    return callable(getattr(plugin_registry.resolve(provider.plugin), "parse_search_models", None))
+
+
+def _search_model_name(provider: Provider, upstream_model: str) -> str:
+    """The name an imported search model gets: the provider's prefix when it
+    has one, else the provider's own name, since a bare ``tavily`` would not say
+    whose engine it is and the provider's name already is the backend's handle."""
+    return f"{provider.prefix or f'{provider.name}-'}{upstream_model}"
+
+
+async def _search_offers(
+    http: Any, provider: Provider, api_key: str | None
+) -> tuple[list[SearchModelOffer], str, list[str]]:
+    """The search models the provider offers, where they were read from, and
+    what to tell the administrator about it.
+
+    The vendor's own list first. If it cannot be read, the plugin's dated
+    price hints stand in and the answer says so: the engines are still
+    offered, with the figure the vendor last published, rather than none.
+    """
+    plugin: Any = plugin_registry.resolve(provider.plugin)
+    url = f"{provider.base_url}{plugin.search_models_path}"
+    try:
+        offers: list[SearchModelOffer] = plugin.parse_search_models(
+            await fetch_catalogue(http, url, api_key)
+        )
+    except CatalogueUnavailable as exc:
+        return (
+            plugin.search_model_hints(),
+            url,
+            [
+                f"Could not read the provider's search model list ({exc}); "
+                "the prices are dated hints."
+            ],
+        )
+    if not offers:
+        return (
+            plugin.search_model_hints(),
+            url,
+            ["The provider's search model list named no known engine; the prices are dated hints."],
+        )
+    return offers, url, []
+
+
+async def _discover_search_models(
+    session: AsyncSession,
+    http: Any,
+    provider: Provider,
+    api_key: str | None,
+) -> CatalogueDiscoveryResponse:
+    """A search backend's models (Eden AI's engines) against ours.
+
+    Each is a candidate with its per-request price, so the administrator sees
+    what enabling it will cost before granting it. A model row whose upstream
+    id is not an engine (the single anchor every Eden search provider had)
+    counts as the default engine, so it is not offered a second time.
+    """
+    plugin: Any = plugin_registry.resolve(provider.plugin)
+    offers, url, warnings = await _search_offers(http, provider, api_key)
+    ours = (
+        (await session.execute(select(ModelDef).where(ModelDef.provider_id == provider.id)))
+        .scalars()
+        .all()
+    )
+    have = {plugin.engine_of(model.upstream_model) for model in ours}
+    available = [
+        DiscoveredModel(
+            upstream_model=offer.upstream_model,
+            suggested_name=_search_model_name(provider, offer.upstream_model),
+            input_per_mtok=None,
+            output_per_mtok=None,
+            per_search=offer.per_request,
+            currency=offer.currency if offer.per_request is not None else None,
+            context_window=None,
+            kind=ModelKind.SEARCH.value,
+            input_modalities=["text"],
+            output_modalities=["text"],
+            blocked_reason=None,
+            price_source=offer.source if offer.per_request is not None else None,
+        )
+        for offer in offers
+        if offer.upstream_model not in have
+    ]
+    offered = {offer.upstream_model for offer in offers}
+    return CatalogueDiscoveryResponse(
+        provider_url=url,
+        provider_model_count=len(offers),
+        available=available,
+        warnings=warnings,
+        catalogued=[
+            CatalogueDriftRow(
+                id=model.id,
+                name=model.name,
+                upstream_model=model.upstream_model,
+                is_active=model.is_active,
+            )
+            for model in ours
+            if plugin.engine_of(model.upstream_model) in offered
+        ],
+        missing_upstream=[],
+        unparsable=[],
+    )
+
+
+async def _import_search_models(
+    session: AsyncSession,
+    scope: CatalogueScope,
+    http: Any,
+    provider: Provider,
+    api_key: str | None,
+    payload: ModelImportRequest,
+) -> ModelImportResponse:
+    """Adopt a search backend's models (Eden AI engines) with their prices.
+
+    Each becomes a search model the administrator grants like any other, and
+    its per-request price is recorded as the backend's price for the tier named
+    after the engine (append-only, effective now) unless a price for that tier
+    is already in force: an administrator's own figure is never overwritten.
+    Access is not granted.
+    """
+    plugin: Any = plugin_registry.resolve(provider.plugin)
+    offers, _url, _warnings = await _search_offers(http, provider, api_key)
+    by_engine = {offer.upstream_model: offer for offer in offers}
+    existing = (await session.execute(select(ModelDef).where(scope.model_filter()))).scalars().all()
+    taken_names = {model.name for model in existing}
+    have = {
+        plugin.engine_of(model.upstream_model)
+        for model in existing
+        if model.provider_id == provider.id
+    }
+    priced_tiers = {
+        row.tier
+        for row in await load_search_prices(session, plugin.name)
+        if row.tier and row.effective_from <= utcnow()
+    }
+    results: list[ModelImportResult] = []
+    for item in payload.models:
+        name = item.name or _search_model_name(provider, item.upstream_model)
+        offer = by_engine.get(item.upstream_model)
+
+        def refused(
+            reason: str, upstream: str = item.upstream_model, label: str = name
+        ) -> ModelImportResult:
+            return ModelImportResult(
+                upstream_model=upstream, name=label, imported=False, priced=False, reason=reason
+            )
+
+        if offer is None:
+            results.append(refused("not offered by the provider"))
+            continue
+        if offer.upstream_model in have:
+            results.append(refused("already in the catalogue"))
+            continue
+        if name in taken_names:
+            results.append(refused(f"the name {name!r} is already taken; choose another"))
+            continue
+        model = ModelDef(
+            name=name,
+            upstream_model=offer.upstream_model,
+            provider_id=provider.id,
+            kind=ModelKind.SEARCH,
+            input_modalities=["text"],
+            output_modalities=["text"],
+            supported_features=[],
+        )
+        model.id = uuid.uuid4()
+        session.add(model)
+        await session.flush()
+        scope.audit(session, "model.create", "model", model.id, model.name, after=model_view(model))
+        recorded = False
+        if offer.per_request is not None and offer.upstream_model not in priced_tiers:
+            price = SearchPrice(
+                id=uuid.uuid4(),
+                backend=plugin.name,
+                tier=offer.upstream_model,
+                per_request=offer.per_request,
+                currency=offer.currency,
+                effective_from=utcnow(),
+                source=PriceSource.HINT if offer.source == "hint" else PriceSource.CATALOGUE,
+            )
+            session.add(price)
+            scope.audit(
+                session,
+                "search_price.create",
+                "search_price",
+                price.id,
+                f"{plugin.name}/{price.tier}",
+                after=search_price_view(price),
+            )
+            priced_tiers.add(offer.upstream_model)
+            recorded = True
+        taken_names.add(name)
+        have.add(offer.upstream_model)
+        results.append(
+            ModelImportResult(
+                upstream_model=offer.upstream_model,
+                name=name,
+                imported=True,
+                # Priced when a per-request price now stands for the engine,
+                # whether this import wrote it or an earlier one did.
+                priced=recorded or offer.upstream_model in priced_tiers,
+                reason=None
+                if recorded or offer.per_request is None
+                else "a price for this engine was already set and was kept",
+                price_source=offer.source if recorded else None,
+            )
+        )
+    await session.commit()
+    return ModelImportResponse(results=results)
 
 
 def _with_probe(model: DiscoveredModel, found: ModelProbe | None) -> DiscoveredModel:
@@ -2437,6 +2662,8 @@ async def import_models(
         session, secrets, provider_id, url, scope
     )
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
+    if _offers_search_models(provider):
+        return await _import_search_models(session, scope, http, provider, api_key, payload)
     by_upstream, unpriced, filled, kinds, limits = await _catalogue_with_prices(
         http,
         provider,

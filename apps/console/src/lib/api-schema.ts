@@ -5165,6 +5165,10 @@ export interface components {
         DiscoveredModel: {
             /** Blocked Reason */
             blocked_reason: string | null;
+            /** Cache Read Per Mtok */
+            cache_read_per_mtok: string | null;
+            /** Cache Write Per Mtok */
+            cache_write_per_mtok: string | null;
             /** Context Window */
             context_window: number | null;
             /** Currency */
@@ -5194,6 +5198,8 @@ export interface components {
             per_minute: string | null;
             /** Per Page */
             per_page: string | null;
+            /** Per Search */
+            per_search: string | null;
             /** Price Source */
             price_source: string | null;
             /** Suggested Name */
@@ -7751,6 +7757,11 @@ export interface components {
             label: string;
             /** Name */
             name: string;
+            /**
+             * Offers Search Models
+             * @default false
+             */
+            offers_search_models: boolean;
             /**
              * Protocol
              * @default openai

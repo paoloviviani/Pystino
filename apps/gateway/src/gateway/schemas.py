@@ -1374,6 +1374,10 @@ class ProviderPluginResponse(ResponseModel):
     #: The console says so before an administrator makes one that would be
     #: refused.
     supports_decisions: bool = False
+    #: A search backend whose models are engines to import one by one (Eden AI),
+    #: so Discover from providers can list it. False for every other search
+    #: backend, which has one model and no list to read.
+    offers_search_models: bool = False
     #: What a provider row with no plugin named resolves to.
     is_default: bool
 
@@ -3048,6 +3052,16 @@ class DiscoveredModel(ResponseModel):
     #: Per image, and per megapixel above the first, for an image model.
     per_image: Money | None = None
     per_extra_megapixel: Money | None = None
+    #: What a cached prompt token costs, per million, where the provider
+    #: publishes it. Carried so the dialog can show a model's whole price line
+    #: ("In 3.00 / Out 15.00 / Cache read 0.30") instead of only the two token
+    #: rates; the import already stores both (`CataloguePrice`).
+    cache_read_per_mtok: Money | None = None
+    cache_write_per_mtok: Money | None = None
+    #: Per request, for a search model (an Eden AI engine). Search is metered
+    #: per request and priced in the backend's per-request history, not on a
+    #: model price row; this is the figure the provider publishes for it.
+    per_search: Money | None = None
     currency: str | None
     context_window: int | None
     #: The model's reply limit as the catalogue states it; imports onto

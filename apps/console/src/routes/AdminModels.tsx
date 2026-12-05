@@ -11,14 +11,19 @@ import {
   Table,
   RowActions,
 } from "@llmp/ui";
-import type { Column } from "@llmp/ui";
 import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ModelCatalogue, ModelFilters } from "../components/ModelCatalogue";
 import type { KindTabInfo } from "../components/ModelCatalogue";
-import { KIND_ORDER, NO_FILTERS, buildRows, filtersActive } from "../lib/modelCatalogue";
-import type { CatalogueRow, Filters } from "../lib/modelCatalogue";
+import {
+  KIND_ORDER,
+  NO_FILTERS,
+  buildRows,
+  filtersActive,
+  pricePartsOf,
+} from "../lib/modelCatalogue";
+import type { CatalogueRow, Filters, PricePart } from "../lib/modelCatalogue";
 import {
   CapabilityPicker,
   KNOWN_FEATURES,
@@ -37,6 +42,7 @@ import {
   useDiscovery,
   useImportModels,
   useModels,
+  useProviderPlugins,
   useProviders,
   useUpdateModel,
 } from "../lib/admin";
@@ -79,25 +85,21 @@ export function AdminModels() {
   // Counts do not depend on the selected kind or status, so one cheap request
   // names the tabs and the list below asks for the selected kind.
   const overview = useModels({ limit: 1, q: paged.query }, scopeQuery);
-  // Aliases are not in `/admin/models` (ADR 0101) but are names a caller can
-  // use, so they are listed with the model they serve, on the first page of an
-  // unfiltered view. An administrator's catalogue only: a private model has no
-  // aliases.
+  // Aliases are names a caller can use but not models of a provider, so they
+  // are not rows here, and not in the tab counts: they are edited on the
+  // Routing tab, and this page only says how many there are. An
+  // administrator's catalogue only: a private model has no aliases.
   const aliases = useAliases(!mine);
-  const aliasList = Array.isArray(aliases.data) ? aliases.data : [];
+  const aliasCount = Array.isArray(aliases.data) ? aliases.data.length : 0;
   const unfiltered = !filtersActive(filters) && paged.query === "";
   const counts = overview.data?.counts ?? {};
-  const kinds = [
-    ...new Set([...Object.keys(counts), ...(unfiltered ? aliasList.map((alias) => alias.kind) : [])]),
-  ];
+  const kinds = Object.keys(counts);
   const tabs: KindTabInfo[] = [
     ...KIND_ORDER.filter((kind) => kinds.includes(kind)),
     ...kinds.filter((kind) => !(KIND_ORDER as string[]).includes(kind)).sort(),
   ].map((kind) => ({
     kind,
-    count:
-      (counts[kind]?.total ?? 0) +
-      (unfiltered ? aliasList.filter((alias) => alias.kind === kind).length : 0),
+    count: counts[kind]?.total ?? 0,
     needPrice: counts[kind]?.needs_price ?? 0,
   }));
   const asked = params.get("kind");
@@ -134,7 +136,7 @@ export function AdminModels() {
   const providers = useProviders();
   const catalogueRows = buildRows(
     models.data?.items ?? [],
-    unfiltered && paged.offset === 0 ? aliasList.filter((alias) => alias.kind === selected) : [],
+    [],
     modelsPath,
     "/admin/routing",
   );
@@ -237,6 +239,16 @@ export function AdminModels() {
           {/* i18n: server text — the API's own error message. */}
           {byokErrorText(deleteModel.error, m["admin_models.unknown_error"]())}
         </Notice>
+      ) : null}
+
+      {aliasCount > 0 ? (
+        <p className={`${MUTED} text-body`}>
+          <Message
+            message={m["admin_models.aliases_elsewhere"]}
+            markup={{ link: (children) => <Link to="/admin/routing">{children}</Link> }}
+            inputs={{ count: aliasCount }}
+          />
+        </p>
       ) : null}
 
       <Card>
@@ -990,6 +1002,91 @@ function DiscoveryFilters({
 }
 
 /**
+ * A model's price in full, on one line, in the units its kind is metered on.
+ *
+ * Built from `pricePartsOf`, the rule the Models screen's price cells use, so
+ * the two screens agree on what a model costs and on what "no price" is. A row
+ * with no rate in its unit says "No price yet" (with the provider's reason when
+ * it gave one), never `$0.00`: an unpriced model serves and records a cost of
+ * zero, which is a quiet way to give money away.
+ */
+function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }) {
+  const parts = row.currency ? pricePartsOf(row.kind, row) : [];
+  const label = (part: PricePart) => {
+    // Token rates read with the default milli-unit cap; a rate per minute,
+    // page or picture is a fraction of a cent, so it gets four places.
+    // A search request costs as little as 0.00075, so it gets five places.
+    const digits =
+      part.key === "in" || part.key === "out" || part.key.startsWith("cache")
+        ? undefined
+        : part.key === "request"
+          ? 5
+          : 4;
+    const amount = formatMoney(part.amount, row.currency ?? "", { exact, maxDecimals: digits });
+    switch (part.key) {
+      case "in":
+        return m["admin_models.discover.price.in"]({ amount });
+      case "out":
+        return m["admin_models.discover.price.out"]({ amount });
+      case "cache_read":
+        return m["admin_models.discover.price.cache_read"]({ amount });
+      case "cache_write":
+        return m["admin_models.discover.price.cache_write"]({ amount });
+      case "minute":
+        return m["admin_models.discover.price.minute"]({ amount });
+      case "page":
+        return m["admin_models.discover.price.page"]({ amount });
+      case "image":
+        return m["admin_models.discover.price.image"]({ amount });
+      case "image_size":
+        return m["admin_models.discover.price.image_size"]({ amount, size: part.size ?? "" });
+      case "extra_megapixel":
+        return m["admin_models.discover.price.extra_megapixel"]({ amount });
+      case "request":
+        return m["admin_models.discover.price.request"]({ amount });
+    }
+  };
+  if (parts.length === 0) {
+    // A search backend with no stated rate is metered per request all the same.
+    if (row.kind === "search") {
+      return <span className={MUTED}>{m["admin_models.discover.per_request"]()}</span>;
+    }
+    return (
+      <div className={MUTED}>
+        {/* Not "cannot import": a price typed below is what makes the row
+            importable, and the reason beside it says so. */}
+        <Badge tone="warn">{m["admin_models.discover.badge.no_price_yet"]()}</Badge>
+        {row.blocked_reason ? (
+          <>
+            {" "}
+            {/* i18n: server text — the provider's own reason. */}
+            {row.blocked_reason}
+          </>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+      {parts.map((part, index) => (
+        <span key={`${part.key}-${part.size ?? ""}`} className="whitespace-nowrap">
+          {index > 0 ? <span aria-hidden="true">· </span> : null}
+          {label(part)}
+        </span>
+      ))}
+      {/* Only the community figures are marked. A badge on every row would be
+          noise; the question is which of these prices a third party supplied,
+          and that is the answer to it. */}
+      {row.price_source === "community" && (
+        <span>
+          <Badge>community</Badge> {/* i18n: server text — the API's enum value. */}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
  * What the provider offers against what we carry.
  *
  * Fetched on open rather than on mount: it calls out to the provider, and a page
@@ -1036,12 +1133,22 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
     setSelectedOnly(false);
   };
 
+  const plugins = useProviderPlugins();
+  // The search backends whose models are engines to import one by one (Eden AI).
+  const engineBackends = new Set(
+    (Array.isArray(plugins.data) ? plugins.data : []).filter((entry) => entry.offers_search_models).map((entry) => entry.name),
+  );
   const choices = (providers.data?.items ?? []).filter(
-    // Search backends are not catalogue importers: their grant anchor is
-    // created with the provider, and a tier is a body field (ADR 0071). They
-    // have their own screen. Internal rows are the deployment's own plumbing,
-    // not endpoints to adopt a catalogue from.
-    (provider) => provider.is_active && provider.kind !== "search" && provider.kind !== "internal",
+    // A search backend has one model and no list to read, so most are not
+    // catalogue importers: their grant anchor is created with the provider and
+    // they have their own screen. The exception is a backend whose models are
+    // engines (Eden AI), which lists them with a price per request. Internal
+    // rows are the deployment's own plumbing, not endpoints to adopt a
+    // catalogue from.
+    (provider) =>
+      provider.is_active &&
+      provider.kind !== "internal" &&
+      (provider.kind !== "search" || engineBackends.has(provider.plugin ?? "")),
   );
 
   // A row the provider listed and nobody prices. The only reason discovery
@@ -1121,27 +1228,61 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
     });
   };
 
-  const columns: Column<DiscoveredModel>[] = [
-    {
-      key: "pick",
-      header: "",
-      render: (row) => (
-        <input
-          type="checkbox"
-          checked={selected.includes(row.upstream_model)}
-          disabled={row.blocked_reason !== null && !needsManualPrice(row)}
-          aria-label={m["admin_models.discover.import_aria"]({ name: row.suggested_name })}
-          onChange={() => toggle(row.upstream_model)}
-        />
-      ),
-    },
-    {
-      key: "model",
-      header: m["admin_models.discover.column.offered"](),
-      render: (row) => (
-        <>
-          <div>{row.suggested_name}</div>
-          <div className={`${MUTED} ${CODE}`}>{row.upstream_model}</div>
+  /**
+   * One model as an entry of two lines, not a table row: line 1 is the choice
+   * (tick, name, upstream id, what it can do, context), line 2 is the price in
+   * full, in the units the kind is metered on. A single Price column could only
+   * say "input / output", which is `$0.00 / $0.00` for a transcription model
+   * priced per minute; and every column beyond the name had to be hidden on a
+   * phone, so the price was the first figure to go. Two lines need no columns:
+   * the same entry fits 390px without sideways scroll.
+   */
+  const entry = (row: DiscoveredModel) => {
+    const caps = [
+      ...(row.kind !== "chat" ? [row.kind] : []),
+      ...row.input_modalities.filter((item) => item !== "text"),
+      ...row.supported_features,
+    ];
+    return (
+      <li
+        key={row.upstream_model}
+        className="flex flex-col gap-1.5 border-b border-line py-3 first:pt-1 last:border-b-0"
+      >
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={selected.includes(row.upstream_model)}
+            disabled={row.blocked_reason !== null && !needsManualPrice(row)}
+            aria-label={m["admin_models.discover.import_aria"]({ name: row.suggested_name })}
+            onChange={() => toggle(row.upstream_model)}
+          />
+          <div className="min-w-0 flex-1 basis-40">
+            <div className="break-words">{row.suggested_name}</div>
+            <div className={`${MUTED} ${CODE} break-all`}>{row.upstream_model}</div>
+          </div>
+          {/* Shown before importing, because "does this one do tool calling"
+              and "can it read an image" are the questions asked at exactly
+              this moment. */}
+          {caps.length === 0 ? (
+            <span className={MUTED}>{m["capabilities.not_stated"]()}</span>
+          ) : (
+            <div className={CHIPS}>
+              {caps.map((item) => (
+                <Badge key={item}>{item.replace(/_/g, " ")}</Badge>
+              ))}
+            </div>
+          )}
+          {row.context_window ? (
+            <span className={`${MUTED} whitespace-nowrap tabular-nums`}>
+              {m["admin_models.discover.context_tokens"]({
+                count: formatNumber(row.context_window),
+              })}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-col gap-1 pl-7 text-body">
+          <DiscoveryPrice row={row} exact={exact} />
           {(row.warnings ?? []).map((warning) => (
             <div key={warning} className={MUTED}>
               <Badge tone="warn">{m["admin_models.discover.badge.server_warning"]()}</Badge>{" "}
@@ -1149,17 +1290,6 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
               {warning}
             </div>
           ))}
-          {row.blocked_reason && (
-            <div className={MUTED}>
-              {/* Not "cannot import": a price typed below the name is what
-                  makes the row importable, and the reason beside it says so. */}
-              <Badge tone="warn">
-                {m["admin_models.discover.badge.no_price_yet"]()}
-              </Badge>{" "}
-              {/* i18n: server text — the provider's own reason. */}
-              {row.blocked_reason}
-            </div>
-          )}
           {selected.includes(row.upstream_model) && needsManualPrice(row) && (
             <ManualPriceFields
               row={row}
@@ -1169,81 +1299,10 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
               }
             />
           )}
-        </>
-      ),
-    },
-    {
-      key: "capabilities",
-      header: m["admin_models.column.capabilities"](),
-      // Shown before importing, because "does this one do tool calling" and
-      // "can it read an image" are the questions asked at exactly this moment.
-      // Dropped on a handset all the same: this dialog is about adopting a
-      // model *at a price*, and keeping every column meant the price scrolled
-      // off the right-hand edge — the one figure the screen exists to show.
-      hideBelow: "md",
-      render: (row) => {
-        const shown = [
-          ...(row.kind !== "chat" ? [row.kind] : []),
-          ...row.input_modalities.filter((item) => item !== "text"),
-          ...row.supported_features,
-        ];
-        return shown.length === 0 ? (
-          <span className={MUTED}>{m["capabilities.not_stated"]()}</span>
-        ) : (
-          <div className={CHIPS}>
-            {shown.map((item) => (
-              <Badge key={item}>{item.replace(/_/g, " ")}</Badge>
-            ))}
-          </div>
-        );
-      },
-    },
-    {
-      key: "context",
-      header: m["admin_models.discover.column.context"](),
-      numeric: true,
-      hideBelow: "sm",
-      render: (row) =>
-        row.context_window ? (
-          formatNumber(row.context_window)
-        ) : (
-          <span className={MUTED}>—</span>
-        ),
-    },
-    {
-      key: "price",
-      header: m["admin_models.discover.column.price"](),
-      numeric: true,
-      render: (row) =>
-        row.kind === "search" ? (
-          // A search tier is metered per request, never per token — there is
-          // no rate to show, and a dash would read as "unknown".
-          <span className={MUTED}>{m["admin_models.discover.per_request"]()}</span>
-        ) : row.input_per_mtok && row.currency ? (
-          <>
-            {m["admin_models.discover.price_pair"]({
-              rin: formatMoney(row.input_per_mtok, row.currency, { exact }),
-              rout: formatMoney(row.output_per_mtok ?? "0", row.currency, { exact }),
-            })}
-            {/* Only the community figures are marked. A badge on every row
-                would be noise; the question is which of these prices a third
-                party supplied, and that is the answer to it. */}
-            {/* i18n: server text — the price source is the API's enum value. */}
-            {row.price_source === "community" && (
-              <span className="ml-2 align-middle">
-                <Badge>community</Badge> {/* i18n: server text — the API's enum value. */}
-              </span>
-            )}
-          </>
-        ) : (
-          <span className={MUTED}>—</span>
-        ),
-    },
-  ];
-
-  const searchColumns: Column<DiscoveredModel>[] = columns.filter(
-    (column) => column.key !== "context",
-  );
+        </div>
+      </li>
+    );
+  };
 
   return (
     <Dialog
@@ -1494,34 +1553,37 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                       </Button>
                     </div>
                   )}
-                  {!(filtering && visibleRows.length === 0) && (
-                  <Table
-                    columns={columns}
-                    rows={chatRows}
-                    rowKey={(row) => row.upstream_model}
-                    empty={m["admin_models.discover.empty"]()}
-                    caption={m["admin_models.discover.caption_models"]({ count: chatRows.length })}
-                  />
-                  )}
+                  {!(filtering && visibleRows.length === 0) &&
+                    (chatRows.length === 0 ? (
+                      searchRows.length === 0 && (
+                        <p className={MUTED}>{m["admin_models.discover.empty"]()}</p>
+                      )
+                    ) : (
+                      <ul
+                        className="flex flex-col"
+                        aria-label={m["admin_models.discover.caption_models"]({
+                          count: chatRows.length,
+                        })}
+                      >
+                        {chatRows.map(entry)}
+                      </ul>
+                    ))}
                   {searchRows.length > 0 && (
                     <div className="mt-4">
                       <h4 className="mb-1 text-body font-semibold">
-                        {m["admin_models.discover.search_tiers"]()}
+                        {m["admin_models.discover.search_models"]()}
                       </h4>
                       <p className={`${MUTED} mb-2 text-body`}>
-                        <Message
-                          message={m["admin_models.discover.search_tiers_body"]}
-                          markup={{ code: (children) => <code className={CODE}>{children}</code> }}
-                        />
+                        {m["admin_models.discover.search_models_body"]()}
                       </p>
-                      <Table
-                        columns={searchColumns}
-                        rows={searchRows}
-                        rowKey={(row) => row.upstream_model}
-                        caption={m["admin_models.discover.caption_tiers"]({
+                      <ul
+                        className="flex flex-col"
+                        aria-label={m["admin_models.discover.caption_search_models"]({
                           count: searchRows.length,
                         })}
-                      />
+                      >
+                        {searchRows.map(entry)}
+                      </ul>
                     </div>
                   )}
                 </>
