@@ -42,6 +42,7 @@ import {
   useDiscovery,
   useImportModels,
   useModels,
+  useProviderPlugins,
   useProviders,
   useUpdateModel,
 } from "../lib/admin";
@@ -84,25 +85,21 @@ export function AdminModels() {
   // Counts do not depend on the selected kind or status, so one cheap request
   // names the tabs and the list below asks for the selected kind.
   const overview = useModels({ limit: 1, q: paged.query }, scopeQuery);
-  // Aliases are not in `/admin/models` (ADR 0101) but are names a caller can
-  // use, so they are listed with the model they serve, on the first page of an
-  // unfiltered view. An administrator's catalogue only: a private model has no
-  // aliases.
+  // Aliases are names a caller can use but not models of a provider, so they
+  // are not rows here, and not in the tab counts: they are edited on the
+  // Routing tab, and this page only says how many there are. An
+  // administrator's catalogue only: a private model has no aliases.
   const aliases = useAliases(!mine);
-  const aliasList = Array.isArray(aliases.data) ? aliases.data : [];
+  const aliasCount = Array.isArray(aliases.data) ? aliases.data.length : 0;
   const unfiltered = !filtersActive(filters) && paged.query === "";
   const counts = overview.data?.counts ?? {};
-  const kinds = [
-    ...new Set([...Object.keys(counts), ...(unfiltered ? aliasList.map((alias) => alias.kind) : [])]),
-  ];
+  const kinds = Object.keys(counts);
   const tabs: KindTabInfo[] = [
     ...KIND_ORDER.filter((kind) => kinds.includes(kind)),
     ...kinds.filter((kind) => !(KIND_ORDER as string[]).includes(kind)).sort(),
   ].map((kind) => ({
     kind,
-    count:
-      (counts[kind]?.total ?? 0) +
-      (unfiltered ? aliasList.filter((alias) => alias.kind === kind).length : 0),
+    count: counts[kind]?.total ?? 0,
     needPrice: counts[kind]?.needs_price ?? 0,
   }));
   const asked = params.get("kind");
@@ -139,7 +136,7 @@ export function AdminModels() {
   const providers = useProviders();
   const catalogueRows = buildRows(
     models.data?.items ?? [],
-    unfiltered && paged.offset === 0 ? aliasList.filter((alias) => alias.kind === selected) : [],
+    [],
     modelsPath,
     "/admin/routing",
   );
@@ -242,6 +239,16 @@ export function AdminModels() {
           {/* i18n: server text — the API's own error message. */}
           {byokErrorText(deleteModel.error, m["admin_models.unknown_error"]())}
         </Notice>
+      ) : null}
+
+      {aliasCount > 0 ? (
+        <p className={`${MUTED} text-body`}>
+          <Message
+            message={m["admin_models.aliases_elsewhere"]}
+            markup={{ link: (children) => <Link to="/admin/routing">{children}</Link> }}
+            inputs={{ count: aliasCount }}
+          />
+        </p>
       ) : null}
 
       <Card>
@@ -1008,7 +1015,13 @@ function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }
   const label = (part: PricePart) => {
     // Token rates read with the default milli-unit cap; a rate per minute,
     // page or picture is a fraction of a cent, so it gets four places.
-    const digits = part.key === "in" || part.key === "out" || part.key.startsWith("cache") ? undefined : 4;
+    // A search request costs as little as 0.00075, so it gets five places.
+    const digits =
+      part.key === "in" || part.key === "out" || part.key.startsWith("cache")
+        ? undefined
+        : part.key === "request"
+          ? 5
+          : 4;
     const amount = formatMoney(part.amount, row.currency ?? "", { exact, maxDecimals: digits });
     switch (part.key) {
       case "in":
@@ -1120,12 +1133,22 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
     setSelectedOnly(false);
   };
 
+  const plugins = useProviderPlugins();
+  // The search backends whose models are engines to import one by one (Eden AI).
+  const engineBackends = new Set(
+    (Array.isArray(plugins.data) ? plugins.data : []).filter((entry) => entry.offers_search_models).map((entry) => entry.name),
+  );
   const choices = (providers.data?.items ?? []).filter(
-    // Search backends are not catalogue importers: their grant anchor is
-    // created with the provider, and a tier is a body field (ADR 0071). They
-    // have their own screen. Internal rows are the deployment's own plumbing,
-    // not endpoints to adopt a catalogue from.
-    (provider) => provider.is_active && provider.kind !== "search" && provider.kind !== "internal",
+    // A search backend has one model and no list to read, so most are not
+    // catalogue importers: their grant anchor is created with the provider and
+    // they have their own screen. The exception is a backend whose models are
+    // engines (Eden AI), which lists them with a price per request. Internal
+    // rows are the deployment's own plumbing, not endpoints to adopt a
+    // catalogue from.
+    (provider) =>
+      provider.is_active &&
+      provider.kind !== "internal" &&
+      (provider.kind !== "search" || engineBackends.has(provider.plugin ?? "")),
   );
 
   // A row the provider listed and nobody prices. The only reason discovery
@@ -1532,7 +1555,9 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                   )}
                   {!(filtering && visibleRows.length === 0) &&
                     (chatRows.length === 0 ? (
-                      <p className={MUTED}>{m["admin_models.discover.empty"]()}</p>
+                      searchRows.length === 0 && (
+                        <p className={MUTED}>{m["admin_models.discover.empty"]()}</p>
+                      )
                     ) : (
                       <ul
                         className="flex flex-col"
@@ -1546,17 +1571,14 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                   {searchRows.length > 0 && (
                     <div className="mt-4">
                       <h4 className="mb-1 text-body font-semibold">
-                        {m["admin_models.discover.search_tiers"]()}
+                        {m["admin_models.discover.search_models"]()}
                       </h4>
                       <p className={`${MUTED} mb-2 text-body`}>
-                        <Message
-                          message={m["admin_models.discover.search_tiers_body"]}
-                          markup={{ code: (children) => <code className={CODE}>{children}</code> }}
-                        />
+                        {m["admin_models.discover.search_models_body"]()}
                       </p>
                       <ul
                         className="flex flex-col"
-                        aria-label={m["admin_models.discover.caption_tiers"]({
+                        aria-label={m["admin_models.discover.caption_search_models"]({
                           count: searchRows.length,
                         })}
                       >

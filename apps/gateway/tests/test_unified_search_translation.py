@@ -165,23 +165,36 @@ class TestEden:
         }
         assert t.warnings == []
 
-    def test_engine_and_country(self) -> None:
+    def test_the_engine_is_the_models_and_country_follows_it(self) -> None:
         t = self.plugin.translate_search(
-            q(vendor={"engine": "tavily", "country": "fr"}, include_domains=("a.org",)), NOW
+            q(upstream_model="tavily", vendor={"country": "fr"}, include_domains=("a.org",)), NOW
         )
         assert t.body["model"] == "tavily"
         assert t.body["country"] == "FR"
         assert t.body["search_domain_filter"] == ["a.org"]
+        assert t.warnings == []
 
     def test_country_on_an_engine_that_refuses_it_is_dropped_with_a_warning(self) -> None:
         t = self.plugin.translate_search(q(vendor={"country": "FR"}), NOW)
         assert "country" not in t.body
         assert "linkup engine" in t.warnings[0]
 
-    def test_unknown_engine_falls_back_loudly(self) -> None:
-        t = self.plugin.translate_search(q(vendor={"engine": "bing"}), NOW)
-        assert t.body["model"] == "linkup"
-        assert "'bing'" in t.warnings[0]
+    def test_a_callers_vendor_engine_no_longer_selects_one(self) -> None:
+        """The engine is the search model's: a request carrying the old
+        `vendor.engine` runs the model's engine and says it was not read."""
+        t = self.plugin.translate_search(q(upstream_model="tavily", vendor={"engine": "zai"}), NOW)
+        assert t.body["model"] == "tavily"
+        assert len(t.warnings) == 1
+        assert "'engine' is no longer read" in t.warnings[0]
+        assert "(tavily)" in t.warnings[0]
+
+    def test_a_row_that_is_not_an_engine_runs_the_default(self) -> None:
+        """The single anchor every Eden search provider had before engines were
+        models (`upstream_model='search'`) keeps working, as linkup."""
+        for legacy in ("search", None, "bing"):
+            t = self.plugin.translate_search(q(upstream_model=legacy), NOW)
+            assert t.body["model"] == "linkup"
+            assert t.warnings == []
 
     def test_mixed_domains_keep_the_allow_list_and_warn(self) -> None:
         t = self.plugin.translate_search(
@@ -380,7 +393,7 @@ class TestRoute:
         assert record.own_search_requests == 1
         assert record.upstream_status == 402
 
-    async def test_eden_runs_the_chosen_engine_and_reports_it(
+    async def test_eden_runs_the_models_engine_and_reports_it(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
@@ -388,6 +401,9 @@ class TestRoute:
         fake_upstream: FakeUpstream,
     ) -> None:
         anchor = await add_backend(session, seeded, plugin="edenai_search")
+        # The model row is the engine (ADR 0136, Eden search follow-up).
+        anchor.upstream_model = "tavily"
+        await session.flush()
         await set_policy(session, seeded.group.id, anchor)
         fake_upstream.set_json(
             {
@@ -408,7 +424,7 @@ class TestRoute:
 
         response = await client.post(
             "/v1/search",
-            json={"query": "x", "vendor": {"engine": "tavily"}, "freshness": "week"},
+            json={"query": "x", "freshness": "week"},
             headers=seeded.auth,
         )
         assert response.status_code == 200, response.text
@@ -492,7 +508,9 @@ class TestCapabilityAdvertised:
         assert cards["edenai_search"]["search"] == {
             "unified": True,
             "options": ["exclude_domains", "include_domains"],
-            "vendor_fields": ["country", "engine"],
+            # The legacy anchor runs linkup, which takes no country; the
+            # per-engine cards are asserted in test_eden_search_engines.
+            "vendor_fields": [],
         }
         # A backend with no translation is still unified (the route accepts the
         # options and warns) but acts on none.

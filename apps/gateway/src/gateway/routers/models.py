@@ -245,7 +245,9 @@ def _ocr_capability(model: ModelDef, provider: Provider | None) -> OcrCapability
     return OcrCapability(page_selection=selection)
 
 
-def _search_capability(provider: Provider | None) -> SearchCapability | None:
+def _search_capability(
+    provider: Provider | None, upstream_model: str | None = None
+) -> SearchCapability | None:
     """The unified-search capability of a search backend's plugin, or ``None``
     when the plugin is unknown or not a search backend."""
     if provider is None:
@@ -256,7 +258,7 @@ def _search_capability(provider: Provider | None) -> SearchCapability | None:
         return None
     if not isinstance(plugin, SearchPlugin):
         return None
-    return SearchCapability(**search_capability(plugin))
+    return SearchCapability(**search_capability(plugin, upstream_model))
 
 
 def _card(
@@ -295,7 +297,9 @@ def _card(
             kind=model.kind.value,
             decision_forms=_forms(model),
             ocr=_ocr_capability(model, model.provider),
-            search=_search_capability(model.provider) if model.kind == ModelKind.SEARCH else None,
+            search=_search_capability(model.provider, model.upstream_model)
+            if model.kind == ModelKind.SEARCH
+            else None,
             input_modalities=list(model.input_modalities or []),
             output_modalities=list(model.output_modalities or []),
             supported_features=list(model.supported_features or []),
@@ -323,7 +327,9 @@ def _card(
         kind=target.kind.value,
         decision_forms=_forms(target),
         ocr=_ocr_capability(target, target_provider),
-        search=_search_capability(target_provider) if target.kind == ModelKind.SEARCH else None,
+        search=_search_capability(target_provider, target.upstream_model)
+        if target.kind == ModelKind.SEARCH
+        else None,
         input_modalities=list(target.input_modalities or []),
         output_modalities=list(target.output_modalities or []),
         supported_features=list(target.supported_features or []),

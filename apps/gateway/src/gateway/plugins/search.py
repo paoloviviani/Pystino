@@ -72,6 +72,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict, runtime_checkable
 
 from gateway.plugins.base import ProbeResult
@@ -128,6 +129,11 @@ class SearchQuery:
     include_domains: tuple[str, ...] = ()
     exclude_domains: tuple[str, ...] = ()
     vendor: Mapping[str, Any] = field(default_factory=dict)
+    #: The upstream id of the model row the call went through. Read only by a
+    #: backend that serves several engines under one key (Eden AI), where the
+    #: row *is* the engine: the admin enables and prices engines one by one,
+    #: so the engine cannot be a thing the caller picks per request.
+    upstream_model: str | None = None
 
     def freshness_since(self, now: datetime) -> datetime | None:
         """The start of the freshness window, or ``None`` when none was asked."""
@@ -150,6 +156,24 @@ class TranslatedSearch:
     body: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
     tier: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchModelOffer:
+    """One search model a backend offers for import (Discover from providers).
+
+    ``upstream_model`` is what the model row stores and the plugin reads back
+    (Eden's engine id). ``per_request`` is the provider's published price for
+    one request, ``None`` when it publishes none; it lands in the backend's
+    per-request price history as the tier named after the model.
+    """
+
+    upstream_model: str
+    per_request: Decimal | None
+    currency: str = "USD"
+    #: "provider" for the vendor's own list, "hint" for a dated figure kept
+    #: in the plugin because the list could not be read.
+    source: str = "provider"
 
 
 @dataclass(slots=True)
@@ -386,7 +410,7 @@ def error_envelope(message: str, code: str, backend: str, vendor_status: int) ->
     }
 
 
-def search_capability(plugin: Any) -> dict[str, Any]:
+def search_capability(plugin: Any, upstream_model: str | None = None) -> dict[str, Any]:
     """What ``POST /v1/search`` does with this backend, for the model card.
 
     ``unified`` is always true on a gateway that has this function: the field's
@@ -397,7 +421,14 @@ def search_capability(plugin: Any) -> dict[str, Any]:
     A plugin states them with two optional class attributes,
     ``unified_options`` and ``vendor_fields``; one with neither (Jina,
     DuckDuckGo, a third-party plugin) acts on none.
+
+    A backend whose models are engines (Eden AI) differ in what they take, so
+    it may offer ``capability_for(upstream_model) -> (options, vendor_fields)``
+    and the card of each model states what *that* engine does.
     """
     options: frozenset[str] = getattr(plugin, "unified_options", frozenset())
     fields: frozenset[str] = getattr(plugin, "vendor_fields", frozenset())
+    per_model = getattr(plugin, "capability_for", None)
+    if callable(per_model):
+        options, fields = per_model(upstream_model)
     return {"unified": True, "options": sorted(options), "vendor_fields": sorted(fields)}

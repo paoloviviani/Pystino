@@ -1992,6 +1992,22 @@
   "admin_models.empty_query": "[Ńó ḿóďéľ ḿáťćȟéś ťȟáť.]",
   "admin_models.empty": "[Ńó ḿóďéľś ćáťáľóǧúéď. Úśé Ďíśćóǚéŕ ťó śéé ŵȟáť ťȟé þŕóǚíďéŕ óƒƒéŕś.]",
   "admin_models.caption": "[Ćáťáľóǧúéď ḿóďéľś.]",
+  "admin_models.aliases_elsewhere": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} áľíáś íś óń ťȟé {#link}Ŕóúťíńǧ ťáƀ{/link}.]",
+        "countPlural=other": "[{n} áľíáśéś áŕé óń ťȟé {#link}Ŕóúťíńǧ ťáƀ{/link}.]"
+      }
+    }
+  ],
   "admin_models.noun": "[ḿóďéľś]",
   "admin_models.delete.title": "[Ďéľéťé {name}]",
   "admin_models.delete.title_fallback": "[ťȟíś ḿóďéľ]",
@@ -2121,15 +2137,15 @@
       }
     }
   ],
-  "admin_models.discover.search_tiers": "[Śéáŕćȟ ťíéŕś]",
-  "admin_models.discover.search_tiers_body": "[Á śéáŕćȟ ƀáćķéńď éẋþóśéś ńó ḿóďéľ ľíśť áńď ńó ťóķéń þŕíćé — ŵȟáť ťȟíś þŕóǚíďéŕ ćáľľś á ḿóďéľ íś á ďéþťȟ (Ĺíńķúþ’ś {#code}ďéþťȟ{/code}, Éẋá’ś {#code}ťýþé{/code}). Ḿéťéŕéď þéŕ ŕéǫúéśť; ƀóúńď ƀý ťȟé ŕéǫúéśť ćéíľíńǧ ýóú ǧŕáńť þéŕ ǧŕóúþ.]",
-  "admin_models.discover.caption_tiers": [
+  "admin_models.discover.search_models": "[Śéáŕćȟ ḿóďéľś]",
+  "admin_models.discover.search_models_body": "[Éáćȟ íś á śéáŕćȟ éńǧíńé ťȟíś ƀáćķéńď ćáń ŕúń. Śéáŕćȟ íś ḿéťéŕéď þéŕ ŕéǫúéśť, áť ťȟé þéŕ-ŕéǫúéśť þŕíćé śȟóŵń, ŵȟíćȟ íś ŕéćóŕďéď ƒóŕ ťȟáť éńǧíńé ŵȟéń ýóú íḿþóŕť íť. Íḿþóŕťíńǧ ǧŕáńťś ńóťȟíńǧ: ǧŕáńť éáćȟ ḿóďéľ ťó á ǧŕóúþ óń ťȟé Ŵéƀ śéáŕćȟ śćŕééń, áńď ťȟé ǧŕóúþ’ś śéáŕćȟ þóľíćý ďéćíďéś ŵȟíćȟ éńǧíńé ŕúńś.]",
+  "admin_models.discover.caption_search_models": [
     {
       "declarations": [
         "input count"
       ],
       "match": {
-        "*": "[{count: number} śéáŕćȟ ťíéŕś óƒƒéŕéď ƀý ťȟé þŕóǚíďéŕ.]"
+        "*": "[{count: number} śéáŕćȟ ḿóďéľś óƒƒéŕéď ƀý ťȟé þŕóǚíďéŕ.]"
       }
     }
   ],

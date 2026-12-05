@@ -77,7 +77,7 @@ billed from).
 | domains | `includeDomains` / `excludeDomains` | same | one `search_domain_filter`; include and exclude cannot be mixed (include wins, warning) | ignored, warning |
 | `score` | no | yes | no | no |
 | `published_at` | yes | yes | yes (Eden's `date`, as an ISO date; unparsable ignored) | no |
-| `vendor` | none | `country` (two letters), `category` | `engine` (`linkup` default, `tavily`, `firecrawl`, `perplexityai`, `deepseek`, `zai`), `country` (tavily, perplexityai, firecrawl only) | none |
+| `vendor` | none | `country` (two letters), `category` | `country` (tavily, perplexityai, firecrawl only). The engine is the search model's, not a field (below) | none |
 | snippet | extract | none unless `include_text` | snippet | per backend |
 
 Exa returns links and titles and no snippet unless page text is requested.
@@ -123,6 +123,45 @@ problem it is:
 The search is counted whether or not the vendor answered; the ledger keeps the
 vendor's own status. Gateway errors (no search backend for your group, quota,
 redaction block) keep their usual shape and codes.
+
+## Eden AI: each engine is a search model
+
+Eden AI runs one of six search engines (`deepseek`, `firecrawl`, `linkup`,
+`perplexityai`, `tavily`, `zai`) and needs one named on every request; they
+differ in price (0.00075 to 0.01 USD a request on Eden's public
+`GET /v3/search/models`) and in what they take. So the **engine is an
+administrator's decision**: each engine is its own search model that you enable,
+grant and price like any other search backend, and the group's search policy (or
+`model` in the request) picks it.
+
+- **Import them.** On the Models screen, *Discover from providers* lists an Eden
+  search provider's engines with Eden's published price per request; tick the ones
+  you want. Each becomes a search model (named `<provider>-<engine>` unless you
+  give a name) and its price is recorded for that engine as a per-request price
+  (a tier of the backend's price history, named after the engine) unless you had
+  already set one, which is kept. Importing grants nothing: grant each model on the
+  Web search screen. If Eden's list cannot be read, the engines are offered with
+  the prices Eden last published, marked as dated hints.
+- **Per-engine prices.** The ledger records Eden as one backend (`edenai_search`)
+  with the engine as the request's tier, priced at that engine's own price; an
+  engine with no price of its own falls back to a backend-wide price if you set
+  one. A cost limit reserves the engine's price before the call.
+- **`vendor.engine` is no longer read.** A request that still carries it runs
+  the model's engine and answers with a warning saying the field was ignored (a
+  400 would break clients written against the old behaviour; honouring it would let
+  a caller spend on an engine nobody granted). Each model's card advertises
+  `country` only if its engine takes one.
+- **The passthrough stays on the granted engine.** `POST /v1/search/{model}` fills
+  in the engine when the body names none, and refuses (400
+  `search_engine_not_granted`) a body naming another.
+- **Existing providers keep working.** A provider created before this has one model
+  (`upstream_model` `search`), which runs the default engine, `linkup`, at the
+  backend-wide price if there is one. A new Eden search provider starts with that
+  model on `linkup`.
+
+The price list shows Linkup at 0.001; a call observed on 2026-12-03 reported
+0.005. The ledger records what you set; `vendor.cost_usd` in each answer is how a
+gap like that is found.
 
 ## Metering and prices
 

@@ -60,8 +60,10 @@ each with its count and, in amber, how many of its models still need a price.
 Rows are grouped by provider (collapsible, tagged `local`, `EU` or `router`),
 priced in the kind's own unit (per million tokens, per minute, per page, per
 image), and carry one status: *Active*, *Needs a price*, *Provider off* or
-*Inactive*, with the reason as its tooltip. Aliases are listed with the model
-they serve. The provider, status and *Local only* filters work on the models
+*Inactive*, with the reason as its tooltip. Aliases are not listed here, and
+are not counted in the tabs: they are names, not models of a provider, and are
+edited on the **Routing** tab, which a line under the title links to when there
+are any. The provider, status and *Local only* filters work on the models
 already loaded; the search box asks the server. In a provider's form, the
 **Model name prefix** shows the name it produces, because it is used exactly as
 typed: end it with `-` or `/` to separate it from the model's own id.

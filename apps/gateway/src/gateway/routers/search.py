@@ -263,6 +263,7 @@ async def unified_search(
         worst_case=TokenCounts(),
         worst_case_own_searches=1,
         search_backend=plugin.name,
+        search_tier=_price_tier(plugin, model),
         outcome=outcome,
         streamed=False,
     )
@@ -279,6 +280,7 @@ async def unified_search(
         include_domains=tuple(payload.include_domains),
         exclude_domains=tuple(payload.exclude_domains),
         vendor=payload.vendor,
+        upstream_model=model.upstream_model,
     )
     form_capable = callable(getattr(plugin, "build_search_form", None)) and callable(
         getattr(plugin, "read_search_results_text", None)
@@ -289,7 +291,9 @@ async def unified_search(
     # The tier is set only when the translation asked the vendor for something
     # it charges extra for (page text), so that call can be priced apart; it is
     # otherwise none, the vendor's default depth.
-    metered.accounting.observe_own_search(1, backend=plugin.name, tier=translated.tier)
+    metered.accounting.observe_own_search(
+        1, backend=plugin.name, tier=translated.tier or _price_tier(plugin, model)
+    )
 
     # The backend's own credential, attached here and nowhere else: the caller
     # never sees a vendor key, and the gateway never forwards a caller body.
@@ -398,6 +402,18 @@ async def unified_search(
         content=answer.model_dump(exclude_none=True),
         background=metered.completed_after_response(upstream_status=response.status_code),
     )
+
+
+def _price_tier(plugin: SearchPlugin, model: ModelDef) -> str | None:
+    """The ledger tier this model's searches are priced at, or None for the
+    backend's own price. Only a backend whose models are engines (Eden AI)
+    has one: each engine is priced on its own, and a request is reserved at
+    that price before it is made, not at the backend-wide one."""
+    tier_of = getattr(plugin, "price_tier", None)
+    if not callable(tier_of):
+        return None
+    tier = tier_of(model.upstream_model)
+    return tier if isinstance(tier, str) and tier else None
 
 
 def _translate(plugin: SearchPlugin, query: SearchQuery, *, form: bool) -> TranslatedSearch:
@@ -524,6 +540,7 @@ async def search(
         worst_case=TokenCounts(),
         worst_case_own_searches=1,
         search_backend=plugin.name,
+        search_tier=_price_tier(plugin, model),
         outcome=None,
         streamed=False,
     )
@@ -531,7 +548,7 @@ async def search(
         return metered
 
     # Counted *before* the call, and never unwound — see the module docstring.
-    metered.accounting.observe_own_search(1, backend=plugin.name, tier=None)
+    metered.accounting.observe_own_search(1, backend=plugin.name, tier=_price_tier(plugin, model))
 
     # The backend's own credential, attached here and nowhere else: the caller
     # never sees a vendor key, and the gateway never reads the body it is
@@ -557,6 +574,13 @@ async def search(
             "The body must be a JSON object in the vendor's own shape.",
             code="invalid_body",
         ) from exc
+
+    # A backend whose models are engines (Eden AI) must run the engine this
+    # caller was granted: the vendor's body names it, and a verbatim forward
+    # would let a grant on one engine spend on another.
+    pin = getattr(plugin, "pin_passthrough", None)
+    if callable(pin) and (refusal := pin(payload, model.upstream_model)) is not None:
+        raise BadRequestError(refusal, code="search_engine_not_granted")
 
     try:
         response = await upstream.post_json(
