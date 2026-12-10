@@ -283,6 +283,14 @@ the server was started with one.
   sends no effort.
   Other SGLang models are left alone; set their own switch with
   `chat_template_kwargs` from the client.
+- **Declared reasoning efforts.** No upstream advertises which `reasoning_effort`
+  values it accepts (vLLM serves a Qwen model that takes `xhigh`, `high`, `low`
+  and `off` and refuses `medium` with a 400). An operator lists them on the
+  model's page (`off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
+  `max`), and `/v1/models` shows them as `reasoning_efforts` (null = unknown, an
+  alias shows its target's) so a client such as Cerea offers only those. The
+  gateway does not reject other values itself, and the model's default effort
+  must be one of the declared ones (`off` and `none` are the same tier).
 - **Cached tokens.** llama.cpp reports reused prompt tokens as `timings.cache_n`;
   when `usage` has no cache figure, that is recorded as the cached prompt tokens.
   A server that sends usage on every chunk (vLLM `continuous_usage_stats`) is

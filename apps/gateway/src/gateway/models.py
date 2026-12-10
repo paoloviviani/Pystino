@@ -1271,6 +1271,12 @@ class ModelDef(Base):
     # curl) gets the same behaviour from a model an operator has set one on.
     # Null means "apply nothing". Never overwrites what a request sent.
     default_reasoning_effort: Mapped[str | None] = mapped_column(String(16), default=None)
+    # The efforts the upstream accepts, declared by the operator because no
+    # upstream (vLLM least of all) advertises them and a client that offers a
+    # level the model rejects gets a 400 (Cerea C280: Qwen4 takes xhigh, high,
+    # low and off, not medium). Null means unknown, which is not "none": a
+    # client then offers what it always did.
+    reasoning_efforts: Mapped[list[str] | None] = mapped_column(JSON, default=None)
 
     # Public access (ADR 0045): any authenticated caller may use this model,
     # billed to the caller's own default billing group. Access is granted;

@@ -18,6 +18,7 @@ import { AdminModels } from "./AdminModels";
 function model(overrides: Partial<AdminModel> = {}): AdminModel {
   return {
     default_reasoning_effort: null,
+    reasoning_efforts: null,
     provider_self_hosted: false,
     id: "m1",
     name: "fast-summariser",

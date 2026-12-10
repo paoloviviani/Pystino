@@ -551,6 +551,7 @@ def _model_response(
         max_output_tokens=model.max_output_tokens,
         max_input_tokens=model.max_input_tokens,
         default_reasoning_effort=model.default_reasoning_effort,
+        reasoning_efforts=list(model.reasoning_efforts) if model.reasoning_efforts else None,
         input_modalities=list(model.input_modalities or []),
         output_modalities=list(model.output_modalities or []),
         supported_features=list(model.supported_features or []),
@@ -1482,6 +1483,7 @@ async def create_model(
         await enforce_ceiling(session, scope, models=True)
     if payload.kind == ModelKind.DECISION.value:
         _require_decision_provider(provider, payload.name)
+    _require_default_effort_declared(payload.default_reasoning_effort, payload.reasoning_efforts)
 
     model = ModelDef(
         id=uuid.uuid4(),
@@ -1497,6 +1499,7 @@ async def create_model(
         max_output_tokens=payload.max_output_tokens,
         max_input_tokens=payload.max_input_tokens,
         default_reasoning_effort=payload.default_reasoning_effort,
+        reasoning_efforts=payload.reasoning_efforts,
         input_modalities=list(payload.input_modalities),
         output_modalities=list(payload.output_modalities),
         supported_features=list(payload.supported_features),
@@ -1512,6 +1515,24 @@ async def create_model(
         raise ConflictError(f"A model named {payload.name!r} already exists.") from exc
     await session.refresh(model, attribute_names=["prices", "provider"])
     return _model_response(model, [])
+
+
+def _require_default_effort_declared(default: str | None, declared: Sequence[str] | None) -> None:
+    """The model's default effort must be one it is declared to accept.
+
+    Otherwise the gateway would itself send every request that names no effort
+    a value the upstream rejects, which is the failure the declaration exists
+    to prevent. ``off`` and ``none`` are one tier under two names.
+    """
+    if not default or not declared:
+        return
+    canon = {"off": "none"}
+    if canon.get(default, default) not in {canon.get(item, item) for item in declared}:
+        raise BadRequestError(
+            f"The default reasoning effort {default!r} is not one of the efforts this "
+            f"model accepts ({', '.join(declared)}).",
+            code="default_effort_not_declared",
+        )
 
 
 @router.patch("/models/{model_id}", response_model=ModelAdminResponse)
@@ -1545,6 +1566,10 @@ async def update_model(
         # Either change can produce the combination: a model made a decision
         # model, or a decision model moved to a provider that cannot serve it.
         _require_decision_provider(provider, model.name)
+    _require_default_effort_declared(
+        fields.get("default_reasoning_effort", model.default_reasoning_effort),
+        fields.get("reasoning_efforts", model.reasoning_efforts),
+    )
     for field, value in fields.items():
         setattr(model, field, value)
     scope.audit(

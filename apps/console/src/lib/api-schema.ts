@@ -6398,6 +6398,8 @@ export interface components {
              * @default false
              */
             provider_self_hosted: boolean;
+            /** Reasoning Efforts */
+            reasoning_efforts: string[] | null;
             /** Supported Features */
             supported_features: string[];
             /** Upstream Model */
@@ -6457,6 +6459,8 @@ export interface components {
              * @default gateway
              */
             owned_by: string;
+            /** Reasoning Efforts */
+            reasoning_efforts: string[] | null;
             search: components["schemas"]["SearchCapability"] | null;
             /** Supported Features */
             supported_features: string[];
@@ -6502,6 +6506,8 @@ export interface components {
              * Format: uuid
              */
             provider_id: string;
+            /** Reasoning Efforts */
+            reasoning_efforts?: ("off" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | null;
             /** Supported Features */
             supported_features?: string[];
             /** Upstream Model */
@@ -6669,6 +6675,8 @@ export interface components {
             output_modalities?: string[] | null;
             /** Provider Id */
             provider_id?: string | null;
+            /** Reasoning Efforts */
+            reasoning_efforts?: ("off" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | null;
             /** Supported Features */
             supported_features?: string[] | null;
             /** Upstream Model */

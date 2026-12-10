@@ -195,6 +195,7 @@ class TestUnauthenticatedListing:
             "max_output_tokens",
             "max_input_tokens",
             "default_reasoning_effort",
+            "reasoning_efforts",
             "display_name",
             "description",
             "kind",

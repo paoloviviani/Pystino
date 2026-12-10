@@ -54,6 +54,7 @@ function backend(overrides: Partial<AdminProvider> = {}): AdminProvider {
 function tier(overrides: Partial<AdminModel> = {}): AdminModel {
   return {
     default_reasoning_effort: null,
+    reasoning_efforts: null,
     provider_self_hosted: false,
     id: "m-linkup",
     name: "linkup",
