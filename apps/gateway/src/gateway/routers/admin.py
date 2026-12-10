@@ -1517,7 +1517,7 @@ async def create_model(
     return _model_response(model, [])
 
 
-def _require_default_effort_declared(default: str | None, declared: list[str] | None) -> None:
+def _require_default_effort_declared(default: str | None, declared: Sequence[str] | None) -> None:
     """The model's default effort must be one it is declared to accept.
 
     Otherwise the gateway would itself send every request that names no effort
