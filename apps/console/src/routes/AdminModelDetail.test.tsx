@@ -43,6 +43,7 @@ function price(overrides: Partial<Price> = {}): Price {
 function model(overrides: Partial<AdminModel> = {}): AdminModel {
   return {
     default_reasoning_effort: null,
+    reasoning_efforts: null,
     provider_self_hosted: false,
     id: "m1",
     name: "fast-summariser",
@@ -222,6 +223,36 @@ describe("AdminModelDetail", () => {
     const body = captured.bodies[0] as Record<string, unknown>;
     expect(body.context_window).toBe(32768);
     expect(body.default_reasoning_effort).toBe("high");
+  });
+
+  it("saves the declared reasoning efforts, and null when blank", async () => {
+    const user = userEvent.setup();
+    const captured: Captured = { bodies: [], prices: [] };
+    vi.stubGlobal(
+      "fetch",
+      routes(
+        model({ reasoning_efforts: ["low", "high"] }),
+        [price()],
+        captured,
+      ),
+    );
+    renderScreen();
+    await ready();
+    const field = screen.getByLabelText("Reasoning efforts the model accepts");
+    expect(field).toHaveValue("low, high");
+    await user.clear(field);
+    await user.type(field, "off, Low high,xhigh");
+    await save(user);
+    await waitFor(() => expect(captured.bodies.length).toBe(1));
+    expect(
+      (captured.bodies[0] as Record<string, unknown>).reasoning_efforts,
+    ).toEqual(["off", "low", "high", "xhigh"]);
+    await user.clear(field);
+    await save(user);
+    await waitFor(() => expect(captured.bodies.length).toBe(2));
+    expect(
+      (captured.bodies[1] as Record<string, unknown>).reasoning_efforts,
+    ).toBeNull();
   });
 
   it("offers no server probe for a hosted provider", async () => {

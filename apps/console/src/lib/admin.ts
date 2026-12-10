@@ -107,8 +107,7 @@ function makeKeys(root: string) {
       [root, "identity-events", userId] as const,
     email: [root, "email"] as const,
     identityProviders: [root, "identity-providers"] as const,
-    syncRuns: (id: string) =>
-      [root, "identity-providers", id, "runs"] as const,
+    syncRuns: (id: string) => [root, "identity-providers", id, "runs"] as const,
     directory: (id: string) =>
       [root, "identity-providers", id, "directory"] as const,
     oidcPolicy: [root, "oidc-policy"] as const,
@@ -176,8 +175,7 @@ export function useProviders(query: PageQuery = { limit: MAX_LIMIT }) {
   const search = pageParams(query);
   return useQuery({
     queryKey: pagedKey(keys.providers, search),
-    queryFn: () =>
-      request<Page<AdminProvider>>(`${base}/providers?${search}`),
+    queryFn: () => request<Page<AdminProvider>>(`${base}/providers?${search}`),
     ...pagedOptions,
   });
 }
@@ -217,8 +215,7 @@ export function useCreateProvider() {
         method: "POST",
         body: input,
       }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: keys.providers }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.providers }),
   });
 }
 
@@ -291,7 +288,9 @@ export function useSetRedactionEngine() {
     onSuccess: (status) => {
       client.setQueryData(adminKeys.redaction, status);
       // The detectors' switches ride on the engines report, and a policy editor follows them.
-      void client.invalidateQueries({ queryKey: ["admin", "privacy", "engines"] });
+      void client.invalidateQueries({
+        queryKey: ["admin", "privacy", "engines"],
+      });
     },
   });
 }
@@ -351,8 +350,7 @@ export function useDeleteProvider() {
   return useMutation({
     mutationFn: (id: string) =>
       request<void>(`${base}/providers/${id}`, { method: "DELETE" }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: keys.providers }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.providers }),
   });
 }
 
@@ -448,7 +446,9 @@ export function useProviderModels(providerId: string) {
           { limit: MAX_LIMIT, offset: items.length },
           { provider_id: providerId },
         );
-        const page = await request<Page<AdminModel>>(`${base}/models?${search}`);
+        const page = await request<Page<AdminModel>>(
+          `${base}/models?${search}`,
+        );
         items.push(...page.items);
         if (page.items.length === 0 || items.length >= page.total) return items;
       }
@@ -535,6 +535,8 @@ export interface CreateModelInput {
   max_output_tokens?: number | null;
   max_input_tokens?: number | null;
   default_reasoning_effort?: string | null;
+  /** The efforts the upstream accepts, declared; null = unknown. */
+  reasoning_efforts?: string[] | null;
   input_modalities?: string[];
   output_modalities?: string[];
   supported_features?: string[];
@@ -563,6 +565,8 @@ export interface ModelUpdateInput {
   max_input_tokens?: number | null;
   /** The effort the gateway applies when a request names none; null clears it. */
   default_reasoning_effort?: string | null;
+  /** The efforts the upstream accepts, declared; null clears it. */
+  reasoning_efforts?: string[] | null;
   input_modalities?: string[];
   output_modalities?: string[];
   supported_features?: string[];
@@ -616,7 +620,10 @@ export function useImportModels() {
           body: {
             models: models.map((item) =>
               item.manual_price
-                ? { upstream_model: item.upstream_model, manual_price: item.manual_price }
+                ? {
+                    upstream_model: item.upstream_model,
+                    manual_price: item.manual_price,
+                  }
                 : { upstream_model: item.upstream_model },
             ),
           },
@@ -719,7 +726,10 @@ export function useUpdateAlias() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string } & AliasUpdateInput) =>
-      request<AdminAlias>(`/api/admin/aliases/${id}`, { method: "PATCH", body }),
+      request<AdminAlias>(`/api/admin/aliases/${id}`, {
+        method: "PATCH",
+        body,
+      }),
     onSuccess: () => client.invalidateQueries({ queryKey: adminKeys.models }),
   });
 }
@@ -867,7 +877,10 @@ export interface CreateSearchPriceInput {
 /** Every search backend's price history, newest first. */
 export function useSearchPrices() {
   return useQuery({
-    queryKey: pagedKey(adminKeys.searchPrices, pageParams({ limit: MAX_LIMIT })),
+    queryKey: pagedKey(
+      adminKeys.searchPrices,
+      pageParams({ limit: MAX_LIMIT }),
+    ),
     queryFn: () =>
       request<Page<SearchPrice>>(
         `/api/admin/search-prices?${pageParams({ limit: MAX_LIMIT })}`,
@@ -994,7 +1007,15 @@ export function useReconcileQuota() {
 export function useResetLimit() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason, userId }: { id: string; reason: string; userId?: string }) =>
+    mutationFn: ({
+      id,
+      reason,
+      userId,
+    }: {
+      id: string;
+      reason: string;
+      userId?: string;
+    }) =>
       request<QuotaReset>(`/api/admin/limits/${id}/reset`, {
         method: "POST",
         body: userId ? { reason, user_id: userId } : { reason },
@@ -1015,7 +1036,8 @@ export function useQuotaUsage(query: PageQuery = {}) {
   const search = pageParams(query);
   return useQuery({
     queryKey: pagedKey(adminKeys.quotaUsage, search),
-    queryFn: () => request<Page<UserQuotaSummary>>(`/api/admin/quota-usage?${search}`),
+    queryFn: () =>
+      request<Page<UserQuotaSummary>>(`/api/admin/quota-usage?${search}`),
     ...pagedOptions,
   });
 }
@@ -1479,7 +1501,8 @@ export interface PolicyPreviewQuery {
   join_mode?: string;
   required_groups?: string[];
   /** ADR 0096 (amended): preview a bulk flip; both fields together. */
-  bulk_capability?: "code_agents" | "api_keys" | "local_connectors" | "byok" | "console";
+  bulk_capability?:
+    "code_agents" | "api_keys" | "local_connectors" | "byok" | "console";
   bulk_value?: boolean;
 }
 

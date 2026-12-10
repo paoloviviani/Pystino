@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **A model declares the reasoning efforts it accepts.** vLLM and most other upstreams do not say which `reasoning_effort` values they take, so a client offered levels the model refused (Cerea's Effort menu offered Medium on a Qwen4 that takes `xhigh`, `high`, `low` and `off`, and the chat failed with a 400). A model's page now has *Reasoning efforts the model accepts* (a comma-separated list from `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; blank means unknown), and `GET /v1/models` cards carry it as `reasoning_efforts` (a list, or null when nobody has declared it; an alias shows its target's). A model's default reasoning effort must be one of the declared efforts (`off` and `none` count as one): a change that breaks this is refused with `default_effort_not_declared`. The gateway itself does not filter requests by it. Migration `0092` adds a nullable column; nothing changes for a model with none declared. **Cerea:** a Cerea that reads the field (the release after 0.80) shows only the declared levels; an older Cerea ignores it and works as before.
+
 ## v0.37.0 — 2026-12-05
 
 Paired with Cerea 0.75.0.

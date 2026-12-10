@@ -464,6 +464,10 @@ function Describe({ model }: { model: AdminModel }) {
     model.max_output_tokens ? String(model.max_output_tokens) : "",
   );
   const [effort, setEffort] = useState(model.default_reasoning_effort ?? "");
+  // Comma-separated, blank = unknown (a client then offers its usual levels).
+  const [efforts, setEfforts] = useState(
+    (model.reasoning_efforts ?? []).join(", "),
+  );
   const probe = useProbeModel();
   const found = probe.data;
   const proposed = found?.proposal;
@@ -645,6 +649,13 @@ function Describe({ model }: { model: AdminModel }) {
           )}
         </Select>
         <Input
+          label={m["model_detail.describe.efforts"]()}
+          placeholder={m["model_detail.describe.efforts_example"]()}
+          value={efforts}
+          onChange={(event) => setEfforts(event.target.value)}
+          hint={m["model_detail.describe.efforts_hint"]()}
+        />
+        <Input
           label={m["model_detail.describe.max_output"]()}
           type="number"
           min="1"
@@ -667,6 +678,7 @@ function Describe({ model }: { model: AdminModel }) {
                   supported_features: features,
                   context_window: context === "" ? null : Number(context),
                   default_reasoning_effort: effort === "" ? null : effort,
+                  reasoning_efforts: parseEfforts(efforts),
                   max_input_tokens: maxInput === "" ? null : Number(maxInput),
                   max_output_tokens:
                     maxOutput === "" ? null : Number(maxOutput),
@@ -1183,4 +1195,13 @@ function AppendPrice({
       </div>
     </Card>
   );
+}
+
+/** "off, low,high" as the list the API takes; blank is null (unknown). */
+function parseEfforts(text: string): string[] | null {
+  const items = text
+    .split(/[\s,]+/)
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  return items.length > 0 ? items : null;
 }

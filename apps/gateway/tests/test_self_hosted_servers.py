@@ -511,6 +511,96 @@ class TestDefaultReasoningEffort:
         assert bad.status_code == 400
 
 
+class TestDeclaredReasoningEfforts:
+    """C280: an upstream that does not advertise its efforts has them declared."""
+
+    async def test_the_card_says_null_until_declared_then_lists_them(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        cards = (await client.get("/v1/models", headers=seeded.auth)).json()["data"]
+        assert next(c for c in cards if c["id"] == "test-model")["reasoning_efforts"] is None
+        as_user(app, await make_admin(session_factory, seeded))
+        url = f"/api/admin/models/{seeded.model.id}"
+        on = await client.patch(
+            url, json={"reasoning_efforts": ["off", "low", "high", "high", "xhigh"]}
+        )
+        assert on.status_code == 200, on.text
+        # Order kept, duplicates dropped.
+        assert on.json()["reasoning_efforts"] == ["off", "low", "high", "xhigh"]
+        cards = (await client.get("/v1/models", headers=seeded.auth)).json()["data"]
+        card = next(c for c in cards if c["id"] == "test-model")
+        assert card["reasoning_efforts"] == ["off", "low", "high", "xhigh"]
+
+    async def test_empty_or_null_means_unknown(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        url = f"/api/admin/models/{seeded.model.id}"
+        await client.patch(url, json={"reasoning_efforts": ["low"]})
+        assert (await client.patch(url, json={"reasoning_efforts": []})).json()[
+            "reasoning_efforts"
+        ] is None
+        await client.patch(url, json={"reasoning_efforts": ["low"]})
+        assert (await client.patch(url, json={"reasoning_efforts": None})).json()[
+            "reasoning_efforts"
+        ] is None
+
+    async def test_an_unknown_effort_is_refused(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        bad = await client.patch(
+            f"/api/admin/models/{seeded.model.id}", json={"reasoning_efforts": ["extreme"]}
+        )
+        assert bad.status_code == 400
+
+    async def test_the_default_must_be_one_of_them(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        url = f"/api/admin/models/{seeded.model.id}"
+        refused = await client.patch(
+            url,
+            json={
+                "reasoning_efforts": ["off", "low", "high", "xhigh"],
+                "default_reasoning_effort": "medium",
+            },
+        )
+        assert refused.status_code == 400
+        assert refused.json()["error"]["code"] == "default_effort_not_declared"
+        # Nothing was half-applied.
+        assert (await client.get(url)).json()["reasoning_efforts"] is None
+        ok = await client.patch(
+            url,
+            json={"reasoning_efforts": ["off", "low", "high"], "default_reasoning_effort": "high"},
+        )
+        assert ok.status_code == 200, ok.text
+        # Declaring a list that leaves the stored default out is refused too.
+        again = await client.patch(url, json={"reasoning_efforts": ["off", "low"]})
+        assert again.status_code == 400
+        # `off` and `none` are one tier.
+        same = await client.patch(
+            url, json={"reasoning_efforts": ["off", "high"], "default_reasoning_effort": "none"}
+        )
+        assert same.status_code == 200, same.text
+
+
 class TestUsageAccounting:
     async def test_llamacpp_cache_n_is_read_as_cached_tokens(
         self,

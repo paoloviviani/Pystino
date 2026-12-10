@@ -59,6 +59,7 @@ MODEL_FIELDS = (
     "max_output_tokens",
     "max_input_tokens",
     "default_reasoning_effort",
+    "reasoning_efforts",
     "input_modalities",
     "output_modalities",
     "supported_features",

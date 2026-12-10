@@ -81,6 +81,17 @@ Capabilities = Annotated[
 #: off where the upstream has a switch, ``xhigh`` and ``max`` are the newest tiers.
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
+#: What a model may declare it accepts (``models.reasoning_efforts``): the same
+#: tiers plus ``off``, the word vLLM uses where others say ``none``.
+ReasoningEffortChoice = Literal["off", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+
+def _declared_efforts(value: list[str] | None) -> list[str] | None:
+    """Deduplicate, keeping order; an empty list means unknown, so it is null."""
+    if not value:
+        return None
+    return list(dict.fromkeys(value))
+
 
 class ChatCompletionRequest(BaseModel):
     """Only the fields the gateway itself reasons about; the rest passes through."""
@@ -656,6 +667,9 @@ class ModelCard(ResponseModel):
     # The effort the gateway applies when a chat request names none, so a client
     # may show it as the starting choice. Null when the model has no default.
     default_reasoning_effort: str | None = None
+    # The efforts the model accepts, as its operator declared them; null when
+    # nobody has (a client then offers its usual levels). See the model column.
+    reasoning_efforts: list[str] | None = None
     display_name: str | None = None
     # The alias's or the model's own free text (ADR 0101). Null when nobody has
     # written one, which is the common case and a normal answer here: Cerea has
@@ -1425,6 +1439,9 @@ class ModelCreateRequest(BaseModel):
     # Set by hand: the upstream's own input cap, which no catalogue reports.
     max_input_tokens: int | None = Field(default=None, ge=1)
     default_reasoning_effort: ReasoningEffort | None = None
+    reasoning_efforts: Annotated[
+        list[ReasoningEffortChoice] | None, AfterValidator(_declared_efforts)
+    ] = None
     input_modalities: Capabilities = Field(default_factory=list)
     output_modalities: Capabilities = Field(default_factory=list)
     supported_features: Capabilities = Field(default_factory=list)
@@ -1462,6 +1479,9 @@ class ModelUpdateRequest(BaseModel):
     max_output_tokens: int | None = Field(default=None, ge=1)
     max_input_tokens: int | None = Field(default=None, ge=1)
     default_reasoning_effort: ReasoningEffort | None = None
+    reasoning_efforts: Annotated[
+        list[ReasoningEffortChoice] | None, AfterValidator(_declared_efforts)
+    ] = None
     # Editable, because the catalogue is a claim rather than a contract: an
     # operator who has found out that a model does not really do tool calling
     # needs somewhere to record it that discovery will not immediately undo.
@@ -1620,6 +1640,7 @@ class ModelAdminResponse(ResponseModel):
     max_output_tokens: int | None
     max_input_tokens: int | None
     default_reasoning_effort: str | None = None
+    reasoning_efforts: list[str] | None = None
     input_modalities: list[str]
     output_modalities: list[str]
     supported_features: list[str]
