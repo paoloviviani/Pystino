@@ -71,7 +71,7 @@ export function Dialog({ open, title, onClose, footer, children }: DialogProps) 
                 // close button on a rectangular dialog read as one more of
                 // them. Buttons keep the shared rectangle-with-soft-corners.
                 "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-body text-ink-faint",
-                "transition-colors hover:bg-sunken hover:text-ink",
+                "transition-colors hover:bg-hover hover:text-ink",
                 "focus-visible:outline-none focus-visible:shadow-focus",
               )}
             >

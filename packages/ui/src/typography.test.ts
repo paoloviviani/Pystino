@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * The type scale is ONE scale (tokens.css: title, heading, body, control,
+ * The console's type scale is ONE scale (apps/console/src/index.css: title, heading, body, control,
  * dense, small). Tailwind's own `text-sm`, `text-lg` and friends are cleared in
  * the theme, so a stray one renders as nothing, silently, and a page quietly
  * drifts from its neighbours. This is what stops it: no source file may use a

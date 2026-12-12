@@ -23,6 +23,43 @@
 @import "@llmp/ui/tokens.css";
 
 /*
+ * The console's own type scale, named by role (title, heading, body, control,
+ * dense, small, plus `xxs` for a tick label).
+ *
+ * `tokens.css` is a byte copy of Cerea's file, which carries the chat's
+ * size-named scale (`xs` ... `xl`) and no role names. The console's screens are
+ * set in roles (59 files, and `typography.test.ts` guards them), so the roles
+ * live here, at the one consumer that uses them, with the sizes they always
+ * had: adopting the shared tokens moves no text. Clearing `--text-*` first
+ * keeps the old guarantee that a stray size-named utility produces nothing
+ * rather than a second scale. Folding the two scales into one is a design
+ * decision for both apps, not part of taking the shared tokens.
+ */
+@theme inline {
+  --text-*: initial;
+  --text-title: 1.5rem;
+  --text-heading: 1rem;
+  --text-body: 0.9375rem;
+  --text-control: 0.875rem;
+  --text-dense: 0.8125rem;
+  --text-small: 0.75rem;
+  --text-xxs: 0.6875rem;
+  --text-title--line-height: var(--leading-tight);
+  --text-heading--line-height: var(--leading-tight);
+  --text-body--line-height: var(--leading-normal);
+  --text-control--line-height: var(--leading-tight);
+  --text-dense--line-height: 1.4;
+  --text-small--line-height: 1.4;
+}
+
+/* The page default is the body step, not the chat's 17px. */
+@layer base {
+  body {
+    font-size: 0.9375rem;
+  }
+}
+
+/*
  * Tailwind's automatic content detection is rooted at the Vite project root,
  * which is this app — the primitives live one level up in the workspace, in
  * `packages/ui/src`, and their classes would be silently missing from the

@@ -1188,7 +1188,7 @@ function ModeSegmentsInner({
                 className="peer sr-only"
               />
               <span
-                className={`block px-2 py-1.5 text-center text-dense whitespace-nowrap text-ink-muted transition-colors hover:bg-sunken peer-focus-visible:shadow-focus peer-disabled:text-ink-faint peer-disabled:line-through peer-disabled:hover:bg-transparent max-[40rem]:px-1.5 max-[40rem]:text-small ${SEGMENT_ON[mode.value]}`}
+                className={`block px-2 py-1.5 text-center text-dense whitespace-nowrap text-ink-muted transition-colors hover:bg-hover peer-focus-visible:shadow-focus peer-disabled:text-ink-faint peer-disabled:line-through peer-disabled:hover:bg-transparent max-[40rem]:px-1.5 max-[40rem]:text-small ${SEGMENT_ON[mode.value]}`}
               >
                 {mode.short()}
               </span>
