@@ -72,7 +72,7 @@ export const CHECK_LIST =
   "grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]";
 
 export const CHECK_ITEM =
-  "flex cursor-pointer items-center gap-2 rounded-md border border-line p-2 transition-colors hover:bg-sunken";
+  "flex cursor-pointer items-center gap-2 rounded-md border border-line p-2 transition-colors hover:bg-hover";
 
 /**
  * The administration landing page. Two columns on a laptop, one on a phone —
@@ -95,11 +95,10 @@ export const SECTION_LINK =
 export const SECTION_GROUP = "flex flex-col gap-3";
 
 /**
- * The category label itself. Small caps in faint ink — a signpost, not a
+ * The category label itself. Sentence case in faint ink — a signpost, not a
  * heading that wants to compete with the card titles under it.
  */
-export const SECTION_GROUP_HEADING =
-  "text-small font-medium uppercase tracking-[0.08em] text-ink-faint";
+export const SECTION_GROUP_HEADING = "text-small font-medium text-ink-faint";
 
 /* -- the sidebar ----------------------------------------------------------- */
 
@@ -111,11 +110,11 @@ export const SECTION_GROUP_HEADING =
  */
 export const SIDEBAR_LINK =
   "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-control font-medium tracking-[0.01em] no-underline " +
-  "text-ink-muted transition-colors hover:bg-sunken hover:text-ink " +
+  "text-ink-muted transition-colors hover:bg-hover hover:text-ink " +
   "focus-visible:outline-none focus-visible:shadow-focus";
 
-export const SIDEBAR_LINK_ACTIVE =
-  "bg-accent-subtle text-accent hover:bg-accent-subtle hover:text-accent";
+/** The open page is a step of grey, not a blue wash: colour is for actions and states. */
+export const SIDEBAR_LINK_ACTIVE = "bg-selected text-ink hover:bg-selected hover:text-ink";
 
 /** Desktop-only: the rail centres the icon and drops the row's padding. */
 export const SIDEBAR_LINK_COLLAPSED = "min-[40rem]:justify-center min-[40rem]:px-0";
@@ -140,8 +139,7 @@ export const ENGINE =
   "max-[40rem]:flex-col max-[40rem]:items-stretch";
 
 /** The engine in force is the one fact this list must make unmissable. */
-export const ENGINE_ACTIVE =
-  "border-accent [box-shadow:inset_3px_0_0_0_var(--colour-accent)]";
+export const ENGINE_ACTIVE = "border-accent";
 
 export const ENGINE_BODY = "flex min-w-0 flex-col gap-1";
 export const ENGINE_NAME = "flex flex-wrap items-center gap-2 font-semibold";

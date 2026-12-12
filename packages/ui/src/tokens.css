@@ -98,12 +98,20 @@
   --colour-border-strong: #a3a3a3;
   --colour-border-quiet: #f5f5f5;
 
+  /* Interaction fills, neutral on purpose (design refresh, 2026-12): a hovered
+   * or selected row is a step of grey, not a blue wash. Colour is kept for the
+   * thing a person can *do* (the accent) and for a state worth noticing, so a
+   * sidebar of twenty chats stays calm with one of them marked. Translucent, so
+   * the same token reads right on the page, on a sidebar and on a card. */
+  --colour-hover: rgb(10 10 10 / 0.05);
+  --colour-selected: rgb(10 10 10 / 0.08);
+
   /* Ink, never #000. Gray-900 on white is ~19:1 — far past the 4.5:1 floor,
    * without the glare pure black brings to a long column of figures. Muted and
    * faint are the chat's gray-600/500 steps (9.6:1 and 4.7:1 on white). */
   --colour-text: #0a0a0a;
   --colour-text-muted: #454545;
-  --colour-text-faint: #737373;
+  --colour-text-faint: #6b6b6b;
   --colour-text-inverse: #ffffff;
 
   /* -- accent ---------------------------------------------------------------
@@ -162,43 +170,37 @@
   --font-mono:
     ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
 
-  /* -- the type scale ---------------------------------------------------------
-   * ONE scale, named by role rather than by size, so a screen asks for "the
-   * size of a table cell" and not for a number that happens to match one. Every
-   * `text-*` utility in the console and in this package is one of these; the
-   * Tailwind defaults are cleared in the theme block below, so a stray
-   * `text-sm` produces nothing instead of a fifth, unrelated size (and a test
-   * in this package fails on one). Reasoned from the dense 13px tables the
-   * owner approved: prose is two px above them, not four, which is what made
-   * the redaction engine cards read as another product (2026-10-23).
-   *
-   *   title    24  the page title, and a headline figure
-   *   heading  16  a card, dialog or section title
-   *   body     15  prose, card text, form controls, the page default
-   *   control  14  buttons, menus and the sidebar: chrome, not content
-   *   dense    13  table cells, field labels, compact lists, secondary lines
-   *   small    12  hints, badges, pills, captions
-   *
-   * `xxs` (11) stays for the one place that needs a tick label. Monospace is
-   * not a step: code takes its neighbour's size (`font-size: inherit`), so a
-   * request id in a 13px cell is 13px and in a 15px sentence is 15px. */
-  --text-title: 1.5rem;
-  --text-heading: 1rem;
-  --text-body: 0.9375rem;
-  --text-control: 0.875rem;
-  --text-dense: 0.8125rem;
-  --text-small: 0.75rem;
+  /* One pixel above the browser's 16px steps: at the stock sizes the chat's
+   * running text was 15px and its menus 12–14px, which read small on every
+   * screen. Each step is the stock size plus 1px (1/16rem), so the scale
+   * keeps its proportions. The top stays down: a page title is a heading,
+   * not a shape on a poster. `xxs` and `smd` are the chat's two extra steps,
+   * folded in so both apps share one scale rather than each extending it
+   * privately. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-md: 1.1875rem;
+  --text-lg: 1.4375rem;
+  --text-xl: 1.8125rem;
   --text-xxs: 0.6875rem;
+  --text-smd: 1rem;
+
+  /* The one display size: the greeting on a new chat, and any empty state that
+   * speaks first. It is fluid (a phone gets the floor, a wide window the ceiling)
+   * and always semibold, which is what makes it read as confident rather than
+   * large. Nothing else is set this big. */
+  --text-greeting: clamp(1.75rem, 1.25rem + 1.5vw, 2.5rem);
 
   /* A variable font, so these are real instances rather than a synthetic bold.
    * Medium is the workhorse: headings and labels sit at 500, which reads as
    * emphasis without the weight jump that 700 makes on a screen of small text. */
   --weight-normal: 400;
   --weight-medium: 500;
+  --weight-semibold: 600;
   --weight-bold: 700;
 
   --leading-tight: 1.25;
-  --leading-snug: 1.4;
   --leading-normal: 1.55;
 
   /* Labels are sentence case. Tracked uppercase is measurably slower to read,
@@ -225,17 +227,25 @@
    * as a region of a grid. Buttons are pills — it makes a button unmistakably
    * a button on a page otherwise made of rectangles.
    */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  /* The composer, and any card that is the one thing a screen is about. */
+  --radius-card: 24px;
   --radius-pill: 999px;
 
-  /* Two small steps, used to lift something *off* the page — a menu, a dialog —
-   * and not to decorate what is on it. In the light theme a hairline border
-   * carries most separation; the shadow keeps floating things from looking
-   * glued on. */
-  --shadow-sm: 0 1px 2px rgb(24 24 27 / 0.05), 0 1px 3px rgb(24 24 27 / 0.06);
-  --shadow-md: 0 2px 6px rgb(24 24 27 / 0.08), 0 4px 16px rgb(24 24 27 / 0.10);
+  /* Two soft elevations, and only two. `sm` lifts what a screen is about (the
+   * composer, a card on the page) a hair off its ground; `md` floats what sits
+   * above the screen (a menu, a popover, a dialog). Long, low-alpha shadows
+   * rather than tight dark ones: the object looks lifted, not outlined, and a
+   * hairline border still does the separating. */
+  --shadow-sm: 0 1px 2px rgb(24 24 27 / 0.04), 0 2px 10px rgb(24 24 27 / 0.05);
+  --shadow-md: 0 4px 12px rgb(24 24 27 / 0.07), 0 12px 32px rgb(24 24 27 / 0.10);
+
+  /* One icon set (Lucide), one stroke. The set draws at 2; 1.75 is what reads
+   * calm next to Inter at 15px. Applied in main.css to every Lucide glyph, so a
+   * component never chooses a weight. */
+  --icon-stroke: 1.75;
 
   --border-width: 1px;
   --border-width-quiet: 1px;
@@ -244,6 +254,14 @@
    * that varies by component is one that will be missing somewhere. The ring
    * sits outside a surface-coloured halo so it survives on any ground. */
   --focus-ring: 0 0 0 2px var(--colour-surface), 0 0 0 4px var(--colour-accent);
+
+  /* One row height, so a list never picks: 36px with a pointer, 44px on a touch screen. */
+  --row-h: 2.25rem;
+  --row-h-touch: 2.75rem;
+
+  /* Hover and menu transitions; colour and opacity only, never a transform on a card. */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
 
   --layout-max-width: 76rem;
   --layout-sidebar-width: 14rem;
@@ -280,6 +298,9 @@
    * and gray-700. */
   --colour-border-quiet: #262626;
 
+  --colour-hover: rgb(255 255 255 / 0.06);
+  --colour-selected: rgb(255 255 255 / 0.1);
+
   --colour-text: #f5f5f5;
   --colour-text-muted: #a3a3a3;
   --colour-text-faint: #8a8a8a;
@@ -305,8 +326,8 @@
   /* Shadows barely read on a dark ground; the border above and the raised
    * surface do the work shadows do in the light theme. Slightly deepened so a
    * floating menu still separates from a card of the same tone. */
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 2px 6px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.45);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35), 0 2px 10px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45), 0 12px 32px rgb(0 0 0 / 0.4);
 
   --focus-ring: 0 0 0 2px var(--colour-bg), 0 0 0 4px var(--colour-accent);
 
@@ -327,9 +348,6 @@
  * above still apply in full.
  */
 @theme inline {
-  /* Clear Tailwind's own text sizes: the scale above is the only one. */
-  --text-*: initial;
-
   --color-page: var(--colour-bg);
   --color-surface: var(--colour-surface);
   --color-raised: var(--colour-surface-raised);
@@ -338,6 +356,9 @@
   --color-line: var(--colour-border);
   --color-line-strong: var(--colour-border-strong);
   --color-line-quiet: var(--colour-border-quiet);
+
+  --color-hover: var(--colour-hover);
+  --color-selected: var(--colour-selected);
 
   --color-ink: var(--colour-text);
   --color-ink-muted: var(--colour-text-muted);
@@ -364,23 +385,26 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 
-  --text-title: var(--text-title);
-  --text-heading: var(--text-heading);
-  --text-body: var(--text-body);
-  --text-control: var(--text-control);
-  --text-dense: var(--text-dense);
-  --text-small: var(--text-small);
+  --text-xs: var(--text-xs);
+  --text-sm: var(--text-sm);
+  --text-base: var(--text-base);
+  --text-md: var(--text-md);
+  --text-lg: var(--text-lg);
+  --text-xl: var(--text-xl);
   --text-xxs: var(--text-xxs);
-  --text-title--line-height: var(--leading-tight);
-  --text-heading--line-height: var(--leading-tight);
-  --text-body--line-height: var(--leading-normal);
-  --text-control--line-height: var(--leading-tight);
-  --text-dense--line-height: var(--leading-snug);
-  --text-small--line-height: var(--leading-snug);
+  --text-smd: var(--text-smd);
+  --text-greeting: var(--text-greeting);
+  --text-greeting--line-height: var(--leading-tight);
+  --text-sm--line-height: var(--leading-normal);
+  --text-base--line-height: var(--leading-normal);
+  --text-md--line-height: var(--leading-tight);
+  --text-lg--line-height: var(--leading-tight);
+  --text-xl--line-height: var(--leading-tight);
 
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
+  --radius-card: var(--radius-card);
 
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
@@ -412,7 +436,7 @@
 		background: var(--colour-bg);
 		color: var(--colour-text);
 		font-family: var(--font-sans);
-		font-size: var(--text-body);
+		font-size: var(--text-base);
 		line-height: var(--leading-normal);
 		-webkit-font-smoothing: antialiased;
 	}

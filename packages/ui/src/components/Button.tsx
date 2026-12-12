@@ -40,8 +40,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   // both themes (tokens.css), so its label has to be pinned too — the inverse
   // token follows the theme and would go near-black on a fill that never does.
   primary: "border-accent-solid bg-accent-solid text-white hover:bg-accent-solid-hover",
-  secondary: "bg-surface border-line-strong text-ink hover:bg-sunken",
-  ghost: "bg-transparent border-transparent text-ink-muted hover:bg-sunken hover:text-ink",
+  secondary: "bg-surface border-line-strong text-ink hover:bg-hover",
+  ghost: "bg-transparent border-transparent text-ink-muted hover:bg-hover hover:text-ink",
   danger: "bg-danger border-danger text-ink-inverse hover:brightness-92",
 };
 

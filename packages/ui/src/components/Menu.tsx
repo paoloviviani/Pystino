@@ -63,7 +63,7 @@ export function MenuItem({
     <BaseMenu.Item
       className={cx(
         "flex cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-control text-ink",
-        "outline-none data-[highlighted]:bg-sunken",
+        "outline-none data-[highlighted]:bg-hover",
         className,
       )}
       {...rest}
@@ -80,7 +80,7 @@ export function MenuCheckboxItem({
     <BaseMenu.CheckboxItem
       className={cx(
         "flex cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-control text-ink",
-        "outline-none data-[highlighted]:bg-sunken",
+        "outline-none data-[highlighted]:bg-hover",
         className,
       )}
       {...rest}

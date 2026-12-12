@@ -199,7 +199,7 @@ export function Shell({ me, children }: ShellProps) {
             aria-label={m["shell.menu"]()}
             aria-expanded={drawerOpen}
             onClick={() => setDrawerOpen(true)}
-            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-sunken hover:text-ink focus-visible:outline-none focus-visible:shadow-focus min-[40rem]:hidden"
+            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:shadow-focus min-[40rem]:hidden"
           >
             <svg
               aria-hidden="true"
@@ -222,7 +222,7 @@ export function Shell({ me, children }: ShellProps) {
             aria-label={collapsed ? m["shell.sidebar.expand"]() : m["shell.sidebar.collapse"]()}
             aria-pressed={collapsed}
             onClick={() => setCollapsedPersisted(!collapsed)}
-            className="hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-sunken hover:text-ink focus-visible:outline-none focus-visible:shadow-focus min-[40rem]:inline-flex"
+            className="hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:shadow-focus min-[40rem]:inline-flex"
           >
             {collapsed ? (
               <PanelLeftOpenIcon className="size-4.5" />
@@ -291,7 +291,7 @@ export function Shell({ me, children }: ShellProps) {
               type="button"
               aria-label={m["shell.sidebar.close"]()}
               onClick={() => setDrawerOpen(false)}
-              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-sunken hover:text-ink focus-visible:outline-none focus-visible:shadow-focus"
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:shadow-focus"
             >
               <XIcon className="size-4.5" />
             </button>

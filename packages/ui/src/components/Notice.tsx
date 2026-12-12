@@ -8,15 +8,17 @@ export interface NoticeProps {
 }
 
 /*
- * A pale wash with the semantic colour carried by the leading-edge bar, not
- * by a saturated background — a paragraph on cadmium yellow is hard to read,
- * and a report whose disclosures all shout has no way left to say that one of
- * them matters more (the reason the CSS Modules this replaces gave).
+ * A pale wash with the semantic colour carried by the text and a tinted
+ * hairline, not by a saturated background — a paragraph on cadmium yellow is
+ * hard to read, and a report whose disclosures all shout has no way left to say
+ * that one of them matters more (the reason the CSS Modules this replaces
+ * gave). No coloured bar down the edge: a state is a colour, not a decoration
+ * (design refresh, 2026-12).
  */
 const TONES: Record<NonNullable<NoticeProps["tone"]>, string> = {
-  info: "bg-sunken border-line-quiet border-l-ink",
-  warn: "bg-warn-subtle text-warn border-line-quiet border-l-yellow",
-  danger: "bg-danger-subtle text-danger border-line-quiet border-l-red",
+  info: "bg-sunken border-line-quiet",
+  warn: "bg-warn-subtle text-warn border-warn/20",
+  danger: "bg-danger-subtle text-danger border-danger/20",
 };
 
 /**
@@ -31,7 +33,7 @@ export function Notice({ tone = "info", title, children }: NoticeProps) {
   return (
     <div
       className={cx(
-        "rounded-md border border-l-4 px-4 py-3 text-body",
+        "rounded-md border px-4 py-3 text-body",
         "[&>*+*]:mt-1",
         TONES[tone],
       )}

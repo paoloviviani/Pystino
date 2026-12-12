@@ -147,6 +147,10 @@ Two repositories, released separately, shipped together by Cerea's deploy kit.
   checkout in the same cycle and never edit Cerea's copy alone. Cerea's
   `src/styles/tokens.drift.test.ts` fails on a difference, but only when the
   two repositories are checked out side by side as `Cerea/` and `Pystino/`.
+  Since Cerea 0.82.0 the file is edited in Cerea and copied here, because it
+  carries the chat's size-named type scale (`xs`..`xl`); the console's own
+  role-named scale (`title`, `body`, `dense`...) lives in
+  `apps/console/src/index.css`, so a token change never moves console text.
 - **The opencode pin** (`opencode_pin` in
   `apps/gateway/src/gateway/client_scripts/opencode-install.sh`) follows
   Cerea's `agent/packaging/opencode-version` by hand.

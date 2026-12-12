@@ -21,7 +21,7 @@ export interface RowActionsProps {
 }
 
 const TRIGGER =
-  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted transition-colors hover:bg-sunken hover:text-ink focus-visible:outline-none focus-visible:shadow-focus data-popup-open:bg-sunken data-popup-open:text-ink";
+  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:shadow-focus data-popup-open:bg-sunken data-popup-open:text-ink";
 
 /**
  * A table row's secondary actions behind one "⋯" button.

@@ -13,12 +13,12 @@ import { useUiMessages } from "../messages";
  *
  * Tones ride on the manager's `type` string — `success`, `error`, `warning`,
  * anything else reads as neutral — and map to the same semantic palette the
- * inline `Notice` uses, so a caveat says the same thing in either shape.
+ * inline `Notice` uses (a status dot, not a coloured edge), so a caveat says the same thing in either shape.
  */
-const TYPE_TONES: Record<string, string> = {
-  success: "border-l-ok",
-  error: "border-l-danger",
-  warning: "border-l-warn",
+const TYPE_DOTS: Record<string, string> = {
+  success: "bg-ok",
+  error: "bg-danger",
+  warning: "bg-warn",
 };
 
 export function useToast(): ReturnType<typeof BaseToast.useToastManager> {
@@ -46,19 +46,29 @@ function ToastList() {
       key={toast.id}
       toast={toast}
       className={cx(
-        "rounded-md border border-line-quiet border-l-4 bg-surface p-4 shadow-md",
+        "rounded-md border border-line-quiet bg-surface p-4 shadow-md",
         "transition-all duration-200",
         "data-[ending-style]:translate-y-2 data-[ending-style]:opacity-0",
         "data-[starting-style]:opacity-0",
-        TYPE_TONES[toast.type ?? ""] ?? "border-l-ink",
       )}
     >
       <BaseToast.Content className="flex items-start justify-between gap-3">
-        <div>
-          <BaseToast.Title className="text-body font-semibold text-ink" />
-          {toast.description && (
-            <BaseToast.Description className="mt-0.5 text-dense text-ink-muted" />
+        <div className="flex items-start gap-2.5">
+          {TYPE_DOTS[toast.type ?? ""] && (
+            <span
+              aria-hidden="true"
+              className={cx(
+                "mt-1.5 size-2 shrink-0 rounded-full",
+                TYPE_DOTS[toast.type ?? ""],
+              )}
+            />
           )}
+          <div>
+            <BaseToast.Title className="text-body font-semibold text-ink" />
+            {toast.description && (
+              <BaseToast.Description className="mt-0.5 text-dense text-ink-muted" />
+            )}
+          </div>
         </div>
         <BaseToast.Close className="cursor-pointer text-dense text-ink-faint transition-colors hover:text-ink">
           {t.dismiss}
