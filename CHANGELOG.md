@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.38.1 — 2026-12-12
+
+Paired with Cerea 0.82.0.
+
 - **The console takes the shared design tokens (console).** Pystino's console and Cerea's chat share one `tokens.css`; this adopts the version Cerea 0.82.0 shipped. Corners are one step smaller (6, 8 and 12 px), the two shadows are softer, a hovered or open row is a step of grey instead of a blue wash (the open page in the sidebar, menu and button hovers), and the faint text grey is a little darker for contrast (`#6b6b6b`, AA on every ground). The sidebar's section labels are sentence case, not tracked capitals. Notices and toasts no longer carry a coloured bar down the edge: a warning or error notice keeps its tinted fill, text and hairline, and a toast shows a small status dot. Text sizes, page layout and behaviour are unchanged.
 
 ## v0.38.0 — 2026-12-10
