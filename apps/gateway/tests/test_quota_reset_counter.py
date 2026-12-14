@@ -314,3 +314,145 @@ async def test_an_in_flight_reservation_is_counter_but_not_ledger(
     )
     await session.commit()
     assert await window() == (Decimal("3.094"), Decimal("3.094"))
+
+
+class TestAutoReconcile:
+    """The unattended reconcile: large drift with nothing in flight, nothing else."""
+
+    async def _setup(
+        self,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        new_cache: Callable[[], Any],
+    ) -> tuple[QuotaEngine, User, Any, Any]:
+        user = await make_user(session)
+        rule = await add_user_rule(
+            session,
+            metric=LimitMetric.COST,
+            limit="100",
+            window_seconds=None,
+            period=PeriodKind.MONTH,
+        )
+        cache = new_cache()
+        quota = engine_for(cache, fallback=DatabaseCounterStore(session_factory))
+        await request(quota, session, user, "3", NOW - timedelta(hours=1))
+        return quota, user, rule, cache
+
+    async def _drift(self, quota: QuotaEngine, session: AsyncSession, user: User, by: str) -> None:
+        # A lost settle: a reservation that never came back.
+        reservation = await quota.check_and_reserve(
+            session,
+            QuotaSubject(user.id, None),
+            QuotaAmounts(cost=Decimal(by)),
+            now=NOW.timestamp(),
+        )
+        assert not reservation.is_empty
+
+    async def _counter(
+        self, quota: QuotaEngine, session: AsyncSession, user: User
+    ) -> Decimal | None:
+        health = await quota.health(session, now=NOW.timestamp())
+        (row,) = [w for w in health.windows if w.member_id == user.id]
+        return row.counter
+
+    async def test_large_drift_with_nothing_in_flight_is_corrected(
+        self,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        new_cache: Callable[[], Any],
+    ) -> None:
+        quota, user, _rule, _ = await self._setup(session, session_factory, new_cache)
+        await self._drift(quota, session, user, "6.5")
+        assert await self._counter(quota, session, user) == Decimal("9.5")
+
+        checked, done = await quota.auto_reconcile(session, now=NOW.timestamp())
+
+        assert checked == 1 and [(d.before, d.after) for d in done] == [
+            (Decimal("9.5"), Decimal(3))
+        ]
+        assert await self._counter(quota, session, user) == Decimal(3)
+
+    async def test_a_reset_is_honoured_by_the_correction(
+        self,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        new_cache: Callable[[], Any],
+    ) -> None:
+        quota, user, rule, _ = await self._setup(session, session_factory, new_cache)
+        session.add(
+            QuotaReset(rule_id=rule.id, user_id=user.id, effective_at=NOW - timedelta(minutes=30))
+        )
+        await session.commit()
+        await self._drift(quota, session, user, "6.5")
+
+        await quota.auto_reconcile(session, now=NOW.timestamp())
+
+        assert await self._counter(quota, session, user) == Decimal(0)
+
+    async def test_drift_below_the_threshold_is_left_alone(
+        self,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        new_cache: Callable[[], Any],
+    ) -> None:
+        quota, user, _, _ = await self._setup(session, session_factory, new_cache)
+        await self._drift(quota, session, user, "0.4")
+
+        checked, done = await quota.auto_reconcile(session, now=NOW.timestamp())
+
+        assert checked == 1 and done == []
+        assert await self._counter(quota, session, user) == Decimal("3.4")
+
+    async def test_a_window_with_a_request_in_flight_is_skipped(
+        self,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        new_cache: Callable[[], Any],
+    ) -> None:
+        quota, user, _, _ = await self._setup(session, session_factory, new_cache)
+        await self._drift(quota, session, user, "6.5")
+        session.add(
+            UsageRecord(
+                request_id="flying",
+                status=UsageStatus.IN_PROGRESS,
+                user_id=user.id,
+                model_name="m",
+                currency="EUR",
+                created_at=NOW - timedelta(seconds=5),
+            )
+        )
+        await session.commit()
+
+        _, done = await quota.auto_reconcile(session, now=NOW.timestamp())
+
+        assert done == []
+        assert await self._counter(quota, session, user) == Decimal("9.5")
+
+    async def test_the_run_is_audited_with_counts_only(
+        self,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        new_cache: Callable[[], Any],
+    ) -> None:
+        from gateway.models import IdentityEvent, IdentityEventAction
+        from gateway.quota.auto_reconcile import run_auto_reconcile
+        from sqlalchemy import select
+
+        quota, user, _, _ = await self._setup(session, session_factory, new_cache)
+        await self._drift(quota, session, user, "6.5")
+
+        checked, corrected = await run_auto_reconcile(quota, session_factory)
+
+        assert (checked, corrected) == (1, 1)
+        events = (
+            (
+                await session.execute(
+                    select(IdentityEvent).where(
+                        IdentityEvent.action == IdentityEventAction.QUOTA_RECONCILE_AUTO
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert [e.detail for e in events] == [{"windows": 1, "corrected": 1}]

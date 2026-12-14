@@ -386,6 +386,14 @@ async def init_app_state(
         # one whose counters are briefly optimistic.
         logger.warning("could not check the counter cache at startup", exc_info=True)
 
+    # Conservative unattended reconcile (quota/auto_reconcile.py): every four
+    # hours, only large drift, only where nothing is in flight.
+    if settings.quota.enabled:
+        from gateway.quota.auto_reconcile import AutoReconcileLoop
+
+        app.state.quota_auto_reconcile = AutoReconcileLoop(app.state.quota_engine, session_factory)
+        app.state.quota_auto_reconcile.start()
+
     if settings.metrics.enabled:
         metrics.configure(app, valkey=getattr(app.state, "valkey", None))
         app.state.metrics_sampler = metrics.SamplerLoop(app, settings.metrics.sample_seconds)
@@ -444,6 +452,8 @@ async def shutdown_app_state(app: FastAPI) -> None:
         await erasure_loop.stop()
     if (retention_loop := getattr(app.state, "transcript_retention_loop", None)) is not None:
         await retention_loop.stop()
+    if (auto := getattr(app.state, "quota_auto_reconcile", None)) is not None:
+        await auto.stop()
     if (valkey := getattr(app.state, "valkey", None)) is not None:
         await valkey.aclose()
     await app.state.engine.dispose()

@@ -78,6 +78,12 @@ _REBUILD_LOCK_SECONDS = 60
 # not take half an hour, so one that has is a settle that never landed.
 _STALE_IN_PROGRESS_SECONDS = 30 * 60
 
+# The automatic reconcile corrects a window only when the counter is off by at
+# least this much (in the rule's metric units for a cost rule: EUR 0.50 in the
+# billing currency) *and* at least this share of the rule's limit.
+_AUTO_RECONCILE_MIN_COST = Decimal("0.5")
+_AUTO_RECONCILE_MIN_SHARE = Decimal("0.02")
+
 
 @dataclass(frozen=True, slots=True)
 class QuotaSubject:
@@ -998,6 +1004,88 @@ class QuotaEngine:
             )
             for (rule, member, query), was, now_ in zip(expanded, before, written, strict=True)
         ]
+
+    async def auto_reconcile(
+        self, session: AsyncSession, *, now: float | None = None
+    ) -> tuple[int, list[Reconciled]]:
+        """A conservative, unattended :meth:`reconcile`: returns (checked, corrected).
+
+        A window is corrected only when |counter - ledger| is at least
+        ``max(EUR 0.50 for a cost rule, 2% of the rule's limit)`` **and** the window
+        has no row ``in_progress`` right now. The second condition is what makes the
+        replace safe unattended: a request in flight holds a reservation the ledger
+        cannot see yet, and a replace would drop it, so its later settle would
+        subtract something the counter no longer holds. With nothing in flight there
+        is nothing to lose, and an in-flight window is simply left for the next run.
+        The replace is the manual reconcile's, so resets are honoured.
+
+        One run at a time across workers, via the rebuild election key; a run that
+        loses the election, or cannot reach the counter store, does nothing.
+        """
+        if not self._settings.enabled or self._fallback is None:
+            return 0, []
+        moment = now if now is not None else utcnow().timestamp()
+        try:
+            if not await self._store.claim_once(
+                _REBUILD_LOCK_KEY, ttl_seconds=_REBUILD_LOCK_SECONDS
+            ):
+                return 0, []
+        except Exception:
+            logger.warning("auto reconcile skipped: counter store unavailable", exc_info=True)
+            return 0, []
+        rules = await self._active_rules(session)
+        expanded: list[tuple[LimitRule, uuid.UUID | None, WindowQuery]] = []
+        for rule in rules:
+            for member, query in await self._queries_for_rule(
+                session, rule, moment, with_usage_only=False
+            ):
+                expanded.append((rule, member, query))
+        if not expanded:
+            return 0, []
+        queries = [query for _, _, query in expanded]
+        try:
+            counters = await self._store.totals(queries, now=moment)
+        except Exception:
+            logger.warning("auto reconcile skipped: counter store unreadable", exc_info=True)
+            return 0, []
+        ledger = await self._fallback.totals(queries, now=moment)
+        candidates: list[int] = []
+        for position, ((rule, _, _), counter, truth) in enumerate(
+            zip(expanded, counters, ledger, strict=True)
+        ):
+            floor = (
+                to_units(rule.metric, _AUTO_RECONCILE_MIN_COST)
+                if (rule.metric is LimitMetric.COST)
+                else 0
+            )
+            share = to_units(rule.metric, rule.limit_value * _AUTO_RECONCILE_MIN_SHARE)
+            if abs(counter.units - truth.units) >= max(floor, share, 1):
+                candidates.append(position)
+        if not candidates:
+            return len(expanded), []
+        # Asked after the candidates are known, and per window: nothing in flight.
+        in_flight = await self._fallback.stale_in_progress(  # type: ignore[attr-defined]
+            [queries[i] for i in candidates], now=moment, older_than_seconds=0
+        )
+        chosen = [i for i, count in zip(candidates, in_flight, strict=True) if count == 0]
+        if not chosen:
+            return len(expanded), []
+        written = await self._fallback.rebuild_into(  # type: ignore[attr-defined]
+            self._store, [queries[i] for i in chosen], now=moment
+        )
+        done: list[Reconciled] = []
+        for position, after in zip(chosen, written, strict=True):
+            rule, member, query = expanded[position]
+            done.append(
+                Reconciled(
+                    rule=rule,
+                    window_id=query.window_id,
+                    before=from_units(rule.metric, counters[position].units),
+                    after=from_units(rule.metric, after.units),
+                    member_id=member,
+                )
+            )
+        return len(expanded), done
 
     async def health(self, session: AsyncSession, *, now: float | None = None) -> QuotaHealth:
         """Read-only: each rule's current window, counter against ledger.

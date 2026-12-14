@@ -645,10 +645,26 @@ the deploy kit's `tools/diagnose` attaches to a report.
 every *active* rule's current window from the ledger with the replace semantics
 above and returns each window's before and after. It is recorded in the audit
 trail as `quota.reconcile` with the counts of windows and of windows corrected,
-and no figures. It is not run on a timer: drift should be rare now, and a
-periodic overwrite would trade a rare, visible, repairable difference for a
-steady small loss of in-flight traffic. Run it when the health panel shows a
-difference.
+and no figures. Run it when the health panel shows a difference.
+
+A **conservative automatic reconcile** also runs every four hours inside the
+gateway (no setting, no extra process; one run at a time through the rebuild
+lock, and the first run comes one interval after a start). It corrects a window
+only when the counter differs from the ledger by at least `max(EUR 0.50 for a
+cost rule, 2% of the rule's limit)` **and** the window has no row `in_progress`
+at that moment; anything else is left for the next run. The replace is the
+manual one's, so resets are honoured. The in-flight guard is what makes an
+unattended overwrite safe: a request in flight holds a reservation the ledger
+cannot see yet, and a replace would drop it (its later settle would then
+subtract what the counter no longer holds). With nothing in flight there is
+nothing to lose, so the loss that kept this from running on a timer does not
+arise. Each run that corrects something is audited as `quota.reconcile.auto`
+(counts of windows checked and corrected, no figures) and logs one line per
+corrected window with the rule, before and after.
+
+Note that a large difference while a long request is running is not drift: its
+worst-case reservation is in the counter and its row is not in the ledger until
+it finishes. That is why the automatic run skips such windows.
 
 ## Reconciliation
 

@@ -2400,6 +2400,8 @@ class IdentityEventAction(enum.StrEnum):
     # Not an identity change, but this is the repository's one append-only
     # trail of administrator actions that override what the system believes.
     QUOTA_RECONCILE = "quota.reconcile"
+    #: The same repair run by the gateway's own timer (conservative thresholds).
+    QUOTA_RECONCILE_AUTO = "quota.reconcile.auto"
     # A group name an identity provider reported, imported as a group from the
     # console (GATEWAY_OIDC__GROUP_IMPORT=manual), dismissed, or listed again.
     GROUP_IMPORT = "group.import"
