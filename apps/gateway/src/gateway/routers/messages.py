@@ -283,21 +283,28 @@ async def _stream(
                 await metered.accounting.maybe_flush()
             completed = True
         finally:
-            await stack.aclose()
-            if completed:
-                await settle_completed(
-                    request,
-                    metered=metered,
-                    upstream_status=upstream_response.status_code,
-                )
-            else:
-                spawn_finalisation(
-                    request,
-                    accounting=metered.accounting,
-                    quota=metered.quota,
-                    reservation=metered.reservation,
-                    upstream_status=upstream_response.status_code,
-                )
+            # Settle first, close the upstream second. Starlette cancels the body
+            # inside an anyio cancel scope when the client goes, and that
+            # cancellation re-raises at every checkpoint, so a close that awaits
+            # ahead of the settle can abort the function before the tokens
+            # already generated (and billed) are recorded.
+            try:
+                if completed:
+                    await settle_completed(
+                        request,
+                        metered=metered,
+                        upstream_status=upstream_response.status_code,
+                    )
+                else:
+                    spawn_finalisation(
+                        request,
+                        accounting=metered.accounting,
+                        quota=metered.quota,
+                        reservation=metered.reservation,
+                        upstream_status=upstream_response.status_code,
+                    )
+            finally:
+                await stack.aclose()
 
     return StreamingResponse(
         body_iterator(), media_type="text/event-stream", headers=STREAM_HEADERS
