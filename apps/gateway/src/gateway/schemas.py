@@ -1186,6 +1186,10 @@ class ProviderResponse(ResponseModel):
     #: What the named plugin actually is, so the console can show that a router
     #: is configured as one rather than only that somebody typed the word.
     plugin_kind: str | None = None
+    #: When the provider's upstream began refusing for lack of credit, or null.
+    #: The console shows an "Out of credit" badge with it, on the provider and on
+    #: its models; it clears itself with the next successful request.
+    out_of_credit_at: datetime | None = None
     model_count: int
     created_at: datetime
     updated_at: datetime
@@ -1621,6 +1625,8 @@ class ModelAdminResponse(ResponseModel):
     upstream_model: str
     provider_id: uuid.UUID
     provider_name: str
+    #: The provider's out-of-credit mark, repeated per model so the catalogue can badge it.
+    provider_out_of_credit_at: datetime | None = None
     provider_is_active: bool
     # What kind of counterparty the provider names. Screens that list models
     # as things a caller could pick read this to leave infrastructure out

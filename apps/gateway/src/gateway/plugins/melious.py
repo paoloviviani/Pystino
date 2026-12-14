@@ -28,16 +28,23 @@ Chat, streaming (usage on the last frame without asking), tool calls, reasoning
 (``reasoning_content``), embeddings, images (base64 only) and
 ``/v1/audio/transcriptions`` all take the OpenAI shape unchanged.
 
-Responses also carry ``billing_cost.credits`` (EUR) beside ``usage``. It is not
-read: the gateway bills from the configured prices, and the figure sits outside
-``usage`` where ``read_reported_cost`` looks.
+Chat, embeddings and rerank responses carry ``billing_cost`` beside ``usage``
+(top level; on a stream, on the final usage chunk): ``energy`` (energy units) and
+``credits`` (the EUR equivalent), both decimal strings, 10,000 energy to 1 EUR at
+the time of writing (https://melious.ai/docs/reference/chat-completions,
+read 2026-12-14). ``read_reported_cost`` reads ``credits`` as EUR. The recorder
+hands it the sibling object under ``usage["billing_cost"]``, because the plugin
+contract passes only the usage object. A response without it (a stream that was
+cut, decisions, Responses and Messages) reports nothing and is billed from the
+configured prices: "absent" is not a zero charge.
 """
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from gateway.plugins.base import DIALECT_SYSTEMONE, DecisionSupport
+from gateway.plugins.base import DIALECT_SYSTEMONE, DecisionSupport, ReportedCost
 from gateway.plugins.generic import GenericOpenAIPlugin
 
 if TYPE_CHECKING:
@@ -111,14 +118,37 @@ class MeliousPlugin(GenericOpenAIPlugin):
     label = "Melious"
     description = (
         "Melious, an EU-only inference network, OpenAI-compatible. Billed from the "
-        "configured prices, which discovery reads from its catalogue."
+        "configured prices (which discovery reads from its catalogue) or, if chosen, "
+        "from the EUR cost it reports."
     )
     default_base_url: str | None = "https://api.melious.ai/v1"
+    #: ``billing_cost.credits`` is the cost it settled, in EUR, so a deployment
+    #: may choose pass-through billing (``billing_mode: provider_reported``).
+    reports_authoritative_cost = True
     #: System One only upstream (``/decisions`` is a 404 on Melious): it speaks
     #: only the ``systemone`` dialect, and the gateway translates a ``decisions``
     #: request to it and back. Melious documents no routing fields (its routing
     #: is its own), so none are refused.
     decisions = DecisionSupport(paths={DIALECT_SYSTEMONE: "/systemone"})
+
+    def read_reported_cost(self, usage: dict[str, Any] | None) -> ReportedCost | None:
+        """``billing_cost.credits`` in EUR, or nothing when it is absent or unreadable."""
+        billing = usage.get("billing_cost") if usage else None
+        if not isinstance(billing, dict):
+            return None
+        raw = billing.get("credits")
+        if raw is None or isinstance(raw, bool):
+            return None
+        try:
+            # Via `str`: they send decimal strings, and a float must not bring its
+            # binary rounding into a money column.
+            amount = Decimal(str(raw))
+        except (ArithmeticError, TypeError, ValueError):
+            return None
+        if not amount.is_finite() or amount < 0:
+            return None
+        details = {k: v for k, v in billing.items() if k != "credits" and v is not None}
+        return ReportedCost(amount=amount, currency="EUR", authoritative=True, details=details)
 
     async def fetch_catalogue(
         self, http: httpx.AsyncClient, url: str, api_key: str | None

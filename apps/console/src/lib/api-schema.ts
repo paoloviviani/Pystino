@@ -6393,6 +6393,8 @@ export interface components {
             provider_kind: string;
             /** Provider Name */
             provider_name: string;
+            /** Provider Out Of Credit At */
+            provider_out_of_credit_at: string | null;
             /**
              * Provider Self Hosted
              * @default false
@@ -7846,6 +7848,8 @@ export interface components {
             model_count: number;
             /** Name */
             name: string;
+            /** Out Of Credit At */
+            out_of_credit_at: string | null;
             /** Plugin */
             plugin: string | null;
             /** Plugin Kind */

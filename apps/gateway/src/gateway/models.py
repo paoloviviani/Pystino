@@ -1116,6 +1116,17 @@ class Provider(Base):
     # no longer has leaves the row working and its metadata unknown.
     catalogue_id: Mapped[str | None] = mapped_column(String(64), default=None)
 
+    # The upstream's answer to "our account here has no credit left" (see
+    # `gateway.provider_credit`). `out_of_credit_at` is when this incident began
+    # and is what the console shows; it stays set until a request succeeds.
+    # `credit_probe_at` is the last time one real request was let through while
+    # marked, so an alias tries the provider again every few minutes and not on
+    # every request. `credit_notified_at` is when the administrators were told,
+    # so an incident is announced once. All three clear together.
+    out_of_credit_at: Mapped[datetime | None] = mapped_column(default=None)
+    credit_probe_at: Mapped[datetime | None] = mapped_column(default=None)
+    credit_notified_at: Mapped[datetime | None] = mapped_column(default=None)
+
     models: Mapped[list[ModelDef]] = relationship(back_populates="provider")
 
     def __repr__(self) -> str:

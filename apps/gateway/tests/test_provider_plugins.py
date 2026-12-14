@@ -355,9 +355,10 @@ class TestNewBuiltins:
         plugin = resolve(name)
         assert plugin.default_base_url == base_url
         assert plugin.kind == ProviderKind.PROVIDER
-        # They report tokens, not charges: pass-through billing stays
-        # unselectable, which the console reads from billing_modes.
-        assert plugin.reports_authoritative_cost is False
+        # Most report tokens, not charges: pass-through billing stays
+        # unselectable, which the console reads from billing_modes. Melious
+        # reports the cost it settled (`billing_cost.credits`, EUR).
+        assert plugin.reports_authoritative_cost is (name == "melious")
 
     def test_tensorix_asserts_no_endpoint(self) -> None:
         # An address the gateway cannot verify is not a fact a plugin should

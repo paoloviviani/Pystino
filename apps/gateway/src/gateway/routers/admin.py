@@ -533,6 +533,7 @@ def _model_response(
         upstream_model=model.upstream_model,
         provider_id=model.provider_id,
         provider_name=model.provider.name,
+        provider_out_of_credit_at=model.provider.out_of_credit_at,
         # Surfaced per model because deactivating a provider silently takes every
         # model behind it out of service, and the catalogue is where that is
         # noticed.
@@ -772,6 +773,7 @@ def _provider_response(
         prefix=provider.prefix,
         unpriced_model_count=unpriced,
         plugin_kind=_plugin_kind(provider.plugin),
+        out_of_credit_at=provider.out_of_credit_at,
         model_count=model_count,
         created_at=provider.created_at,
         updated_at=provider.updated_at,

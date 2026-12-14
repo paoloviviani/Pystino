@@ -229,6 +229,10 @@ class RequestAccounting:
         self.record_id: uuid.UUID | None = None
         self._choices: dict[int, ChoiceAccumulator] = {}
         self._upstream_usage: dict[str, Any] | None = None
+        #: A counterparty's charge when it sits beside `usage` rather than in it
+        #: (Melious's `billing_cost`). Kept apart because a stream can send it
+        #: on a different frame, and handed to the plugin merged under that key.
+        self._upstream_billing_cost: dict[str, Any] | None = None
         # llama.cpp's own count of prompt tokens it did not re-evaluate, from the
         # `timings` object it sends beside `usage` (see `_with_timings`).
         self._timings_cache_n = 0
@@ -267,6 +271,28 @@ class RequestAccounting:
     def byok(self) -> bool:
         """Whether the caller's own provider serves this request (never counted or billed)."""
         return self._ctx.byok
+
+    async def note_upstream_refusal(
+        self, status_code: int, content: Any, message: str | None
+    ) -> None:
+        """Mark the provider out of credit if this refusal says so (see provider_credit).
+
+        Observation only: never raises and never changes the answer. Skipped for a
+        caller's own provider, which no alias can name and whose owner pays it.
+        """
+        provider_id = self._ctx.provider_id
+        if provider_id is None or self._ctx.byok:
+            return
+        from gateway import provider_credit
+
+        if not provider_credit.is_billing_refusal(
+            status_code, content, message, plugin=self._ctx.plugin
+        ):
+            return
+        try:
+            await provider_credit.mark(self._session_factory, provider_id)
+        except Exception:
+            logger.exception("could not mark provider %s out of credit", provider_id)
 
     @property
     def request_id(self) -> str:
@@ -380,6 +406,9 @@ class RequestAccounting:
                     # provider that sends running totals is believed at its
                     # final word.
                     self._upstream_usage = usage
+
+            if isinstance(billing_cost := frame.get("billing_cost"), dict):
+                self._upstream_billing_cost = billing_cost
 
             if isinstance(timings := frame.get("timings"), dict):
                 cache_n = timings.get("cache_n")
@@ -817,7 +846,13 @@ class RequestAccounting:
         # a failure to price locally must not also discard their figure, which is
         # the one number still available when our own price row is the thing that
         # is broken.
-        reported = self._plugin.read_reported_cost(self._upstream_usage)
+        reported_source = self._upstream_usage
+        if self._upstream_billing_cost is not None:
+            reported_source = {
+                **(reported_source or {}),
+                "billing_cost": self._upstream_billing_cost,
+            }
+        reported = self._plugin.read_reported_cost(reported_source)
 
         # Both figures are recorded in either mode, so a divergence is always
         # reconstructable (ADR 0032 decision 6). Only which one becomes `cost`

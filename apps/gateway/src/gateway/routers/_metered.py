@@ -39,7 +39,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.background import BackgroundTask
 
-from gateway import metrics
+from gateway import metrics, provider_credit
 from gateway.access import accessible_model_by_name, alias_targets, alias_unavailable_reason
 from gateway.accounting import RequestAccounting, RequestContext, TokenCounts
 from gateway.accounting.cost import CostBreakdown, compute_cost, select_price
@@ -378,6 +378,9 @@ async def resolve_plan(
         fx=fx,
         rng=rng or random.Random(),  # noqa: S311 - ordering targets, not secrets
     )
+    # An out-of-credit provider is skipped (one probe per few minutes), before
+    # the rule orders what is left, so no rule can put it first.
+    candidates = await provider_credit.filter_marked(session, candidates)
     ordered = await rule.order(candidates, context) if candidates else []
     if not ordered:
         logger.info(
@@ -526,6 +529,12 @@ async def serve_with_failover[ResponseT: Response](
             )
         if response.status_code < 400:
             await _stick(session, plan, resolved)
+            # Only when the provider was marked when this request was resolved:
+            # one attribute read, no query, on every request that matters.
+            if resolved.model.provider is not None and (
+                resolved.model.provider.out_of_credit_at is not None
+            ):
+                await provider_credit.clear(session, resolved.provider.id)
         return response
     # Unreachable by construction (the last attempt never raises AttemptFailed);
     # kept so that a future change cannot turn it into a silent `None`.
@@ -733,6 +742,7 @@ class Metered:
             error_message=message,
         )
         await self.quota.settle(self.reservation, actuals)
+        await self.accounting.note_upstream_refusal(status_code, content, message)
         response = JSONResponse(
             status_code=status_code, content=content if content is not None else {}
         )

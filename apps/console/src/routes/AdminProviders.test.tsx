@@ -34,6 +34,7 @@ function provider(overrides: Partial<AdminProvider> = {}): AdminProvider {
     catalogue: null,
     catalogue_missing: false,
     unpriced_model_count: 0,
+    out_of_credit_at: null,
     model_count: 3,
     created_at: "2026-08-01T10:00:00Z",
     updated_at: "2026-08-01T10:00:00Z",
@@ -293,6 +294,23 @@ describe("AdminProviders", () => {
     renderScreen(<AdminProviders />);
 
     await waitFor(() => expect(screen.getByText("none")).toBeInTheDocument());
+  });
+
+  it("badges a provider that is out of credit, with the time", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes([
+        provider({ out_of_credit_at: "2026-12-14T09:30:00Z" }),
+        provider({ id: "pr2", name: "beta" }),
+      ]),
+    );
+    renderScreen(<AdminProviders />);
+
+    const badge = await screen.findByText("Out of credit");
+    expect(screen.getAllByText("Out of credit")).toHaveLength(1);
+    expect(badge.closest("[title]")?.getAttribute("title")).toMatch(
+      /refused requests for lack of credit since/,
+    );
   });
 
   it("shows how many models a provider serves", async () => {
@@ -661,6 +679,7 @@ describe("AdminProviders: choosing a type", () => {
           plugin_kind: "router",
           billing_mode: "provider_reported",
           unpriced_model_count: 2,
+          out_of_credit_at: null,
         }),
       ]),
     );
