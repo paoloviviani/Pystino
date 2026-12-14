@@ -7,10 +7,12 @@ the wiring as well as the logic: auth, model access, quota refusal, the forcing 
 
 from __future__ import annotations
 
+import contextlib
 from decimal import Decimal
 
 import httpx
 import orjson
+import pytest
 from conftest import FakeUpstream, Seeded
 from fastapi import FastAPI
 from gateway.models import (
@@ -791,6 +793,111 @@ class TestClientDisconnect:
         assert row.total_tokens > 0
         assert row.usage_source is UsageSource.ESTIMATED
         assert row.finalised_at is not None
+
+    async def test_cancelled_stream_task_still_records_usage(
+        self,
+        app: FastAPI,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        settings: object,
+        session_factory: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The cancellation a real disconnect delivers, not ``aclose()``.
+
+        Starlette runs a streaming body inside an anyio cancel scope and, when
+        the client goes away, cancels it. That cancellation is *level-triggered*:
+        every checkpoint in the scope raises again, including the ones in the
+        generator's ``finally``. ``aclose()`` (what the test above uses) raises
+        ``GeneratorExit`` once and never re-cancels, so it cannot show the
+        difference. Here the scope is cancelled while the consumer is waiting on
+        the next frame, which is the shape of a real abort, and the row must
+        still be finalised with the tokens generated so far.
+        """
+        import anyio
+        from anyio.lowlevel import checkpoint
+        from gateway.deps import Principal
+        from gateway.routers.chat import chat_completions
+        from gateway.schemas import ChatCompletionRequest
+        from starlette.requests import Request
+
+        # Closing a real connection is a checkpoint (anyio's socket close
+        # sleeps(0)), so in a cancelled scope it raises. The in-memory transport
+        # the fake upstream uses has no checkpoint, which hid this.
+        original_aclose = httpx.Response.aclose
+
+        async def checkpointing_aclose(self: httpx.Response) -> None:
+            await checkpoint()
+            await original_aclose(self)
+
+        monkeypatch.setattr(httpx.Response, "aclose", checkpointing_aclose)
+
+        fake_upstream.set_stream(
+            [
+                sse(chunk("first ")),
+                sse(chunk("second ")),
+                sse(chunk("third ")),
+                sse(chunk(finish_reason="stop")),
+                sse(usage_only_frame(10, 10)),
+                sse("[DONE]"),
+            ]
+        )
+
+        async with session_factory() as session:
+            user = (
+                await session.execute(select(User).where(User.id == seeded.user.id))
+            ).scalar_one()
+            group = (
+                await session.execute(select(Group).where(Group.id == seeded.group.id))
+            ).scalar_one()
+            key = (
+                await session.execute(select(ApiKey).where(ApiKey.id == seeded.api_key.id))
+            ).scalar_one()
+            principal = Principal(user=user, billing_group=group, api_key=key)
+            request = Request(
+                {
+                    "type": "http",
+                    "method": "POST",
+                    "path": "/v1/chat/completions",
+                    "headers": [],
+                    "query_string": b"",
+                    "app": app,
+                }
+            )
+            response = await chat_completions(
+                request=request,
+                body=ChatCompletionRequest(**basic_request(stream=True)),
+                principal=principal,
+                session=session,
+                settings=app.state.settings,
+                quota=app.state.quota_engine,
+                redactor=app.state.redactor,
+                providers=app.state.providers,
+                estimator=app.state.token_estimator,
+            )
+
+            iterator = response.body_iterator
+            with anyio.CancelScope() as scope:
+                first = await iterator.__anext__()
+                assert b"first" in first
+                scope.cancel()
+                # The generator is resumed inside the cancelled scope, as
+                # Starlette's does when the client hangs up.
+                with contextlib.suppress(BaseException):
+                    await iterator.__anext__()
+            with contextlib.suppress(BaseException):
+                await iterator.aclose()
+
+        import asyncio
+
+        pending = set(app.state.background_tasks)
+        assert pending, "no finalisation task was scheduled for the cancelled stream"
+        await asyncio.wait(pending, timeout=5.0)
+
+        row = await latest_usage(session_factory)
+        assert row.status is UsageStatus.CLIENT_DISCONNECTED
+        assert row.assistant_text
+        assert row.total_tokens > 0
 
 
 # --------------------------------------------------------------------------
