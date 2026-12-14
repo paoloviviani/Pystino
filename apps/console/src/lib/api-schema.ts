@@ -4456,8 +4456,16 @@ export interface components {
         BillingDrift: {
             /** Cost */
             cost: string;
+            /** Coverage */
+            coverage: string | null;
             /** Currency */
             currency: string;
+            /** Not Compared */
+            not_compared: components["schemas"]["CoverageGap"][] | null;
+            /** Not Compared Cost */
+            not_compared_cost: string | null;
+            /** Not Compared Requests */
+            not_compared_requests: number | null;
             /** Provider */
             provider: string;
             /** Requests */
@@ -5033,6 +5041,20 @@ export interface components {
             negate: boolean;
             /** Values */
             values: string[];
+        };
+        /**
+         * CoverageGap
+         * @description One reason some of a provider's requests are outside the comparison.
+         */
+        CoverageGap: {
+            /** Cost */
+            cost: string;
+            /** Label */
+            label: string;
+            /** Reason */
+            reason: string;
+            /** Requests */
+            requests: number;
         };
         /**
          * CustomEntity
@@ -7310,6 +7332,8 @@ export interface components {
          *     against anything.
          */
         PeriodResponse: {
+            /** Days Cut */
+            days_cut: string | null;
             /**
              * End
              * Format: date-time

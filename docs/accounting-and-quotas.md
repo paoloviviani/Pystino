@@ -770,9 +770,46 @@ row. A row reconciles only when both sides have a reported figure
 (`upstream_cost IS NOT NULL` on both) — which correctly excludes
 `client_disconnected` rows, since the counterparty reported nothing for them.
 
-One known imperfection, recorded rather than hidden: the reconciliation
-summary counts only the reconciled rows (a total covering 39 requests can sit
-next to a drift row about 34).
+### What the comparison covers
+
+The comparison is per provider and covers only the rows that were compared, so
+each provider's entry also says what it left out, by reason. Everything in the
+period that is not compared is counted (blocked requests, which were never
+billed, are the one exception):
+
+| Reason | What it is |
+|---|---|
+| `in_progress` | the request had not finished |
+| `upstream_error` | the provider returned an error |
+| `no_usage` | no usage frame, so no cost |
+| `estimated_disconnected` | usage estimated because the client hung up |
+| `catalogue_priced` | priced from our catalogue; the provider reported no figure |
+| `catalogue_fallback` | pass-through provider that reported nothing, priced from the catalogue |
+| `other` | anything else without a provider figure |
+
+The report reads, for example: "Compared: 2,259 request(s), 4.04 EUR. Not
+compared: 171 request(s) priced from the catalogue (0.13 EUR), 3 request(s)
+estimated after the client disconnected (0.08 EUR)." It is in the disclosures
+on screen, in the API (`reconciliation[].not_compared`, `not_compared_requests`,
+`not_compared_cost`, `coverage`; all nullable, shown once per provider) and in
+the CSV (a second block under the totals, after a blank line, with its own
+header). A provider with no compared row at all has no entry, because a
+comparison needs at least one figure from the provider.
+
+## Where a day is cut
+
+Every report cuts days, and periods, in the one deployment time zone,
+`GATEWAY_BILLING_TIMEZONE` (default `Europe/Rome`; ADR 0024): the user's usage
+page, the admin reports, the overview, the CSV exports and calendar quotas all
+read it, so they agree with each other. Each report says so: the API returns
+`period.timezone` and `period.days_cut` ("Days are cut at 00:00 Europe/Rome
+(UTC+01:00 at the start of this period)"; "Days are cut at 00:00 UTC" for UTC),
+the console shows that sentence in the report header, and every CSV row carries
+`timezone` and `days_cut`. Providers' own dashboards usually cut at UTC, so a
+single day's figure can differ from theirs by the hours between the two zones;
+a whole month matches once both cover the same instants. Set the variable to
+`UTC` for a deployment that wants to reconcile day by day against providers.
+(The in-memory SQLite used by unit tests groups by UTC day regardless.)
 
 The estimated-usage disclosure names its cause. A request whose provider did
 not report usage, and one whose client disconnected before the provider's final

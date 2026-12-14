@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Reports say what the provider comparison does not cover, and where days are cut.** Each provider's reconciliation entry now carries a coverage line: requests and cost compared, and requests not compared split by reason (still in progress, upstream error, no usage report, estimated after the client disconnected, priced from the catalogue). New nullable fields on `reconciliation[]`: `not_compared`, `not_compared_requests`, `not_compared_cost`, `coverage`; the sentence is also in the report's notes, and the CSV gets a second block under the totals. `period.days_cut` ("Days are cut at 00:00 Europe/Rome (UTC+01:00 ...)") is new on every report, shown in the console headers and as a `days_cut` CSV column. No new setting: all reports already cut days in `GATEWAY_BILLING_TIMEZONE` (default `Europe/Rome`); set it to `UTC` to match providers' dashboards day by day.
+
 ## v0.38.1 — 2026-12-12
 
 Paired with Cerea 0.82.0.

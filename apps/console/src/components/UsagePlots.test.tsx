@@ -42,6 +42,7 @@ function report(rows: UsageReportRow[]): UsageReport {
       start: "2026-02-28T23:00:00Z",
       end: "2026-03-31T22:00:00Z",
       timezone: "Europe/Rome",
+      days_cut: null,
     },
     group_by: "day",
     split_by: "provider",
