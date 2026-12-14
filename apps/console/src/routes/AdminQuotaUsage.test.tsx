@@ -26,6 +26,7 @@ function entry(overrides: Partial<UserQuotaEntry> = {}): UserQuotaEntry {
     metric: "requests",
     limit_value: "4",
     current_value: "3",
+    reserved: null,
     percent: 75,
     window_label: "month",
     window_seconds: null,
@@ -112,6 +113,7 @@ function limit(overrides: Record<string, unknown>) {
     metric: "requests",
     limit_value: "50",
     current_value: "1",
+    reserved: null,
     window_label: "month",
     window_seconds: null,
     period: "month",
@@ -302,5 +304,78 @@ describe("AdminQuotaUsage", () => {
     const calendar = screen.getByText("per member").closest("tr")!;
     expect(within(calendar).getByText(/^Resets /)).toBeInTheDocument();
     expect(within(calendar).queryByText(/estimate/)).toBeNull();
+  });
+
+  describe("what running requests have reserved", () => {
+    function serveReserved(overrides: Partial<UserQuotaEntry>) {
+      return vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/admin/quota-usage/u1")) {
+          return jsonResponse({
+            user_id: "u1",
+            email: "ada@example.org",
+            display_name: "Ada Lovelace",
+            entries: [
+              entry({
+                rule_name: "monthly cost",
+                metric: "cost",
+                limit_value: "50",
+                current_value: "8.556",
+                reserved: "6.556",
+                ...overrides,
+              }),
+            ],
+          });
+        }
+        return jsonResponse([]);
+      });
+    }
+
+    it("draws spent solid and reserved as a hatched segment after it, with its legend", async () => {
+      vi.stubGlobal("fetch", serveReserved({}));
+      const { container } = renderAt("/admin/quota-usage/u1");
+
+      expect(await screen.findByText(/Reserved by requests still running/)).toBeInTheDocument();
+      const spent = container.querySelector('[data-segment="spent"]') as HTMLElement;
+      const reserved = container.querySelector('[data-segment="reserved"]') as HTMLElement;
+      // 2 of 50 spent, 6.556 of 50 reserved: 4% and 13.112% of the track.
+      expect(parseFloat(spent.style.width)).toBeCloseTo(4, 3);
+      expect(parseFloat(reserved.style.width)).toBeCloseTo(13.112, 3);
+      expect(reserved.style.backgroundImage).toContain("repeating-linear-gradient");
+      expect(spent.style.backgroundImage).toBe("");
+      // The caption is what is spent, not what the counter holds.
+      expect(screen.getByText(/of .*50/)).toBeInTheDocument();
+      expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "17");
+    });
+
+    it("draws no hatching and no legend when nothing is reserved", async () => {
+      vi.stubGlobal("fetch", serveReserved({ reserved: "0", current_value: "8.556" }));
+      const { container } = renderAt("/admin/quota-usage/u1");
+
+      await screen.findByText("monthly cost");
+      expect(container.querySelector('[data-segment="reserved"]')).toBeNull();
+      expect(screen.queryByText(/Reserved by requests still running/)).toBeNull();
+      expect(parseFloat((container.querySelector('[data-segment="spent"]') as HTMLElement).style.width)).toBeCloseTo(17.112, 3);
+    });
+
+    it("reads a reserved that cannot be told (null) as all spent", async () => {
+      vi.stubGlobal("fetch", serveReserved({ reserved: null }));
+      const { container } = renderAt("/admin/quota-usage/u1");
+
+      await screen.findByText("monthly cost");
+      expect(container.querySelector('[data-segment="reserved"]')).toBeNull();
+      expect(screen.queryByText(/Reserved by requests still running/)).toBeNull();
+    });
+
+    it("shows a reserved amount that is not a cost in plain numbers", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serveReserved({ metric: "tokens", limit_value: "1000", current_value: "400", reserved: "300" }),
+      );
+      renderAt("/admin/quota-usage/u1");
+
+      expect(await screen.findByText("Reserved by requests still running: 300")).toBeInTheDocument();
+      expect(screen.getByText("100 of 1,000")).toBeInTheDocument();
+    });
   });
 });

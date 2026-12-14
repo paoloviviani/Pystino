@@ -1883,6 +1883,21 @@ class UsageRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
     finalised_at: Mapped[datetime | None] = mapped_column(default=None)
 
+    #: What admission held in the quota counters for this request while it runs
+    #: (nullable: rows from before the columns, and requests that reserved
+    #: nothing). The counter includes these amounts and the ledger does not,
+    #: because an ``in_progress`` row has no usage yet; summing them over the
+    #: ``in_progress`` rows is the exact "reserved by running requests" figure,
+    #: so the quota health view can tell a reservation from drift. They are
+    #: also what the stale-row sweep hands back. Left on the row after the
+    #: request settles, as a record of what was held.
+    reserved_tokens: Mapped[int | None] = mapped_column(default=None)
+    reserved_cost: Mapped[Decimal | None] = mapped_column(default=None)
+    reserved_own_searches: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: The locally counted prompt size, so a request that never reported usage
+    #: can still be estimated from its row alone (the sweep has nothing else).
+    estimated_prompt_tokens: Mapped[int | None] = mapped_column(Integer, default=None)
+
     def __repr__(self) -> str:
         return f"<UsageRecord {self.request_id} {self.status} {self.total_tokens}t>"
 
@@ -2402,6 +2417,9 @@ class IdentityEventAction(enum.StrEnum):
     QUOTA_RECONCILE = "quota.reconcile"
     #: The same repair run by the gateway's own timer (conservative thresholds).
     QUOTA_RECONCILE_AUTO = "quota.reconcile.auto"
+    #: Requests still ``in_progress`` after the sweep age, finalised as
+    #: estimated and their reservation released (counts only).
+    QUOTA_SWEEP_ABANDONED = "quota.sweep.abandoned"
     # A group name an identity provider reported, imported as a group from the
     # console (GATEWAY_OIDC__GROUP_IMPORT=manual), dismissed, or listed again.
     GROUP_IMPORT = "group.import"

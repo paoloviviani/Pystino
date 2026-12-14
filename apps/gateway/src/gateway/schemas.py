@@ -936,7 +936,12 @@ class LimitRuleResponse(ResponseModel):
     model_id: uuid.UUID | None = None
     model_name: str | None = None
     is_active: bool
+    #: What the counter holds: spent plus ``reserved``.
     current_value: Money | None = None
+    #: The part of ``current_value`` that requests still running have reserved
+    #: and not yet spent (worst-case or estimated, replaced by the real cost
+    #: when each finishes). Null when it cannot be told.
+    reserved: Money | None = None
     # Null unless the rule has ever been reset. Consumption before this instant
     # does not count towards the limit; it is still in the billing report.
     last_reset_at: datetime | None = None
@@ -960,7 +965,11 @@ class QuotaWindowHealth(ResponseModel):
     # Null when the counter store could not be read: unknown, not zero.
     counter_value: Money | None
     ledger_total: Money
-    # counter - ledger. Positive means over-counted, which refuses early.
+    #: What requests still running hold in the counter and the ledger cannot
+    #: see yet (summed from their rows). Not drift.
+    reserved: Money | None = None
+    # counter - ledger - reserved: the drift left once running requests are
+    # accounted for. Positive means over-counted, which refuses early.
     difference: Money | None
     counter_ttl_seconds: int | None
     # Rows in this window still in_progress after 30 minutes: excluded from
@@ -1023,7 +1032,12 @@ class MyLimitResponse(ResponseModel):
     metric: str
     window_label: str = ""
     limit_value: Money
+    #: What the counter holds: spent plus ``reserved``.
     current_value: Money | None = None
+    #: The part of ``current_value`` that the caller's requests still running
+    #: have reserved and not yet spent. Null when it cannot be told; an older
+    #: client that does not read it sees the same ``current_value`` as before.
+    reserved: Money | None = None
     #: The caller's own notification thresholds on this rule (ADR 0052).
     notification_thresholds: list[int] = Field(default_factory=list)
 
@@ -2562,7 +2576,11 @@ class UserQuotaEntry(ResponseModel):
     metric: str
     limit_value: Money
     #: Null when the counter store could not be read: unknown, not zero.
+    #: Spent plus ``reserved``.
     current_value: Money | None = None
+    #: The part of ``current_value`` that requests still running have reserved
+    #: and not yet spent; null when it cannot be told.
+    reserved: Money | None = None
     #: current / limit as a whole percentage, uncapped; null with no value.
     percent: int | None = None
     window_label: str

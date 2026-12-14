@@ -42,6 +42,7 @@ from gateway.models import (
     ModelDef,
     QuotaReset,
     UsageRecord,
+    UsageSource,
     UsageStatus,
     User,
 )
@@ -77,6 +78,19 @@ _REBUILD_LOCK_SECONDS = 60
 # In-progress rows older than this are reported by the health view: a request does
 # not take half an hour, so one that has is a settle that never landed.
 _STALE_IN_PROGRESS_SECONDS = 30 * 60
+
+# A realistic reservation (QuotaEngine.typical_completion): the completion length
+# a request is expected to need is a high percentile of what that model's recent
+# completed requests actually produced.
+_TYPICAL_PERCENTILE = 90
+_TYPICAL_LOOKBACK = timedelta(days=7)
+_TYPICAL_SAMPLE = 500
+#: Fewer samples than this and the history says too little: the default is used.
+_TYPICAL_MIN_SAMPLES = 20
+#: A model whose completions are mostly tiny (titles, classification) still
+#: reserves this much, so one longer answer is not reserved at a handful of tokens.
+_TYPICAL_FLOOR = 512
+_TYPICAL_CACHE_SECONDS = 600.0
 
 # The automatic reconcile corrects a window only when the counter is off by at
 # least this much (in the rule's metric units for a cost rule: EUR 0.50 in the
@@ -249,6 +263,10 @@ class Reservation:
     reserved: dict[LimitMetric, int] = field(default_factory=dict)
     created_at: float = 0.0
     settled: bool = False
+    #: The amounts the counters were asked to hold, before rounding to units;
+    #: written onto the usage row so "reserved by running requests" can be
+    #: summed exactly. None when nothing was reserved.
+    estimate: QuotaAmounts | None = None
 
     @property
     def is_empty(self) -> bool:
@@ -307,6 +325,12 @@ class Measurement:
     resets_at: datetime | None
     #: True when *resets_at* is a rolling window's estimate, not a boundary.
     resets_at_is_estimate: bool = False
+    #: The part of *value* that running requests have reserved and not yet
+    #: spent (worst-case or estimated amounts the counter holds and the ledger
+    #: cannot see). None when it cannot be told: the counters were not
+    #: readable, or the figure came from the database fallback, which holds no
+    #: reservations to begin with.
+    reserved: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,10 +351,15 @@ class WindowHealth:
     counter_ttl_seconds: int | None
     stale_in_progress: int
     member_id: uuid.UUID | None = None
+    #: What running requests have reserved in this window, summed from their
+    #: rows. The counter holds it and the ledger does not, so it is not drift.
+    reserved: Decimal = Decimal(0)
 
     @property
     def difference(self) -> Decimal | None:
-        return None if self.counter is None else self.counter - self.ledger
+        """Drift: counter - ledger - reserved. What is left once the
+        reservations of running requests are accounted for."""
+        return None if self.counter is None else self.counter - self.ledger - self.reserved
 
 
 @dataclass(frozen=True, slots=True)
@@ -371,6 +400,9 @@ class QuotaEngine:
         self._billing_timezone = billing_timezone
         # When each distinct failure last logged a traceback.
         self._logged_at: dict[str, float] = {}
+        # model id -> (expires at, typical completion tokens). Process-local and
+        # short-lived: a stale entry only makes a reservation a little off.
+        self._typical: dict[uuid.UUID, tuple[float, int]] = {}
 
     def _spec(self, window_seconds: int) -> WindowSpec:
         return WindowSpec.for_window(
@@ -625,10 +657,13 @@ class QuotaEngine:
         if not queries:
             return out
         try:
-            totals = await self._totals(queries, now=moment)
+            totals, from_primary = await self._totals_with_source(queries, now=moment)
         except QuotaUnavailable:
             return out
-        for (index, rule), query, total in zip(answerable, queries, totals, strict=True):
+        held = await self._reserved_units(queries, now=moment) if from_primary else None
+        for position, ((index, rule), query, total) in enumerate(
+            zip(answerable, queries, totals, strict=True)
+        ):
             resets_at: datetime | None = None
             estimate = False
             if query.period is not None:
@@ -643,7 +678,10 @@ class QuotaEngine:
                     seconds=query.spec.retry_after_seconds(moment, total.buckets)
                 )
             out[index][rule.id] = Measurement(
-                from_units(rule.metric, total.units), resets_at, estimate
+                from_units(rule.metric, total.units),
+                resets_at,
+                estimate,
+                reserved=None if held is None else from_units(rule.metric, held[position]),
             )
         return out
 
@@ -1150,6 +1188,12 @@ class QuotaEngine:
         stale = await self._fallback.stale_in_progress(  # type: ignore[attr-defined]
             queries, now=moment, older_than_seconds=_STALE_IN_PROGRESS_SECONDS
         )
+        # What running requests hold in the counter and the ledger cannot see:
+        # summed from their rows' recorded reservations, so it is a measurement
+        # and not "counter minus ledger", which would hide drift inside it.
+        reserved = await self._fallback.reserved(  # type: ignore[attr-defined]
+            queries, now=moment
+        )
 
         counters: list[int | None] = [None] * len(queries)
         ttls: list[int | None] = [None] * len(queries)
@@ -1172,14 +1216,106 @@ class QuotaEngine:
                     counter_ttl_seconds=ttl,
                     stale_in_progress=count,
                     member_id=member,
+                    reserved=from_units(rule.metric, held),
                 )
-                for (rule, member, query), units, total, ttl, count in zip(
-                    expanded, counters, ledger, ttls, stale, strict=True
+                for (rule, member, query), units, total, ttl, count, held in zip(
+                    expanded, counters, ledger, ttls, stale, reserved, strict=True
                 )
             ],
             lock_present=lock_present,
             lock_ttl_seconds=lock_ttl,
         )
+
+    async def typical_completion(
+        self,
+        session: AsyncSession,
+        model_id: uuid.UUID,
+        *,
+        default: int,
+        now: float | None = None,
+    ) -> int:
+        """How many completion tokens a request to this model usually needs.
+
+        The 90th percentile (nearest rank) of the last 500 completed requests'
+        completion tokens over the past week, never below 512; *default* when the
+        model has fewer than 20 such requests. Cached for ten minutes per model,
+        so the ledger is read about once per model per process per ten minutes,
+        not once per request. Only requests whose provider reported usage count:
+        an estimated completion is a guess about a guess.
+
+        Used to reserve a realistic amount instead of the worst case
+        (``max_tokens``): see ``docs/accounting-and-quotas.md`` for what this
+        trades and the resulting bound on overshoot.
+        """
+        moment = now if now is not None else utcnow().timestamp()
+        cached = self._typical.get(model_id)
+        if cached is not None and cached[0] > moment:
+            return cached[1]
+        since = datetime.fromtimestamp(moment, tz=UTC) - _TYPICAL_LOOKBACK
+        samples = sorted(
+            (
+                await session.execute(
+                    select(UsageRecord.completion_tokens)
+                    .where(
+                        UsageRecord.model_id == model_id,
+                        UsageRecord.status == UsageStatus.COMPLETED,
+                        UsageRecord.usage_source == UsageSource.UPSTREAM_EXACT,
+                        UsageRecord.byok.is_(False),
+                        UsageRecord.created_at >= since,
+                        UsageRecord.completion_tokens > 0,
+                    )
+                    .order_by(UsageRecord.created_at.desc())
+                    .limit(_TYPICAL_SAMPLE)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if len(samples) < _TYPICAL_MIN_SAMPLES:
+            value = default
+        else:
+            rank = -(-len(samples) * _TYPICAL_PERCENTILE // 100)  # ceil
+            value = max(_TYPICAL_FLOOR, int(samples[rank - 1]))
+        self._typical[model_id] = (moment + _TYPICAL_CACHE_SECONDS, value)
+        return value
+
+    def _scoped_windows(
+        self,
+        rules: Sequence[LimitRule],
+        subject: QuotaSubject,
+        target: QuotaTarget | None,
+        at: datetime,
+    ) -> list[tuple[LimitRule, WindowQuery]]:
+        """The windows a request made at *at* is counted in: one per applicable rule.
+
+        What admission reserves into and what a settle or a release must find
+        again, so both build it here.
+        """
+        scoped: list[tuple[LimitRule, WindowQuery]] = []
+        for rule in rules:
+            if not rule_matches_target(rule, target):
+                # A provider's or model's budget, and this request goes
+                # elsewhere: not its business, so no check and no reservation.
+                continue
+            spec, period = self.window_for(rule, at)
+            scope = self.scope_for_rule(rule, subject)
+            if scope is None:
+                # No user to attribute a per-member rule to: skipped, not
+                # evaluated. See scope_for_rule.
+                continue
+            scoped.append(
+                (
+                    rule,
+                    WindowQuery(
+                        scope=scope,
+                        metric=rule.metric,
+                        spec=spec,
+                        period=period,
+                        reset_epoch=self.reset_epoch_for(rule, subject.user_id),
+                    ),
+                )
+            )
+        return scoped
 
     async def check_and_reserve(
         self,
@@ -1220,30 +1356,7 @@ class QuotaEngine:
         if now is None:
             moment = utcnow().timestamp()
         as_datetime = datetime.fromtimestamp(moment, tz=UTC)
-        scoped: list[tuple[LimitRule, WindowQuery]] = []
-        for rule in rules:
-            if not rule_matches_target(rule, target):
-                # A provider's or model's budget, and this request goes
-                # elsewhere: not its business, so no check and no reservation.
-                continue
-            spec, period = self.window_for(rule, as_datetime)
-            scope = self.scope_for_rule(rule, subject)
-            if scope is None:
-                # No user to attribute a per-member rule to: skipped, not
-                # evaluated. See scope_for_rule.
-                continue
-            scoped.append(
-                (
-                    rule,
-                    WindowQuery(
-                        scope=scope,
-                        metric=rule.metric,
-                        spec=spec,
-                        period=period,
-                        reset_epoch=self.reset_epoch_for(rule, subject.user_id),
-                    ),
-                )
-            )
+        scoped = self._scoped_windows(rules, subject, target, as_datetime)
 
         if not scoped:
             return Reservation(created_at=moment)
@@ -1341,7 +1454,7 @@ class QuotaEngine:
             await self._apply([_negate(delta) for delta in deltas], now=moment)
             raise QuotaExceeded(violations)
 
-        return Reservation(deltas=deltas, reserved=reserved, created_at=moment)
+        return Reservation(deltas=deltas, reserved=reserved, created_at=moment, estimate=estimate)
 
     async def settle(
         self,
@@ -1382,6 +1495,79 @@ class QuotaEngine:
         # stream that outlives a bucket this shifts a little traffic forward in
         # time; the window total is unaffected, which is what rules read.
         await self._apply(corrections, now=moment)
+
+    async def settle_swept(
+        self,
+        session: AsyncSession,
+        row: UsageRecord,
+        actual: QuotaAmounts,
+        *,
+        now: float | None = None,
+    ) -> int:
+        """Replace a swept row's reservation in the counters with what it is charged.
+
+        The reservation of a request whose process died (or whose settle never
+        landed) is still in the counters, and nothing else will ever return it.
+        This rebuilds the reservation from what admission recorded on the row
+        and settles it like any request: the counter ends holding *actual* where
+        it held the reservation. Returns how many windows were touched.
+
+        Only windows the reservation can still be in are touched. A calendar
+        period that has ended, a rolling window the request has aged out of, and
+        a counter that was reset after the request began no longer hold it, and
+        correcting those would subtract from nothing, or from someone else's
+        consumption. A row from before the reserved amounts were recorded
+        reserved an unknown amount, so it touches nothing; the automatic
+        reconcile repairs its window once no row is running in it.
+        """
+        if row.byok or (
+            row.reserved_tokens is None
+            and row.reserved_cost is None
+            and row.reserved_own_searches is None
+        ):
+            return 0
+        moment = now if now is not None else utcnow().timestamp()
+        began = row.created_at
+        subject = QuotaSubject(
+            user_id=row.user_id, group_id=row.group_id, api_key_id=row.api_key_id
+        )
+        rules = await self.load_rules(session, subject)
+        scoped = self._scoped_windows(
+            rules, subject, QuotaTarget(row.provider_id, row.model_id), began
+        )
+        held = QuotaAmounts(
+            requests=Decimal(1),
+            tokens=Decimal(row.reserved_tokens or 0),
+            cost=row.reserved_cost or Decimal(0),
+            own_search_requests=Decimal(row.reserved_own_searches or 0),
+        )
+        wanted: dict[tuple[str, str, str, int], WindowQuery] = {}
+        for _, query in scoped:
+            if query.reset_epoch > began.timestamp():
+                continue  # a reset since: the counter this was reserved in is orphaned
+            if query.period is not None and query.period.end.timestamp() <= moment:
+                continue  # the calendar period ended
+            if query.spec is not None and began.timestamp() <= moment - query.spec.window_seconds:
+                continue  # aged out of the rolling window
+            wanted[
+                (query.scope.key_part, query.metric.value, query.window_id, query.reset_epoch)
+            ] = query
+        reservation = Reservation(
+            deltas=[
+                CounterDelta(
+                    scope=query.scope,
+                    metric=query.metric,
+                    units=to_units(query.metric, held.get(query.metric), round_up=True),
+                    spec=query.spec,
+                    period=query.period,
+                    reset_epoch=query.reset_epoch,
+                )
+                for query in wanted.values()
+            ],
+            created_at=began.timestamp(),
+        )
+        await self.settle(reservation, actual, now=moment)
+        return len(wanted)
 
     async def release(self, reservation: Reservation, *, now: float | None = None) -> None:
         """Undo a reservation entirely, for requests that never happened."""
@@ -1459,9 +1645,35 @@ class QuotaEngine:
 
         raise QuotaUnavailable("no counter store could answer")
 
-    async def _totals(self, queries: Sequence[WindowQuery], *, now: float) -> list[WindowTotal]:
+    async def _reserved_units(
+        self, queries: Sequence[WindowQuery], *, now: float
+    ) -> list[int] | None:
+        """What running requests hold in each window, or None if it cannot be read.
+
+        Best-effort and for display: a failure here must never hide the figures
+        it decorates, so it answers "unknown" instead of raising.
+        """
+        if self._fallback is None:
+            return None
         try:
-            return list(await self._store.totals(queries, now=now))
+            return list(
+                await self._fallback.reserved(queries, now=now)  # type: ignore[attr-defined]
+            )
+        except Exception:
+            logger.warning("could not read what running requests have reserved", exc_info=True)
+            return None
+
+    async def _totals_with_source(
+        self, queries: Sequence[WindowQuery], *, now: float
+    ) -> tuple[list[WindowTotal], bool]:
+        """The window totals, and whether the primary counter store answered.
+
+        The database fallback counts settled ledger rows only, so what a running
+        request reserved is not in its figure: callers that subtract the
+        reservation must know which store the number came from.
+        """
+        try:
+            return list(await self._store.totals(queries, now=now)), True
         except Exception:
             verbose = self._verbose("read", now)
             logger.warning(
@@ -1478,7 +1690,7 @@ class QuotaEngine:
                     logger.warning("falling back to database counters")
                 else:
                     logger.debug("still using database counters")
-                return list(await self._fallback.totals(queries, now=now))
+                return list(await self._fallback.totals(queries, now=now)), False
             except Exception:
                 logger.error(
                     "database counter fallback failed",
@@ -1487,7 +1699,7 @@ class QuotaEngine:
 
         if self._settings.fail_open:
             logger.error("quota checks failing open; requests are not being limited")
-            return [WindowTotal(units=0) for _ in queries]
+            return [WindowTotal(units=0) for _ in queries], False
 
         raise QuotaUnavailable("no counter store could answer")
 

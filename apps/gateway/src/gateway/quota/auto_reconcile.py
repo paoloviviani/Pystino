@@ -4,6 +4,12 @@ Same shape as the other background loops (``retention.TranscriptRetentionLoop``)
 started in the lifespan, stopped between passes. The first pass comes one
 interval after start, so a restart never runs one at once and the schedule
 survives restarts by simply starting over.
+
+The loop also carries the sweep of stale ``in_progress`` rows
+(:mod:`gateway.quota.sweep`), which is the same housekeeping from the other
+side: it runs every :data:`SWEEP_INTERVAL_SECONDS`, and **before** each
+reconcile, because a reconcile refuses to touch a window that still has a row
+in flight and a swept row no longer does.
 """
 
 from __future__ import annotations
@@ -11,6 +17,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
+from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -22,6 +30,10 @@ logger = logging.getLogger(__name__)
 
 #: Every four hours. Fixed on purpose: there is no setting for it.
 AUTO_RECONCILE_INTERVAL_SECONDS = 4 * 3600.0
+
+#: How often stale rows are swept. Cheap (one indexed read when there is
+#: nothing to do), so more often than the reconcile.
+SWEEP_INTERVAL_SECONDS = 15 * 60.0
 
 
 async def run_auto_reconcile(
@@ -61,10 +73,14 @@ class AutoReconcileLoop:
         session_factory: async_sessionmaker[AsyncSession],
         *,
         interval: float = AUTO_RECONCILE_INTERVAL_SECONDS,
+        sweep: Callable[[], Awaitable[object]] | None = None,
+        sweep_interval: float = SWEEP_INTERVAL_SECONDS,
     ) -> None:
         self._engine = engine
         self._session_factory = session_factory
         self._interval = interval
+        self._sweep = sweep
+        self._sweep_interval = min(sweep_interval, interval)
         self._task: asyncio.Task[None] | None = None
         self._stopping = asyncio.Event()
 
@@ -79,11 +95,24 @@ class AutoReconcileLoop:
         self._task = None
 
     async def _run(self) -> None:
+        # One tick per sweep interval; the reconcile runs on the ticks that fall
+        # at least one reconcile interval after the last one.
+        last_reconcile = time.monotonic()
         while not self._stopping.is_set():
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._stopping.wait(), timeout=self._interval)
+                await asyncio.wait_for(self._stopping.wait(), timeout=self._sweep_interval)
             if self._stopping.is_set():
                 return
+            if self._sweep is not None:
+                try:
+                    await self._sweep()
+                except Exception:
+                    logger.exception("quota sweep of stale requests failed")
+            # Half a tick of slack, so timer jitter does not push the reconcile
+            # to the tick after the one it belongs to.
+            if time.monotonic() - last_reconcile < self._interval - self._sweep_interval / 2:
+                continue
+            last_reconcile = time.monotonic()
             try:
                 await run_auto_reconcile(self._engine, self._session_factory)
             except Exception:

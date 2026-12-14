@@ -152,6 +152,11 @@ class RequestContext:
     # Locally counted prompt size, used for the pre-call reservation and as the
     # fallback when the upstream never reports usage.
     estimated_prompt_tokens: int = 0
+    #: What admission reserved in the quota counters for this request, or None
+    #: when it reserved nothing. Written to the row so the reservation is a
+    #: recorded fact: it is what quota health separates from drift, and what the
+    #: stale-row sweep releases.
+    reserved: QuotaAmounts | None = None
     redaction_engine: str | None = None
     redacted_entity_count: int = 0
     #: Which scoped rule tightened this request (ADR 0038). Recorded per request
@@ -202,6 +207,7 @@ class RequestAccounting:
         estimator: TokenEstimator,
         model: ModelDef | None = None,
         fx: FXService | None = None,
+        started_at: datetime | None = None,
     ) -> None:
         # The FX service (ADR 0054), when the deployment has one wired: a price
         # in a foreign currency is converted to the billing currency at settle
@@ -237,7 +243,9 @@ class RequestAccounting:
         # longer describes the answer (ADR 0028).
         self._upstream_model: str | None = None
         self._upstream_provider: str | None = None
-        self._started_at = utcnow()
+        # The sweep finalises a row long after it began: the latency and the
+        # price in force are the request's own, not the sweeper's.
+        self._started_at = started_at or utcnow()
         self._first_token_at: datetime | None = None
         #: Set by the image route, which counts pictures rather than tokens.
         self._images = 0
@@ -310,12 +318,24 @@ class RequestAccounting:
             redaction_scope=self._ctx.redaction_scope,
             redaction_rule_id=self._ctx.redaction_rule_id,
             redaction_detail=self._ctx.redaction_detail,
+            estimated_prompt_tokens=self._ctx.estimated_prompt_tokens,
+            **self._reserved_columns(),
         )
         async with self._session_factory() as session:
             session.add(record)
             await session.commit()
         self.record_id = record.id
         return record.id
+
+    def _reserved_columns(self) -> dict[str, Any]:
+        held = self._ctx.reserved
+        if held is None:
+            return {}
+        return {
+            "reserved_tokens": int(held.tokens),
+            "reserved_cost": held.cost,
+            "reserved_own_searches": int(held.own_search_requests),
+        }
 
     # -- observation (synchronous, runs inline between tokens) -------------
 

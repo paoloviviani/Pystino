@@ -4415,6 +4415,7 @@
           "chat.erasure_retrying",
           "quota.reconcile",
           "quota.reconcile.auto",
+          "quota.sweep.abandoned",
           "group.import",
           "group.dismiss",
           "group.restore",
@@ -5275,6 +5276,17 @@
             ],
             "title": "Provider Name"
           },
+          "reserved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserved"
+          },
           "scope": {
             "title": "Scope",
             "type": "string"
@@ -5326,6 +5338,7 @@
           "model_name",
           "is_active",
           "current_value",
+          "reserved",
           "last_reset_at"
         ],
         "title": "LimitRuleResponse",
@@ -7144,6 +7157,17 @@
             ],
             "title": "Provider Name"
           },
+          "reserved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserved"
+          },
           "scope": {
             "title": "Scope",
             "type": "string"
@@ -7166,6 +7190,7 @@
           "window_label",
           "limit_value",
           "current_value",
+          "reserved",
           "notification_thresholds"
         ],
         "title": "MyLimitResponse",
@@ -10672,6 +10697,17 @@
             "title": "Metric",
             "type": "string"
           },
+          "reserved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserved"
+          },
           "rule_id": {
             "format": "uuid",
             "title": "Rule Id",
@@ -10722,6 +10758,7 @@
           "window_id",
           "counter_value",
           "ledger_total",
+          "reserved",
           "difference",
           "counter_ttl_seconds",
           "stale_in_progress"
@@ -14452,6 +14489,17 @@
             ],
             "title": "Replaced By Rule Id"
           },
+          "reserved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserved"
+          },
           "resets_at": {
             "anyOf": [
               {
@@ -14520,6 +14568,7 @@
           "metric",
           "limit_value",
           "current_value",
+          "reserved",
           "percent",
           "window_label",
           "window_seconds",

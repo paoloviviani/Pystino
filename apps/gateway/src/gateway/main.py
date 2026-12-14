@@ -387,11 +387,24 @@ async def init_app_state(
         logger.warning("could not check the counter cache at startup", exc_info=True)
 
     # Conservative unattended reconcile (quota/auto_reconcile.py): every four
-    # hours, only large drift, only where nothing is in flight.
+    # hours, only large drift, only where nothing is in flight. The same loop
+    # sweeps requests stuck in_progress for over an hour (quota/sweep.py).
     if settings.quota.enabled:
         from gateway.quota.auto_reconcile import AutoReconcileLoop
+        from gateway.quota.sweep import sweep_abandoned
 
-        app.state.quota_auto_reconcile = AutoReconcileLoop(app.state.quota_engine, session_factory)
+        async def _sweep() -> None:
+            await sweep_abandoned(
+                app.state.quota_engine,
+                session_factory,
+                settings=settings,
+                fx=app.state.fx,
+                estimator=app.state.token_estimator,
+            )
+
+        app.state.quota_auto_reconcile = AutoReconcileLoop(
+            app.state.quota_engine, session_factory, sweep=_sweep
+        )
         app.state.quota_auto_reconcile.start()
 
     if settings.metrics.enabled:
