@@ -34,6 +34,7 @@ from gateway.oidc import sweep_env_admin_email_rule
 from gateway.oidc_policy import OIDCPolicyResolver
 from gateway.privacy.classifiers import UpstreamClassifier
 from gateway.privacy.state import PrivacyState
+from gateway.provider_credit import CreditNotifier
 from gateway.providers import ProviderRegistry
 from gateway.quota import (
     DatabaseCounterStore,
@@ -330,6 +331,9 @@ async def init_app_state(
     # instead of losing the erasure.
     app.state.erasure_retry_loop = ErasureRetryLoop(session_factory, settings)
     app.state.erasure_retry_loop.start()
+    # Mails the administrators once when a provider runs out of credit.
+    app.state.credit_notifier = CreditNotifier(session_factory, settings, app.state.secrets)
+    app.state.credit_notifier.start()
     # Clears reply text from old usage rows (retention.py). 0 hours means keep
     # it, so no loop is started at all rather than one that does nothing.
     if settings.transcript_retention_hours > 0:
@@ -461,6 +465,8 @@ async def shutdown_app_state(app: FastAPI) -> None:
     if (fx := getattr(app.state, "fx", None)) is not None:
         await fx.stop()
         await fx.close()
+    if (credit_notifier := getattr(app.state, "credit_notifier", None)) is not None:
+        await credit_notifier.stop()
     if (erasure_loop := getattr(app.state, "erasure_retry_loop", None)) is not None:
         await erasure_loop.stop()
     if (retention_loop := getattr(app.state, "transcript_retention_loop", None)) is not None:

@@ -296,6 +296,19 @@ function ModelPage({ model }: { model: AdminModel }) {
         </Notice>
       )}
 
+      {model.provider_out_of_credit_at && (
+        <Notice
+          tone="warn"
+          title={m["model_detail.out_of_credit.title"]({
+            provider: model.provider_name,
+          })}
+        >
+          {m["model_detail.out_of_credit.body"]({
+            time: formatDateTime(model.provider_out_of_credit_at),
+          })}
+        </Notice>
+      )}
+
       <Card title={m["model_detail.details_card"]()}>
         <dl className={DETAILS}>
           <Detail label={m["model_detail.detail.status"]()}>

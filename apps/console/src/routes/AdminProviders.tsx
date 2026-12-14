@@ -43,7 +43,7 @@ import {
 import { byokErrorText } from "../lib/byokErrors";
 import { useScopeName } from "../lib/scope";
 import { useOptionalToast } from "../lib/toast";
-import { formatNumber } from "../lib/format";
+import { formatDateTime, formatNumber } from "../lib/format";
 import { m } from "../paraglide/messages.js";
 
 /**
@@ -202,6 +202,15 @@ export function AdminProviders() {
               <Badge tone="warn">
                 {m["admin_providers.badge.catalogue_missing"]()}
               </Badge>
+            )}
+            {provider.out_of_credit_at && (
+              <span
+                title={m["provider_credit.since"]({
+                  time: formatDateTime(provider.out_of_credit_at),
+                })}
+              >
+                <Badge tone="danger">{m["provider_credit.badge"]()}</Badge>
+              </span>
             )}
             {/* Unpriced models reserve nothing, so no cost ceiling trips. */}
             {provider.unpriced_model_count > 0 && (

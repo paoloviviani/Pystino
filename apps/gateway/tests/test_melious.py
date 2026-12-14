@@ -96,11 +96,11 @@ class TestEntry:
         assert entry.retention.trains_on_customer_data is False
         assert resolve("melious").default_base_url == entry.base_url
 
-    def test_it_is_a_provider_on_the_openai_protocol_with_no_authoritative_cost(self) -> None:
+    def test_it_is_a_provider_on_the_openai_protocol_with_authoritative_cost(self) -> None:
         plugin = resolve("melious")
         assert plugin.kind is ProviderKind.PROVIDER
         assert plugin.protocol == "openai"  # type: ignore[attr-defined]
-        assert plugin.reports_authoritative_cost is False
+        assert plugin.reports_authoritative_cost is True
 
     def test_it_speaks_the_systemone_dialect(self) -> None:
         support = resolve("melious").decisions  # type: ignore[attr-defined]

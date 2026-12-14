@@ -364,9 +364,14 @@ def test_a_rule_reading_with_the_extractors_model_reads_with_the_built_in_extrac
     engine = create_engine(f"sqlite:///{path}")
     with Session(engine) as db:
         # The migrations seed the extractor's own model ("markitdown"); add another reader.
-        other = Provider(name="cloud", base_url="http://ocr.test", plugin=None)
-        db.add(other)
-        db.flush()
+        # Core insert: the ORM would name every column the current model has,
+        # including ones later migrations add (0093's credit marks).
+        provider_id = uuid.uuid4()
+        db.execute(
+            Provider.__table__.insert().values(
+                id=provider_id, name="cloud", base_url="http://ocr.test", plugin=None
+            )
+        )
         # Core insert of the columns the 0082 schema has: the ORM would name every
         # column the current model has, including ones later migrations add.
         db.execute(
@@ -374,7 +379,7 @@ def test_a_rule_reading_with_the_extractors_model_reads_with_the_built_in_extrac
                 id=uuid.uuid4(),
                 name="mistral",
                 upstream_model="m",
-                provider_id=other.id,
+                provider_id=provider_id,
                 kind=ModelKind.OCR,
                 is_alias=False,
                 route_rule="first_available",

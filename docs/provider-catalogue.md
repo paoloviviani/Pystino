@@ -321,9 +321,16 @@ plugin carries what is particular to it.
   `model`, the text and the questions are sent (`preference` has no Melious
   counterpart), and a question type outside predicate, choice and score is a
   400 on `/v1/decisions` naming it.
-- **Billing.** The gateway bills from the configured prices (a reranker by the
-  tokens in `meta`). Melious reports
-  euro credits beside `usage` in `billing_cost`; the gateway does not read it.
+- **Billing.** By default the gateway bills from the configured prices (a
+  reranker by the tokens in `meta`). Melious also reports the cost it settled in
+  `billing_cost`, beside `usage` (on a stream, on the last usage chunk):
+  `energy` and `credits`, decimal strings, `credits` being the EUR equivalent
+  (10,000 energy to 1 EUR at the time of reading, 2026-12-14). The gateway reads
+  `credits` as the provider-reported cost in EUR on chat, embeddings and rerank,
+  and records it with every request. Setting the provider's **billing mode** to
+  *provider reported* bills from it (`cost_source` `provider_reported`); a
+  response without it (a stream cut mid-way, decision models, the Responses and
+  Messages surfaces) is billed from the configured prices and says so.
 - **Region.** `eu`: Melious says every request is processed inside the EU, with
   no fallback outside it, and that it does not log prompt or response content or
   train on traffic. `scripts/check_melious_live.py` re-checks each kind, and the

@@ -16,6 +16,7 @@ import type {
   PriceUnit,
 } from "../lib/modelCatalogue";
 import type { AdminModel, AdminProvider } from "../lib/types";
+import { formatDateTime } from "../lib/format";
 import { CODE, MUTED } from "../lib/layout";
 import { m } from "../paraglide/messages.js";
 import { ApiName } from "./ApiName";
@@ -480,6 +481,16 @@ function ModelRow({
       )}
       <td className={cx(CELL, "whitespace-nowrap max-sm:order-4")}>
         <StatusPill status={status} />
+        {!row.alias && row.model?.provider_out_of_credit_at && (
+          <span
+            title={m["provider_credit.since"]({
+              time: formatDateTime(row.model.provider_out_of_credit_at),
+            })}
+          >
+            {" "}
+            <Badge tone="danger">{m["provider_credit.badge"]()}</Badge>
+          </span>
+        )}
       </td>
       <td className={cx(CELL, "max-sm:order-2 max-sm:shrink-0")}>{actions}</td>
     </tr>

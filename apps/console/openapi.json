@@ -6134,6 +6134,18 @@
             "title": "Provider Name",
             "type": "string"
           },
+          "provider_out_of_credit_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Out Of Credit At"
+          },
           "provider_self_hosted": {
             "default": false,
             "title": "Provider Self Hosted",
@@ -6171,6 +6183,7 @@
           "upstream_model",
           "provider_id",
           "provider_name",
+          "provider_out_of_credit_at",
           "provider_is_active",
           "provider_kind",
           "provider_self_hosted",
@@ -10242,6 +10255,18 @@
             "title": "Name",
             "type": "string"
           },
+          "out_of_credit_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Credit At"
+          },
           "plugin": {
             "anyOf": [
               {
@@ -10298,6 +10323,7 @@
           "catalogue_missing",
           "unpriced_model_count",
           "plugin_kind",
+          "out_of_credit_at",
           "model_count",
           "created_at",
           "updated_at"

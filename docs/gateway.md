@@ -161,6 +161,36 @@ Two consequences worth knowing:
 - a plugin that does not read a cost reports none, which is the safe default —
   see [Accounting and quotas](accounting-and-quotas.md#three-cost-figures-one-meaning-each).
 
+### A provider that is out of credit
+
+When an upstream answers that the account here has no credit left (HTTP 402, or
+"Insufficient Balance", `insufficient_quota`, "credit balance is too low" and
+similar words in the error, whatever the status: one provider sends its balance
+message with a 401, another with a 429 or a 400), the gateway marks that
+**provider** as out of credit, with the time. A rate limit, a bad key or a
+content policy is not mistaken for it: other statuses count only when the error
+says billing. The caller still receives the provider's own error, unchanged.
+
+While a provider is marked:
+
+- **aliases skip it** as a target, except that one real request every ten
+  minutes is let through to find out whether it was topped up. A failed probe
+  changes nothing; a successful request (a probe, or a direct call to the
+  model) clears the mark. If every target of an alias is marked, none is
+  skipped, so the caller gets the provider's own error rather than "no
+  available target". Direct calls to a model are never blocked.
+- **the console** shows an *Out of credit* badge on the provider and on its
+  models, with the time it began (Providers, Models, and a model's page).
+- **administrators are mailed once** per incident (a new incident starts after
+  the mark has cleared), through the mail configuration used for every other
+  message from the gateway. Without mail configured, the console badge is the
+  only notice; the gateway logs a warning.
+
+Only deployment providers are marked; a user's own (bring-your-own-key)
+provider is not. There is nothing to configure. The mark lives in the
+`providers` table (`out_of_credit_at`, `credit_probe_at`, `credit_notified_at`,
+migration `0094`).
+
 ### The provider catalogue
 
 Known providers (endpoint, plugin, region, data retention, dated price hints)
