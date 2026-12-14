@@ -662,13 +662,13 @@ class TestTheQuotaUsagePage:
         engine = app.state.engine  # type: ignore[attr-defined]
 
         reads: list[int] = []
-        original = quota._totals
+        original = quota._totals_with_source
 
         async def spy(queries: object, *, now: float) -> object:
             reads.append(1)
             return await original(queries, now=now)
 
-        quota._totals = spy
+        quota._totals_with_source = spy
 
         async def page(limit: int) -> int:
             reads.clear()

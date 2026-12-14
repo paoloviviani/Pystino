@@ -4456,8 +4456,16 @@ export interface components {
         BillingDrift: {
             /** Cost */
             cost: string;
+            /** Coverage */
+            coverage: string | null;
             /** Currency */
             currency: string;
+            /** Not Compared */
+            not_compared: components["schemas"]["CoverageGap"][] | null;
+            /** Not Compared Cost */
+            not_compared_cost: string | null;
+            /** Not Compared Requests */
+            not_compared_requests: number | null;
             /** Provider */
             provider: string;
             /** Requests */
@@ -5033,6 +5041,20 @@ export interface components {
             negate: boolean;
             /** Values */
             values: string[];
+        };
+        /**
+         * CoverageGap
+         * @description One reason some of a provider's requests are outside the comparison.
+         */
+        CoverageGap: {
+            /** Cost */
+            cost: string;
+            /** Label */
+            label: string;
+            /** Reason */
+            reason: string;
+            /** Requests */
+            requests: number;
         };
         /**
          * CustomEntity
@@ -5698,7 +5720,7 @@ export interface components {
          *     not to this enum, which is already exhaustive.
          * @enum {string}
          */
-        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
+        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "quota.reconcile.auto" | "quota.sweep.abandoned" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
         /**
          * IdentityEventActor
          * @description Who caused an `identity_events` row (ADR 0093 §3.1).
@@ -6101,6 +6123,8 @@ export interface components {
             provider_id: string | null;
             /** Provider Name */
             provider_name: string | null;
+            /** Reserved */
+            reserved: string | null;
             /** Scope */
             scope: string;
             /** Scope Id */
@@ -6727,6 +6751,8 @@ export interface components {
             overrides_each_user: boolean;
             /** Provider Name */
             provider_name: string | null;
+            /** Reserved */
+            reserved: string | null;
             /** Scope */
             scope: string;
             /**
@@ -7308,6 +7334,8 @@ export interface components {
          *     against anything.
          */
         PeriodResponse: {
+            /** Days Cut */
+            days_cut: string | null;
             /**
              * End
              * Format: date-time
@@ -8030,6 +8058,8 @@ export interface components {
             member_id: string | null;
             /** Metric */
             metric: string;
+            /** Reserved */
+            reserved: string | null;
             /**
              * Rule Id
              * Format: uuid
@@ -9520,6 +9550,8 @@ export interface components {
             replaced_by_name: string | null;
             /** Replaced By Rule Id */
             replaced_by_rule_id: string | null;
+            /** Reserved */
+            reserved: string | null;
             /** Resets At */
             resets_at: string | null;
             /**

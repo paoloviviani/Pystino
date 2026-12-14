@@ -284,6 +284,7 @@ def cmd_quota_health(args: argparse.Namespace) -> int:
                             "active": w.rule.is_active,
                             "counter": plain(w.counter),
                             "ledger": plain(w.ledger),
+                            "reserved": plain(w.reserved),
                             "difference": plain(w.difference),
                             "counter_ttl_seconds": w.counter_ttl_seconds,
                             "stale_in_progress": w.stale_in_progress,

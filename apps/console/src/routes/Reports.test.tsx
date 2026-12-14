@@ -24,6 +24,7 @@ function report(overrides: Partial<UsageReport> = {}): UsageReport {
       start: "2026-08-01",
       end: "2026-09-01",
       timezone: "Europe/Rome",
+      days_cut: "Days are cut at 00:00 Europe/Rome (UTC+01:00 at the start of this period).",
     },
     currency: "EUR",
     group_by: "model",
@@ -203,6 +204,13 @@ describe("Reports", () => {
 
     await waitFor(() => expect(screen.getAllByText("€3.25").length).toBeGreaterThan(0));
     expect(screen.getByText("gpt-4o")).toBeInTheDocument();
+  });
+
+  it("states where days are cut", async () => {
+    vi.stubGlobal("fetch", respondWith(report()));
+    renderScreen();
+
+    expect(await screen.findByText(/Days are cut at 00:00 Europe\/Rome/)).toBeInTheDocument();
   });
 
   it("reads its own usage, never everyone's", async () => {

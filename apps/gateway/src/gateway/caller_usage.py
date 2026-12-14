@@ -82,9 +82,7 @@ async def caller_limits(
     # shown as 0% used because Valkey is down is worse than one shown as
     # unknown. A per-member rule answers for the caller themself: the subject
     # carries their user id, and the rule's group is its own scope.
-    current = await quota.current_values(
-        rules, subject=QuotaSubject(user_id=user_id, group_id=None)
-    )
+    measured = await quota.measure(rules, subject=QuotaSubject(user_id=user_id, group_id=None))
     my_thresholds = await thresholds_for_user(session, user_id)
 
     return [
@@ -99,7 +97,8 @@ async def caller_limits(
             metric=rule.metric.value,
             window_label=rule.window_label,
             limit_value=rule.limit_value,
-            current_value=current.get(rule.id),
+            current_value=m.value if (m := measured.get(rule.id)) is not None else None,
+            reserved=m.reserved if m is not None else None,
             notification_thresholds=my_thresholds.get(rule.id, []),
         )
         for rule in rules

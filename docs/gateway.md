@@ -189,7 +189,7 @@ While a provider is marked:
 Only deployment providers are marked; a user's own (bring-your-own-key)
 provider is not. There is nothing to configure. The mark lives in the
 `providers` table (`out_of_credit_at`, `credit_probe_at`, `credit_notified_at`,
-migration `0093`).
+migration `0094`).
 
 ### The provider catalogue
 

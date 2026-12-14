@@ -30,7 +30,7 @@ import random
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, NoReturn, TypeVar, cast
 
@@ -918,12 +918,24 @@ async def _admit(
     search_backend: str | None,
     search_tier: str | None = None,
     surface: ApiSurface,
+    realistic_completion: bool = False,
 ) -> Reservation | JSONResponse:
-    """Admission: evaluate the quota rules and reserve the worst case, or refuse.
+    """Admission: evaluate the quota rules and reserve an estimate, or refuse.
+
+    The estimate is the worst case, except that with *realistic_completion* the
+    completion part is the shorter of ``max_tokens`` and what this model's
+    requests usually need (:meth:`QuotaEngine.typical_completion`). The caller
+    may then use more than was reserved, by at most the difference; the bound
+    is written up in ``docs/accounting-and-quotas.md``.
 
     The 429 is returned, not raised, as :func:`begin` documents.
     """
     model = resolved.model
+    if realistic_completion and worst_case.completion > 0:
+        typical = await quota.typical_completion(
+            session, model.id, default=settings.quota.default_max_output_tokens
+        )
+        worst_case = replace(worst_case, completion=min(worst_case.completion, typical))
     worst_case_cost = await estimate_cost(
         model, worst_case, currency=settings.billing_currency, fx=fx
     )
@@ -1044,6 +1056,9 @@ async def begin(
     outcome: RedactionOutcome | None = None,
     streamed: bool = False,
     tag: str | None = None,
+    #: Reserve a typical completion instead of ``max_tokens`` (chat-shaped
+    #: surfaces, where ``max_tokens`` is a ceiling and not a prediction).
+    realistic_completion: bool = False,
 ) -> Metered | JSONResponse:
     """Reserve the worst case, then open the usage row. In that order.
 
@@ -1083,6 +1098,7 @@ async def begin(
             search_backend=search_backend,
             search_tier=search_tier,
             surface=surface,
+            realistic_completion=realistic_completion,
         )
         if isinstance(reservation, JSONResponse):
             return reservation
@@ -1107,6 +1123,7 @@ async def begin(
             model_id=model.id,
             provider_id=model.provider_id,
             estimated_prompt_tokens=worst_case.prompt,
+            reserved=reservation.estimate if reservation.deltas else None,
             redaction_engine=outcome.engine if outcome else None,
             redacted_entity_count=outcome.entity_count if outcome else 0,
             redaction_scope=outcome.scope if outcome else None,

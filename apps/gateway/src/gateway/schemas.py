@@ -936,7 +936,12 @@ class LimitRuleResponse(ResponseModel):
     model_id: uuid.UUID | None = None
     model_name: str | None = None
     is_active: bool
+    #: What the counter holds: spent plus ``reserved``.
     current_value: Money | None = None
+    #: The part of ``current_value`` that requests still running have reserved
+    #: and not yet spent (worst-case or estimated, replaced by the real cost
+    #: when each finishes). Null when it cannot be told.
+    reserved: Money | None = None
     # Null unless the rule has ever been reset. Consumption before this instant
     # does not count towards the limit; it is still in the billing report.
     last_reset_at: datetime | None = None
@@ -960,7 +965,11 @@ class QuotaWindowHealth(ResponseModel):
     # Null when the counter store could not be read: unknown, not zero.
     counter_value: Money | None
     ledger_total: Money
-    # counter - ledger. Positive means over-counted, which refuses early.
+    #: What requests still running hold in the counter and the ledger cannot
+    #: see yet (summed from their rows). Not drift.
+    reserved: Money | None = None
+    # counter - ledger - reserved: the drift left once running requests are
+    # accounted for. Positive means over-counted, which refuses early.
     difference: Money | None
     counter_ttl_seconds: int | None
     # Rows in this window still in_progress after 30 minutes: excluded from
@@ -1023,7 +1032,12 @@ class MyLimitResponse(ResponseModel):
     metric: str
     window_label: str = ""
     limit_value: Money
+    #: What the counter holds: spent plus ``reserved``.
     current_value: Money | None = None
+    #: The part of ``current_value`` that the caller's requests still running
+    #: have reserved and not yet spent. Null when it cannot be told; an older
+    #: client that does not read it sees the same ``current_value`` as before.
+    reserved: Money | None = None
     #: The caller's own notification thresholds on this rule (ADR 0052).
     notification_thresholds: list[int] = Field(default_factory=list)
 
@@ -2568,7 +2582,11 @@ class UserQuotaEntry(ResponseModel):
     metric: str
     limit_value: Money
     #: Null when the counter store could not be read: unknown, not zero.
+    #: Spent plus ``reserved``.
     current_value: Money | None = None
+    #: The part of ``current_value`` that requests still running have reserved
+    #: and not yet spent; null when it cannot be told.
+    reserved: Money | None = None
     #: current / limit as a whole percentage, uncapped; null with no value.
     percent: int | None = None
     window_label: str
@@ -2640,6 +2658,12 @@ class PeriodResponse(ResponseModel):
     start: datetime
     end: datetime
     timezone: str
+    #: The same fact in a sentence a header, a CSV and a person can all carry:
+    #: "Days are cut at 00:00 Europe/Rome (UTC+01:00 at the start of this
+    #: period)". Providers' own dashboards usually cut at UTC, which is the
+    #: usual reason a daily figure here differs from theirs. Nullable for older
+    #: clients.
+    days_cut: str | None = None
 
 
 class RequestLogRow(ResponseModel):
@@ -2747,6 +2771,19 @@ class UsageReportRow(ResponseModel):
     split_label: str | None = None
 
 
+class CoverageGap(ResponseModel):
+    """One reason some of a provider's requests are outside the comparison."""
+
+    #: `in_progress`, `upstream_error`, `no_usage`, `estimated_disconnected`,
+    #: `catalogue_priced`, `catalogue_fallback` or `other`.
+    reason: str
+    requests: int
+    #: Our cost for those requests.
+    cost: Money
+    #: The reason in words, e.g. "priced from the catalogue".
+    label: str
+
+
 class BillingDrift(ResponseModel):
     """Our figure against the provider's, for one provider.
 
@@ -2770,6 +2807,15 @@ class BillingDrift(ResponseModel):
     #: Theirs, in their unit's currency.
     upstream_cost: Money
     upstream_currency: str
+    #: What this comparison does **not** cover, for the same provider and period:
+    #: requests with no provider figure, by reason. Nullable and absent from
+    #: older gateways; `[]` means everything was compared. Shown once per
+    #: provider (on its first entry if it reports in several currencies).
+    not_compared: list[CoverageGap] | None = None
+    not_compared_requests: int | None = None
+    not_compared_cost: Money | None = None
+    #: The whole coverage line in plain words.
+    coverage: str | None = None
 
 
 class UsageReport(ResponseModel):

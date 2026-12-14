@@ -14,6 +14,7 @@ import {
   Table,
   } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
+import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
 import { AboutServer } from "../components/AboutServer";
 import { OpencodeSetup } from "../components/OpencodeSetup";
@@ -35,6 +36,7 @@ import {
 } from "../lib/layout";
 import { unitFor } from "../lib/metrics";
 import { quotaFilter } from "../lib/quota-filter";
+import { spentAndReserved } from "../lib/quota-reserved";
 import { formatDate, formatNumber } from "../lib/format";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -174,7 +176,7 @@ export function Overview({ me }: OverviewProps) {
                     maxDecimals={SPEND_DECIMALS}
                   />
                 }
-                detail={m["overview.stat.period_detail"]({ timezone: report.data.period.timezone })}
+                detail={report.data.period.days_cut ?? m["overview.stat.period_detail"]({ timezone: report.data.period.timezone })}
               />
               <Stat
                 label={m["overview.stat.requests"]()}
@@ -385,7 +387,10 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
   const limit = Number(rule.limit_value);
   // Absent is not zero. An unreachable counter store must not draw as an
   // untouched budget, so no bar is drawn at all rather than a guessed one.
-  const used = rule.current_value === null ? null : Number(rule.current_value);
+  const figures =
+    rule.current_value == null ? null : spentAndReserved(rule.current_value, rule.reserved);
+  const used = figures === null ? null : figures.spent;
+  const exact = useExactMoney();
   const thresholds = useSetNotificationThresholds();
   const toast = useOptionalToast();
   const [editing, setEditing] = useState(false);
@@ -406,13 +411,24 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
         <>
           <Meter
             value={used}
+            reserved={figures?.reserved}
+            reservedLabel={
+              figures && figures.reserved > 0
+                ? m["quota.reserved_legend"]({
+                    amount:
+                      rule.metric === "cost"
+                        ? formatMoney(figures.reservedText, currency, { exact })
+                        : formatNumber(figures.reserved),
+                  })
+                : undefined
+            }
             limit={limit}
             label={m["overview.quotas.meter_label"]({ name: rule.name, window: rule.window_label })}
           />
           <p className={QUOTA_DETAIL}>
             {rule.metric === "cost" ? (
               <>
-                <Money amount={rule.current_value ?? "0"} currency={currency} />{" "}
+                <Money amount={figures?.spentText ?? "0"} currency={currency} />{" "}
                 {m["overview.quotas.cost_of"]()}{" "}
                 <Money amount={rule.limit_value} currency={currency} />
               </>

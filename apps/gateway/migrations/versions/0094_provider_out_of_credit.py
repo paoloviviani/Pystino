@@ -1,7 +1,7 @@
 """Add ``providers.out_of_credit_at``, ``credit_probe_at`` and ``credit_notified_at``.
 
-Revision ID: 0093
-Revises: 0092
+Revision ID: 0094
+Revises: 0093
 Create Date: 2026-12-14
 
 An upstream that answers a billing refusal ("Insufficient Balance", 402,
@@ -16,8 +16,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0093"
-down_revision = "0092"
+revision = "0094"
+down_revision = "0093"
 branch_labels = None
 depends_on = None
 
