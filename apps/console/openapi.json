@@ -938,9 +938,56 @@
             "title": "Cost",
             "type": "string"
           },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "not_compared": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CoverageGap"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Compared"
+          },
+          "not_compared_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Compared Cost"
+          },
+          "not_compared_requests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Compared Requests"
           },
           "provider": {
             "title": "Provider",
@@ -965,7 +1012,11 @@
           "cost",
           "currency",
           "upstream_cost",
-          "upstream_currency"
+          "upstream_currency",
+          "not_compared",
+          "not_compared_requests",
+          "not_compared_cost",
+          "coverage"
         ],
         "title": "BillingDrift",
         "type": "object"
@@ -2580,6 +2631,35 @@
           "count"
         ],
         "title": "ConditionView",
+        "type": "object"
+      },
+      "CoverageGap": {
+        "description": "One reason some of a provider's requests are outside the comparison.",
+        "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason",
+          "requests",
+          "cost",
+          "label"
+        ],
+        "title": "CoverageGap",
         "type": "object"
       },
       "CustomEntity": {
@@ -8714,6 +8794,17 @@
       "PeriodResponse": {
         "description": "The exact window a report covers.\n\nEchoed back in full because \"August\" is ambiguous until you say in which\ntimezone, and a report whose boundaries are invisible cannot be reconciled\nagainst anything.",
         "properties": {
+          "days_cut": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Cut"
+          },
           "end": {
             "format": "date-time",
             "title": "End",
@@ -8749,7 +8840,8 @@
           "kind",
           "start",
           "end",
-          "timezone"
+          "timezone",
+          "days_cut"
         ],
         "title": "PeriodResponse",
         "type": "object"

@@ -27,6 +27,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, Select, case, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,7 +53,7 @@ from gateway.periods import (
     parse_period,
     period_containing,
 )
-from gateway.schemas import BillingDrift, PeriodResponse, UsageReport, UsageReportRow
+from gateway.schemas import BillingDrift, CoverageGap, PeriodResponse, UsageReport, UsageReportRow
 from gateway.types import format_money_prose, utcnow
 
 
@@ -470,7 +471,7 @@ async def _reconciliation(
     if filters.model_name is not None:
         query = query.where(UsageRecord.model_name == filters.model_name)
 
-    return [
+    drifts = [
         BillingDrift(
             provider=name,
             requests=int(requests or 0),
@@ -483,6 +484,132 @@ async def _reconciliation(
             await session.execute(query)
         ).all()
     ]
+    if not drifts:
+        return drifts
+    # What the comparison leaves out, per provider. Said once per provider: a
+    # provider reporting in two currencies has two entries and one set of gaps.
+    gaps = await _coverage_gaps(session, filters)
+    seen: set[str] = set()
+    covered: list[BillingDrift] = []
+    for drift in drifts:
+        if drift.provider in seen:
+            covered.append(drift)
+            continue
+        seen.add(drift.provider)
+        found = gaps.get(drift.provider, [])
+        covered.append(
+            drift.model_copy(
+                update={
+                    "not_compared": found,
+                    "not_compared_requests": sum(gap.requests for gap in found),
+                    "not_compared_cost": sum((gap.cost for gap in found), Decimal(0)),
+                    "coverage": _coverage_line(drift, found, currency),
+                }
+            )
+        )
+    return covered
+
+
+_GAP_LABELS: dict[str, str] = {
+    "in_progress": "request(s) still in progress",
+    "upstream_error": "request(s) that ended in an upstream error",
+    "no_usage": "request(s) with no usage report",
+    "estimated_disconnected": "request(s) estimated after the client disconnected",
+    "catalogue_priced": "request(s) priced from the catalogue",
+    "catalogue_fallback": (
+        "request(s) priced from the catalogue because the provider reported no cost"
+    ),
+    "other": "request(s) with no provider figure for another reason",
+}
+_GAP_ORDER = list(_GAP_LABELS)
+
+
+def days_cut_statement(timezone: str, at: datetime) -> str:
+    """Where a report cuts its days, in words: "Days are cut at 00:00 UTC".
+
+    The one deployment zone (`billing_timezone`) serves the user's usage page,
+    the admin reports and the CSV; providers' own dashboards usually cut at UTC,
+    so the sentence names the zone and its offset at the start of the period.
+    """
+    if timezone.upper() == "UTC":
+        return "Days are cut at 00:00 UTC."
+    offset = at.astimezone(ZoneInfo(timezone)).strftime("%z")
+    shown = f"UTC{offset[:3]}:{offset[3:]}" if offset else "UTC"
+    return f"Days are cut at 00:00 {timezone} ({shown} at the start of this period)."
+
+
+def _coverage_line(compared: BillingDrift, gaps: Sequence[CoverageGap], currency: str) -> str:
+    """ "Compared: 2,259 request(s), 4.04 EUR. Not compared: 171 request(s) priced from ..."."""
+    line = (
+        f"Compared: {compared.requests:,} request(s), "
+        f"{format_money_prose(compared.cost, currency)}."
+    )
+    if not gaps:
+        return f"{line} Not compared: none."
+    parts = [
+        f"{gap.requests:,} {gap.label} ({format_money_prose(gap.cost, currency)})" for gap in gaps
+    ]
+    return f"{line} Not compared: {', '.join(parts)}."
+
+
+async def _coverage_gaps(
+    session: AsyncSession, filters: ReportFilter
+) -> dict[str, list[CoverageGap]]:
+    """Per provider, the rows the comparison leaves out, split by reason."""
+    reason = case(
+        (UsageRecord.status == UsageStatus.IN_PROGRESS, "in_progress"),
+        (UsageRecord.status == UsageStatus.UPSTREAM_ERROR, "upstream_error"),
+        (UsageRecord.usage_source == UsageSource.UNAVAILABLE, "no_usage"),
+        (
+            (UsageRecord.usage_source == UsageSource.ESTIMATED)
+            & (UsageRecord.status == UsageStatus.CLIENT_DISCONNECTED),
+            "estimated_disconnected",
+        ),
+        (UsageRecord.cost_source == CostSource.OWN_PRICES_FALLBACK, "catalogue_fallback"),
+        (UsageRecord.cost_source == CostSource.OWN_PRICES, "catalogue_priced"),
+        else_="other",
+    ).label("reason")
+    query = (
+        select(
+            Provider.name,
+            reason,
+            func.count(UsageRecord.id),
+            func.coalesce(func.sum(UsageRecord.cost), 0),
+        )
+        .join(ModelDef, ModelDef.id == UsageRecord.model_id)
+        .join(Provider, Provider.id == ModelDef.provider_id)
+        .where(
+            UsageRecord.created_at >= filters.period.start,
+            UsageRecord.created_at < filters.period.end,
+            UsageRecord.byok.is_(filters.own_keys),
+            # A refused request was never billed: nothing to compare or to miss.
+            UsageRecord.status != UsageStatus.BLOCKED,
+            (UsageRecord.upstream_cost.is_(None)) | (UsageRecord.status == UsageStatus.IN_PROGRESS),
+        )
+        .group_by(Provider.name, reason)
+    )
+    if filters.group_id is not None:
+        query = query.where(UsageRecord.group_id == filters.group_id)
+    if filters.user_id is not None:
+        query = query.where(UsageRecord.user_id == filters.user_id)
+    if filters.api_key_id is not None:
+        query = query.where(UsageRecord.api_key_id == filters.api_key_id)
+    if filters.model_name is not None:
+        query = query.where(UsageRecord.model_name == filters.model_name)
+
+    gaps: dict[str, list[CoverageGap]] = {}
+    for name, why, count, cost in (await session.execute(query)).all():
+        gaps.setdefault(name, []).append(
+            CoverageGap(
+                reason=why,
+                requests=int(count or 0),
+                cost=Decimal(str(cost or 0)),
+                label=_GAP_LABELS[why],
+            )
+        )
+    for found in gaps.values():
+        found.sort(key=lambda gap: _GAP_ORDER.index(gap.reason))
+    return gaps
 
 
 def _disclosures(
@@ -619,6 +746,8 @@ def _disclosures(
             "it is not comparable to the totals above. A persistent gap means a stale "
             "price row or an upstream rate change."
         )
+        if drift.coverage:
+            notes.append(f"{drift.provider}: {drift.coverage}")
     if substituted:
         # A router with model fallback can serve a different model than the one
         # asked for, and bills for the one that ran (ADR 0028). We price from the
@@ -723,6 +852,7 @@ async def build_report(
             start=filters.period.start,
             end=filters.period.end,
             timezone=timezone,
+            days_cut=days_cut_statement(timezone, filters.period.start),
         ),
         group_by=filters.group_by.value,
         split_by=split_by.value if split_by is not None else None,
@@ -746,6 +876,7 @@ CSV_HEADER = [
     "period_start",
     "period_end",
     "timezone",
+    "days_cut",
     "group_by",
     "key",
     "label",
@@ -790,6 +921,7 @@ def report_to_csv(report: UsageReport) -> str:
                 period.start.isoformat(),
                 period.end.isoformat(),
                 period.timezone,
+                period.days_cut or "",
                 report.group_by,
                 csv_text(row.key),
                 csv_text(row.label),
@@ -814,6 +946,53 @@ def report_to_csv(report: UsageReport) -> str:
                 f"{row.audio_seconds:f}",
             ]
         )
+    if report.reconciliation:
+        # A second block under the totals, after a blank line and with its own
+        # header, so a spreadsheet user sees what the provider comparison covers
+        # and what it leaves out without those rows being summed with the usage
+        # rows above.
+        buffer.write("\r\n")
+        writer.writerow(
+            [
+                "reconciliation_provider",
+                "compared_requests",
+                "compared_cost",
+                "provider_cost",
+                "provider_currency",
+                "not_compared_reason",
+                "not_compared_requests",
+                "not_compared_cost",
+                "currency",
+            ]
+        )
+        for drift in report.reconciliation:
+            writer.writerow(
+                [
+                    csv_text(drift.provider),
+                    drift.requests,
+                    f"{drift.cost:f}",
+                    f"{drift.upstream_cost:f}",
+                    drift.upstream_currency,
+                    "",
+                    "",
+                    "",
+                    drift.currency,
+                ]
+            )
+            for gap in drift.not_compared or ():
+                writer.writerow(
+                    [
+                        csv_text(drift.provider),
+                        "",
+                        "",
+                        "",
+                        "",
+                        gap.reason,
+                        gap.requests,
+                        f"{gap.cost:f}",
+                        drift.currency,
+                    ]
+                )
     return buffer.getvalue()
 
 

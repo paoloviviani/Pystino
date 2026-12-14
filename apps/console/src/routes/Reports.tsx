@@ -202,7 +202,7 @@ export function Reports() {
               <Stat
                 label={m["reports.stat.spend"]({ period: report.data.period.label })}
                 value={<Money amount={report.data.totals.cost} currency={currency} />}
-                detail={m["reports.stat.period_detail"]({ timezone: report.data.period.timezone })}
+                detail={report.data.period.days_cut ?? m["reports.stat.period_detail"]({ timezone: report.data.period.timezone })}
               />
               <Stat
                 label={m["reports.stat.requests"]()}

@@ -36,6 +36,7 @@ function report(overrides: Partial<UsageReport> = {}): UsageReport {
       start: "2026-07-31T22:00:00Z",
       end: "2026-08-31T22:00:00Z",
       timezone: "Europe/Rome",
+      days_cut: null,
     },
     group_by: "model",
     split_by: null,

@@ -174,7 +174,7 @@ export function Overview({ me }: OverviewProps) {
                     maxDecimals={SPEND_DECIMALS}
                   />
                 }
-                detail={m["overview.stat.period_detail"]({ timezone: report.data.period.timezone })}
+                detail={report.data.period.days_cut ?? m["overview.stat.period_detail"]({ timezone: report.data.period.timezone })}
               />
               <Stat
                 label={m["overview.stat.requests"]()}

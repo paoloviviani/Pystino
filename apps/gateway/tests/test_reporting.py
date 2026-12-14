@@ -21,6 +21,7 @@ import httpx
 import pytest
 from conftest import Seeded
 from gateway.models import (
+    CostSource,
     Group,
     LimitMetric,
     LimitRule,
@@ -1286,3 +1287,114 @@ class TestDailySplit:
         assert (
             await client.get("/api/admin/reports/usage?group_by=day&split_by=user")
         ).status_code == 403
+
+
+class TestReconciliationCoverage:
+    """The comparison says what it does not cover (it used to say only what it did)."""
+
+    async def _seed(self, session: AsyncSession, seeded: Seeded) -> None:
+        at = inside_this_month()
+        mid = seeded.model.id
+        compared = await record(session, model_id=mid, cost="2", at=at)
+        compared.upstream_cost = Decimal("2")
+        compared.upstream_cost_currency = "EUR"
+        compared.cost_source = CostSource.PROVIDER_REPORTED
+        for _ in range(2):
+            await record(session, model_id=mid, cost="0.5", at=at)  # catalogue priced
+        await record(session, model_id=mid, cost="0.25", at=at, status=UsageStatus.IN_PROGRESS)
+        await record(
+            session,
+            model_id=mid,
+            cost="0.125",
+            at=at,
+            status=UsageStatus.CLIENT_DISCONNECTED,
+            source=UsageSource.ESTIMATED,
+        )
+        await record(session, model_id=mid, cost="0", at=at, source=UsageSource.UNAVAILABLE)
+        await record(session, model_id=mid, cost="0", at=at, status=UsageStatus.UPSTREAM_ERROR)
+        await record(session, model_id=mid, cost="9", at=at, status=UsageStatus.BLOCKED)
+        await session.commit()
+
+    async def test_each_gap_is_counted_by_reason(
+        self, admin_client: httpx.AsyncClient, session: AsyncSession, seeded: Seeded
+    ) -> None:
+        await self._seed(session, seeded)
+        body = (await admin_client.get(f"/api/admin/reports/usage?period={THIS_MONTH}")).json()
+        [drift] = body["reconciliation"]
+        assert drift["requests"] == 1
+        gaps = {gap["reason"]: gap for gap in drift["not_compared"]}
+        assert {k: v["requests"] for k, v in gaps.items()} == {
+            "in_progress": 1,
+            "upstream_error": 1,
+            "no_usage": 1,
+            "estimated_disconnected": 1,
+            "catalogue_priced": 2,
+        }
+        assert Decimal(gaps["catalogue_priced"]["cost"]) == Decimal("1.0")
+        assert drift["not_compared_requests"] == 6
+        # The blocked row (9) is neither compared nor missed.
+        assert Decimal(drift["not_compared_cost"]) == Decimal("1.375")
+        assert drift["coverage"].startswith("Compared: 1 request(s)")
+        assert "2 request(s) priced from the catalogue" in drift["coverage"]
+        assert any(drift["coverage"] in note for note in body["disclosures"])
+
+    async def test_a_fully_compared_provider_says_nothing_is_missing(
+        self, admin_client: httpx.AsyncClient, session: AsyncSession, seeded: Seeded
+    ) -> None:
+        row = await record(session, model_id=seeded.model.id, cost="1", at=inside_this_month())
+        row.upstream_cost = Decimal("1")
+        row.upstream_cost_currency = "EUR"
+        await session.commit()
+        body = (await admin_client.get(f"/api/admin/reports/usage?period={THIS_MONTH}")).json()
+        [drift] = body["reconciliation"]
+        assert drift["not_compared"] == []
+        assert drift["coverage"].endswith("Not compared: none.")
+
+    async def test_the_csv_carries_the_coverage(
+        self, admin_client: httpx.AsyncClient, session: AsyncSession, seeded: Seeded
+    ) -> None:
+        await self._seed(session, seeded)
+        text = (await admin_client.get("/api/admin/reports/usage.csv")).text
+        block = text.split("\r\n\r\n", 1)[1]
+        rows = list(csv.DictReader(io.StringIO(block)))
+        assert rows[0]["reconciliation_provider"] == "fake"
+        assert rows[0]["compared_requests"] == "1"
+        assert {r["not_compared_reason"] for r in rows[1:]} == {
+            "in_progress",
+            "upstream_error",
+            "no_usage",
+            "estimated_disconnected",
+            "catalogue_priced",
+        }
+
+
+class TestDaysCutStatement:
+    async def test_the_report_states_the_zone_in_the_api_and_the_csv(
+        self, admin_client: httpx.AsyncClient
+    ) -> None:
+        body = (await admin_client.get("/api/admin/reports/usage?period=2026-03")).json()
+        assert body["period"]["days_cut"] == (
+            "Days are cut at 00:00 Europe/Rome (UTC+01:00 at the start of this period)."
+        )
+        csv_text_ = (await admin_client.get("/api/admin/reports/usage.csv?period=2026-03")).text
+        row = next(csv.DictReader(io.StringIO(csv_text_)))
+        assert row["days_cut"].startswith("Days are cut at 00:00 Europe/Rome")
+
+    async def test_the_users_own_usage_uses_the_same_zone(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        mine = (await client.get("/api/me/reports/usage?period=2026-03")).json()
+        assert mine["period"]["timezone"] == "Europe/Rome"
+        assert mine["period"]["days_cut"].startswith("Days are cut at 00:00 Europe/Rome")
+
+    def test_utc_reads_plainly(self) -> None:
+        from gateway.reporting import days_cut_statement
+
+        assert days_cut_statement("UTC", datetime(2026, 3, 1, tzinfo=UTC)) == (
+            "Days are cut at 00:00 UTC."
+        )

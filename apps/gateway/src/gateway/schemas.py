@@ -2634,6 +2634,12 @@ class PeriodResponse(ResponseModel):
     start: datetime
     end: datetime
     timezone: str
+    #: The same fact in a sentence a header, a CSV and a person can all carry:
+    #: "Days are cut at 00:00 Europe/Rome (UTC+01:00 at the start of this
+    #: period)". Providers' own dashboards usually cut at UTC, which is the
+    #: usual reason a daily figure here differs from theirs. Nullable for older
+    #: clients.
+    days_cut: str | None = None
 
 
 class RequestLogRow(ResponseModel):
@@ -2741,6 +2747,19 @@ class UsageReportRow(ResponseModel):
     split_label: str | None = None
 
 
+class CoverageGap(ResponseModel):
+    """One reason some of a provider's requests are outside the comparison."""
+
+    #: `in_progress`, `upstream_error`, `no_usage`, `estimated_disconnected`,
+    #: `catalogue_priced`, `catalogue_fallback` or `other`.
+    reason: str
+    requests: int
+    #: Our cost for those requests.
+    cost: Money
+    #: The reason in words, e.g. "priced from the catalogue".
+    label: str
+
+
 class BillingDrift(ResponseModel):
     """Our figure against the provider's, for one provider.
 
@@ -2764,6 +2783,15 @@ class BillingDrift(ResponseModel):
     #: Theirs, in their unit's currency.
     upstream_cost: Money
     upstream_currency: str
+    #: What this comparison does **not** cover, for the same provider and period:
+    #: requests with no provider figure, by reason. Nullable and absent from
+    #: older gateways; `[]` means everything was compared. Shown once per
+    #: provider (on its first entry if it reports in several currencies).
+    not_compared: list[CoverageGap] | None = None
+    not_compared_requests: int | None = None
+    not_compared_cost: Money | None = None
+    #: The whole coverage line in plain words.
+    coverage: str | None = None
 
 
 class UsageReport(ResponseModel):
