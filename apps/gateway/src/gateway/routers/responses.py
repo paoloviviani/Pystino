@@ -151,6 +151,7 @@ async def create_response(
             worst_case=worst_case,
             outcome=outcome,
             streamed=body.stream,
+            realistic_completion=True,
         )
         if isinstance(metered, JSONResponse):
             return metered

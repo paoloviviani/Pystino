@@ -33,7 +33,9 @@ token counts, status, redaction provenance (`redaction_scope`,
 `redaction_rule_id`) and three cost figures.
 
 The statuses are `in_progress` (written before the upstream call; a row that
-stays there was never settled), `completed`, `client_disconnected` (the caller
+stays there longer than an hour is closed by the [clean-up of stale
+requests](#stale-requests-are-closed-and-their-reservation-handed-back)),
+`completed`, `client_disconnected` (the caller
 hung up before the terminal frame — tokens are counted locally and stamped
 `estimated`), `upstream_error`, and `blocked` (refused by redaction policy —
 zero tokens, zero cost, but counted, because "this deployment refused 400
@@ -321,7 +323,8 @@ must not raise a ceiling someone else set.
 - **Overrun policy:** the request that crosses the limit is *admitted* (it
   reserved before anyone knew); the **next** one gets a 429. There is no
   mid-stream cutoff via `max_tokens` clamping — that is a deliberate choice,
-  not a gap.
+  not a gap. What is reserved, and the bound on how far a cap can be passed, is
+  [below](#what-a-request-reserves-and-how-far-a-cap-can-be-passed).
 - **A spent quota and a rate limit are different 429s.** A request the quota
   refuses answers `429` with `type: insufficient_quota`, `code: quota_exceeded`
   and a `retry-after` header holding the seconds until the window resets; a
@@ -631,8 +634,9 @@ over repairs it.
 ### Quota health and reconcile
 
 `GET /api/admin/quota/health` (admin only, read-only) lists every rule's
-current window: the counter value, the ledger total, the **difference**
-(counter − ledger; positive means over-counted, which refuses early), the TTL of
+current window: the counter value, the ledger total, what running requests have
+**reserved**, the **difference** (counter − ledger − reserved; positive means
+over-counted, which refuses early), the TTL of
 the counter key, the number of rows still `in_progress` after 30 minutes
 (excluded from the ledger total, and the first suspect for a difference), and
 whether the rebuild lock is held. A counter the store cannot read is reported as
@@ -645,10 +649,119 @@ the deploy kit's `tools/diagnose` attaches to a report.
 every *active* rule's current window from the ledger with the replace semantics
 above and returns each window's before and after. It is recorded in the audit
 trail as `quota.reconcile` with the counts of windows and of windows corrected,
-and no figures. It is not run on a timer: drift should be rare now, and a
-periodic overwrite would trade a rare, visible, repairable difference for a
-steady small loss of in-flight traffic. Run it when the health panel shows a
-difference.
+and no figures. Run it when the health panel shows a difference.
+
+A **conservative automatic reconcile** also runs every four hours inside the
+gateway (no setting, no extra process; one run at a time through the rebuild
+lock, and the first run comes one interval after a start). It corrects a window
+only when the counter differs from the ledger by at least `max(EUR 0.50 for a
+cost rule, 2% of the rule's limit)` **and** the window has no row `in_progress`
+at that moment; anything else is left for the next run. The replace is the
+manual one's, so resets are honoured. The in-flight guard is what makes an
+unattended overwrite safe: a request in flight holds a reservation the ledger
+cannot see yet, and a replace would drop it (its later settle would then
+subtract what the counter no longer holds). With nothing in flight there is
+nothing to lose, so the loss that kept this from running on a timer does not
+arise. Each run that corrects something is audited as `quota.reconcile.auto`
+(counts of windows checked and corrected, no figures) and logs one line per
+corrected window with the rule, before and after.
+
+A large difference while a request is running is not drift: its reservation is
+in the counter and its row is not in the ledger until it finishes. The health
+view therefore reports it separately. Each `in_progress` row records what
+admission reserved for it (`reserved_tokens`, `reserved_cost`,
+`reserved_own_searches`), and **Reserved by running requests** is the sum of
+those over the rows in the window, plus one request each for a `requests` rule.
+The **difference** is then `counter − ledger − reserved`: only what is left
+over, which is real drift. It is a measurement and not "counter minus ledger"
+on purpose: the subtraction would also swallow genuine drift into the
+reservation. A request that began before these columns existed reserved an
+unknown amount, so it counts as a request and nothing more, and its window
+still shows the whole difference. The automatic run still skips windows with a
+row in flight, as above.
+
+The same figure is the `reserved` field beside `current_value` on the quota
+usage responses (the limits list, `GET /api/admin/quota-usage/{user_id}`,
+`GET /api/me/limits`, and the `limits` of `GET /v1/pystino/usage`). It is
+null when it cannot be told (the counter was served by the database fallback,
+which holds no reservations, or could not be read); an older client that does
+not read it sees `current_value` exactly as before, which is spent plus
+reserved. The console draws the spent part of a quota bar solid and the
+reserved part after it **hatched**, with the legend *Reserved by requests still
+running*; the caption counts only what is spent.
+
+### Stale requests are closed, and their reservation handed back
+
+A request is `in_progress` from admission until its settle. If the process
+serving it dies in between, nobody settles: the row stays `in_progress`, the
+counter keeps its reservation until the window rolls, and reports say "still in
+flight" about something that ended days ago. Every fifteen minutes, in the same
+background loop as the automatic reconcile (no setting), the gateway looks for
+rows still `in_progress` **after one hour** and, for each:
+
+- finalises it as `client_disconnected` with `error_code = abandoned`, the cost
+  **estimated from the prompt** by the same path every estimated row takes
+  (`usage_source = estimated`, our own prices): the request ended without a
+  final usage report, which is what that status already means, and a new status
+  value would reach every consumer that parses it (the console, Cerea) at once.
+  The error code is what tells a report the two apart;
+- settles its reservation against that estimate, so the counter ends holding
+  the row's charge and no longer the reservation. Only windows the reservation
+  can still be in are touched: a calendar period that has ended, a rolling
+  window the request has aged out of, and a counter reset after the request
+  began no longer hold it, and a row from before the reserved amounts were
+  recorded reserved an unknown amount, so it is closed without touching the
+  counter (the automatic reconcile repairs its window once nothing is running in
+  it);
+- is audited (`quota.sweep.abandoned`, counts of rows and of windows corrected,
+  no figures) and logged with the request id, the user and the model.
+
+One hour is twice the half hour the health view has always used for "stale". The
+shared upstream client has no read timeout (a stream idles between tokens), so no
+request is bounded in principle; a request that really did run longer than an
+hour would be closed early and later settle on top of the sweep, a one-off
+counter error the next reconcile repairs, against leaving every crashed
+request's reservation in the counter until its window rolls. A report's note
+"still in flight; they will appear once complete" is now said only of rows
+younger than that: an older one is described as never having reported its usage,
+which the clean-up will estimate.
+
+### What a request reserves, and how far a cap can be passed
+
+Admission reserves **the prompt plus a realistic completion**, not the prompt
+plus `max_tokens`. `max_tokens` is a ceiling, and agent clients (opencode among
+them) send very large ones: reserved at the model's price, a single request on
+an expensive model held several euros and refused a user who was nowhere near
+their cap. The completion part is now `min(max_tokens, typical)`, where
+*typical* is the **90th percentile** (nearest rank) of the completion tokens of
+the model's last 500 completed requests over the past week whose provider
+reported usage, never below 512, and cached for ten minutes per model. A model
+with fewer than 20 such requests has no history to speak of and uses
+`default_max_output_tokens` (4096), the figure that already meant "what we
+assume a request may cost before we know". This covers the chat-shaped
+surfaces (`/v1/chat/completions`, `/v1/responses`, `/v1/messages`); embeddings,
+images, OCR, transcription and search reserve what they always did. There is no
+new setting. The settle is unchanged: the real cost replaces the reservation.
+
+**The bound.** The rule is the same as before: a request is refused when the
+counter (spent plus reserved) has *reached* the cap, and admitted when it is
+below it. What changes is that a reservation can now be smaller than the
+request's real cost, which was impossible while it was the worst case. The cap
+can therefore be passed by at most: the last admitted request's own real usage
+(as always), plus, for every other request of that window still running at that
+moment, the amount by which its real cost exceeds what it reserved, which is at
+most `max_tokens − typical` completion tokens at the model's price. About one
+request in ten exceeds its reservation at all (that is what a 90th percentile
+means), and a window with no request in flight has no excess to count. Once
+requests settle the counter holds their real cost, and from the moment it
+reaches the cap every further request is refused until the window rolls or is
+reset.
+
+Not covered: a request with `n > 1` reserves one typical completion in all, not
+one per choice, so its excess is larger in proportion; and a
+model whose recent answers are shorter than what a new kind of caller asks for
+(a switch from short chats to long code generation) reserves too little until
+the ten-minute cache and the week's history catch up.
 
 ## Reconciliation
 

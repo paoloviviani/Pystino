@@ -215,7 +215,7 @@ from gateway.pricing import (
 )
 from gateway.providers import ProviderConfigurationError
 from gateway.quota import QuotaUnavailable
-from gateway.quota.engine import is_per_user
+from gateway.quota.engine import Measurement, is_per_user
 from gateway.quota_usage import override_replacing, user_quota_entries
 from gateway.redaction import Redactor
 from gateway.redaction import registry as redaction_registry
@@ -4159,7 +4159,7 @@ async def revoke_user_model_access(
 # -- limit rules ------------------------------------------------------------
 
 
-def _limit_response(rule: LimitRule, current: Decimal | None = None) -> LimitRuleResponse:
+def _limit_response(rule: LimitRule, measured: Measurement | None = None) -> LimitRuleResponse:
     return LimitRuleResponse(
         id=rule.id,
         name=rule.name,
@@ -4177,7 +4177,8 @@ def _limit_response(rule: LimitRule, current: Decimal | None = None) -> LimitRul
         model_id=rule.model_id,
         model_name=rule.model.name if rule.model else None,
         is_active=rule.is_active,
-        current_value=current,
+        current_value=measured.value if measured is not None else None,
+        reserved=measured.reserved if measured is not None else None,
         # Requires `resets` to be loaded; every caller here does so explicitly,
         # because touching an unloaded relationship from async code raises
         # MissingGreenlet rather than quietly emitting a query.
@@ -4217,8 +4218,8 @@ async def list_limits(
     the database would save nothing the request path does not pay anyway.
     """
     rules = await _load_rules(session)
-    current = await quota.current_values(rules)
-    return page.slice([_limit_response(rule, current.get(rule.id)) for rule in rules])
+    measured = await quota.measure(rules)
+    return page.slice([_limit_response(rule, measured.get(rule.id)) for rule in rules])
 
 
 @router.get("/quota/health", response_model=QuotaHealthResponse)
@@ -4251,6 +4252,7 @@ async def quota_health(
                 window_id=w.window_id,
                 counter_value=w.counter,
                 ledger_total=w.ledger,
+                reserved=w.reserved,
                 difference=w.difference,
                 counter_ttl_seconds=w.counter_ttl_seconds,
                 stale_in_progress=w.stale_in_progress,
@@ -4467,8 +4469,8 @@ async def create_limit(
     # monthly rule created on the 20th otherwise begins at zero and the cap is
     # wrong for the rest of the month.
     await quota.seed_rule(session, rule)
-    current = await quota.current_values([rule])
-    return _limit_response(rule, current.get(rule.id))
+    measured = await quota.measure([rule])
+    return _limit_response(rule, measured.get(rule.id))
 
 
 async def _load_rule(session: SessionDep, rule_id: uuid.UUID) -> LimitRule:
@@ -4518,8 +4520,8 @@ async def update_limit(
         # was left. Replace it from the ledger; seeding is a replace, so this
         # cannot double anything.
         await quota.seed_rule(session, rule)
-    current = await quota.current_values([rule])
-    return _limit_response(rule, current.get(rule.id))
+    measured = await quota.measure([rule])
+    return _limit_response(rule, measured.get(rule.id))
 
 
 @router.post("/limits/{rule_id}/reset", response_model=QuotaResetResponse)

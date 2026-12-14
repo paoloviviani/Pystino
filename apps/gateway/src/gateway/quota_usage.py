@@ -241,6 +241,7 @@ def _entry(
         metric=rule.metric.value,
         limit_value=rule.limit_value,
         current_value=value,
+        reserved=measured.reserved if measured is not None else None,
         percent=percent,
         window_label=rule.window_label,
         window_seconds=rule.window_seconds,

@@ -31,6 +31,7 @@ import {
 } from "../lib/admin";
 import { unitFor } from "../lib/metrics";
 import { quotaFilter } from "../lib/quota-filter";
+import { spentAndReserved } from "../lib/quota-reserved";
 import { formatNumber, formatShortDate, formatDateTime } from "../lib/format";
 import { m } from "../paraglide/messages.js";
 import { usePaginated } from "../lib/paging";
@@ -307,6 +308,16 @@ function QuotaHealthPanel() {
       render: (row) => show(row, row.ledger_total),
     },
     {
+      key: "reserved",
+      header: m["admin_quotas.health.column.reserved"](),
+      render: (row) =>
+        row.reserved == null || ZERO.test(row.reserved) ? (
+          <span className={MUTED}>{m["admin_quotas.health.none"]()}</span>
+        ) : (
+          show(row, row.reserved)
+        ),
+    },
+    {
       key: "difference",
       header: m["admin_quotas.health.column.difference"](),
       render: (row) =>
@@ -416,22 +427,26 @@ function Consumption({ rule }: { rule: LimitRule }) {
     return <Badge tone="warn">{m["admin_quotas.consumption.counter_unavailable"]()}</Badge>;
   }
 
-  const used = Number(rule.current_value);
+  const figures = spentAndReserved(rule.current_value, rule.reserved);
   const limit = Number(rule.limit_value);
-  const caption =
+  const show = (amount: string) =>
     rule.metric === "cost"
-      ? m["admin_quotas.consumption.caption"]({
-          used: formatMoney(rule.current_value, "EUR", { exact }),
-          limit: formatMoney(rule.limit_value, "EUR", { exact }),
-        })
-      : m["admin_quotas.consumption.caption"]({
-          used: formatNumber(used),
-          limit: formatNumber(limit),
-        });
+      ? formatMoney(amount, "EUR", { exact })
+      : formatNumber(Number(amount));
+  const caption = m["admin_quotas.consumption.caption"]({
+    used: show(figures.spentText),
+    limit: show(rule.limit_value),
+  });
 
   return (
     <Meter
-      value={used}
+      value={figures.spent}
+      reserved={figures.reserved}
+      reservedLabel={
+        figures.reserved > 0
+          ? m["quota.reserved_legend"]({ amount: show(figures.reservedText) })
+          : undefined
+      }
       limit={limit}
       label={m["admin_quotas.consumption.label"]({ name: rule.name || rule.scope })}
       caption={caption}

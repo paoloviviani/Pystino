@@ -23,7 +23,7 @@ import io
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal
@@ -52,6 +52,7 @@ from gateway.periods import (
     parse_period,
     period_containing,
 )
+from gateway.quota.sweep import ABANDONED_AFTER_SECONDS
 from gateway.schemas import BillingDrift, PeriodResponse, UsageReport, UsageReportRow
 from gateway.types import format_money_prose, utcnow
 
@@ -492,6 +493,7 @@ def _disclosures(
     reconciliation: Sequence[BillingDrift] | None = None,
     fell_back: int = 0,
     metering_enabled: bool = True,
+    stuck: int = 0,
 ) -> list[str]:
     notes: list[str] = []
     if not metering_enabled:
@@ -530,6 +532,15 @@ def _disclosures(
         notes.append(
             f"{in_flight} request(s) were still in flight and are excluded; "
             "they will appear once complete."
+        )
+    if stuck:
+        # Not "in flight": a request does not run this long, it never reported
+        # its usage. Saying "will appear once complete" would be false, so the
+        # note says what really happens (the sweep estimates it).
+        notes.append(
+            f"{stuck} request(s) started over an hour ago and never reported their usage; "
+            "they are excluded here and will be recorded as estimated by the next "
+            "automatic clean-up."
         )
     if totals.images:
         # Otherwise an image row reads as a bug: real money against zero
@@ -671,16 +682,24 @@ async def build_report(
     if filters.group_by is GroupBy.TOTAL:
         report_rows = []
 
-    in_flight = (
+    # Split by age: a row young enough to still be running is "in flight"; an
+    # older one never reported (a crashed request) and is not going to appear on
+    # its own, which "will appear once complete" would wrongly promise.
+    stuck_cutoff = utcnow() - timedelta(seconds=ABANDONED_AFTER_SECONDS)
+    in_flight_rows = (
         await session.execute(
-            select(func.count(UsageRecord.id)).where(
+            select(
+                func.count(UsageRecord.id).filter(UsageRecord.created_at >= stuck_cutoff),
+                func.count(UsageRecord.id).filter(UsageRecord.created_at < stuck_cutoff),
+            ).where(
                 UsageRecord.created_at >= filters.period.start,
                 UsageRecord.created_at < filters.period.end,
                 UsageRecord.status == UsageStatus.IN_PROGRESS,
                 UsageRecord.byok.is_(filters.own_keys),
             )
         )
-    ).scalar_one()
+    ).one()
+    in_flight, stuck = in_flight_rows[0], in_flight_rows[1]
 
     # Requests the provider served with a model other than the one asked for.
     # The flag is set at write time by the recorder, which is the only place that
@@ -737,6 +756,7 @@ async def build_report(
             reconciliation,
             int(fell_back or 0),
             metering_enabled,
+            int(stuck or 0),
         ),
     )
 
