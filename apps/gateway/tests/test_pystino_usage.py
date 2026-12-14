@@ -109,7 +109,7 @@ class TestApiKeyCaller:
         async def broken(*args: object, **kwargs: object) -> None:
             raise QuotaUnavailable("no counter store could answer")
 
-        monkeypatch.setattr(app.state.quota_engine, "_totals", broken)
+        monkeypatch.setattr(app.state.quota_engine, "_totals_with_source", broken)
 
         response = await client.get("/v1/pystino/usage", headers=seeded.auth)
         assert response.status_code == 200, response.text

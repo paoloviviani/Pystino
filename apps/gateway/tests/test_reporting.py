@@ -403,12 +403,22 @@ class TestDisclosures:
             session,
             group_id=seeded.group.id,
             cost="3",
-            at=inside_this_month(),
+            at=datetime.now(UTC) - timedelta(minutes=5),
+            status=UsageStatus.IN_PROGRESS,
+        )
+        # One that began hours ago never reported: not "in flight", and not
+        # promised to "appear once complete".
+        await record(
+            session,
+            group_id=seeded.group.id,
+            cost="3",
+            at=datetime.now(UTC) - timedelta(hours=3),
             status=UsageStatus.IN_PROGRESS,
         )
         body = (await admin_client.get("/api/admin/reports/usage")).json()
         assert Decimal(body["totals"]["cost"]) == 0
-        assert any("in flight" in note for note in body["disclosures"])
+        assert any("1 request(s) were still in flight" in n for n in body["disclosures"])
+        assert any("never reported their usage" in n for n in body["disclosures"])
 
     async def test_a_clean_report_has_no_disclosures(
         self, admin_client: httpx.AsyncClient, session: AsyncSession, seeded: Seeded
