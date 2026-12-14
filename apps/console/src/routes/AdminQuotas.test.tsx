@@ -36,6 +36,7 @@ function rule(overrides: Partial<LimitRule> = {}): LimitRule {
     limit_value: "50.000000000000",
     is_active: true,
     current_value: "31.400000000000",
+    reserved: null,
     last_reset_at: null,
     ...overrides,
   };
@@ -249,6 +250,30 @@ describe("AdminQuotas", () => {
       rebuild_lock_present: false,
       rebuild_lock_ttl_seconds: null,
     };
+
+    it("shows what running requests reserved on its own, and drift as only the remainder", async () => {
+      const held = {
+        ...drifted,
+        windows: [
+          {
+            ...drifted.windows[0]!,
+            counter_value: "9.250000000000",
+            ledger_total: "2.694000000000",
+            reserved: "6.556000000000",
+            difference: "0",
+          },
+        ],
+      };
+      vi.stubGlobal("fetch", routes([rule()], held));
+      renderScreen(<AdminQuotas />);
+
+      expect(await screen.findByText("Reserved by running requests")).toBeInTheDocument();
+      expect(screen.getByText("€6.556")).toBeInTheDocument();
+      // 9.25 - 2.694 - 6.556: nothing left over, so no warning badge.
+      expect(screen.queryByText("€0.00")).toBeNull();
+      const row = screen.getByText("€6.556").closest("tr")!;
+      expect(within(row).getByText("none", { selector: "span" })).toBeInTheDocument();
+    });
 
     it("shows counter, ledger and the difference between them", async () => {
       vi.stubGlobal("fetch", routes([rule()], drifted));

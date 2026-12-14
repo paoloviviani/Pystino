@@ -7,6 +7,7 @@ import { PageHeader } from "../components/PageHeader";
 import { useGroups, useLimits, useQuotaUsage, useResetLimit, useUserQuotaUsage } from "../lib/admin";
 import { formatDateTime, formatNumber } from "../lib/format";
 import { quotaFilter } from "../lib/quota-filter";
+import { spentAndReserved } from "../lib/quota-reserved";
 import { MUTED, PAGE } from "../lib/layout";
 import { usePaginated } from "../lib/paging";
 import { useOptionalToast } from "../lib/toast";
@@ -30,21 +31,29 @@ function who(user: { email: string | null; display_name: string | null }): strin
   return user.display_name || user.email || m["quota_usage.detail.user_fallback"]();
 }
 
-/** The used/limit caption for one entry, money-formatted for a cost metric. */
-function useCaption(): (entry: UserQuotaEntry) => string {
+/**
+ * The spent/limit caption for one entry, money-formatted for a cost metric, and
+ * the legend for what running requests have reserved (empty when none).
+ */
+function useCaption(): (entry: UserQuotaEntry) => { caption: string; legend: string | undefined } {
   const exact = useExactMoney();
-  return (entry) =>
-    entry.current_value === null
-      ? ""
-      : entry.metric === "cost"
-        ? m["admin_quotas.consumption.caption"]({
-            used: formatMoney(entry.current_value, "EUR", { exact }),
-            limit: formatMoney(entry.limit_value, "EUR", { exact }),
-          })
-        : m["admin_quotas.consumption.caption"]({
-            used: formatNumber(Number(entry.current_value)),
-            limit: formatNumber(Number(entry.limit_value)),
-          });
+  return (entry) => {
+    if (entry.current_value === null) return { caption: "", legend: undefined };
+    const figures = spentAndReserved(entry.current_value, entry.reserved);
+    const cost = entry.metric === "cost";
+    const show = (amount: string) =>
+      cost ? formatMoney(amount, "EUR", { exact }) : formatNumber(Number(amount));
+    return {
+      caption: m["admin_quotas.consumption.caption"]({
+        used: show(figures.spentText),
+        limit: show(entry.limit_value),
+      }),
+      legend:
+        figures.reserved > 0
+          ? m["quota.reserved_legend"]({ amount: show(figures.reservedText) })
+          : undefined,
+    };
+  };
 }
 
 function UsageMeter({ entry }: { entry: UserQuotaEntry }) {
@@ -52,12 +61,16 @@ function UsageMeter({ entry }: { entry: UserQuotaEntry }) {
   if (entry.current_value === null) {
     return <Badge tone="warn">{m["quota_usage.unavailable"]()}</Badge>;
   }
+  const figures = spentAndReserved(entry.current_value, entry.reserved);
+  const words = caption(entry);
   return (
     <Meter
-      value={Number(entry.current_value)}
+      value={figures.spent}
+      reserved={figures.reserved}
+      reservedLabel={words.legend}
       limit={Number(entry.limit_value)}
       label={m["quota_usage.meter.label"]({ name: entry.rule_name })}
-      caption={caption(entry)}
+      caption={words.caption}
     />
   );
 }

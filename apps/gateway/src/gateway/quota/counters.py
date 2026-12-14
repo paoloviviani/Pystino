@@ -454,6 +454,36 @@ class ValkeyCounterStore:
         await pipe.execute()
 
 
+def _row_in_scope(
+    scope: ScopeRef,
+    user_id: uuid.UUID | None,
+    group_id: uuid.UUID | None,
+    api_key_id: uuid.UUID | None,
+    model_id: uuid.UUID | None,
+    provider_id: uuid.UUID | None,
+) -> bool:
+    """Whether a ledger row is counted by *scope*: ``_scoped`` for one row in memory."""
+    match scope.scope:
+        case LimitScope.GROUP:
+            if group_id != scope.scope_id:
+                return False
+            if scope.member_id is not None and user_id != scope.member_id:
+                return False
+        case LimitScope.USER:
+            if user_id != scope.scope_id:
+                return False
+        case LimitScope.API_KEY:
+            if api_key_id != scope.scope_id:
+                return False
+        case LimitScope.GLOBAL:
+            pass
+    if scope.model_id is not None:
+        return model_id == scope.model_id
+    if scope.provider_id is not None:
+        return provider_id == scope.provider_id
+    return True
+
+
 _IN_CHUNK = 500
 
 
@@ -744,6 +774,69 @@ class DatabaseCounterStore:
 
     async def ttls(self, queries: Sequence[WindowQuery], *, now: float) -> list[int | None]:
         return [None for _ in queries]
+
+    async def reserved(self, queries: Sequence[WindowQuery], *, now: float) -> list[int]:
+        """Per window, what running requests have reserved, in storage units.
+
+        The counter holds each running request's reservation and the ledger
+        total excludes its ``in_progress`` row, so this is exactly the part of
+        ``counter - ledger`` that is not drift: summed from what admission
+        recorded on those rows (:attr:`UsageRecord.reserved_tokens` and the
+        other reserved columns) rather than inferred from the difference, which
+        would hide real drift inside it. A request counts one against a
+        ``requests`` window. A row from before the columns existed reserved an
+        unknown amount: it adds its request and nothing else.
+
+        Matching is done here, in Python, over the ``in_progress`` rows: those
+        are few (a request is in that state for seconds; the sweep removes the
+        stuck ones), and one read serves every window asked about, where one
+        grouped query per window would cost a page of users a query each.
+        """
+        if not queries:
+            return []
+        since = min(self._bounds(query, now)[0] for query in queries)
+        async with self._session_factory() as session:
+            rows = (
+                await session.execute(
+                    select(
+                        UsageRecord.created_at,
+                        UsageRecord.user_id,
+                        UsageRecord.group_id,
+                        UsageRecord.api_key_id,
+                        UsageRecord.model_id,
+                        UsageRecord.provider_id,
+                        UsageRecord.reserved_tokens,
+                        UsageRecord.reserved_cost,
+                        UsageRecord.reserved_own_searches,
+                    ).where(
+                        UsageRecord.status == UsageStatus.IN_PROGRESS,
+                        UsageRecord.created_at >= since,
+                        UsageRecord.byok.is_(False),
+                    )
+                )
+            ).all()
+        if not rows:
+            return [0] * len(queries)
+        totals: list[int] = []
+        for query in queries:
+            lower, upper = self._bounds(query, now)
+            total = 0
+            for created, user, group, key, model, provider, tokens, cost, searches in rows:
+                if created < lower or (upper is not None and created >= upper):
+                    continue
+                if not _row_in_scope(query.scope, user, group, key, model, provider):
+                    continue
+                match query.metric:
+                    case LimitMetric.REQUESTS:
+                        total += 1
+                    case LimitMetric.TOKENS:
+                        total += int(tokens or 0)
+                    case LimitMetric.COST:
+                        total += to_units(LimitMetric.COST, Decimal(str(cost or 0)), round_up=True)
+                    case LimitMetric.OWN_SEARCH_REQUESTS:
+                        total += int(searches or 0)
+            totals.append(total)
+        return totals
 
     async def stale_in_progress(
         self, queries: Sequence[WindowQuery], *, now: float, older_than_seconds: int
