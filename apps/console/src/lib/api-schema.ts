@@ -5698,7 +5698,7 @@ export interface components {
          *     not to this enum, which is already exhaustive.
          * @enum {string}
          */
-        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
+        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "quota.reconcile.auto" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
         /**
          * IdentityEventActor
          * @description Who caused an `identity_events` row (ADR 0093 §3.1).

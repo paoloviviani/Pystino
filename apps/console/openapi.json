@@ -4414,6 +4414,7 @@
           "chat.erasure_done",
           "chat.erasure_retrying",
           "quota.reconcile",
+          "quota.reconcile.auto",
           "group.import",
           "group.dismiss",
           "group.restore",
