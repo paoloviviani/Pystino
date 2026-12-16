@@ -209,6 +209,35 @@ class TestStandaloneWithoutChat:
         assert me["capabilities"]["code_agents"] is None
         assert me["capabilities"]["local_connectors"] is None
 
+    async def test_users_api_reports_chat_flags_only_with_a_chat(
+        self, app: object, client: httpx.AsyncClient, admin_session: dict[str, str]
+    ) -> None:
+        """The users listing and every single-user response match `/api/me`:
+        the two chat flags are null without a chat, reported with one (#20)."""
+        on = (await client.get("/api/admin/users", headers=admin_session)).json()["items"]
+        assert on
+        assert all(u["code_agents_allowed"] is not None for u in on)
+        assert all(u["local_connectors_allowed"] is not None for u in on)
+
+        self._standalone(app)
+        listing = (await client.get("/api/admin/users", headers=admin_session)).json()["items"]
+        assert listing
+        for user in listing:
+            assert user["code_agents_allowed"] is None
+            assert user["local_connectors_allowed"] is None
+            # Flags that need no chat are still reported.
+            assert user["api_keys_allowed"] is not None
+            assert user["byok_allowed"] is not None
+            assert user["console_allowed"] is not None
+        one = await client.patch(
+            f"/api/admin/users/{listing[0]['id']}",
+            json={"display_name": "Renamed"},
+            headers=admin_session,
+        )
+        assert one.status_code == 200, one.text
+        assert one.json()["code_agents_allowed"] is None
+        assert one.json()["local_connectors_allowed"] is None
+
 
 def test_chat_enabled_defaults_false() -> None:
     from gateway.config import ChatSettings
