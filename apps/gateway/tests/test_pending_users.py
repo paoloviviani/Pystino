@@ -197,7 +197,7 @@ class TestInvite:
         async def _fail(*args: Any, **kwargs: Any) -> None:
             raise MailDeliveryError("relay refused")
 
-        monkeypatch.setattr("gateway.routers.admin.send_mail_async", _fail)
+        monkeypatch.setattr("gateway.routers.admin_users.send_mail_async", _fail)
         # Mail configured, so the usable check passes and the send itself fails.
         app.state.settings.smtp.enabled = True
         app.state.settings.smtp.host = "127.0.0.1"

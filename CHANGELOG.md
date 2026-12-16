@@ -4,6 +4,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Internal: the admin routes are split by section (gateway).** `routers/admin.py` is now an assembler over one module per section (providers, models, groups, quotas, users, identity, reports, redaction) plus shared helpers. Same paths, methods, responses and OpenAPI document: no change for operators.
 - **Users API: no chat flags without a chat (gateway).** With `GATEWAY_CHAT__ENABLED` false, the users listing and the single-user responses report `code_agents_allowed` and `local_connectors_allowed` as null, as `/v1/me` and the console already did. With a chat nothing changes. The fields were already nullable, so the console's types are unchanged.
 
 ## v0.39.0 — 2026-12-15

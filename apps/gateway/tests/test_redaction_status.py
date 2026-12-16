@@ -17,7 +17,7 @@ import httpx
 import pytest
 from conftest import Seeded
 from gateway.config import RedactionSettings, Settings
-from gateway.routers.admin import (
+from gateway.routers.admin_redaction import (
     _effective_detector_entities,
     _redaction_warnings,
     _sanitised_endpoint,

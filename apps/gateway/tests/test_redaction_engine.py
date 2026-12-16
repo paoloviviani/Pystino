@@ -23,7 +23,7 @@ from gateway.config import RedactionSettings
 from gateway.models import RedactionConfig
 from gateway.redaction.registry import EngineInfo
 from gateway.redaction.resolver import RedactionResolver, current_engine
-from gateway.routers.admin import _engine_options, _engine_redacts
+from gateway.routers.admin_redaction import _engine_options, _engine_redacts
 from gateway.schemas import RedactionServiceHealth
 from pydantic import SecretStr
 from sqlalchemy import select

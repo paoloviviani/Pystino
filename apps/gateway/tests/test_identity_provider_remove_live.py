@@ -23,7 +23,8 @@ import pytest
 from gateway.config import Settings
 from gateway.db import create_engine, create_session_factory
 from gateway.models import Base, IdentityProvider, User
-from gateway.routers.admin import ConflictError, remove_identity_provider
+from gateway.routers.admin_common import ConflictError
+from gateway.routers.admin_identity import remove_identity_provider
 from sqlalchemy import select
 
 TEST_POSTGRES_URL = os.environ.get("TEST_POSTGRES_URL")
