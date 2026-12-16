@@ -364,7 +364,7 @@ class TestImport:
 
     async def test_an_image_model_can_be_priced_per_image_by_hand(self) -> None:
         from gateway.config import Settings
-        from gateway.routers.admin import _manual_catalogue_price
+        from gateway.routers.admin_models import _manual_catalogue_price
         from gateway.schemas import ManualImportPrice
 
         price, reason = await _manual_catalogue_price(

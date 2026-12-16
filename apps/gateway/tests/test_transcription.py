@@ -853,7 +853,7 @@ class TestCatalogueMapping:
 class TestManualPriceAndAdmin:
     async def test_a_transcription_model_needs_a_per_minute_rate_by_hand(self) -> None:
         from gateway.config import Settings
-        from gateway.routers.admin import _manual_catalogue_price
+        from gateway.routers.admin_models import _manual_catalogue_price
         from gateway.schemas import ManualImportPrice
 
         settings = Settings()

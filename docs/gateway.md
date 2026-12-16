@@ -711,8 +711,8 @@ executed, not linked.
 | Concurrent requests must not each pass the same under-limit check | `quota/engine.py:check_and_reserve` |
 | Money must never touch a float, including inside the counter store | `types.py`, `quota/counters.py` |
 | A wiped counter cache reports zero spend, not an error, so every group gets a fresh budget | `quota/engine.py:rebuild_if_cache_is_cold` |
-| Editing a price would rewrite what past requests cost, so prices are append-only | `routers/admin.py:create_price` |
-| Deleting a model must not lose the spend recorded against it: `usage_records.model_id` is `ON DELETE SET NULL` and every row keeps `model_name` | `routers/admin.py:delete_model` |
+| Editing a price would rewrite what past requests cost, so prices are append-only | `routers/admin_models.py:create_price` |
+| Deleting a model must not lose the spend recorded against it: `usage_records.model_id` is `ON DELETE SET NULL` and every row keeps `model_name` | `routers/admin_models.py:delete_model` |
 
 ## Layout
 
