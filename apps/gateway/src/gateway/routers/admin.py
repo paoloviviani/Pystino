@@ -3868,6 +3868,7 @@ async def list_group_members(
     group_id: uuid.UUID,
     admin: AdminUserDep,
     session: SessionDep,
+    settings: SettingsDep,
     page: PageDep,
     q: str = "",
 ) -> Page[UserAdminResponse]:
@@ -3888,7 +3889,12 @@ async def list_group_members(
         )
     total = await count_of(session, stmt)
     users = (await session.execute(page.apply(stmt))).scalars().all()
-    return page.page(await _user_responses(session, list(users), membership_in=group_id), total)
+    return page.page(
+        await _user_responses(
+            session, list(users), membership_in=group_id, chat_enabled=settings.chat.enabled
+        ),
+        total,
+    )
 
 
 @router.post(
@@ -4753,6 +4759,7 @@ async def _user_responses(
     users: Sequence[User],
     *,
     membership_in: uuid.UUID | None = None,
+    chat_enabled: bool,
 ) -> list[UserAdminResponse]:
     """Decorate user rows with the counts and names the console shows.
 
@@ -4842,6 +4849,9 @@ async def _user_responses(
     capabilities_by_id: dict[uuid.UUID, Capabilities] = {
         user.id: effective_capabilities(user) for user in users
     }
+    # Code agents and local connectors are chat concepts: without a chat
+    # (`GATEWAY_CHAT__ENABLED` false) they are reported as null, as `/v1/me`
+    # and the console already do (`reported_flags`).
 
     return [
         UserAdminResponse(
@@ -4864,7 +4874,7 @@ async def _user_responses(
             # listing did not ask (the group-members route), never "chat only".
             code_agents_allowed=(
                 capabilities_by_id[user.id].code_agents
-                if membership_in is None and user.id in capabilities_by_id
+                if chat_enabled and membership_in is None and user.id in capabilities_by_id
                 else None
             ),
             api_keys_allowed=(
@@ -4874,7 +4884,7 @@ async def _user_responses(
             ),
             local_connectors_allowed=(
                 capabilities_by_id[user.id].local_connectors
-                if membership_in is None and user.id in capabilities_by_id
+                if chat_enabled and membership_in is None and user.id in capabilities_by_id
                 else None
             ),
             byok_allowed=(
@@ -5075,7 +5085,7 @@ async def _create_bundled_user(
         raise
 
     await session.refresh(user, attribute_names=["memberships"])
-    response = (await _user_responses(session, [user]))[0]
+    response = (await _user_responses(session, [user], chat_enabled=settings.chat.enabled))[0]
     return BundledUserCreatedResponse(**response.model_dump(), password=password)
 
 
@@ -5194,7 +5204,7 @@ async def _invite_user(
             email_error = str(exc) or "delivery failed"
 
     await session.refresh(user, attribute_names=["memberships"])
-    response = (await _user_responses(session, [user]))[0]
+    response = (await _user_responses(session, [user], chat_enabled=settings.chat.enabled))[0]
     return InvitedUserResponse(
         user=response,
         sign_in_url=sign_in_url,
@@ -5379,7 +5389,7 @@ async def create_sign_in(
             users_file.delete(payload.login)
         raise
 
-    response = (await _user_responses(session, [user]))[0]
+    response = (await _user_responses(session, [user], chat_enabled=settings.chat.enabled))[0]
     return BundledUserCreatedResponse(**response.model_dump(), password=password)
 
 
@@ -5437,6 +5447,7 @@ async def reset_password(
 async def list_users(
     admin: AdminUserDep,
     session: SessionDep,
+    settings: SettingsDep,
     page: PageDep,
     q: str = "",
     is_active: bool | None = None,
@@ -5487,7 +5498,9 @@ async def list_users(
 
     total = await count_of(session, stmt)
     users = (await session.execute(page.apply(stmt))).scalars().all()
-    return page.page(await _user_responses(session, users), total)
+    return page.page(
+        await _user_responses(session, users, chat_enabled=settings.chat.enabled), total
+    )
 
 
 @router.get("/users/status-counts", response_model=UserStatusCounts)
@@ -5779,7 +5792,7 @@ async def update_user(
 
     # Not by re-reading the listing and picking a row out of it: the listing is
     # a page now, and the user just edited may not be on the page.
-    response = (await _user_responses(session, [user]))[0]
+    response = (await _user_responses(session, [user], chat_enabled=settings.chat.enabled))[0]
     if authelia_sync_error is not None:
         verb = "disabled" if fields["is_active"] is False else "enabled"
         response = response.model_copy(
