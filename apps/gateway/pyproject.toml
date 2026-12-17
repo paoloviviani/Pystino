@@ -45,6 +45,11 @@ dependencies = [
     # dependencies of its own (verified at source, 2.3.2).
     "tinytag>=2.3.2",
     "prometheus-client>=0.21",
+    # The client side of the live transcription WebSocket to an upstream
+    # (gateway/realtime/). BSD-3-Clause, no dependencies of its own. Already
+    # installed through uvicorn[standard]; declared because the gateway now
+    # imports it itself.
+    "websockets>=15",
 ]
 
 [project.scripts]

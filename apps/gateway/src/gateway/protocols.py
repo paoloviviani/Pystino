@@ -1069,6 +1069,7 @@ _READERS: dict[ApiSurface, SurfaceProtocol] = {
     ApiSurface.IMAGES: ImagesReader(),
     ApiSurface.OCR: OcrReader(),
     ApiSurface.TRANSCRIPTION: TranscriptionReader(),
+    ApiSurface.TRANSCRIPTION_REALTIME: TranscriptionReader(),
     ApiSurface.SEARCH: SearchReader(),
     ApiSurface.DECISIONS: DecisionsReader(),
     # The route normalises the reply's usage to the Chat Completions spelling

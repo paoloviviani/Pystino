@@ -160,6 +160,28 @@ class OpenAICompatibleUpstream:
             headers["x-request-id"] = request_id
         return headers
 
+    def websocket_target(
+        self, path: str, query: Mapping[str, str], *, request_id: str | None = None
+    ) -> tuple[str, dict[str, str]]:
+        """The ``ws(s)://`` URL of one of the provider's WebSocket routes and the
+        headers to open it with.
+
+        Same address, same credential presentation and same extra headers as
+        every HTTP call (``_headers``), so a socket cannot authenticate
+        differently from the route beside it. ``http`` becomes ``ws`` and
+        ``https`` becomes ``wss``; the JSON content negotiation headers are
+        dropped, which mean nothing on an upgrade.
+        """
+        base = self._settings.base_url
+        if base.startswith("https://"):
+            base = "wss://" + base[len("https://") :]
+        elif base.startswith("http://"):
+            base = "ws://" + base[len("http://") :]
+        headers = self._headers(request_id=request_id)
+        headers.pop("content-type", None)
+        headers.pop("accept", None)
+        return f"{base}{path}?{urlencode(query)}", headers
+
     async def post_json(
         self,
         path: str,
