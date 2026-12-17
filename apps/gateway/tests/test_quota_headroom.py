@@ -91,6 +91,7 @@ async def setup_prices(session: AsyncSession, seeded: Seeded) -> None:
     row.per_image = Decimal("0.04")
     row.per_page = Decimal("0.01")
     row.per_minute = Decimal("0.006")
+    row.per_search = Decimal("0.01")
     await session.commit()
     await add_backend(session, seeded)
     await price(session, "0.007")
@@ -220,4 +221,24 @@ async def test_a_chat_request_is_admitted_on_its_prompt_alone(
     await add_cap(session, seeded, limit=Decimal("1"), scope="group", window="rolling")
     # Headroom 0.1005: the 0.1 prompt fits, the 0.002 completion guess does not.
     outcome = await attempt(app, seeded, session_factory, kind, spent=Decimal("0.8995"))
+    assert isinstance(outcome, _metered.Metered)
+
+
+async def test_a_chat_request_with_a_search_tool_is_not_refused_for_searches_it_may_not_run(
+    app: object,
+    seeded: Seeded,
+    session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The search bound is a ceiling the model may stay under: not a minimum."""
+    await setup_prices(session, seeded)
+    await add_cap(session, seeded, limit=Decimal("0.05"), scope="group", window="rolling")
+    kind = Kind(
+        ApiSurface.CHAT_COMPLETIONS,
+        TokenCounts(prompt=100, completion=100, searches=5),
+        Decimal(0),
+        realistic=True,
+    )
+    # 5 searches would be EUR 0.05, the whole cap; the prompt is EUR 0.0001.
+    outcome = await attempt(app, seeded, session_factory, kind, spent=Decimal(0))
     assert isinstance(outcome, _metered.Metered)

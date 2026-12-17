@@ -932,12 +932,13 @@ async def _admit(
     """
     model = resolved.model
     # What the request costs before the model says a word. Only a chat-shaped
-    # request has a part of its estimate that is a prediction (the completion);
-    # every other kind reserves exactly what it will be charged, so its minimum
-    # is its whole estimate (left None).
+    # request has parts of its estimate that are predictions (the completion and
+    # the searches the model may choose to run); every other kind reserves
+    # exactly what it will be charged, so its minimum is its whole estimate
+    # (left None).
     prompt_only: TokenCounts | None = None
     if realistic_completion and worst_case.completion > 0:
-        prompt_only = replace(worst_case, completion=0, reasoning=0)
+        prompt_only = replace(worst_case, completion=0, reasoning=0, searches=0)
         typical = await quota.typical_completion(
             session, model.id, default=settings.quota.default_max_output_tokens
         )
@@ -970,7 +971,9 @@ async def _admit(
         )
         minimum = QuotaAmounts(
             tokens=Decimal(prompt_only.total),
-            cost=minimum_cost.total + search_cost,
+            # No search cost: in a chat-shaped request a search is something the
+            # model may do (a cap on how many), not something it must.
+            cost=minimum_cost.total,
             own_search_requests=Decimal(worst_case_own_searches),
         )
 

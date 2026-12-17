@@ -745,13 +745,15 @@ new setting. The settle is unchanged: the real cost replaces the reservation.
 
 **The bound.** A request is refused when the counter (spent plus reserved) has
 *reached* the cap, **or, for a cost cap, when the headroom left is smaller than
-the least the request can cost**: its prompt (or estimated input), and at least the
-per-request price of a search, an OCR page, an image or an audio minute. A cap
-with EUR 0.001 left therefore refuses a EUR 0.007 search instead of admitting
-it. Only the completion of a chat-shaped request is a guess and so only that
-part is left out of the minimum. Caps on tokens, requests and own searches keep
-refusing only at the limit (ADR 0009); the check is for every cost rule scope (group,
-per member, per user) and window kind (rolling or calendar). What changes is that a reservation can now be smaller than the
+the least the request can cost**: its prompt (or estimated input), and at least
+the per-request price of a search, an OCR page, an image or an audio minute. A
+cap with EUR 0.001 left therefore refuses a EUR 0.007 search instead of
+admitting it. Only the completion of a chat-shaped request and the searches its
+model may choose to run are guesses, so only those are left out of the minimum.
+Caps on tokens, requests and own searches keep refusing only at the limit
+(ADR 0009). The cost check applies to every rule scope (group, per member, per
+user) and window kind (rolling or calendar). What changes with realistic
+reservations is that a reservation can now be smaller than the
 request's real cost, which was impossible while it was the worst case. The cap
 can therefore be passed by at most: the last admitted request's own real usage
 (as always), plus, for every other request of that window still running at that
