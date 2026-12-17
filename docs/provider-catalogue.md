@@ -310,8 +310,9 @@ allowed the models you want; no console access needed).
   default effort. They become the model's own on import, so a model that takes
   images and calls tools arrives that way, and the chat does not refuse tools
   for it. The list is public and carries **no prices** (by design: brochure
-  fields only), so each model imports with the price *you* set, typed on the row
-  like any provider that publishes none.
+  fields only), so a model imports **without a price**: its cost comes from the
+  other gateway (below). A price you type on the row anyway is kept, as the
+  fallback.
 - **Any OpenAI-compatible upstream.** The modalities, features, kind and limits
   of a model are read from the listing whether or not it has a price: a model
   imported with a hand-typed price used to arrive with no features at all. A
@@ -331,15 +332,37 @@ allowed the models you want; no console access needed).
   reasoning, images in and out, embeddings, reranking, OCR, search,
   transcription and both Decisions forms, each on the route the other gateway
   serves it on.
-- **Accounting on both hops.** Each gateway records every call, against its own
-  user and group. The other gateway records it against the key you hold on it
-  and applies its own quotas there; yours records it against the caller and bills
-  from your configured prices. The other gateway reports no cost on its
-  responses (unlike Melious or OpenRouter), so *provider reported* billing is not
-  offered and the price you set is the charge. Your usage figure and the other
-  gateway's will agree on tokens, and differ in money by design. A quota refusal
-  on the other gateway arrives as that provider's error and is shown to the
-  caller as such.
+- **Accounting on both hops, and whose cost it is.** Each gateway records every
+  call, against its own user and group, and applies its own quotas. The other
+  gateway is authoritative for cost: every response to an authenticated caller
+  carries what it charged for the request, computed from its own prices and
+  matching its ledger row, as `usage.cost` (a number) and `usage.cost_currency`
+  (an ISO code); on a stream it rides the final usage chunk (see *API
+  reference*, "The charge on a response"). Yours bills each request from that
+  figure: the provider's billing is *provider reported* (the default for a new
+  provider of this type) and a row shows the cost source as the provider's, with
+  the other gateway's figure kept beside it. Your usage figure and the other
+  gateway's therefore agree in tokens and in money. The other gateway reports
+  only its own charge to you: never what its providers charge it, its margins or
+  other models' prices, and yours never looks past it.
+  - **A typed price is the fallback, not the rule.** If you type a price on a
+    model, it is used only for a request whose response reports no cost (a route
+    or a reply form that carries none, a refusal, an upstream that is not a
+    current Pystino). Whenever a cost is reported, it wins, whatever the price
+    says. Both figures are always recorded, so the difference is visible in the
+    reports. An import needs no price, and the Models screen does not flag such a
+    model as needing one; without any price, cost ceilings cannot reserve ahead
+    of a request.
+  - **Another currency is converted** at the day's rate, like any provider-
+    reported cost: the row shows your billing currency in `cost`, and the other
+    gateway's own figure and currency in `upstream_cost` and
+    `upstream_cost_currency` (with `cost_native`, `cost_currency` and
+    `cost_fx_rate` carrying the conversion). With no rate available the request
+    is billed from your price if it has one, and says so as a fallback.
+  - **A provider seeded from `GATEWAY_UPSTREAM__*`** names no plugin, so it keeps
+    reading no cost and billing from your prices until its type is set to
+    Pystino in the console. A quota refusal on the other gateway arrives as that
+    provider's error and is shown to the caller as such.
 - **Privacy rules on both hops.** Yours run first: the other gateway receives the
   text as your rules left it (redacted, anonymised, or the request refused
   before anything leaves), and applies its own rules to that, on its own
@@ -348,9 +371,9 @@ allowed the models you want; no console access needed).
   own refusal. A residency rule sees the provider's region as unknown (the other
   gateway's providers decide where a request runs), unless you set one in a
   catalogue override.
-- **What does not pass through.** The other gateway's usage and cost are not
-  readable from its responses, so there is no pass-through billing and no
-  per-request cost cross-check. Another gateway's aliases appear as ordinary
+- **What does not pass through.** Cost on the routes and reply forms that carry
+  no usage object (a streamed Responses or Messages reply, a transcription in
+  text form, the vendor passthrough search route). Another gateway's aliases appear as ordinary
   models. Your `x-bill-to` and tag headers are yours: they are not forwarded.
 
 ## Melious

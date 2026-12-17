@@ -173,6 +173,7 @@ async def create_rerank(
             raise await metered.upstream_unreachable(
                 exc, message=f"The provider returned an unusable rerank reply: {exc}."
             ) from exc
+        await metered.report_charge(body_out)
         return JSONResponse(
             status_code=response.status_code,
             content=body_out,

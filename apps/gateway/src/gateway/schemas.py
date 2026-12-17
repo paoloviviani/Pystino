@@ -1383,6 +1383,8 @@ class ProviderPluginResponse(ResponseModel):
     #: only where the plugin asserts its reported figure is the real charge, so
     #: the UI cannot offer a configuration the API would refuse.
     billing_modes: list[str]
+    #: What a new provider of this type starts on.
+    default_billing_mode: str = "own_prices"
     #: The counterparty's public endpoint, when its plugin knows one — the
     #: console pre-fills it, and a create that omits the URL gets it here too.
     #: Null for a type whose endpoints vary.

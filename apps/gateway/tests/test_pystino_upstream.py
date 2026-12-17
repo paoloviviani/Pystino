@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import pytest
 from conftest import Seeded
-from gateway.models import ModelDef, ModelKind, Provider
+from gateway.models import BillingMode, ModelDef, ModelKind, Provider
 from gateway.plugins import registry as plugin_registry
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -175,6 +175,108 @@ class TestPystinoPlugin:
         ).scalar_one()
         assert model.max_input_tokens == 150000
         assert model.supported_features == ["reasoning", "tool_images", "tools"]
+
+
+class TestNoPriceIsNeededWhenTheOtherGatewayReportsItsCharge:
+    """ADR 0145 amendment: the upstream's reported cost is the cost, a price is a fallback."""
+
+    async def _as_pystino(
+        self, session: AsyncSession, seeded: Seeded, *, billing: str = "provider_reported"
+    ) -> None:
+        provider = await session.get(Provider, seeded.provider.id)
+        assert provider is not None
+        provider.plugin = "pystino"
+        provider.billing_mode = BillingMode(billing)
+        await session.commit()
+
+    async def test_discovery_offers_the_rows_without_asking_for_a_price(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        pystino_listing: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        await self._as_pystino(session, seeded)
+        as_user(app, await make_admin(session_factory, seeded))
+        body = (
+            await client.get("/api/admin/models/discover?provider_id=" + str(seeded.provider.id))
+        ).json()
+        rows = {row["upstream_model"]: row for row in body["available"]}
+        assert rows["chat-multimodal"]["blocked_reason"] is None
+        assert rows["chat-multimodal"]["price_source"] == "reported"
+
+    async def test_a_model_imports_without_a_price_and_is_not_flagged_as_needing_one(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        pystino_listing: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        await self._as_pystino(session, seeded)
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={"models": [{"upstream_model": "chat-multimodal"}, {"upstream_model": "nope"}]},
+        )
+        assert response.status_code == 201, response.text
+        done, refused = response.json()["results"]
+        assert (done["imported"], done["priced"], done["price_source"]) == (True, False, "reported")
+        assert refused["imported"] is False  # an id the listing does not name is still refused
+        model = (
+            await session.execute(
+                select(ModelDef).where(ModelDef.upstream_model == "chat-multimodal")
+            )
+        ).scalar_one()
+        await session.refresh(model, attribute_names=["prices"])
+        assert model.prices == []
+        assert model.supported_features == ["reasoning", "tool_images", "tools"]
+        listed = (
+            await client.get("/api/admin/models?provider_id=" + str(seeded.provider.id))
+        ).json()
+        assert listed["counts"]["chat"]["needs_price"] == 0
+
+    async def test_a_typed_price_still_imports_as_the_fallback(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        pystino_listing: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        await self._as_pystino(session, seeded)
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={
+                "models": [
+                    {
+                        "upstream_model": "chat-multimodal",
+                        "manual_price": {"input_per_mtok": "1", "output_per_mtok": "2"},
+                    }
+                ]
+            },
+        )
+        assert response.json()["results"][0]["priced"] is True
+
+    async def test_another_provider_still_needs_a_price(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        pystino_listing: None,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={"models": [{"upstream_model": "chat-multimodal"}]},
+        )
+        assert response.json()["results"][0]["imported"] is False
 
 
 class TestResyncAfterTheUpstreamChanges:

@@ -372,6 +372,7 @@ async def _serve(
 
     background = metered.completed_after_response(upstream_status=response.status_code)
     if response.payload is not None:
+        await metered.report_charge(response.payload)
         return JSONResponse(
             status_code=response.status_code, content=response.payload, background=background
         )

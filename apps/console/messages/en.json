@@ -3749,5 +3749,17 @@
         "*": "{count} selected"
       }
     }
-  ]
+  ],
+  "admin_models.discover.cost_from_upstream": "No price needed: the cost comes from the other gateway. A price you type is only used when it reports none.",
+  "admin_models.discover.result_imported_reported": [
+    {
+      "declarations": [
+        "input name"
+      ],
+      "match": {
+        "*": "{name} imported — its cost comes from the other gateway"
+      }
+    }
+  ],
+  "admin_providers.field.billing_reported_upstream": "The other gateway reports what it charged, and that is billed. A price you type on a model is only used when a response reports none; without one, a cost ceiling cannot reserve ahead of the request."
 }

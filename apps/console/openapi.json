@@ -10146,6 +10146,11 @@
             ],
             "title": "Default Base Url"
           },
+          "default_billing_mode": {
+            "default": "own_prices",
+            "title": "Default Billing Mode",
+            "type": "string"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -10203,6 +10208,7 @@
           "kind",
           "protocol",
           "billing_modes",
+          "default_billing_mode",
           "default_base_url",
           "base_url_options",
           "requires_api_key",

@@ -7798,6 +7798,11 @@ export interface components {
             billing_modes: string[];
             /** Default Base Url */
             default_base_url: string | null;
+            /**
+             * Default Billing Mode
+             * @default own_prices
+             */
+            default_billing_mode: string;
             /** Description */
             description: string;
             /** Is Default */

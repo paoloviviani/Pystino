@@ -729,6 +729,7 @@ async def extract_document(
             return blocked
         # Our name for the caller, the extractor's own in the ledger.
         extracted["model"] = resolved.requested_name
+        await metered.report_charge(extracted, usage_key="usage_info")
         return JSONResponse(
             status_code=200,
             content=extracted,
@@ -777,6 +778,7 @@ async def extract_document(
     # name is in the ledger.
     if body_out.get("model") is not None:
         body_out["model"] = resolved.requested_name
+    await metered.report_charge(body_out, usage_key="usage_info")
     return JSONResponse(
         status_code=response.status_code,
         content=body_out,

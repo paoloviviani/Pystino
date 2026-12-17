@@ -640,6 +640,20 @@ async def estimate_cost(
     return breakdown
 
 
+#: A counterparty's own cost figures, removed from a response before this
+#: gateway puts its charge on it (see `Metered.report_charge`).
+_PROVIDER_COST_KEYS = ("cost", "cost_details", "cost_currency", "credits")
+
+
+def scrub_provider_cost(body: dict[str, Any], *, usage_key: str = "usage") -> None:
+    """Remove what the counterparty says it charged from a response body."""
+    body.pop("billing_cost", None)
+    usage = body.get(usage_key)
+    if isinstance(usage, dict):
+        for key in _PROVIDER_COST_KEYS:
+            usage.pop(key, None)
+
+
 @dataclass(slots=True)
 class Metered:
     """One request's reservation and its usage row, held together.
@@ -683,6 +697,31 @@ class Metered:
                 if name not in allowed:
                     payload.pop(name, None)
         return plugin.prepare_payload(payload, surface=surface)
+
+    async def report_charge(self, body: dict[str, Any], *, usage_key: str = "usage") -> None:
+        """Put this gateway's charge for the request on the response body.
+
+        ``usage.cost`` (a number) and ``usage.cost_currency`` (ISO code): what
+        this request costs the caller, in the billing currency, the figure the
+        ledger row will hold. A downstream Pystino bills from it (ADR 0145
+        amendment). Whatever cost the *counterparty* put in the body is removed
+        first, always: it is the upstream's own cost and is never the caller's
+        business. Nothing is added for a request that is not billed to the
+        caller or has no price; never raises.
+        """
+        scrub_provider_cost(body, usage_key=usage_key)
+        try:
+            quoted = await self.accounting.quote()
+        except Exception:
+            logger.warning("could not quote the charge for the response", exc_info=True)
+            return
+        if quoted is None:
+            return
+        usage = body.get(usage_key)
+        if not isinstance(usage, dict):
+            usage = {}
+            body[usage_key] = usage
+        usage["cost"], usage["cost_currency"] = float(quoted[0]), quoted[1]
 
     async def upstream_unreachable(
         self, exc: Exception, *, message: str | None = None

@@ -204,6 +204,34 @@ def redaction_summary_stage(summary: dict[str, Any]) -> StreamStage:
     return stage
 
 
+def charge_stage(
+    metered: _metered.Metered,
+) -> StreamStage:
+    """Report this gateway's charge on every usage frame the client is shown.
+
+    The same figure as the non-streaming body (``usage.cost`` and
+    ``usage.cost_currency``, see ``Metered.report_charge``), computed from the
+    usage the recorder has just observed. Placed after the usage-visibility
+    stage so that a client that was not shown usage is not shown a cost either.
+    The counterparty's own cost is removed from every frame.
+    """
+
+    async def stage(events: AsyncIterator[SSEEvent]) -> AsyncIterator[SSEEvent]:
+        async for event in events:
+            if not event.is_done() and not event.is_comment_only():
+                payload = event.json()
+                if isinstance(payload, dict):
+                    if isinstance(payload.get("usage"), dict):
+                        await metered.report_charge(payload)
+                        event.replace_json(payload)
+                    elif "billing_cost" in payload:
+                        _metered.scrub_provider_cost(payload)
+                        event.replace_json(payload)
+            yield event
+
+    return stage
+
+
 def build_upstream_payload(
     body: ChatCompletionRequest,
     *,
@@ -478,6 +506,7 @@ async def _buffered_response(
     if summary is not None:
         body_payload[_metered.REDACTION_SUMMARY_FIELD] = summary
 
+    await metered.report_charge(body_payload)
     # Finalised after the answer is sent, not before it (ADR 0060).
     return JSONResponse(
         status_code=200,
@@ -551,6 +580,7 @@ async def _stream_response(
                 rename_model_stage(client_facing_name),
                 redactor.response_stage(outcome),
                 usage_visibility_stage(body.client_wants_usage()),
+                charge_stage(metered),
                 *([redaction_summary_stage(summary)] if summary is not None else []),
             )
             async for event in pipeline:

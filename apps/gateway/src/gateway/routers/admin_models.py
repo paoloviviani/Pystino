@@ -55,6 +55,7 @@ from gateway.errors import (
 from gateway.fx import FXService
 from gateway.model_status import ModelStatus, model_status
 from gateway.models import (
+    BillingMode,
     Group,
     GroupModelAccess,
     LimitRule,
@@ -209,6 +210,7 @@ async def list_models(
                     is_active=model.is_active,
                     provider_is_active=model.provider.is_active,
                     self_hosted=hosted,
+                    cost_reported=_cost_is_reported(model.provider),
                 ),
                 hosted,
             )
@@ -953,6 +955,9 @@ async def discover_models(
     # unpriced kind still says so and stays refused — an unpriced chat model
     # serves happily and records a cost of zero, which is a quiet way to give
     # away money.
+    prices_optional = bool(
+        getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
+    )
     for upstream_id in sorted(set(unpriced) - ANONYMOUS_UNPARSABLE):
         if upstream_id in our_upstream_ids or upstream_id in by_upstream:
             continue
@@ -980,7 +985,7 @@ async def discover_models(
                 ),
                 max_input_tokens=(extras.get(upstream_id) or {}).get("max_input_tokens"),
                 blocked_reason=None
-                if kind == ModelKind.SEARCH
+                if kind == ModelKind.SEARCH or prices_optional
                 # The console offers a price field on the row itself, so the
                 # reason must not send anyone round to the fill checkbox or
                 # the add-model form as if they were the only ways in — the
@@ -993,7 +998,9 @@ async def discover_models(
                         "price: enter one to import it"
                     )
                 ),
-                price_source=None,
+                # "reported": no price is needed, the other gateway's charge is the
+                # cost (the console says so on the row).
+                price_source="reported" if prices_optional and kind != ModelKind.SEARCH else None,
             )
         )
 
@@ -1466,6 +1473,17 @@ _RATE_PHRASES: dict[str, str] = {
 }
 
 
+def _cost_is_reported(provider: Provider) -> bool:
+    """Whether this provider's models are billed from the cost it reports, with no price needed.
+
+    Pass-through billing on a type that says a price is optional for it (another
+    Pystino, whose reported charge is the cost): a typed price is the fallback.
+    """
+    return provider.billing_mode is BillingMode.PROVIDER_REPORTED and bool(
+        getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
+    )
+
+
 async def _manual_catalogue_price(
     manual: ManualImportPrice, kind: ModelKind, settings: Settings, fx: FXService | None
 ) -> tuple[CataloguePrice | None, str | None]:
@@ -1683,6 +1701,7 @@ async def import_models(
         # the same "unusable" the import refuses below — and a hand-typed one
         # may fill that gap.
         manual_used = False
+        reported_only = False
         manual_set_aside: str | None = None
         if price is not None and price.currency != "" and item.manual_price is not None:
             manual_set_aside = "the price entered by hand was not used: " + (
@@ -1693,6 +1712,25 @@ async def import_models(
                 else "the community file supplies one"
                 if from_community
                 else "the provider publishes one"
+            )
+
+        if (
+            item.manual_price is None
+            and price is None
+            and item.upstream_model in listed_unpriced
+            and getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
+            and kinds.get(item.upstream_model, ModelKind.CHAT) is not ModelKind.SEARCH
+        ):
+            # Another gateway that reports what it charged: the model needs no
+            # price here, its reported cost is the one billed. A candidate with
+            # the kind and nothing else, and no price row is written.
+            reported_only = True
+            price = CataloguePrice(
+                model_id=item.upstream_model,
+                input_per_mtok=Decimal(0),
+                output_per_mtok=Decimal(0),
+                currency=settings.billing_currency.upper(),
+                kind=kinds.get(item.upstream_model, ModelKind.CHAT),
             )
 
         if price is None or price.currency == "":
@@ -1860,31 +1898,32 @@ async def import_models(
             if manual_used
             else PriceSource.CATALOGUE
         )
-        imported_price = ModelPrice(
-            id=uuid.uuid4(),
-            model_id=model.id,
-            input_per_mtok=price.input_per_mtok,
-            output_per_mtok=price.output_per_mtok,
-            cache_read_per_mtok=price.cache_read_per_mtok,
-            cache_write_per_mtok=price.cache_write_per_mtok,
-            # An OCR model's whole price is here; the token rates are zero.
-            per_page=price.per_page,
-            per_minute=price.per_minute,
-            per_image=price.per_image,
-            per_extra_megapixel=price.per_extra_megapixel,
-            currency=price.currency,
-            effective_from=utcnow(),
-            source=source,
-        )
-        session.add(imported_price)
-        scope.audit(
-            session,
-            "price.create",
-            "price",
-            imported_price.id,
-            model.name,
-            after=price_view(imported_price),
-        )
+        if not reported_only:
+            imported_price = ModelPrice(
+                id=uuid.uuid4(),
+                model_id=model.id,
+                input_per_mtok=price.input_per_mtok,
+                output_per_mtok=price.output_per_mtok,
+                cache_read_per_mtok=price.cache_read_per_mtok,
+                cache_write_per_mtok=price.cache_write_per_mtok,
+                # An OCR model's whole price is here; the token rates are zero.
+                per_page=price.per_page,
+                per_minute=price.per_minute,
+                per_image=price.per_image,
+                per_extra_megapixel=price.per_extra_megapixel,
+                currency=price.currency,
+                effective_from=utcnow(),
+                source=source,
+            )
+            session.add(imported_price)
+            scope.audit(
+                session,
+                "price.create",
+                "price",
+                imported_price.id,
+                model.name,
+                after=price_view(imported_price),
+            )
         taken_names.add(name)
         taken_upstream.add((provider.id, item.upstream_model))
         results.append(
@@ -1892,9 +1931,13 @@ async def import_models(
                 upstream_model=item.upstream_model,
                 name=name,
                 imported=True,
-                priced=True,
+                priced=not reported_only,
                 reason=manual_set_aside,
-                price_source=(fill_source or ("manual" if manual_used else "provider")),
+                price_source=(
+                    "reported"
+                    if reported_only
+                    else (fill_source or ("manual" if manual_used else "provider"))
+                ),
                 warnings=list(found.warnings) if found is not None else [],
             )
         )

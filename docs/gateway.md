@@ -119,6 +119,34 @@ the gateway; set `GATEWAY_DOCS_ENABLED=true` on a development gateway to serve t
 (sign in at `/auth/login` first so the session cookie travels with the requests).
 The React console at `/console` is the human surface.
 
+### The charge on a response
+
+Every response to an authenticated caller carries what this gateway charged for
+that request, in the usage object, in the gateway's billing currency:
+
+```json
+"usage": {"prompt_tokens": 251, "completion_tokens": 40, "total_tokens": 291,
+          "cost": 0.000451, "cost_currency": "EUR"}
+```
+
+`cost` is a JSON number and `cost_currency` an ISO 4217 code. It is the figure on
+the request's ledger row, so the two always agree; another Pystino that uses this
+gateway as an upstream bills from it (see *Provider catalogue*, "Pystino as an
+upstream"). Where it appears: chat completions (the body, or the final usage
+chunk of a stream, only when the client asked for usage), embeddings, images,
+transcription (`json` and `verbose_json` replies), rerank, search, decisions and
+non-streaming Responses and Messages; on OCR it is in `usage_info`. Not on a
+streamed Responses or Messages reply, on a transcription in `text`, `srt` or
+`vtt` form, or on the vendor passthrough search route.
+
+It is the caller's own charge and nothing else. A request that is refused, has no
+price in force, or runs on the caller's own provider key reports no `cost`
+(absent is not zero; a priced free model reports `0`). Whatever cost the
+provider behind this gateway reported is removed from the reply (`usage.cost`,
+`usage.cost_details`, Melious's `billing_cost`), and no margin, provider price
+or other model's price is ever shown. An OpenAI-compatible client that ignores
+unknown usage fields needs no change.
+
 ## Two authentication schemes, on purpose
 
 `/v1` is for programs and uses revocable API keys that carry a billing group;

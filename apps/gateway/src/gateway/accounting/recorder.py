@@ -195,6 +195,23 @@ if TYPE_CHECKING:
     from gateway.fx import FXService
 
 
+@dataclass(frozen=True, slots=True)
+class _Charge:
+    """One request's cost, as `RequestAccounting._charge_for` worked it out."""
+
+    price: Any
+    breakdown: CostBreakdown
+    native_total: Decimal | None
+    native_currency: str | None
+    fx_rate_used: Decimal | None
+    reported: Any
+    computed: Decimal
+    charged: Decimal
+    charged_currency: str
+    cost_source: CostSource
+    search: SearchQuote
+
+
 class RequestAccounting:
     """Owns one usage row from creation to finalisation."""
 
@@ -274,6 +291,7 @@ class RequestAccounting:
         self._last_flush_at = self._started_at
         self._finalised = False
         self._last_actuals = QuotaAmounts()
+        self._charge_cache: tuple[TokenCounts, _Charge] | None = None
 
     @property
     def byok(self) -> bool:
@@ -425,10 +443,13 @@ class RequestAccounting:
                     # One terminal usage frame carrying complete totals; a
                     # provider that sends running totals is believed at its
                     # final word.
-                    self._upstream_usage = usage
+                    # A copy: the response body this came from is scrubbed of
+                    # the counterparty's cost before it is sent, and the ledger
+                    # still has to read it.
+                    self._upstream_usage = dict(usage)
 
             if isinstance(billing_cost := frame.get("billing_cost"), dict):
-                self._upstream_billing_cost = billing_cost
+                self._upstream_billing_cost = dict(billing_cost)
 
             if isinstance(timings := frame.get("timings"), dict):
                 cache_n = timings.get("cache_n")
@@ -785,34 +806,16 @@ class RequestAccounting:
         except Exception:
             logger.debug("could not record request metrics", exc_info=True)
 
-    async def finalise(
-        self,
-        *,
-        status: UsageStatus,
-        upstream_status: int | None = None,
-        error_code: str | None = None,
-        error_message: str | None = None,
-    ) -> QuotaAmounts:
-        """Write the final row and return the actuals for quota settlement.
+    async def _charge_for(self, counts: TokenCounts) -> _Charge:
+        """What this request costs, from the counts and the prices in force.
 
-        Idempotent: called from both the success path and the disconnect/error
-        handlers, and those can overlap.
+        One computation for both readers: the ledger row written at settle time
+        and the figure reported to the caller on the response (`quote`). Cached
+        per counts, so a stream's final frame and its settle agree to the digit
+        even when the FX rate moves between them.
         """
-        if self._finalised:
-            return self._last_actuals
-        self._finalised = True
-
-        if not self._settings.accounting.enabled:
-            # Before `resolve_counts` and the price arithmetic, not after: with
-            # no row to write and no reservation to settle — quotas cannot be
-            # on, the settings refuse that combination — every figure computed
-            # here would be discarded. This is the point of running unmetered.
-            self._last_actuals = QuotaAmounts(tokens=Decimal(0), cost=Decimal(0))
-            self._observe_metrics(status, None, None, None, None)
-            return self._last_actuals
-
-        counts, source = self.resolve_counts(failed=status in (UsageStatus.UPSTREAM_ERROR,))
-
+        if self._charge_cache is not None and self._charge_cache[0] == counts:
+            return self._charge_cache[1]
         price = None
         breakdown = CostBreakdown.zero(self._ctx.currency)
         native_total: Decimal | None = None
@@ -918,6 +921,13 @@ class RequestAccounting:
                 ):
                     charged = reported.amount * rate_for_reported
                     charged_currency = self._ctx.currency
+                    if native_total is None:
+                        # Nothing was priced here (the typed price is optional for
+                        # a counterparty that reports its charge): the reported
+                        # figure is the native one and the rate rides beside it.
+                        native_total = reported.amount
+                        native_currency = reported_native_currency
+                        fx_rate_used = rate_for_reported
                 cost_source = CostSource.PROVIDER_REPORTED
             else:
                 if reported is not None and reported.authoritative:
@@ -958,6 +968,76 @@ class RequestAccounting:
                     native_currency,
                     search.native_currency,
                 )
+
+        charge = _Charge(
+            price=price,
+            breakdown=breakdown,
+            native_total=native_total,
+            native_currency=native_currency,
+            fx_rate_used=fx_rate_used,
+            reported=reported,
+            computed=computed,
+            charged=charged,
+            charged_currency=charged_currency,
+            cost_source=cost_source,
+            search=search,
+        )
+        self._charge_cache = (counts, charge)
+        return charge
+
+    async def quote(self) -> tuple[Decimal, str] | None:
+        """What this gateway charges the caller for the request so far, or nothing.
+
+        ``(amount, currency)`` in the billing currency, exactly what the ledger
+        row will hold, for the response to report (ADR 0145 amendment). Nothing
+        for a request that is not billed to the caller (their own provider key,
+        an unmetered deployment) and for one with no price in force and no
+        provider-reported charge: "absent" must not read as a free request.
+        Only the caller's charge: never the provider's cost, never a margin.
+        """
+        if not self._settings.accounting.enabled or self._ctx.byok:
+            return None
+        counts, _ = self.resolve_counts()
+        charge = await self._charge_for(counts)
+        unpriced = charge.price is None and charge.search.price is None
+        if unpriced and charge.cost_source != CostSource.PROVIDER_REPORTED:
+            return None
+        return charge.charged, charge.charged_currency
+
+    async def finalise(
+        self,
+        *,
+        status: UsageStatus,
+        upstream_status: int | None = None,
+        error_code: str | None = None,
+        error_message: str | None = None,
+    ) -> QuotaAmounts:
+        """Write the final row and return the actuals for quota settlement.
+
+        Idempotent: called from both the success path and the disconnect/error
+        handlers, and those can overlap.
+        """
+        if self._finalised:
+            return self._last_actuals
+        self._finalised = True
+
+        if not self._settings.accounting.enabled:
+            # Before `resolve_counts` and the price arithmetic, not after: with
+            # no row to write and no reservation to settle — quotas cannot be
+            # on, the settings refuse that combination — every figure computed
+            # here would be discarded. This is the point of running unmetered.
+            self._last_actuals = QuotaAmounts(tokens=Decimal(0), cost=Decimal(0))
+            self._observe_metrics(status, None, None, None, None)
+            return self._last_actuals
+
+        counts, source = self.resolve_counts(failed=status in (UsageStatus.UPSTREAM_ERROR,))
+
+        charge = await self._charge_for(counts)
+        price, breakdown = charge.price, charge.breakdown
+        native_total, native_currency = charge.native_total, charge.native_currency
+        fx_rate_used, reported, computed = charge.fx_rate_used, charge.reported, charge.computed
+        charged, charged_currency = charge.charged, charge.charged_currency
+        cost_source, search = charge.cost_source, charge.search
 
         now = utcnow()
         latency_ms = int((now - self._started_at).total_seconds() * 1000)

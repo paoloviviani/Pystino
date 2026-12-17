@@ -166,6 +166,7 @@ async def create_embeddings(
         )
         if summary is not None:
             body_out[_metered.REDACTION_SUMMARY_FIELD] = summary
+        await metered.report_charge(body_out)
         # Finalised after the answer is sent, not before it (ADR 0060).
         return JSONResponse(
             status_code=response.status_code,

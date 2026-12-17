@@ -191,6 +191,7 @@ async def create_message(
                 block["text"] = (await redactor.restore_response(block["text"], outcome)).text
         restore_reasoning_and_arguments(out, outcome, surface=SURFACE)
 
+        await metered.report_charge(out)
         # Finalised after the answer is sent, not before it (ADR 0060).
         return JSONResponse(
             status_code=response.status_code,

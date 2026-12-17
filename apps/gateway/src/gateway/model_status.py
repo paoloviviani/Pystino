@@ -63,11 +63,14 @@ def model_status(
     is_active: bool,
     provider_is_active: bool,
     self_hosted: bool,
+    cost_reported: bool = False,
 ) -> ModelStatus:
     if not is_active:
         return "inactive"
     if not provider_is_active:
         return "provider_off"
-    if not has_rate_for_kind(kind, price, self_hosted=self_hosted):
+    # The provider's own charge is billed (pass-through billing on a type that
+    # reports it): a price is only the fallback, so no price is not "needs a price".
+    if not cost_reported and not has_rate_for_kind(kind, price, self_hosted=self_hosted):
         return "needs_price"
     return "active"

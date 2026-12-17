@@ -195,6 +195,7 @@ async def create_response(
             out["model"] = resolved.requested_name
         await _restore_body(out, redactor, outcome)
 
+        await metered.report_charge(out)
         return JSONResponse(
             status_code=response.status_code,
             content=out,

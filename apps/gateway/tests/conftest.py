@@ -614,7 +614,24 @@ async def seeded(session_factory: async_sessionmaker[AsyncSession], app: FastAPI
 
 # SSE/payload builders live in helpers.py so test modules can import them
 # directly; re-exported here purely for convenience.
-__all__ = ["UPSTREAM_BASE", "FakeUpstream", "Seeded"]
+__all__ = ["UPSTREAM_BASE", "FakeUpstream", "Seeded", "without_charge"]
+
+
+def without_charge(body: dict) -> dict:
+    """The body with the cost fields (`usage.cost`, `cost_currency`, `cost_details`) removed.
+
+    Every response now reports what this gateway charged (ADR 0145 amendment); a test
+    that compares a whole body against what the upstream sent compares what is not that.
+    """
+    out = dict(body)
+    for key in ("usage", "usage_info"):
+        if isinstance(out.get(key), dict):
+            out[key] = {
+                k: v
+                for k, v in out[key].items()
+                if k not in ("cost", "cost_currency", "cost_details")
+            }
+    return out
 
 
 # -- test-only provider plugins ----------------------------------------------

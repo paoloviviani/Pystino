@@ -160,6 +160,10 @@ def describe() -> list[dict[str, object]]:
                 # The provider's type: the API protocol it speaks.
                 "protocol": protocol_of(plugin),
                 "billing_modes": modes,
+                # What a new provider of this type starts on (the operator may
+                # change it): a plugin whose counterparty's charge *is* the cost
+                # says so.
+                "default_billing_mode": getattr(plugin, "default_billing_mode", "own_prices"),
                 # The counterparty's public endpoint, where one exists, so the
                 # console pre-fills it and creating a Cortecs provider is typing
                 # a name and a key. Null for a type whose endpoints vary.

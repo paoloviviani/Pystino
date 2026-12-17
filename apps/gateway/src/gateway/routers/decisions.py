@@ -301,6 +301,7 @@ async def _decide(
         # ledger. A System One response may carry none (null), which stays.
         if isinstance(body_out.get("model"), str):
             body_out["model"] = resolved.requested_name
+        await metered.report_charge(body_out)
         return JSONResponse(
             status_code=response.status_code,
             content=body_out,
