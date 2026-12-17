@@ -1358,6 +1358,8 @@ async def _resync_from_pystino(
     ever added: an administrator may have switched one on that a listing does
     not mention.
     """
+    if model.provider_id is None:
+        raise BadRequestError("An alias is not served by a server of its own.")
     provider, catalogue_url, api_key = await _catalogue_source(
         session, secrets, model.provider_id, None, scope
     )
