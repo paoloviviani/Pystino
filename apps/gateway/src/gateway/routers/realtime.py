@@ -3,8 +3,8 @@
 A WebSocket that follows OpenAI's Realtime transcription contract (so OpenAI's
 realtime client libraries work against it), offered only for models whose
 upstream has a *native* live mode: no emulation. Any other transcription model
-gets an ``error`` event and a close that says to use
-``POST /v1/audio/transcriptions``; ``GET /v1/models`` says which are which
+is refused at the upgrade with a 409 ``realtime_transcription_unavailable``
+that says to use ``POST /v1/audio/transcriptions``; ``GET /v1/models`` says which are which
 (``supported_features`` has ``realtime_transcription``).
 
 **Before the socket is accepted**, exactly what the batch route does before it
@@ -28,7 +28,6 @@ import logging
 from decimal import Decimal
 from typing import Any
 
-import orjson
 from fastapi import APIRouter, Request, WebSocket
 from fastapi.responses import JSONResponse
 from starlette.responses import Response
@@ -47,7 +46,7 @@ from gateway.plugins import registry as plugin_registry
 from gateway.plugins.base import realtime_transcription_adapter
 from gateway.realtime import session as session_module
 from gateway.realtime.adapters import ADAPTERS
-from gateway.realtime.events import UNAVAILABLE_CODE, UNAVAILABLE_MESSAGE, error_event
+from gateway.realtime.events import UNAVAILABLE_CODE, UNAVAILABLE_MESSAGE
 from gateway.realtime.meter import RESERVE_SLICE_SECONDS, SessionMeter
 from gateway.realtime.session import LiveSession, Params
 from gateway.routers import _metered
@@ -58,6 +57,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1", tags=["openai"])
 
 SURFACE = ApiSurface.TRANSCRIPTION_REALTIME
+
+
+class RealtimeUnavailableError(GatewayError):
+    """This model has no native live mode: use the file route."""
+
+    status_code = 409
+    code = UNAVAILABLE_CODE
 
 
 async def _deny(websocket: WebSocket, response: Response, code: str) -> None:
@@ -114,12 +120,9 @@ async def realtime(websocket: WebSocket) -> None:
                 )
             )
             if adapter_name is None or adapter_name not in ADAPTERS:
-                await websocket.accept()
-                await websocket.send_text(
-                    _json(error_event(UNAVAILABLE_CODE, UNAVAILABLE_MESSAGE, param="model"))
-                )
-                await websocket.close(code=1008, reason=UNAVAILABLE_CODE)
-                return
+                # A refused upgrade (409), not an event after accept: a client
+                # that falls back to the file route needs no live socket to learn it.
+                raise RealtimeUnavailableError(UNAVAILABLE_MESSAGE)
             upstream = await _metered.resolve_upstream(app.state.providers, resolved)
 
             facts, combined = await _metered.plan_privacy(
@@ -252,7 +255,3 @@ def _plugin_of(name: str | None) -> Any:
         return plugin_registry.resolve(name)
     except plugin_registry.UnknownPluginError:
         return None
-
-
-def _json(payload: dict[str, Any]) -> str:
-    return orjson.dumps(payload).decode()

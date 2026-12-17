@@ -486,6 +486,29 @@ class TestMistralTranslation:
         assert done["transcript"] == "w1"
         await ws.close()
 
+    async def test_the_flat_session_update_a_client_may_send_first(
+        self, served: Served, seeded: Seeded, live: ModelDef, mistral: FakeMistral
+    ) -> None:
+        ws = await open_session(served, seeded)
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "session.update",
+                    "session": {
+                        "input_audio_format": "pcm16",
+                        "input_audio_transcription": {"model": LIVE_MODEL, "language": "fr"},
+                        "turn_detection": None,
+                    },
+                }
+            )
+        )
+        assert (await next_event(ws))["type"] == "session.updated"
+        await ws.send(append(pcm(0.1)))
+        await ws.send(COMMIT)
+        await until(ws, "conversation.item.input_audio_transcription.completed")
+        assert mistral.connections[0].of("session.update")[0]["session"]["language"] == "fr"
+        await ws.close()
+
     async def test_sixteen_kilohertz_is_passed_to_mistral_as_it_is(
         self, served: Served, seeded: Seeded, live: ModelDef, mistral: FakeMistral
     ) -> None:
@@ -693,12 +716,11 @@ class TestRefusedAtTheUpgrade:
 
 class TestNoEmulation:
     async def _expect_unavailable(self, served: Served, seeded: Seeded, model: str) -> None:
-        ws = await connect(served.url(model=model), additional_headers=seeded.auth)
-        error = await next_event(ws)
-        assert error["type"] == "error"
-        assert error["error"]["code"] == "realtime_transcription_unavailable"
-        assert "/v1/audio/transcriptions" in error["error"]["message"]
-        assert await closed(ws) == 1008
+        # Refused at the upgrade (a non-101 status), so a client falls back to the
+        # file route without ever holding a socket.
+        status, body = await refused(served, seeded, model=model)
+        assert (status, body["error"]["code"]) == (409, "realtime_transcription_unavailable")
+        assert "/v1/audio/transcriptions" in body["error"]["message"]
 
     async def test_a_file_only_provider_gets_an_error_event_and_a_close(
         self,
@@ -779,13 +801,14 @@ class TestNoEmulation:
             plugin="pystino",
             features=["realtime_transcription"],
         )
-        listing = (await client.get("/v1/models", headers=seeded.auth)).json()["data"]
+        listing = (
+            await client.get("/v1/models?include=transcription", headers=seeded.auth)
+        ).json()["data"]
         features = {card["id"]: card["supported_features"] for card in listing}
         assert "realtime_transcription" in features[LIVE_MODEL]
         assert "realtime_transcription" in features["far-live"]
         assert "realtime_transcription" not in features["voxtral"]
         assert "realtime_transcription" not in features["whisper"]
-        assert "realtime_transcription" not in features["test-model"]
 
 
 # --------------------------------------------------------------------------

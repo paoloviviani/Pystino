@@ -494,8 +494,9 @@ the provider's plugin, never typed on a model. Today that is Mistral's
 upstream, any model that other gateway lists as live (the `pystino` plugin reads
 the flag from the upstream's listing, as it reads every feature). Any other
 transcription model (a local Whisper, a hosted file-only engine, a Mistral batch
-model) gets an `error` event with the code `realtime_transcription_unavailable`
-and a close (1008) that tells the client to use `POST /v1/audio/transcriptions`.
+model) is refused at the upgrade, before any socket (HTTP 409, code
+`realtime_transcription_unavailable`), with a message that tells the client to use
+`POST /v1/audio/transcriptions`.
 A bring-your-own-key model is not offered.
 
 **Connecting.** `Authorization: Bearer <key or token>` on the upgrade (also
@@ -505,7 +506,8 @@ reaches this through its own server (Cerea's does). `intent` must be
 `transcription` and `model` is required (OpenAI's URL has none; the model is
 fixed here because access groups, routing rules and the cost caps are decided on
 it before the socket opens). Refusals before the socket opens are ordinary HTTP
-answers on the upgrade, with the usual error body: 401 (credential), 400
+answers on the upgrade, with the usual error body: 401 (credential), 409
+(`realtime_transcription_unavailable`, above), 400
 (`unsupported_intent`, `model_required`, wrong kind, `no_per_minute_price`), 403
 or 404 (access groups), 403 `transcription_not_allowed_under_redaction` or a
 routing rule's refusal (as the batch route), 429 `too_many_sessions` (three at
