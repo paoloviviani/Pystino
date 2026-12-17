@@ -22,7 +22,7 @@ from typing import Any
 import httpx
 import orjson
 import pytest
-from conftest import FakeUpstream, Seeded
+from conftest import FakeUpstream, Seeded, without_charge
 from gateway.models import (
     ApiSurface,
     GroupModelAccess,
@@ -283,7 +283,7 @@ class TestOcrResponse:
     ) -> None:
         Eden(fake_upstream)
         response = await ocr(client, seeded)
-        assert response.json() == {
+        assert without_charge(response.json()) == {
             "pages": [
                 {"index": 0, "markdown": "page one\nmore"},
                 {"index": 1, "markdown": "page two"},
@@ -336,7 +336,7 @@ class TestOcrResponse:
         response = await ocr(client, seeded)
         assert response.status_code == 200
         assert response.json()["pages"] == [{"index": 0, "markdown": "all of it"}]
-        assert response.json()["usage_info"] == {"pages_processed": 7}
+        assert without_charge(response.json())["usage_info"] == {"pages_processed": 7}
         record = await latest_record(session)
         assert record.api_surface is ApiSurface.OCR
         assert record.cost == Decimal("0.07")
@@ -590,7 +590,7 @@ class TestDecisions:
         assert response.status_code == 200, response.text
         assert httpx.URL(fake_upstream.urls[-1]).path == "/v1/alpha/decisions"
         assert fake_upstream.last_body == {"model": "decision-1", **STATE_BODY}
-        assert response.json() == {**EDEN_ANSWER, "model": "decider"}
+        assert without_charge(response.json()) == {**EDEN_ANSWER, "model": "decider"}
 
     async def test_the_input_dialect_is_translated_to_system_one(
         self,

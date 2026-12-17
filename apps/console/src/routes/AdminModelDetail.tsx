@@ -488,7 +488,11 @@ function Describe({ model }: { model: AdminModel }) {
     proposed !== undefined &&
     (proposed.context_window !== null ||
       proposed.add_features.length > 0 ||
-      proposed.input_modalities.length > 0);
+      proposed.input_modalities.length > 0 ||
+      proposed.max_output_tokens !== null ||
+      proposed.max_input_tokens !== null ||
+      proposed.default_reasoning_effort !== null ||
+      proposed.reasoning_efforts.length > 0);
   // Applying fills the form; the administrator still presses Save, so nothing
   // the probe suggests is written without that confirmation.
   const applyProposal = () => {
@@ -501,6 +505,14 @@ function Describe({ model }: { model: AdminModel }) {
       );
     if (proposed.input_modalities.length > 0)
       setInputs(proposed.input_modalities);
+    if (proposed.max_output_tokens !== null)
+      setMaxOutput(String(proposed.max_output_tokens));
+    if (proposed.max_input_tokens !== null)
+      setMaxInput(String(proposed.max_input_tokens));
+    if (proposed.default_reasoning_effort !== null)
+      setEffort(proposed.default_reasoning_effort);
+    if (proposed.reasoning_efforts.length > 0)
+      setEfforts(proposed.reasoning_efforts.join(", "));
   };
 
   return (
@@ -521,14 +533,17 @@ function Describe({ model }: { model: AdminModel }) {
           <Notice tone="info">{m["model_detail.describe.saved"]()}</Notice>
         )}
 
-        {model.provider_self_hosted && model.kind === "chat" && (
+        {((model.provider_self_hosted && model.kind === "chat") ||
+          model.provider_syncs_metadata) && (
           <div className="flex flex-col gap-2">
             <div>
               <Button
                 busy={probe.isPending}
                 onClick={() => probe.mutate(model.id)}
               >
-                {m["model_detail.probe.button"]()}
+                {model.provider_syncs_metadata
+                  ? m["model_detail.resync.button"]()
+                  : m["model_detail.probe.button"]()}
               </Button>
             </div>
             {probe.error ? (
@@ -542,17 +557,23 @@ function Describe({ model }: { model: AdminModel }) {
             {found && (
               <Notice
                 tone={found.warnings.length > 0 ? "warn" : "info"}
-                title={m["model_detail.probe.title"]({
-                  server: found.server ?? "?",
-                })}
+                title={
+                  model.provider_syncs_metadata
+                    ? m["model_detail.resync.title"]()
+                    : m["model_detail.probe.title"]({
+                        server: found.server ?? "?",
+                      })
+                }
               >
-                <div>
-                  {found.tools === true
-                    ? m["model_detail.probe.tools_yes"]()
-                    : found.tools === false
-                      ? m["model_detail.probe.tools_no"]()
-                      : m["model_detail.probe.tools_unknown"]()}
-                </div>
+                {!model.provider_syncs_metadata && (
+                  <div>
+                    {found.tools === true
+                      ? m["model_detail.probe.tools_yes"]()
+                      : found.tools === false
+                        ? m["model_detail.probe.tools_no"]()
+                        : m["model_detail.probe.tools_unknown"]()}
+                  </div>
+                )}
                 {found.reported_context_window !== null && (
                   <div>
                     {m["model_detail.probe.window"]({
@@ -567,11 +588,17 @@ function Describe({ model }: { model: AdminModel }) {
                 {hasProposal ? (
                   <div className="mt-2">
                     <Button onClick={applyProposal}>
-                      {m["model_detail.probe.apply"]()}
+                      {model.provider_syncs_metadata
+                        ? m["model_detail.resync.apply"]()
+                        : m["model_detail.probe.apply"]()}
                     </Button>
                   </div>
                 ) : (
-                  <div>{m["model_detail.probe.nothing_to_add"]()}</div>
+                  <div>
+                    {model.provider_syncs_metadata
+                      ? m["model_detail.resync.nothing_to_add"]()
+                      : m["model_detail.probe.nothing_to_add"]()}
+                  </div>
                 )}
               </Notice>
             )}

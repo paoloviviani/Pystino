@@ -196,6 +196,14 @@ def _plugin_is_self_hosted(name: str | None) -> bool:
     return plugin_registry.is_self_hosted(name)
 
 
+def _plugin_syncs_metadata(name: str | None) -> bool:
+    """Whether the named plugin is another Pystino (its model metadata can be re-synced)."""
+    try:
+        return bool(getattr(plugin_registry.resolve(name), "carries_model_metadata", False))
+    except plugin_registry.UnknownPluginError:
+        return False
+
+
 def _plugin_kind(name: str | None) -> str | None:
     """What the named plugin says it is, or None if it is not installed.
 
@@ -268,6 +276,7 @@ def _model_response(
         # `kind` lets them set search tiers aside.
         provider_kind=model.provider.kind.value,
         provider_self_hosted=_plugin_is_self_hosted(model.provider.plugin),
+        provider_syncs_metadata=_plugin_syncs_metadata(model.provider.plugin),
         kind=model.kind.value,
         display_name=model.display_name,
         description=model.description,

@@ -40,6 +40,7 @@ from gateway.plugins.mistral import MistralPlugin
 from gateway.plugins.nebius import NebiusPlugin
 from gateway.plugins.openai import OpenAIPlugin
 from gateway.plugins.openrouter import OpenRouterPlugin
+from gateway.plugins.pystino import PystinoPlugin
 from gateway.plugins.selfhosted import LlamaCppPlugin, SglangPlugin, VllmPlugin
 from gateway.plugins.tensorix import TensorixPlugin
 
@@ -68,6 +69,7 @@ _BUILTIN: dict[str, PluginFactory] = {
     "tensorix": TensorixPlugin,
     "cortecs": CortecsRouterPlugin,
     "openrouter": OpenRouterPlugin,
+    "pystino": PystinoPlugin,
     # Self-hosted servers: OpenAI-compatible, so quirks and not a new type.
     "vllm": VllmPlugin,
     "sglang": SglangPlugin,
@@ -158,6 +160,10 @@ def describe() -> list[dict[str, object]]:
                 # The provider's type: the API protocol it speaks.
                 "protocol": protocol_of(plugin),
                 "billing_modes": modes,
+                # What a new provider of this type starts on (the operator may
+                # change it): a plugin whose counterparty's charge *is* the cost
+                # says so.
+                "default_billing_mode": getattr(plugin, "default_billing_mode", "own_prices"),
                 # The counterparty's public endpoint, where one exists, so the
                 # console pre-fills it and creating a Cortecs provider is typing
                 # a name and a key. Null for a type whose endpoints vary.

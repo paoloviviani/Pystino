@@ -1,0 +1,33 @@
+# Another Pystino gateway as an upstream (P37). The type is the OpenAI-compatible
+# protocol; what differs is in the plugin (plugins/pystino.py) and in these notes.
+# There is no endpoint to pre-fill: you type the other gateway's /v1 address and a key
+# you hold on it.
+providers:
+  - id: pystino
+    name: Pystino
+    plugin: pystino
+    base_url_example: https://other-gateway.example.org/v1
+    description: >-
+      Another Pystino gateway, through its OpenAI-compatible /v1. Listing or importing
+      its models reads each one's kind, limits, modalities, features and reasoning
+      settings from that gateway. Its list carries no prices, and none is needed: each
+      response reports what that gateway charged, and this one bills from it.
+    region: not-published
+    region_note: >-
+      Where a request is processed is decided by the other gateway and the providers
+      behind it; this gateway cannot know. Residency rules treat it as unknown unless
+      you set a region in a catalogue override.
+    retention:
+      status: not_published
+      note: >-
+        What is kept is whatever the other gateway and its providers keep (the other
+        gateway's own privacy rules and retention apply on top of yours).
+    notes:
+      - "Both gateways apply their own privacy rules. Yours run first: the other gateway receives the text as your rules left it (redacted or anonymised), and applies its own rules to that."
+      - "Both gateways account. The other one records the call against the key you hold on it, and reports on every response what it charged (usage.cost and usage.cost_currency); yours bills from that figure. A price you type on a model is only the fallback when nothing is reported."
+      - "Tools, streaming, reasoning, images, embeddings, rerank, OCR, search, transcription and decisions pass through to the routes the other gateway serves them on."
+      - "Use a key from a user of the other gateway who is allowed the models you import; it needs no console access."
+    sources:
+      - url: https://github.com/paoloviviani/Pystino/blob/main/docs/provider-catalogue.md
+        retrieved: 2026-12-17
+        covers: how a Pystino upstream is read and accounted

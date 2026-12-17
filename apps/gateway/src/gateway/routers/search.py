@@ -397,9 +397,11 @@ async def unified_search(
         warnings=[*translated.warnings, *reading.warnings],
         vendor=reading.vendor or None,
     )
+    content = answer.model_dump(exclude_none=True)
+    await metered.report_charge(content)
     return JSONResponse(
         status_code=200,
-        content=answer.model_dump(exclude_none=True),
+        content=content,
         background=metered.completed_after_response(upstream_status=response.status_code),
     )
 

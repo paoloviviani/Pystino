@@ -288,7 +288,7 @@ export type DiscoveredModel = Narrow<
   {
     kind: ModelKind;
     price_source:
-      "provider" | "community" | "hint" | "self_hosted_default" | null;
+      "provider" | "community" | "hint" | "self_hosted_default" | "reported" | null;
   }
 >;
 
@@ -342,6 +342,7 @@ export type ModelImportResult = Narrow<
       | "hint"
       | "manual"
       | "self_hosted_default"
+      | "reported"
       | null;
   }
 >;
@@ -516,6 +517,7 @@ export type ProviderPlugin = Narrow<
   {
     kind: "provider" | "router" | "search" | "internal";
     billing_modes: ("own_prices" | "provider_reported")[];
+    default_billing_mode?: "own_prices" | "provider_reported";
   }
 >;
 

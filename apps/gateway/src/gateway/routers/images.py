@@ -157,6 +157,7 @@ async def create_image(
                 restored = await redactor.restore_response(entry["revised_prompt"], outcome)
                 entry["revised_prompt"] = restored.text
 
+        await metered.report_charge(out)
         return JSONResponse(
             status_code=response.status_code,
             content=out,

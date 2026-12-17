@@ -57,6 +57,7 @@ function tier(overrides: Partial<AdminModel> = {}): AdminModel {
     default_reasoning_effort: null,
     reasoning_efforts: null,
     provider_self_hosted: false,
+    provider_syncs_metadata: false,
     id: "m-linkup",
     name: "linkup",
     upstream_model: "search",

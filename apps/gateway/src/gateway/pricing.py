@@ -800,6 +800,57 @@ def facts_by_id(payload: Any) -> dict[str, dict[str, Any]]:
     return facts
 
 
+def is_pystino_listing(payload: Any) -> bool:
+    """Whether a model list was served by another Pystino gateway.
+
+    Recognised by what no other OpenAI-compatible server sends: every entry of
+    a Pystino ``GET /v1/models`` carries ``decision_forms`` (a list) beside a
+    ``kind``. Read from the listing rather than configured, so a provider row
+    seeded from ``GATEWAY_UPSTREAM__*`` (which names no plugin) is recognised
+    without a setting of its own.
+    """
+    entries = [e for e in _catalogue_entries(payload) if isinstance(e, dict)]
+    return bool(entries) and all(
+        isinstance(e.get("decision_forms"), list) and isinstance(e.get("kind"), str)
+        for e in entries
+    )
+
+
+def pystino_extras_by_id(payload: Any) -> dict[str, dict[str, Any]]:
+    """What another Pystino reports about a model beyond its modalities and limits.
+
+    ``display_name``, ``description``, the reasoning efforts and the operator's
+    input cap. Read only from a Pystino listing (or a provider with the
+    ``pystino`` plugin): on any other server ``description`` and
+    ``max_input_tokens`` mean something else (a LiteLLM ``max_input_tokens`` is
+    the context size), and carrying them over would be a guess.
+    """
+    extras: dict[str, dict[str, Any]] = {}
+    for entry in _catalogue_entries(payload):
+        if not isinstance(entry, dict):
+            continue
+        raw_id = _first(entry, _ID_KEYS)
+        if raw_id is None:
+            continue
+        efforts = entry.get("reasoning_efforts")
+        extras[str(raw_id)] = {
+            "display_name": _text(entry.get("display_name"), 255),
+            "description": _text(entry.get("description"), 100_000),
+            "default_reasoning_effort": _text(entry.get("default_reasoning_effort"), 16),
+            "reasoning_efforts": [str(e) for e in efforts if str(e).strip()]
+            if isinstance(efforts, list)
+            else None,
+            "max_input_tokens": _positive_int(entry.get("max_input_tokens")),
+        }
+    return extras
+
+
+def _text(value: Any, limit: int) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value[:limit]
+
+
 def kinds_by_id(payload: Any) -> dict[str, ModelKind]:
     """What kind each entry in a catalogue declares, whether or not it is priced.
 

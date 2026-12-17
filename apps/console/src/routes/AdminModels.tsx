@@ -1051,6 +1051,10 @@ function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }
     if (row.kind === "search") {
       return <span className={MUTED}>{m["admin_models.discover.per_request"]()}</span>;
     }
+    // A Pystino upstream reports what it charged: no price is needed to import.
+    if (row.price_source === "reported") {
+      return <span className={MUTED}>{m["admin_models.discover.cost_from_upstream"]()}</span>;
+    }
     return (
       <div className={MUTED}>
         {/* Not "cannot import": a price typed below is what makes the row
@@ -1418,7 +1422,11 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                 {importModels.data.results.map((result) => (
                   <div key={result.upstream_model}>
                     {result.imported
-                      ? result.priced
+                      ? result.price_source === "reported"
+                        ? m["admin_models.discover.result_imported_reported"]({
+                            name: String(result.name),
+                          })
+                      : result.priced
                         ? result.price_source === "community"
                           ? m["admin_models.discover.result_imported_community"]({
                               // `name` can be null when the provider offered a

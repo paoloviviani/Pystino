@@ -17,7 +17,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import FakeUpstream, Seeded, make_token
+from conftest import FakeUpstream, Seeded, make_token, without_charge
 from conftest import bearer_auth as bearer
 from fastapi import FastAPI
 from gateway import audio
@@ -1289,7 +1289,7 @@ class TestCortecsShape:
         }
         fake_upstream.set_json(reply)
         response = await post_audio(client, seeded, model.name, response_format="verbose_json")
-        assert response.json() == reply
+        assert without_charge(response.json()) == reply
         record = await latest_record(session)
         assert record.audio_seconds == Decimal("30")
         assert record.audio_seconds_source == "upstream"

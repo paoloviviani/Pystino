@@ -586,6 +586,7 @@ export function ProviderDialog({
   const [billingMode, setBillingMode] = useState<
     "own_prices" | "provider_reported"
   >("own_prices");
+  const [billingChosen, setBillingChosen] = useState(false);
   const [prefix, setPrefix] = useState("");
   // The catalogue entry this row is an instance of ("" for none). Linking copies
   // nothing into the row: on create it pre-fills the fields below, which stay
@@ -605,6 +606,7 @@ export function ProviderDialog({
     setClearKey(false);
     setPlugin(provider?.plugin ?? "");
     setBillingMode(provider?.billing_mode ?? "own_prices");
+    setBillingChosen(false);
     setPrefix(provider?.prefix ?? "");
     setCatalogueId(provider?.catalogue_id ?? "");
   }
@@ -615,9 +617,16 @@ export function ProviderDialog({
   // Only the modes this type can support, so the form cannot offer a
   // configuration the API would refuse.
   const modes = chosen?.billing_modes ?? ["own_prices"];
-  const effectiveMode = modes.includes(billingMode)
-    ? billingMode
-    : "own_prices";
+  // A new provider of a type whose counterparty's charge *is* the cost (another
+  // Pystino) starts on pass-through billing until the operator chooses.
+  const startMode =
+    !editing && !billingChosen ? chosen?.default_billing_mode : undefined;
+  const effectiveMode =
+    startMode !== undefined && modes.includes(startMode)
+      ? startMode
+      : modes.includes(billingMode)
+        ? billingMode
+        : "own_prices";
 
   // Entries this screen owns: those whose plugin the screen's filter accepts, so
   // the search screen's dialog is not offered inference providers.
@@ -923,11 +932,12 @@ export function ProviderDialog({
         <Select
           label={m["admin_providers.field.billing"]()}
           value={effectiveMode}
-          onChange={(event) =>
+          onChange={(event) => {
+            setBillingChosen(true);
             setBillingMode(
               event.target.value as "own_prices" | "provider_reported",
-            )
-          }
+            );
+          }}
           hint={m["admin_providers.field.billing_hint"]()}
         >
           <option value="own_prices">
@@ -943,7 +953,9 @@ export function ProviderDialog({
           after it, which is why prices are still needed in this mode. */}
       {effectiveMode === "provider_reported" && (
         <Notice tone="warn">
-          {m["admin_providers.field.billing_warning"]()}
+          {chosen?.default_billing_mode === "provider_reported"
+            ? m["admin_providers.field.billing_reported_upstream"]()
+            : m["admin_providers.field.billing_warning"]()}
         </Notice>
       )}
 

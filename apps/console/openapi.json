@@ -6151,6 +6151,11 @@
             "title": "Provider Self Hosted",
             "type": "boolean"
           },
+          "provider_syncs_metadata": {
+            "default": false,
+            "title": "Provider Syncs Metadata",
+            "type": "boolean"
+          },
           "reasoning_efforts": {
             "anyOf": [
               {
@@ -6187,6 +6192,7 @@
           "provider_is_active",
           "provider_kind",
           "provider_self_hosted",
+          "provider_syncs_metadata",
           "kind",
           "display_name",
           "description",
@@ -6840,16 +6846,60 @@
             ],
             "title": "Context Window"
           },
+          "default_reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Reasoning Effort"
+          },
           "input_modalities": {
             "items": {
               "type": "string"
             },
             "title": "Input Modalities",
             "type": "array"
+          },
+          "max_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Tokens"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "reasoning_efforts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasoning Efforts",
+            "type": "array"
           }
         },
         "required": [
           "context_window",
+          "max_output_tokens",
+          "max_input_tokens",
+          "default_reasoning_effort",
+          "reasoning_efforts",
           "add_features",
           "input_modalities"
         ],
@@ -10096,6 +10146,11 @@
             ],
             "title": "Default Base Url"
           },
+          "default_billing_mode": {
+            "default": "own_prices",
+            "title": "Default Billing Mode",
+            "type": "string"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -10153,6 +10208,7 @@
           "kind",
           "protocol",
           "billing_modes",
+          "default_billing_mode",
           "default_base_url",
           "base_url_options",
           "requires_api_key",

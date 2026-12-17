@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import FakeUpstream, Seeded
+from conftest import FakeUpstream, Seeded, without_charge
 from gateway import rerank as shape
 from gateway.errors import BadRequestError
 from gateway.models import (
@@ -117,7 +117,7 @@ class TestShape:
             {"index": 0, "relevance_score": 1.0},
             {"index": 1, "relevance_score": 0.0004},
         ]
-        assert body["usage"] == {"prompt_tokens": 50, "total_tokens": 50}
+        assert without_charge(body)["usage"] == {"prompt_tokens": 50, "total_tokens": 50}
 
     async def test_return_documents_echoes_the_callers_text_not_the_providers(
         self,
@@ -187,7 +187,7 @@ class TestShape:
             {"index": 0, "relevance_score": 0.96},
             {"index": 2, "relevance_score": 0.00005},
         ]
-        assert body["usage"] == {"prompt_tokens": 251, "total_tokens": 251}
+        assert without_charge(body)["usage"] == {"prompt_tokens": 251, "total_tokens": 251}
 
     async def test_an_unusable_reply_is_a_502_not_a_crash(
         self,

@@ -3566,6 +3566,10 @@
   "model_detail.probe.tools_no": "Tools do not work yet: the server's parser is missing.",
   "model_detail.probe.tools_unknown": "Tool support could not be told from one small request.",
   "model_detail.probe.window": "The server reports a context window of {tokens} tokens.",
+  "model_detail.resync.button": "Update from the other gateway",
+  "model_detail.resync.title": "The other gateway's listing",
+  "model_detail.resync.apply": "Fill the form with what changed",
+  "model_detail.resync.nothing_to_add": "Nothing changed: this model matches the other gateway.",
   "model_detail.probe.apply": "Fill the form with what is missing",
   "model_detail.probe.nothing_to_add": "Nothing to add: the values you set are kept.",
   "model_detail.describe.default_effort": "Default reasoning effort",
@@ -3745,5 +3749,17 @@
         "*": "{count} selected"
       }
     }
-  ]
+  ],
+  "admin_models.discover.cost_from_upstream": "No price needed: the cost comes from the other gateway. A price you type is only used when it reports none.",
+  "admin_models.discover.result_imported_reported": [
+    {
+      "declarations": [
+        "input name"
+      ],
+      "match": {
+        "*": "{name} imported — its cost comes from the other gateway"
+      }
+    }
+  ],
+  "admin_providers.field.billing_reported_upstream": "The other gateway reports what it charged, and that is billed. A price you type on a model is only used when a response reports none; without one, a cost ceiling cannot reserve ahead of the request."
 }

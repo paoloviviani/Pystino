@@ -430,7 +430,15 @@ class TestTheFourCombinations:
         assert upstream_path(fake_upstream).endswith("/systemone")
         assert fake_upstream.last_body["questions"] == STATE_QUESTIONS
         expected = copy.deepcopy(STATE_ANSWER) | {"model": "decider"}
-        assert response.json() == expected
+        answered = response.json()
+        # The counterparty's own cost is replaced by this gateway's charge (ADR 0145
+        # amendment): the caller never sees what the provider charged us.
+        usage = answered.pop("usage")
+        expected_usage = expected.pop("usage")
+        assert answered == expected
+        assert usage["input_tokens"] == expected_usage["input_tokens"]
+        assert usage["cost"] != expected_usage["cost"]
+        assert "cost_details" not in usage
 
     async def test_the_state_form_on_the_decisions_route_goes_to_cortecs_systemone(
         self,
@@ -506,8 +514,8 @@ class TestMeteringPerProvider:
         assert record.prompt_tokens == 124 and record.completion_tokens == 0
         assert record.cost == Decimal("0.000006")
         assert record.cost_source is CostSource.PROVIDER_REPORTED
-        # The caller's answer keeps the provider's usage block.
-        assert response.json()["usage"]["cost"] == 6
+        # The caller's answer carries this gateway's charge, never the provider's 6.
+        assert response.json()["usage"]["cost"] != 6
 
     async def test_melious_is_billed_from_the_table_on_either_form(
         self,

@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import FakeUpstream, Seeded
+from conftest import FakeUpstream, Seeded, without_charge
 from gateway.models import SearchPrice, UsageRecord
 from gateway.plugins.edenai_search import EdenAISearchPlugin
 from gateway.plugins.exa import ExaSearchPlugin
@@ -360,7 +360,7 @@ class TestRoute:
         assert rich.status_code == 200, rich.text
         assert fake_upstream.last_body["contents"] == {"text": {"maxCharacters": 4000}}
         assert rich.json()["results"][0]["text"] == "full text here"
-        assert rich.json()["usage"] == {"requests": 1, "text_results": 1}
+        assert without_charge(rich.json())["usage"] == {"requests": 1, "text_results": 1}
         record = await latest_record(session)
         assert record.own_search_tier == "text"
         assert record.own_search_requests == 1

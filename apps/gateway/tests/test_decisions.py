@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import FakeUpstream, Seeded
+from conftest import FakeUpstream, Seeded, without_charge
 from gateway.models import (
     ApiSurface,
     BillingMode,
@@ -277,7 +277,8 @@ class TestPassThrough:
         # Answers pass through byte for byte, except the model name (ours).
         expected = copy.deepcopy(INPUT_ANSWER)
         expected["model"] = "decider"
-        assert response.json() == expected
+        # Except the cost: the provider's is replaced by this gateway's charge.
+        assert without_charge(response.json()) == without_charge(expected)
 
     async def test_the_upstream_model_name_is_sent_and_ours_is_returned(
         self,
@@ -338,7 +339,13 @@ class TestPassThrough:
         assert fake_upstream.last_body["questions"] == STATE_QUESTIONS
         expected = copy.deepcopy(STATE_ANSWER)
         expected["model"] = "decider"
-        assert response.json() == expected
+        answered = response.json()
+        # The provider's own cost is replaced by this gateway's charge.
+        assert "cost_details" not in answered["usage"]
+        assert answered["usage"].pop("cost") != expected["usage"]["cost"]
+        expected["usage"].pop("cost"), expected["usage"].pop("cost_details")
+        answered["usage"].pop("cost_currency")
+        assert answered == expected
 
     async def test_decisions_also_takes_the_system_one_format(
         self,

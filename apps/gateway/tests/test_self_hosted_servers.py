@@ -266,6 +266,10 @@ class TestRefreshOfAnExistingModel:
         assert body["tools"] is True
         assert body["proposal"] == {
             "context_window": 32768,
+            "max_output_tokens": None,
+            "max_input_tokens": None,
+            "default_reasoning_effort": None,
+            "reasoning_efforts": [],
             "add_features": ["tools"],
             "input_modalities": ["text"],
         }
@@ -291,6 +295,10 @@ class TestRefreshOfAnExistingModel:
         assert body["reported_context_window"] == 32768
         assert body["proposal"] == {
             "context_window": None,
+            "max_output_tokens": None,
+            "max_input_tokens": None,
+            "default_reasoning_effort": None,
+            "reasoning_efforts": [],
             "add_features": [],
             "input_modalities": [],
         }
