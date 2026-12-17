@@ -438,11 +438,14 @@ class TestPageSelection:
                     scope_id=seeded.group.id,
                     metric=LimitMetric.COST,
                     window_seconds=3600,
-                    # len("0-5") is 3, worth 0.03 — under this ceiling. The
-                    # true count is 6, worth 0.06 — over it. Only the true
-                    # count settling into the ledger makes the second request
-                    # below fail.
-                    limit_value=Decimal("0.05"),
+                    # The range "0-5" is six pages (0.06), which the cap must
+                    # hold for the first request to start at all (P50: a request
+                    # whose minimum exceeds the headroom is refused). Once it
+                    # settles at its true 0.06 a one-page request (0.01) no
+                    # longer fits in 0.065; settled at len("0-5") == 3 pages
+                    # (0.03) it would, and the second request below would be
+                    # admitted. Only the true count makes it fail.
+                    limit_value=Decimal("0.065"),
                 )
             )
             await rule_session.commit()
