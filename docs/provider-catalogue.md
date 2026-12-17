@@ -190,7 +190,7 @@ residency and zero-data-retention rules are a later step.
 ## The built-in entries
 
 OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, Tensorix, Cortecs and OpenRouter ship
-built in, with vLLM, SGLang and llama.cpp for [servers you run yourself](#self-hosted-servers-vllm-sglang-llamacpp). They state a region only where the provider commits to one (Mistral,
+built in, with [Pystino](#pystino-as-an-upstream) (another gateway of this kind) and vLLM, SGLang and llama.cpp for [servers you run yourself](#self-hosted-servers-vllm-sglang-llamacpp). They state a region only where the provider commits to one (Mistral,
 Melious and Cortecs: `eu`) and no retention claims at all: those are for you to record
 from your own contract, in an override.
 
@@ -295,6 +295,63 @@ the server was started with one.
   when `usage` has no cache figure, that is recorded as the cached prompt tokens.
   A server that sends usage on every chunk (vLLM `continuous_usage_stats`) is
   counted once, from the last.
+
+## Pystino as an upstream
+
+Another Pystino gateway is a built-in entry on the OpenAI-compatible protocol,
+like Nebius: its provider type is the protocol, and the `pystino` plugin carries
+what is particular to it. There is no address to pre-fill: type the other
+gateway's `/v1` address and a key you hold on it (a user of that gateway who is
+allowed the models you want; no console access needed).
+
+- **Catalogue.** Discovery reads the other gateway's `GET /v1/models`, where each
+  model carries its kind, context window, output and input limits, input and
+  output modalities, features, display name, description, reasoning efforts and
+  default effort. They become the model's own on import, so a model that takes
+  images and calls tools arrives that way, and the chat does not refuse tools
+  for it. The list is public and carries **no prices** (by design: brochure
+  fields only), so each model imports with the price *you* set, typed on the row
+  like any provider that publishes none.
+- **Any OpenAI-compatible upstream.** The modalities, features, kind and limits
+  of a model are read from the listing whether or not it has a price: a model
+  imported with a hand-typed price used to arrive with no features at all. A
+  provider whose listing says it is a Pystino (every entry carries
+  `decision_forms` and a `kind`) also gets the Pystino-only fields, so a first
+  provider seeded from `GATEWAY_UPSTREAM__*` is read the same way, with no
+  setting of its own. Set the provider's type to Pystino in the console to get the
+  update button below.
+- **Updating a model.** Discovery lists only models you have not imported. If the
+  other gateway changes a model (a larger window, a new feature, another
+  reasoning default), open the model and press **Update from the other
+  gateway**: it proposes whatever differs, you review it in the form and save.
+  Features are only ever added by this, never removed, because you may have
+  switched one on that a listing does not mention. A model the other gateway no
+  longer lists (or no longer to your key) is reported as such.
+- **Passes through unchanged.** Streaming (usage on the last chunk), tool calls,
+  reasoning, images in and out, embeddings, reranking, OCR, search,
+  transcription and both Decisions forms, each on the route the other gateway
+  serves it on.
+- **Accounting on both hops.** Each gateway records every call, against its own
+  user and group. The other gateway records it against the key you hold on it
+  and applies its own quotas there; yours records it against the caller and bills
+  from your configured prices. The other gateway reports no cost on its
+  responses (unlike Melious or OpenRouter), so *provider reported* billing is not
+  offered and the price you set is the charge. Your usage figure and the other
+  gateway's will agree on tokens, and differ in money by design. A quota refusal
+  on the other gateway arrives as that provider's error and is shown to the
+  caller as such.
+- **Privacy rules on both hops.** Yours run first: the other gateway receives the
+  text as your rules left it (redacted, anonymised, or the request refused
+  before anything leaves), and applies its own rules to that, on its own
+  models. With *anonymise and restore*, your placeholders come back to you from
+  the reply; a rule on the other gateway that blocks the text answers with its
+  own refusal. A residency rule sees the provider's region as unknown (the other
+  gateway's providers decide where a request runs), unless you set one in a
+  catalogue override.
+- **What does not pass through.** The other gateway's usage and cost are not
+  readable from its responses, so there is no pass-through billing and no
+  per-request cost cross-check. Another gateway's aliases appear as ordinary
+  models. Your `x-bill-to` and tag headers are yours: they are not forwarded.
 
 ## Melious
 

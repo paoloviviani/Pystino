@@ -45,6 +45,7 @@ function model(overrides: Partial<AdminModel> = {}): AdminModel {
     default_reasoning_effort: null,
     reasoning_efforts: null,
     provider_self_hosted: false,
+    provider_syncs_metadata: false,
     id: "m1",
     name: "fast-summariser",
     upstream_model: "provider/fast-1",
@@ -194,6 +195,10 @@ describe("AdminModelDetail", () => {
               reported_context_window: 32768,
               proposal: {
                 context_window: 32768,
+                max_output_tokens: null,
+                max_input_tokens: null,
+                default_reasoning_effort: null,
+                reasoning_efforts: [],
                 add_features: [],
                 input_modalities: ["text"],
               },
@@ -224,6 +229,59 @@ describe("AdminModelDetail", () => {
     const body = captured.bodies[0] as Record<string, unknown>;
     expect(body.context_window).toBe(32768);
     expect(body.default_reasoning_effort).toBe("high");
+  });
+
+  it("re-syncs a model from another Pystino and fills what changed upstream", async () => {
+    const user = userEvent.setup({ delay: null });
+    const captured: Captured = { bodies: [], prices: [] };
+    const base = routes(
+      model({
+        provider_syncs_metadata: true,
+        context_window: 32000,
+        supported_features: ["tools"],
+      }),
+      [price()],
+      captured,
+    );
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/probe")
+        ? Promise.resolve(
+            jsonResponse({
+              server: "Pystino",
+              warnings: [],
+              tools: null,
+              reasoning: null,
+              reported_context_window: 200000,
+              proposal: {
+                context_window: 200000,
+                max_output_tokens: 32000,
+                max_input_tokens: null,
+                default_reasoning_effort: null,
+                reasoning_efforts: [],
+                add_features: ["reasoning"],
+                input_modalities: [],
+              },
+            }),
+          )
+        : base(input, init),
+    );
+    renderScreen();
+    await ready();
+
+    await user.click(
+      screen.getByRole("button", { name: "Update from the other gateway" }),
+    );
+    // The self-hosted tool-support line does not apply to another gateway.
+    expect(await screen.findByText(/200000 tokens/)).toBeInTheDocument();
+    expect(screen.queryByText(/Tool support could not/)).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Fill the form with what changed" }),
+    );
+    await save(user);
+    await waitFor(() => expect(captured.bodies.length).toBeGreaterThan(0));
+    const body = captured.bodies[0] as Record<string, unknown>;
+    expect(body.context_window).toBe(200000);
+    expect(body.max_output_tokens).toBe(32000);
   });
 
   it("saves the declared reasoning efforts, and null when blank", async () => {

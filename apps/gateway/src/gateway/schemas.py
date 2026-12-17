@@ -1650,6 +1650,9 @@ class ModelAdminResponse(ResponseModel):
     #: Whether the provider is a server the administrator runs, so the model page
     #: can offer the server probe.
     provider_self_hosted: bool = False
+    #: Whether the provider is another Pystino, whose model metadata the model
+    #: page can re-sync (`POST /models/{id}/probe`).
+    provider_syncs_metadata: bool = False
     # "chat" or "embedding": which /v1 route may use it (ADR 0028).
     kind: str
     display_name: str | None
@@ -3263,6 +3266,13 @@ class ModelProbeProposal(ResponseModel):
 
     #: Set only when the model has no context window of its own.
     context_window: int | None = None
+    #: Another Pystino's re-sync only (the upstream is the authority, so these are
+    #: proposed whenever they differ from what the model holds): its other limits
+    #: and reasoning settings. Null / empty when unchanged or not reported.
+    max_output_tokens: int | None = None
+    max_input_tokens: int | None = None
+    default_reasoning_effort: str | None = None
+    reasoning_efforts: list[str] = Field(default_factory=list)
     #: Features the model lacks and the probe saw working (added, never removed).
     add_features: list[str] = Field(default_factory=list)
     #: Set only when the model has no input modalities of its own.

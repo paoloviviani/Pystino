@@ -21,6 +21,7 @@ const MODEL: AdminModel = {
   default_reasoning_effort: null,
   reasoning_efforts: null,
   provider_self_hosted: false,
+  provider_syncs_metadata: false,
   id: "m1",
   name: "gpt-4o-mini",
   upstream_model: "openai/gpt-4o-mini",

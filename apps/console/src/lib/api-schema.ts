@@ -6424,6 +6424,11 @@ export interface components {
              * @default false
              */
             provider_self_hosted: boolean;
+            /**
+             * Provider Syncs Metadata
+             * @default false
+             */
+            provider_syncs_metadata: boolean;
             /** Reasoning Efforts */
             reasoning_efforts: string[] | null;
             /** Supported Features */
@@ -6635,8 +6640,16 @@ export interface components {
             add_features: string[];
             /** Context Window */
             context_window: number | null;
+            /** Default Reasoning Effort */
+            default_reasoning_effort: string | null;
             /** Input Modalities */
             input_modalities: string[];
+            /** Max Input Tokens */
+            max_input_tokens: number | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Reasoning Efforts */
+            reasoning_efforts: string[];
         };
         /**
          * ModelProbeResponse

@@ -79,11 +79,13 @@ from gateway.pricing import (
     default_features,
     facts_by_id,
     fetch_catalogue,
+    is_pystino_listing,
     kinds_by_id,
     limits_by_id,
     parse_catalogue,
     parse_litellm_catalogue,
     parse_openrouter_catalogue,
+    pystino_extras_by_id,
 )
 from gateway.pricing import (
     # Aliased: the two routes below take a `fill_missing_prices` query parameter,
@@ -726,12 +728,19 @@ async def _catalogue_with_prices(
     dict[str, str],
     dict[str, ModelKind],
     dict[str, tuple[int | None, int | None]],
+    dict[str, dict[str, Any]],
+    dict[str, dict[str, Any]],
 ]:
     """The provider's catalogue, optionally with community prices in the gaps.
 
     Returns ``(prices by upstream id, unpriced ids, {id filled: "hint" or
-    "community"}, kinds, limits)``. A catalogue price hint is tried before the
-    community file, and only when ``fill_missing`` is set.
+    "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
+    says besides a price (modalities, features, kind, limits) and ``extras`` the
+    Pystino-only metadata of a Pystino upstream (empty for any other): a listing
+    with no prices — another Pystino's — would otherwise lose all of it.
+
+    A catalogue price hint is tried before the community file, and only when
+    ``fill_missing`` is set.
 
     Both fetches are the operator's explicit request, so a failure of either is
     reported rather than absorbed: ticking the fill and silently getting the
@@ -808,6 +817,10 @@ async def _catalogue_with_prices(
         filled,
         kinds_by_id(payload),
         limits_by_id(payload),
+        facts_by_id(payload),
+        pystino_extras_by_id(payload)
+        if getattr(plugin, "carries_model_metadata", False) or is_pystino_listing(payload)
+        else {},
     )
 
 
@@ -850,7 +863,7 @@ async def discover_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _discover_search_models(session, http, provider, api_key)
-    by_upstream, unpriced, filled, kinds, limits = await _catalogue_with_prices(
+    by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
@@ -905,7 +918,7 @@ async def discover_models(
                 # cap is the operator's claim about the upstream, and no
                 # catalogue reports one — a discovered model is always imported
                 # with this null, whatever the community file says.
-                max_input_tokens=None,
+                max_input_tokens=(extras.get(upstream_id) or {}).get("max_input_tokens"),
                 kind=price.kind.value,
                 input_modalities=list(price.input_modalities),
                 output_modalities=list(price.output_modalities),
@@ -944,6 +957,7 @@ async def discover_models(
         if upstream_id in our_upstream_ids or upstream_id in by_upstream:
             continue
         kind = kinds.get(upstream_id, ModelKind.CHAT)
+        known = facts.get(upstream_id) or {}
         available.append(
             DiscoveredModel(
                 upstream_model=upstream_id,
@@ -957,8 +971,14 @@ async def discover_models(
                 # an unpriced OCR model showed as `chat` because a row built
                 # from an id alone has no kind and the default is chat.
                 kind=kind.value,
-                input_modalities=["text"] if kind == ModelKind.SEARCH else [],
-                output_modalities=["text"] if kind == ModelKind.SEARCH else [],
+                input_modalities=list(known.get("input_modalities") or ())
+                or (["text"] if kind == ModelKind.SEARCH else []),
+                output_modalities=list(known.get("output_modalities") or ())
+                or (["text"] if kind == ModelKind.SEARCH else []),
+                supported_features=default_features(
+                    known.get("input_modalities") or (), known.get("supported_features") or ()
+                ),
+                max_input_tokens=(extras.get(upstream_id) or {}).get("max_input_tokens"),
                 blocked_reason=None
                 if kind == ModelKind.SEARCH
                 # The console offers a price field on the row itself, so the
@@ -1275,14 +1295,15 @@ async def probe_model(
     upstream_model = model.upstream_model
     if model.is_alias or model.provider is None or upstream_model is None:
         raise BadRequestError("An alias is not served by a server of its own.")
-    if model.kind is not ModelKind.CHAT:
-        raise BadRequestError("Only chat models can be probed.")
     plugin = plugin_registry.resolve(model.provider.plugin)
     if not getattr(plugin, "self_hosted", False):
-        raise BadRequestError(
-            "Only a self-hosted server (vLLM, SGLang, llama.cpp) can be probed.",
-            code="not_self_hosted",
+        # Another Pystino, by plugin or (a provider seeded from the environment
+        # names none) by what its listing says it is.
+        return await _resync_from_pystino(
+            model, upstream_model, scope, session, secrets, control_http, byok_http, providers
         )
+    if model.kind is not ModelKind.CHAT:
+        raise BadRequestError("Only chat models can be probed.")
     # Not the catalogue URL override: `/models` of the provider's own endpoint.
     provider, catalogue_url, api_key = await _catalogue_source(
         session, secrets, model.provider.id, None, scope
@@ -1307,6 +1328,76 @@ async def probe_model(
             context_window=found.context_window if model.context_window is None else None,
             add_features=sorted(set(found.supported_features) - have),
             input_modalities=[] if model.input_modalities else list(found.input_modalities),
+        ),
+    )
+
+
+async def _resync_from_pystino(
+    model: ModelDef,
+    upstream_model: str,
+    scope: CatalogueScope,
+    session: SessionDep,
+    secrets: SecretBox,
+    control_http: Any,
+    byok_http: Any,
+    providers: Any,
+) -> ModelProbeResponse:
+    """What another Pystino now says about a model, proposed against what we hold.
+
+    The re-sync half of discovery: discovery lists only models not yet imported,
+    so a change made upstream (a larger context window, a new feature, another
+    reasoning default) would otherwise never reach an existing model. Writes
+    nothing; the console fills the form and the administrator saves. The upstream
+    is the authority here, so a value is proposed whenever it differs, not only
+    where ours is empty (contrast the self-hosted probe). Features are only
+    ever added: an administrator may have switched one on that a listing does
+    not mention.
+    """
+    provider, catalogue_url, api_key = await _catalogue_source(
+        session, secrets, model.provider_id, None, scope
+    )
+    http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
+    try:
+        listing = await fetch_catalogue(http, catalogue_url, api_key)
+    except CatalogueUnavailable as exc:
+        raise UpstreamUnavailableError(f"Could not read the gateway's model list: {exc}") from exc
+    if not (
+        getattr(plugin_registry.resolve(provider.plugin), "carries_model_metadata", False)
+        or is_pystino_listing(listing)
+    ):
+        raise BadRequestError(
+            "Only a self-hosted server (vLLM, SGLang, llama.cpp) or another Pystino gateway "
+            "can be probed.",
+            code="not_self_hosted",
+        )
+    facts = facts_by_id(listing).get(upstream_model)
+    if facts is None:
+        raise UpstreamUnavailableError(
+            f"The other gateway no longer lists {upstream_model!r} (or not to this key)."
+        )
+    extras = pystino_extras_by_id(listing).get(upstream_model) or {}
+
+    def changed(new: Any, current: Any) -> Any:
+        return new if new is not None and new != current else None
+
+    have = set(model.supported_features or [])
+    inputs = list(facts.get("input_modalities") or ())
+    return ModelProbeResponse(
+        server="Pystino",
+        reported_context_window=facts.get("context_window"),
+        proposal=ModelProbeProposal(
+            context_window=changed(facts.get("context_window"), model.context_window),
+            max_output_tokens=changed(facts.get("max_output_tokens"), model.max_output_tokens),
+            max_input_tokens=changed(extras.get("max_input_tokens"), model.max_input_tokens),
+            default_reasoning_effort=changed(
+                extras.get("default_reasoning_effort"), model.default_reasoning_effort
+            ),
+            reasoning_efforts=changed(extras.get("reasoning_efforts"), model.reasoning_efforts)
+            or [],
+            add_features=sorted(set(facts.get("supported_features") or ()) - have),
+            input_modalities=inputs
+            if inputs and inputs != list(model.input_modalities or [])
+            else [],
         ),
     )
 
@@ -1485,7 +1576,7 @@ async def import_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _import_search_models(session, scope, http, provider, api_key, payload)
-    by_upstream, unpriced, filled, kinds, limits = await _catalogue_with_prices(
+    by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
@@ -1697,6 +1788,13 @@ async def import_models(
         # What the probe found out about a self-hosted model: used only to fill
         # what the listing left empty, and only here, on a row being created.
         found = probe.models.get(item.upstream_model) if probe is not None else None
+        # What the listing says about the model besides a price. A price typed by
+        # hand (or filled from a hint) has none of it on its candidate, so a
+        # model imported that way arrived with no features, and a client then
+        # refused tools for it. The price's own facts still come first.
+        known = facts.get(item.upstream_model) or {}
+        carried = extras.get(item.upstream_model) or {}
+        in_modalities = price.input_modalities or tuple(known.get("input_modalities") or ())
         model = ModelDef(
             owner_kind="user" if scope.owner is not None else None,
             owner_id=scope.owner.id if scope.owner is not None else None,
@@ -1711,16 +1809,27 @@ async def import_models(
             or (found.context_window if found is not None else None),
             max_output_tokens=price.max_output_tokens
             or limits.get(item.upstream_model, (None, None))[1],
+            # Only a Pystino upstream carries these (see `pystino_extras_by_id`).
+            display_name=carried.get("display_name"),
+            description=carried.get("description"),
+            max_input_tokens=carried.get("max_input_tokens"),
+            default_reasoning_effort=carried.get("default_reasoning_effort"),
+            reasoning_efforts=carried.get("reasoning_efforts"),
             # From the catalogue, so an imported embedding model lands on the
             # right route without anyone editing it afterwards (ADR 0028).
             kind=price.kind,
             input_modalities=list(
-                price.input_modalities or (found.input_modalities if found is not None else ())
+                in_modalities or (found.input_modalities if found is not None else ())
             ),
-            output_modalities=list(price.output_modalities),
+            output_modalities=list(
+                price.output_modalities or tuple(known.get("output_modalities") or ())
+            ),
             supported_features=default_features(
-                price.input_modalities,
-                (*price.supported_features, *(found.supported_features if found else ())),
+                in_modalities,
+                (
+                    *(price.supported_features or tuple(known.get("supported_features") or ())),
+                    *(found.supported_features if found else ()),
+                ),
             ),
         )
         model.id = uuid.uuid4()
