@@ -1324,9 +1324,21 @@ class QuotaEngine:
         estimate: QuotaAmounts,
         *,
         target: QuotaTarget | None = None,
+        minimum: QuotaAmounts | None = None,
         now: float | None = None,
     ) -> Reservation:
         """Evaluate every applicable rule and reserve the estimate.
+
+        *minimum* is the least this request can cost (its prompt, or the
+        per-request price of a search, a page, an image): the estimate less the
+        part that is only a prediction of the answer. A **cost** rule is refused
+        not only at its limit but when the headroom left is smaller than that, because a
+        request that cannot even pay for its own input has no business starting
+        (P50: a cap with EUR 0.001 left admitted a EUR 0.01 search). Defaults to
+        the whole estimate, which is right for every request whose estimate is
+        not a guess (everything but the completion of a chat-shaped one).
+        The documented overshoot is unchanged: a request admitted below the cap
+        may still exceed it by what it turns out to use beyond the minimum.
 
         *target* is what will serve the request. A rule limited to a provider
         or a model applies only when it matches; without a target such rules are
@@ -1374,6 +1386,7 @@ class QuotaEngine:
                 (query.scope.key_part, query.metric.value, query.window_id, query.reset_epoch)
             ] = query
 
+        floor = estimate if minimum is None else minimum
         deltas: list[CounterDelta] = []
         reserved: dict[LimitMetric, int] = {}
         contribution: dict[tuple[str, str, str, int], int] = {}
@@ -1423,7 +1436,19 @@ class QuotaEngine:
                 )
             # ">=" not ">": at the limit means spent, so the next request is
             # refused. See the overrun policy in the module docstring.
-            if current >= rule.limit_value:
+            # A cost cap's headroom must also hold the request's own minimum
+            # (P50). Counts (tokens, requests, own searches) keep ADR 0009's
+            # "refused at the limit": there the estimate is a bound the caller
+            # declares, and the unit tests and docs of those metrics are written
+            # to it. The minimum never exceeds the estimate, so it cannot refuse
+            # more than the reservation itself would.
+            short = False
+            if rule.metric is LimitMetric.COST:
+                least = from_units(
+                    rule.metric, to_units(rule.metric, floor.get(rule.metric), round_up=True)
+                )
+                short = current + least > rule.limit_value
+            if current >= rule.limit_value or short:
                 if query.period is not None:
                     # A calendar period knows exactly when it ends; no estimate needed.
                     retry_after = max(1, query.period.seconds_remaining(as_datetime))

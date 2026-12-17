@@ -286,10 +286,11 @@ class TestPerMemberViolation:
         )
         quota = engine_for()
         for subject_user in (user, other):
+            # Reserved small, settled large: the overshoot by its own usage.
             reservation = await quota.check_and_reserve(
                 session,
                 QuotaSubject(subject_user.id, group.id),
-                QuotaAmounts(cost=Decimal("750")),
+                QuotaAmounts(cost=Decimal("1")),
             )
             await quota.settle(reservation, QuotaAmounts(cost=Decimal("750")))
 
