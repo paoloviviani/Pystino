@@ -1332,6 +1332,11 @@ async def probe_model(
     )
 
 
+_NOT_PROBEABLE = (
+    "Only a self-hosted server (vLLM, SGLang, llama.cpp) or another Pystino gateway can be probed."
+)
+
+
 async def _resync_from_pystino(
     model: ModelDef,
     upstream_model: str,
@@ -1360,16 +1365,16 @@ async def _resync_from_pystino(
     try:
         listing = await fetch_catalogue(http, catalogue_url, api_key)
     except CatalogueUnavailable as exc:
+        if not getattr(plugin_registry.resolve(provider.plugin), "carries_model_metadata", False):
+            # An ordinary provider that cannot be read is simply not a server
+            # this can probe; say that, not "unavailable".
+            raise BadRequestError(_NOT_PROBEABLE, code="not_self_hosted") from exc
         raise UpstreamUnavailableError(f"Could not read the gateway's model list: {exc}") from exc
     if not (
         getattr(plugin_registry.resolve(provider.plugin), "carries_model_metadata", False)
         or is_pystino_listing(listing)
     ):
-        raise BadRequestError(
-            "Only a self-hosted server (vLLM, SGLang, llama.cpp) or another Pystino gateway "
-            "can be probed.",
-            code="not_self_hosted",
-        )
+        raise BadRequestError(_NOT_PROBEABLE, code="not_self_hosted")
     facts = facts_by_id(listing).get(upstream_model)
     if facts is None:
         raise UpstreamUnavailableError(
