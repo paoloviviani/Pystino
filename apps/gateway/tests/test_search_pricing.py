@@ -385,10 +385,9 @@ class TestQuotas:
         await price(session, "0.006")
         await self._cost_rule(session, seeded, "0.01")
 
-        # A rule refuses *at* its limit: 0.006 and then 0.012 are both below it
-        # when admitted, and the third finds the window spent.
-        for _ in range(2):
-            assert (await search(client, seeded, fake_upstream)).status_code == 200
+        # 0.006 fits in 0.01; the 0.004 left does not hold a second 0.006 search
+        # (P50), so it is refused before it runs.
+        assert (await search(client, seeded, fake_upstream)).status_code == 200
         calls = len(fake_upstream.bodies)
         third = await search(client, seeded, fake_upstream)
         assert third.status_code == 429

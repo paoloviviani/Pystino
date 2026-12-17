@@ -931,7 +931,14 @@ async def _admit(
     The 429 is returned, not raised, as :func:`begin` documents.
     """
     model = resolved.model
+    # What the request costs before the model says a word. Only a chat-shaped
+    # request has parts of its estimate that are predictions (the completion and
+    # the searches the model may choose to run); every other kind reserves
+    # exactly what it will be charged, so its minimum is its whole estimate
+    # (left None).
+    prompt_only: TokenCounts | None = None
     if realistic_completion and worst_case.completion > 0:
+        prompt_only = replace(worst_case, completion=0, reasoning=0, searches=0)
         typical = await quota.typical_completion(
             session, model.id, default=settings.quota.default_max_output_tokens
         )
@@ -957,6 +964,19 @@ async def _admit(
             )
         ).billed
 
+    minimum: QuotaAmounts | None = None
+    if prompt_only is not None:
+        minimum_cost = await estimate_cost(
+            model, prompt_only, currency=settings.billing_currency, fx=fx
+        )
+        minimum = QuotaAmounts(
+            tokens=Decimal(prompt_only.total),
+            # No search cost: in a chat-shaped request a search is something the
+            # model may do (a cap on how many), not something it must.
+            cost=minimum_cost.total,
+            own_search_requests=Decimal(worst_case_own_searches),
+        )
+
     try:
         reservation = await quota.check_and_reserve(
             session,
@@ -966,6 +986,7 @@ async def _admit(
                 cost=worst_case_cost.total + search_cost,
                 own_search_requests=Decimal(worst_case_own_searches),
             ),
+            minimum=minimum,
             # What serves the request, so a rule limited to a provider or a model
             # is checked against the target's own, never the alias's.
             target=QuotaTarget(provider_id=model.provider_id, model_id=model.id),
