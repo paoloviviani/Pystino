@@ -743,9 +743,14 @@ surfaces (`/v1/chat/completions`, `/v1/responses`, `/v1/messages`); embeddings,
 images, OCR, transcription and search reserve what they always did. There is no
 new setting. The settle is unchanged: the real cost replaces the reservation.
 
-**The bound.** The rule is the same as before: a request is refused when the
-counter (spent plus reserved) has *reached* the cap, and admitted when it is
-below it. What changes is that a reservation can now be smaller than the
+**The bound.** A request is refused when the counter (spent plus reserved) has
+*reached* the cap, **or when the headroom left is smaller than the least the
+request can cost**: its prompt (or estimated input), and at least the
+per-request price of a search, an OCR page, an image or an audio minute. A cap
+with EUR 0.001 left therefore refuses a EUR 0.007 search instead of admitting
+it. Only the completion of a chat-shaped request is a guess and so only that
+part is left out of the minimum; the check is for every rule scope (group,
+per member, per user) and window kind (rolling or calendar). What changes is that a reservation can now be smaller than the
 request's real cost, which was impossible while it was the worst case. The cap
 can therefore be passed by at most: the last admitted request's own real usage
 (as always), plus, for every other request of that window still running at that
