@@ -313,12 +313,12 @@ class TestTheCeiling:
         fake_upstream: FakeUpstream,
         session: AsyncSession,
     ) -> None:
-        """Three searching requests against a 0.04 ceiling: the third is refused.
+        """Three searching requests against a 0.04 ceiling: the second is refused.
 
-        Each costs 0.0302 — 0.03 of it searches — so the window passes 0.04
-        during the second, and the third is refused on what the window already
-        held. Without the search charge the same three requests cost 0.0006 in
-        total, which is the control below.
+        Each costs 0.0302 — 0.03 of it searches — so after the first only 0.0098
+        is left, less than the second one's own minimum (P50), and it is refused
+        before it starts; so is the third. Without the search charge the same
+        three requests cost 0.0006 in total, which is the control below.
         """
         await price_searches(session, seeded, per_search="0.01")
         await self.tight_cost_rule(session, seeded)
@@ -330,7 +330,7 @@ class TestTheCeiling:
         third = await client.post("/v1/messages", json=body, headers=seeded.auth)
 
         assert first.status_code == 200
-        assert second.status_code == 200
+        assert second.status_code == 429
         assert third.status_code == 429
         assert third.json()["error"]["code"] == "quota_exceeded"
 
