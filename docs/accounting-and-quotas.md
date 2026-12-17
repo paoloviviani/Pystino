@@ -207,6 +207,10 @@ before the call is the file's measured length, or a pessimistic bound from its
 size when it cannot be measured. See
 [Speech to text](gateway.md#speech-to-text-v1audiotranscriptions).
 
+A live session ([Streaming transcription](gateway.md#streaming-transcription-v1realtime))
+is one row too, billed on the audio *received* (always `measured`), with a
+reservation of 60 seconds up front and top-ups of 60 seconds as it goes.
+
 ## Web search: a price per request
 
 A search this gateway runs against a backend of its own (`POST /v1/search`, or

@@ -34,7 +34,7 @@ nothing here a plugin could return that would let it price a request.
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
@@ -240,6 +240,37 @@ def protocol_of(plugin: object) -> str:
     OpenAI protocol."""
     value = getattr(plugin, "protocol", PROTOCOL_OPENAI)
     return PROTOCOL_ANTHROPIC if value == PROTOCOL_ANTHROPIC else PROTOCOL_OPENAI
+
+
+#: The ``supported_features`` entry that says a transcription model has a native
+#: live mode, usable on ``GET /v1/realtime?intent=transcription`` (ADR 0146).
+#: Never typed by hand: it is computed from the plugin (see
+#: :func:`realtime_transcription_adapter`) and, for a Pystino upstream, read from
+#: that upstream's own listing.
+REALTIME_TRANSCRIPTION = "realtime_transcription"
+
+
+def realtime_transcription_adapter(
+    plugin: object, upstream_model: str | None, stored_features: Sequence[str] = ()
+) -> str | None:
+    """The live-transcription adapter that serves this model, or ``None``.
+
+    A plugin opts in with a ``realtime_transcription`` attribute naming its
+    adapter (``"mistral"``, ``"pystino"``) and may refine it per model with
+    ``supports_realtime_transcription(upstream_model, stored_features)``: Mistral
+    has live models and batch models under one key, so the model name decides;
+    a Pystino upstream says so in its listing, which discovery stored as a
+    feature. A plugin that names no adapter is never live, whatever a feature
+    list says (no emulation: owner decision, 2026-12-17). Read with ``getattr``
+    like every optional plugin facility.
+    """
+    adapter = getattr(plugin, "realtime_transcription", None)
+    if not adapter or not upstream_model:
+        return None
+    check = getattr(plugin, "supports_realtime_transcription", None)
+    if check is not None and not check(upstream_model, tuple(stored_features)):
+        return None
+    return str(adapter)
 
 
 @runtime_checkable

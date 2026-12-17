@@ -264,6 +264,10 @@ class ApiSurface(enum.StrEnum):
     #: Speech to text, `POST /v1/audio/transcriptions`. Metered by the second
     #: of audio (`usage_records.audio_seconds`), priced per minute.
     TRANSCRIPTION = "transcription"
+    #: Live speech to text, `GET /v1/realtime?intent=transcription` (ADR 0146):
+    #: one WebSocket session, one row, metered by the audio seconds received.
+    #: No DDL: the column is VARCHAR(32) with no CHECK (see migration 0075).
+    TRANSCRIPTION_REALTIME = "transcription_realtime"
     #: A web search this gateway ran itself, `POST /v1/search`. The only
     #: surface metered by a count first: `own_search_requests`, for the reasons
     #: on `LimitMetric.OWN_SEARCH_REQUESTS`. It is billed per request too, at the

@@ -61,7 +61,12 @@ from gateway.plugins import registry as plugin_registry
 #: The `?include=` vocabulary. Search is the odd one out — its tiers answer
 #: /v1/search and stay out of the default list for the reason in the docstring
 #: above.
-from gateway.plugins.base import DIALECT_DECISIONS, DIALECT_SYSTEMONE
+from gateway.plugins.base import (
+    DIALECT_DECISIONS,
+    DIALECT_SYSTEMONE,
+    REALTIME_TRANSCRIPTION,
+    realtime_transcription_adapter,
+)
 from gateway.plugins.search import SearchPlugin, search_capability
 from gateway.schemas import ModelCard, ModelList, OcrCapability, SearchCapability
 
@@ -225,6 +230,29 @@ def _forms(model: ModelDef) -> list[str]:
     return list(DECISION_FORMS) if model.kind is ModelKind.DECISION else []
 
 
+def _features(model: ModelDef, provider: Provider | None) -> list[str]:
+    """The model's stored features, plus ``realtime_transcription`` when its plugin says so.
+
+    Computed here and never stored, so it follows the plugin and the model's
+    upstream name: it cannot be typed onto a model whose provider has no live
+    mode, and a private (BYOK) model is not offered because the realtime route
+    refuses those (its socket would bypass the guarded client).
+    """
+    stored = list(model.supported_features or [])
+    # The flag is the plugin's to say: one typed onto a model whose provider has
+    # no live mode is dropped from the listing, not believed.
+    features = [name for name in stored if name != REALTIME_TRANSCRIPTION]
+    if model.kind != ModelKind.TRANSCRIPTION or provider is None or model.is_private:
+        return features
+    try:
+        plugin = plugin_registry.resolve(provider.plugin)
+    except plugin_registry.UnknownPluginError:
+        return features
+    if realtime_transcription_adapter(plugin, model.upstream_model, stored):
+        features.append(REALTIME_TRANSCRIPTION)
+    return features
+
+
 def _ocr_capability(model: ModelDef, provider: Provider | None) -> OcrCapability | None:
     """What the OCR route does with an OCR model, or ``None`` for any other kind.
 
@@ -303,7 +331,7 @@ def _card(
             else None,
             input_modalities=list(model.input_modalities or []),
             output_modalities=list(model.output_modalities or []),
-            supported_features=list(model.supported_features or []),
+            supported_features=_features(model, model.provider),
             local=model.provider.kind == _NOT_CALLER_FACING
             if model.provider is not None
             else False,
@@ -334,7 +362,7 @@ def _card(
         else None,
         input_modalities=list(target.input_modalities or []),
         output_modalities=list(target.output_modalities or []),
-        supported_features=list(target.supported_features or []),
+        supported_features=_features(target, target_provider),
         local=target_provider.kind == _NOT_CALLER_FACING if target_provider is not None else False,
     )
 

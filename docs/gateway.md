@@ -16,6 +16,7 @@ per-group model availability and a pluggable redaction layer.
 | `POST /v1/images/generations` | key or bearer | Image generation, billed per picture or per token depending on the model |
 | `POST /v1/ocr` | key or bearer | Document extraction, metered per page. Two backends: an upstream OCR model (Mistral's shape, or [Eden AI's](provider-catalogue.md#eden-ai-ocr-and-decision-models), translated), or this deployment's own extractor |
 | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | key or bearer | [Speech to text](#speech-to-text-v1audiotranscriptions), OpenAI's multipart shape, metered per second of audio and priced per minute. The audio is not screened by redaction |
+| `GET /v1/realtime?intent=transcription&model=…` (WebSocket) | key or bearer, on the upgrade | [Streaming transcription](#streaming-transcription-v1realtime): live speech to text over OpenAI's Realtime transcription contract, for models whose upstream has a native live mode (`realtime_transcription` in `GET /v1/models`). One usage row per session, metered per second of audio received |
 | `POST /v1/search` | key or bearer | Web search against a configured backend (Linkup, Exa, Jina, DuckDuckGo), metered per call and billed per request at the backend's price ([Web search: a price per request](accounting-and-quotas.md#web-search-a-price-per-request)). The backend is the billing group's search policy, or the one the body names in an optional `backend` (a search model the caller is granted; an ungranted name is a 404, never a fallback to the policy). `POST /v1/search/{backend}` is the verbatim passthrough |
 | `GET /v1/models` | key, bearer or none | Models this caller may use — billing-group grants (or the group named by `x-bill-to`), personal grants, and public models; and the caller's own [bring-your-own-key](byok.md) models as `my/<name>` with `"byok": true`. Unauthenticated: the full deployment catalogue, brochure fields only |
 | `GET /v1/pystino/usage` | key or bearer | This caller's own spend, for a client that wants to show it without a console session |
@@ -477,6 +478,117 @@ provider, from the declared length where the client sent one and from the bytes
 otherwise. `GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS` (default 300) bounds how
 long the provider may take; the shared upstream client has no read timeout, as
 streams idle.
+
+## Streaming transcription: `/v1/realtime`
+
+Live speech to text: a user speaks and text arrives while they speak. It is a
+WebSocket, `GET /v1/realtime?intent=transcription&model=<model>`, and it follows
+OpenAI's Realtime transcription contract, so OpenAI's realtime client libraries
+work against it. The file route above stays as it is; this is the second way in.
+
+**Only native live models.** Nothing is emulated. A model is offered here only
+when its upstream has a live mode of its own, and `GET /v1/models` says so with
+`"realtime_transcription"` in its `supported_features`: the flag is computed from
+the provider's plugin, never typed on a model. Today that is Mistral's
+`voxtral-…-realtime-…` models (the `mistral` plugin) and, through a Pystino
+upstream, any model that other gateway lists as live (the `pystino` plugin reads
+the flag from the upstream's listing, as it reads every feature). Any other
+transcription model (a local Whisper, a hosted file-only engine, a Mistral batch
+model) gets an `error` event with the code `realtime_transcription_unavailable`
+and a close (1008) that tells the client to use `POST /v1/audio/transcriptions`.
+A bring-your-own-key model is not offered.
+
+**Connecting.** `Authorization: Bearer <key or token>` on the upgrade (also
+`api-key`), the same credentials as the rest of `/v1`. A browser cannot set
+headers on a WebSocket and no subprotocol token is accepted, so a browser
+reaches this through its own server (Cerea's does). `intent` must be
+`transcription` and `model` is required (OpenAI's URL has none; the model is
+fixed here because access groups, routing rules and the cost caps are decided on
+it before the socket opens). Refusals before the socket opens are ordinary HTTP
+answers on the upgrade, with the usual error body: 401 (credential), 400
+(`unsupported_intent`, `model_required`, wrong kind, `no_per_minute_price`), 403
+or 404 (access groups), 403 `transcription_not_allowed_under_redaction` or a
+routing rule's refusal (as the batch route), 429 `too_many_sessions` (three at
+once per user per worker) and 429 `quota_exceeded` when a cost cap has less
+headroom than the first minute of audio costs.
+
+**The session.** The server sends `session.created` (the model, the format and
+the limits). The client may send `session.update` (the current nested form,
+`audio.input.{format,transcription,turn_detection}`, or the beta flat form,
+`input_audio_format` / `input_audio_transcription`; `transcription_session.update`
+is accepted and answered as `transcription_session.updated`) before the first
+audio, then:
+
+| Client sends | Meaning |
+|---|---|
+| `input_audio_buffer.append` `{audio}` | base64 PCM16, mono, 24 kHz (16 kHz is also accepted, set in `session.update`) |
+| `input_audio_buffer.commit` | the turn is over: its transcript is wanted (`turn_detection` is always null: the client decides, no server VAD) |
+| `input_audio_buffer.clear` | drop the current turn's audio |
+| `pystino.session.end` | extension: end the session now and have its cost reported before the close |
+
+| Server sends | Meaning |
+|---|---|
+| `input_audio_buffer.committed` / `.cleared` | acknowledgements, with the `item_id` of the turn |
+| `conversation.item.input_audio_transcription.delta` | `delta`: text appended to the turn. Append-only and never revised: concatenate |
+| `conversation.item.input_audio_transcription.completed` | `transcript`: the whole turn, and `usage` `{type: "duration", seconds}` for it |
+| `conversation.item.input_audio_transcription.failed` | that turn could not be transcribed; the session goes on |
+| `error` | `error.code` and `error.message`; the session survives unless a close follows |
+| `pystino.transcription.usage` | extension, once, just before the close: `usage` `{type: "duration", seconds, cost, cost_currency}`, what the session cost the caller (absent when it is not billed to them) |
+
+`session.update` options that cannot be honoured (a `prompt`, a `delay`, noise
+reduction, server turn detection, a sample rate other than 24 or 16 kHz, a model
+other than the one connected to, a field that does not exist) are an `error`
+event and change nothing; after the first audio the session is frozen.
+`keywords` become Mistral's `context_bias`.
+
+**Limits.** All constants, no settings. Every one is an `error` event and then a
+close, never a silent drop.
+
+| Limit | Event code | Close |
+|---|---|---|
+| 30 minutes per session | `session_max_duration` | 1000 |
+| 30 s without audio | `idle_timeout` | 1000 |
+| audio faster than 2x real time (a 10 s burst is allowed) | `audio_rate_exceeded` | 1008 |
+| a message over 1 MB | `message_too_large` | 1009 |
+| the upstream falls behind (30 s of audio buffered): a `transcription_lagging` warning at 2 s of waiting, the socket stops being read, and a close at 30 s | `transcription_lagging` | 1013 |
+| a cost cap runs out mid-session | `quota_exceeded` | 1000 |
+| the upstream fails | its code, or `upstream_error` | 1011 |
+
+Where the session ends gracefully (the first three and the cost cap), the audio
+still buffered is committed and its transcript sent before the close.
+
+**Mistral.** Mistral's socket
+(`wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=`) is not
+OpenAI-shaped, so the gateway translates: `append` to `input_audio.append`,
+`commit` to `input_audio.end`, `transcription.text.delta` to `…delta`,
+`transcription.done` to `…completed`, Mistral's `error` to `…failed`. Mistral's
+only end-of-audio closes its connection, so each turn is its own upstream
+connection (opened by the turn's first audio, ended by its commit). The client's
+sample rate is passed to Mistral as it is.
+
+**Pystino to Pystino.** A downstream Pystino passes the session through to an
+upstream Pystino that lists the model as live (ADR 0145): the same contract, the
+other gateway's own limits and refusals passed back in its words. The upstream
+reports what it charged in `pystino.transcription.usage`, and the downstream bills
+from it (provider-reported cost); when the client leaves abruptly the downstream
+asks the upstream for it with `pystino.session.end` and waits a few seconds, and
+a session that ends without one is billed from this gateway's own prices.
+
+**Metering.** One `usage_records` row per session (`api_surface`
+`transcription_realtime`), written when the session ends, billed on the **audio
+received**, measured exactly from the bytes (`audio_seconds_source` `measured`),
+whatever the upstream says. The row's status is `completed`, `client_disconnected`
+(the socket dropped, or closed without a status) or `upstream_error`; a session
+that ended on a limit carries the limit's code in `error_code`. Before the socket
+opens the first 60 seconds are reserved against every cap, with the cost headroom
+check (the cap must hold all of it); during the session, when under 15 seconds of
+reservation remain, the next 60 are reserved. A refused top-up ends the session as
+above. The reservation is settled to the real usage on every way out. A process
+that dies mid-session leaves the row `in_progress` and its reservation is
+released by the stale-request sweep, which finalises it as abandoned. Privacy: audio
+carries no text before it leaves, so nothing is redacted in transit
+(`transcription.allowed_under_redaction` and routing rules apply at the upgrade);
+no transcript text is logged.
 
 ## Router providers and routing fields
 

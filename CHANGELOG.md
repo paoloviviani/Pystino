@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Streaming transcription: `GET /v1/realtime?intent=transcription` (gateway, ADR 0146).** Live speech to text over a WebSocket that follows OpenAI's Realtime transcription contract (`session.update`, `input_audio_buffer.append` / `commit` / `clear`, `conversation.item.input_audio_transcription.delta` / `.completed` / `.failed`, `error`), with the same credentials, access groups and privacy rules as the file route. Only models whose upstream has a native live mode are offered, no emulation: Mistral's realtime Voxtral models (the gateway translates Mistral's live socket) and models another Pystino lists as live (the session is passed through, and the upstream's reported cost is billed). `GET /v1/models` marks them with `realtime_transcription` in `supported_features`, computed from the provider's plugin; any other transcription model is refused with an `error` event saying to use `/v1/audio/transcriptions`. One `usage_records` row per session (new `api_surface` value `transcription_realtime`, no migration needed), billed on the audio received, with the first 60 s reserved against cost caps before the socket opens and top-ups as it goes. Limits are constants: 30 minutes, 30 s idle, audio at most about 2x real time, a bounded buffer with back-pressure, three sessions per user. No new settings. New dependency declared: `websockets` (already installed through `uvicorn[standard]`). See *Gateway*, "Streaming transcription".
+
 ## v0.40.0 — 2026-12-17
 
 Paired with Cerea 0.88.0.

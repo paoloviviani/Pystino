@@ -41,6 +41,7 @@ from typing import Any
 from gateway.plugins.base import (
     DIALECT_DECISIONS,
     DIALECT_SYSTEMONE,
+    REALTIME_TRANSCRIPTION,
     DecisionSupport,
     ReportedCost,
 )
@@ -75,6 +76,19 @@ class PystinoPlugin(GenericOpenAIPlugin):
     #: It serves both Decisions forms natively (``POST /v1/decisions`` and
     #: ``POST /v1/systemone``, translating whichever the model's provider lacks),
     #: so a request is forwarded in the form it arrived in.
+    realtime_transcription = "pystino"
+
+    def supports_realtime_transcription(
+        self, upstream_model: str, stored_features: tuple[str, ...]
+    ) -> bool:
+        """Live when the other gateway's own listing said so (ADR 0145, 0146).
+
+        Discovery and the model page's probe keep every feature a Pystino
+        listing states, so ``realtime_transcription`` is stored from there and
+        never typed; it is the upstream's word that the model is live over there.
+        """
+        return REALTIME_TRANSCRIPTION in stored_features
+
     decisions = DecisionSupport(
         paths={DIALECT_DECISIONS: "/decisions", DIALECT_SYSTEMONE: "/systemone"}
     )

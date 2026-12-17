@@ -121,6 +121,7 @@ _SURFACE_KINDS: dict[ApiSurface, tuple[ModelKind, ...]] = {
     ApiSurface.IMAGES: (ModelKind.IMAGE,),
     ApiSurface.OCR: (ModelKind.OCR,),
     ApiSurface.TRANSCRIPTION: (ModelKind.TRANSCRIPTION,),
+    ApiSurface.TRANSCRIPTION_REALTIME: (ModelKind.TRANSCRIPTION,),
     ApiSurface.SEARCH: (ModelKind.SEARCH,),
     ApiSurface.DECISIONS: (ModelKind.DECISION,),
     ApiSurface.RERANK: (ModelKind.RERANK,),
