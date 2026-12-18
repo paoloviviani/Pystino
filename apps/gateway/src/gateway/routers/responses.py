@@ -252,8 +252,8 @@ async def _stream(
     """
     stack = AsyncExitStack()
     try:
-        upstream_response = await stack.enter_async_context(
-            upstream.stream_responses(payload, request_id=request_id)
+        upstream_response, source = await _metered.open_stream(
+            stack, upstream.stream_responses(payload, request_id=request_id), metered
         )
     except UpstreamError as exc:
         await stack.aclose()
@@ -283,7 +283,7 @@ async def _stream(
         completed = False
         try:
             pipeline = chain(
-                iter_sse_events(upstream_response.aiter_bytes()),
+                iter_sse_events(source),
                 # Observe first: accounting must see the terminal usage event
                 # whatever the stages downstream do with it.
                 tap(metered.accounting.observe_event),

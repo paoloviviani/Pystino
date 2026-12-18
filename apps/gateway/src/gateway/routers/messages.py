@@ -244,8 +244,8 @@ async def _stream(
 ) -> JSONResponse | StreamingResponse:
     stack = AsyncExitStack()
     try:
-        upstream_response = await stack.enter_async_context(
-            upstream.stream_messages(payload, request_id=request_id)
+        upstream_response, source = await _metered.open_stream(
+            stack, upstream.stream_messages(payload, request_id=request_id), metered
         )
     except UpstreamError as exc:
         await stack.aclose()
@@ -275,7 +275,7 @@ async def _stream(
         completed = False
         try:
             pipeline = chain(
-                iter_sse_events(upstream_response.aiter_bytes()),
+                iter_sse_events(source),
                 tap(metered.accounting.observe_event),
                 _rename_stage(model_name),
                 redactor.response_stage(outcome, surface=SURFACE),

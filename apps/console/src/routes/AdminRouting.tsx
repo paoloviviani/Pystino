@@ -154,6 +154,11 @@ export function AdminRouting() {
                       {m["admin_routing.row.weight"]({ weight: target.weight })}
                     </span>
                   ) : null}
+                  {target.breaker_state === "open" ? (
+                    <Badge tone="danger">{m["admin_routing.row.breaker_open"]()}</Badge>
+                  ) : target.breaker_state === "probing" ? (
+                    <Badge tone="danger">{m["admin_routing.row.breaker_probing"]()}</Badge>
+                  ) : null}
                   {!target.available && target.unavailable_reason ? (
                     <Badge tone="danger">{reasonOf(target.unavailable_reason).label()}</Badge>
                   ) : null}

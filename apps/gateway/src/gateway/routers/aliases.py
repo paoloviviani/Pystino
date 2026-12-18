@@ -39,6 +39,7 @@ from sqlalchemy import Row, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
+from gateway import circuit_breaker
 from gateway.access import AliasUnavailable, alias_unavailable_reason
 from gateway.admin_audit import alias_view, record_audit
 from gateway.deps import AdminUserDep, SessionDep
@@ -157,6 +158,11 @@ def _response(
                 weight=row.weight,
                 available=reason is None,
                 unavailable_reason=None if reason is None else reason.value,
+                breaker_state=(
+                    circuit_breaker.BREAKER.state(target.id).value
+                    if len(alias.route_targets) > 1
+                    else "closed"
+                ),
             )
         )
     # Available while any target can serve (issue P1); with none at all it is
