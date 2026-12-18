@@ -2762,6 +2762,8 @@
   "admin_routing.row.weight": "weight {weight}",
   "admin_routing.row.sticky": "sticky {minutes} min",
   "admin_routing.row.not_sticky": "not sticky",
+  "admin_routing.row.breaker_open": "Failing, skipped",
+  "admin_routing.row.breaker_probing": "Failing, being tested",
   "admin_routing.row.price_weights": "price weights {input}:{output}",
   "admin_routing.form.targets": "Targets",
   "admin_routing.form.targets_hint": "In order of preference. If a target fails for its own reasons (unreachable, timeout, 429, 5xx, or our credential or balance at its provider: 401, 402) or is not admitted by quota, the next one is tried, up to three in all. A streamed answer never switches target once it has started.",

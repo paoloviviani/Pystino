@@ -731,6 +731,15 @@ def test_plugins(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def reset_circuit_breaker() -> None:
+    """The breaker is process-wide memory of which targets failed; a test must
+    not inherit another's failures."""
+    from gateway import circuit_breaker
+
+    circuit_breaker.BREAKER.reset()
+
+
+@pytest.fixture(autouse=True)
 def forget_extractor_engines() -> None:
     """The extractor's reported engines are cached per endpoint for a minute; a test
     must not inherit another's answer (or its failure to get one)."""

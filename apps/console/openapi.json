@@ -422,6 +422,11 @@
             "title": "Available",
             "type": "boolean"
           },
+          "breaker_state": {
+            "default": "closed",
+            "title": "Breaker State",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -469,7 +474,8 @@
           "position",
           "weight",
           "available",
-          "unavailable_reason"
+          "unavailable_reason",
+          "breaker_state"
         ],
         "title": "AliasTargetResponse",
         "type": "object"

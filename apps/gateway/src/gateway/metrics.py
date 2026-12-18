@@ -122,6 +122,19 @@ FAILOVERS = Counter(
     ["alias", "outcome"],
     registry=REGISTRY,
 )
+ROUTE_BREAKER = Counter(
+    "pystino_route_breaker_transitions",
+    "Times a routed target was marked down (open) or recovered (closed) by the circuit breaker.",
+    ["model", "state"],
+    registry=REGISTRY,
+)
+ROUTE_TARGET_DOWN = Gauge(
+    "pystino_route_target_down",
+    "1 while the circuit breaker is skipping this routed target in this process, else 0.",
+    ["model"],
+    registry=REGISTRY,
+    multiprocess_mode="max",
+)
 TOKENS = Counter(
     "pystino_tokens",
     "Tokens by direction. prompt, cached_read and cache_write are disjoint slices.",
@@ -386,6 +399,12 @@ def upstream_error_kind(status_code: int | None = None, exc: BaseException | Non
 
 def route_failover(alias: str, outcome: Literal["failover", "recovered", "exhausted"]) -> None:
     FAILOVERS.labels(_bounded("alias", alias), outcome).inc()
+
+
+def route_breaker(model: str, to: str) -> None:
+    label = _bounded("model", model)
+    ROUTE_BREAKER.labels(label, to).inc()
+    ROUTE_TARGET_DOWN.labels(label).set(1 if to == "open" else 0)
 
 
 def quota_refusal(

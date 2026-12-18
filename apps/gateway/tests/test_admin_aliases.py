@@ -88,6 +88,7 @@ class TestAliasCrud:
             "weight": 1,
             "available": True,
             "unavailable_reason": None,
+            "breaker_state": "closed",
         }
         assert alias["targets"] == [alias["target"]]
         assert alias["route_rule"] == "first_available"
