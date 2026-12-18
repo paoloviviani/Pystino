@@ -92,7 +92,18 @@ kind chips with counts, and a *Show only selected* switch. They only change
 what is on screen: ticked models and typed prices are kept while you search, and
 **Import** sends every ticked model, shown or not. *Select all shown* ticks the
 rows in view that can be imported. Models already in the catalogue are not
-listed. See
+listed.
+
+Discovery works out each model's *kind* from what the provider lists, and can be
+wrong (a speech model on a server that calls everything a model). Once a row is
+ticked it shows a **Kind** box, set to the kind that was found; change it and the
+price fields follow (per minute for a transcription model, per page for OCR), and
+the model is created as that kind. *Set the kind of all selected models* does the
+same for every ticked row. A server you run yourself needs no prices at all:
+choose **vLLM, SGLang or llama.cpp** as the provider's type (listed under *Your
+own server* when you add one) and its models import free. When the rows of a
+provider of another type have no price, the list says so and points to the
+Providers screen. See
 [Importing models from a provider's catalogue](gateway.md#importing-models-from-a-providers-catalogue).
 
 A model's **Features** (on the model page, and when you add one by hand) are

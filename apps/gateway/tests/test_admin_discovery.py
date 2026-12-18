@@ -163,6 +163,106 @@ class TestUnpricedCatalogueLimits:
         # The operator's own cap is never filled from a catalogue.
         assert model.max_input_tokens is None
 
+    async def test_the_administrator_can_say_what_the_model_is_at_import(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        entrim_catalogue: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        """Discovery listed this model as chat; the administrator says it is a
+        transcription model. The kind decides which rates the typed price must
+        carry (per minute, not per token) and what the model is stored as, so a
+        speech model is not left to be fixed one at a time afterwards."""
+        as_user(app, await make_admin(session_factory, seeded))
+        url = "/api/admin/models/import?provider_id=" + str(seeded.provider.id)
+        refused = await client.post(
+            url,
+            json={
+                "models": [
+                    {
+                        "upstream_model": "zai-org/GLM-5.3",
+                        "kind": "transcription",
+                        "manual_price": {"input_per_mtok": "1", "output_per_mtok": "2"},
+                    }
+                ]
+            },
+        )
+        assert refused.status_code == 201, refused.text
+        result = refused.json()["results"][0]
+        assert result["imported"] is False
+        assert "per minute" in result["reason"]
+
+        response = await client.post(
+            url,
+            json={
+                "models": [
+                    {
+                        "upstream_model": "zai-org/GLM-5.3",
+                        "kind": "transcription",
+                        "manual_price": {"per_minute": "0.006"},
+                    }
+                ]
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["results"][0]["imported"] is True
+        model = (
+            await session.execute(
+                select(ModelDef).where(ModelDef.upstream_model == "zai-org/GLM-5.3")
+            )
+        ).scalar_one()
+        assert model.kind.value == "transcription"
+
+    async def test_an_unknown_kind_at_import_is_refused(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        entrim_catalogue: None,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={"models": [{"upstream_model": "zai-org/GLM-5.3", "kind": "toaster"}]},
+        )
+        assert response.status_code == 400, response.text
+
+    async def test_a_decision_kind_imports_on_a_provider_that_serves_decisions(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        entrim_catalogue: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={
+                "models": [
+                    {
+                        "upstream_model": "zai-org/GLM-5.3",
+                        "kind": "decision",
+                        "manual_price": {"input_per_mtok": "1", "output_per_mtok": "0"},
+                    }
+                ]
+            },
+        )
+        assert response.status_code == 201, response.text
+        result = response.json()["results"][0]
+        assert result["imported"] is True
+        model = (
+            await session.execute(
+                select(ModelDef).where(ModelDef.upstream_model == "zai-org/GLM-5.3")
+            )
+        ).scalar_one()
+        assert model.kind.value == "decision"
+
 
 @pytest.fixture
 def catalogue(app: object) -> None:

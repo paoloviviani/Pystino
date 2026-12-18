@@ -6546,6 +6546,8 @@ export interface components {
         };
         /** ModelImportItem */
         ModelImportItem: {
+            /** Kind */
+            kind?: string | null;
             manual_price?: components["schemas"]["ManualImportPrice"] | null;
             /** Name */
             name?: string | null;
