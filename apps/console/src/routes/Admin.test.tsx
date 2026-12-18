@@ -97,7 +97,7 @@ describe("Admin", () => {
         { id: "p1", name: "a", is_active: false, unpriced_model_count: 0, out_of_credit_at: null },
         { id: "p2", name: "b", is_active: true, unpriced_model_count: 0, out_of_credit_at: "2026-12-18T10:00:00Z" },
       ],
-      models: { ...HEALTHY.models, counts: { chat: { total: 3, needs_price: 2 }, ocr: { total: 1, needs_price: 1 } } },
+      models: { ...(HEALTHY.models as object), counts: { chat: { total: 3, needs_price: 2 }, ocr: { total: 1, needs_price: 1 } } },
       limits: [rule({ id: "r1", current_value: "10" }), rule({ id: "r2", current_value: "9" })],
       health: { windows: [{ rule_id: "r1", is_active: true, difference: "0.5" }] },
       counts: { awaiting_approval: 1, invited: 0, active: 1, disabled: 0 },
