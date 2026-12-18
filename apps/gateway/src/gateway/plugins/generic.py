@@ -17,7 +17,14 @@ from typing import TYPE_CHECKING, Any
 
 from gateway.accounting.cost import TokenCounts
 from gateway.models import ApiSurface
-from gateway.plugins.base import ProbeResult, ProviderKind, ReportedCost, ServedBy, bearer_headers
+from gateway.plugins.base import (
+    DecisionSupport,
+    ProbeResult,
+    ProviderKind,
+    ReportedCost,
+    ServedBy,
+    bearer_headers,
+)
 from gateway.plugins.search import SearchPlugin, probe_search_backend
 
 if TYPE_CHECKING:
@@ -51,6 +58,12 @@ class GenericOpenAIPlugin:
     # No documented endpoint pairs, so the console offers no endpoint choice:
     # the type's endpoint, if any, is `default_base_url` alone.
     base_url_options: tuple[tuple[str, str], ...] = ()
+    #: No decision API, but any chat endpoint that returns ``logprobs`` can serve a
+    #: ``decision`` model by judging yes/no (``translate/judge.py``; ADR 0100). A
+    #: plugin with a decision API of its own (Cortecs, Melious, Eden AI, Pystino)
+    #: replaces this; a search backend or the local extractor, which serve no chat,
+    #: set ``None``.
+    decisions: DecisionSupport | None = DecisionSupport(paths={}, judge=True)
 
     # -- shaping a request --------------------------------------------------
 

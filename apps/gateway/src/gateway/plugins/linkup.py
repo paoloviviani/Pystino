@@ -62,6 +62,9 @@ from gateway.plugins.search import (
 class LinkupSearchPlugin(GenericOpenAIPlugin):
     """Linkup's search API: snippets and ranked sources, billed per request."""
 
+    #: Serves no chat, so it cannot judge: no decision models.
+    decisions = None
+
     name = "linkup"
     label = "Linkup (web search)"
     description = (

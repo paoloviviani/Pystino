@@ -70,6 +70,9 @@ _SNIPPET_CHARACTERS = 300
 class ExaSearchPlugin(GenericOpenAIPlugin):
     """Exa's search API: ranked pages, with text as a separate charge."""
 
+    #: Serves no chat, so it cannot judge: no decision models.
+    decisions = None
+
     name = "exa"
     label = "Exa (web search)"
     description = (

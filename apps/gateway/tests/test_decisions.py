@@ -203,6 +203,14 @@ async def make_cortecs(
     await session.commit()
 
 
+async def make_plugin(session: AsyncSession, seeded: Seeded, plugin: str) -> None:
+    """The seeded provider, as another type (an explicit UPDATE, as `make_cortecs`)."""
+    await session.execute(
+        update(Provider).where(Provider.id == seeded.provider.id).values(plugin=plugin)
+    )
+    await session.commit()
+
+
 async def add_decision_model(
     session: AsyncSession,
     seeded: Seeded,
@@ -861,7 +869,9 @@ class TestAccess:
         session: AsyncSession,
         fake_upstream: FakeUpstream,
     ) -> None:
-        # The seeded provider is the generic OpenAI-compatible plugin.
+        # Anthropic's Messages API has neither a decision API nor logprobs to judge from
+        # (the generic OpenAI-compatible type can: tests/test_decisions_judge.py).
+        await make_plugin(session, seeded, "anthropic")
         await add_decision_model(session, seeded)
         response = await client.post("/v1/decisions", json=input_body(), headers=seeded.auth)
         assert response.status_code == 400
@@ -1128,8 +1138,9 @@ class TestCatalogue:
         assert response.json()["kind"] == "decision"
 
     async def test_creating_one_on_a_provider_without_support_says_so(
-        self, admin: httpx.AsyncClient, seeded: Seeded
+        self, admin: httpx.AsyncClient, seeded: Seeded, session: AsyncSession
     ) -> None:
+        await make_plugin(session, seeded, "anthropic")
         response = await admin.post(
             "/api/admin/models",
             json={
@@ -1143,8 +1154,9 @@ class TestCatalogue:
         assert response.json()["error"]["code"] == "provider_no_decision_support"
 
     async def test_changing_a_chat_model_to_decision_on_such_a_provider_is_refused(
-        self, admin: httpx.AsyncClient, seeded: Seeded
+        self, admin: httpx.AsyncClient, seeded: Seeded, session: AsyncSession
     ) -> None:
+        await make_plugin(session, seeded, "anthropic")
         response = await admin.patch(
             f"/api/admin/models/{seeded.model.id}", json={"kind": "decision"}
         )
@@ -1157,7 +1169,12 @@ class TestCatalogue:
         assert response.status_code == 200, response.text
         support = {entry["name"]: entry["supports_decisions"] for entry in response.json()}
         assert support["cortecs"] is True
-        assert support["generic"] is False
+        # A chat endpoint that returns logprobs can judge (translate/judge.py)...
+        assert support["generic"] is True
+        assert support["vllm"] is True
+        # ...one that serves no chat, or has no logprobs, cannot.
+        assert support["anthropic"] is False
+        assert support["linkup"] is False
 
     def test_the_kind_is_detected_from_a_catalogue_tag(self) -> None:
         from gateway.pricing import _kind_of

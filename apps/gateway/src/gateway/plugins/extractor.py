@@ -88,6 +88,9 @@ def _probe_document() -> bytes:
 class LocalExtractorPlugin(GenericOpenAIPlugin):
     """Documents read here, by us, with nothing leaving the deployment."""
 
+    #: Serves no chat, so it cannot judge: no decision models.
+    decisions = None
+
     name = "extractor"
     label = "Local document extractor"
     description = (

@@ -8,14 +8,19 @@ Convai's Laya are examples. Pystino serves them on two routes, behind the same
 keys, groups, quotas and reports as everything else (ADR 0100).
 
 The first provider with a Decisions API is Cortecs (in beta when this was
-written); Melious and Eden AI (alpha; System One at `/alpha/decisions`) serve them too. Nothing in the route is specific to it: what is, lives in the provider
+written); Melious and Eden AI (alpha; System One at `/alpha/decisions`) serve them too. A model you run
+yourself can serve them as well, as a yes/no judge ([below](#a-yesno-model-you-run-yourself)).
+Nothing in the route is specific to a provider: what is, lives in the provider
 plugin ([below](#providers)).
 
 ## Setting one up
 
 1. Have a provider of a type that supports decisions. In the console's provider
-   form the type list says which do; Cortecs does, the generic OpenAI-compatible
-   type does not.
+   form the type list says which do; Cortecs, Melious, Eden AI and Pystino have a
+   Decisions API, and every OpenAI-compatible chat type (generic, vLLM, SGLang,
+   llama.cpp, OpenAI and the others) can serve a yes/no judge model
+   ([below](#a-yesno-model-you-run-yourself)). Anthropic and the search types
+   cannot.
 2. Add the model under **Models**. **Import from the provider** reads the
    provider's whole catalogue (there is no tag to choose), so a Cortecs decision
    model (`clef-flash`, `laya`) is offered with kind **Decision** and its input
@@ -117,6 +122,55 @@ for a question without a counterpart leaves no usage row.
 "systemone"]`: both are accepted whichever the provider speaks), and an empty
 list on any other kind.
 
+## A yes/no model you run yourself
+
+A provider with no Decisions API can still serve a decision model when the model
+is a *judge*: a chat model trained to answer one question about a text with `yes`
+or `no`, such as IBM Granite Guardian or Qwen3Guard, served by vLLM or any other
+OpenAI-compatible server that returns `logprobs`. Add the model as kind
+**Decision** on that provider, with the server's model name as the upstream name.
+Nothing else is configured and there is no setting.
+
+For each `predicate` question the gateway makes one chat completion with
+`temperature: 0`, `logprobs` and `top_logprobs: 20`, and answers with
+`probability` = P(yes) / (P(yes) + P(no)), summing the probability of every
+spelling of each word in the top log-probabilities (`yes`, ` Yes`, `YES`).
+Probability on any other token is left out of the ratio, so the number reads as
+"yes against no". The answer to a question whose top tokens hold neither word is
+a `refusal` saying so, not a guess. Both request forms work (the System One form
+is translated, a `noul` question being a predicate), and the answer comes back in
+the form you sent.
+
+**The prompt is the model's own format**, chosen from the upstream model's name:
+
+- a name containing `granite-guardian-4` (Granite Guardian 4.x) gets the
+  documented judging block as the last user message, in no-think mode: the
+  question's `instructions` are the `### Criteria`, and the scoring schema asks
+  about the last assistant message when the `input` ends with one (a tool call
+  or a reply to judge), else the last user message. The model answers
+  `<think></think><score> yes </score>` and the probability is read from the
+  token after `<score>`. For a tool call, send the conversation as the `input`
+  (the task as a user message, the call as the assistant's) and state the
+  criterion in `instructions`.
+- any other name gets a plain prompt (a system line asking for one word, then
+  the text and the question). That works with any instruction-following model
+  that answers a bare yes or no; a model with its own format (Qwen3Guard) needs
+  an entry of its own in `gateway/translate/judge.py`, which is a small addition.
+
+**What it does not do.** Only `predicate` questions: `choice` and `score` need a
+distribution over options, which a yes/no pair does not give, so they are a 400
+naming the type, before anything is reserved. `preference` and the other native
+routing fields mean nothing here and are not forwarded. The questions are asked
+one request each, in parallel, so a request with many questions is that many
+completions on the server.
+
+**Metering** is by tokens, as for any chat model: the `input_tokens` and
+`output_tokens` of all the completions are summed into the one usage row of the
+request, and the model's price per million input and output tokens applies (zero
+on a server you run; a self-hosted provider's models are imported free). The
+reservation counts each question's prompt (the text, the criterion and the
+format's fixed block of about 160 tokens) and a few output tokens.
+
 ## Routing belongs to the deployment
 
 The body fields that choose providers, regions, quantisations or fallbacks are
@@ -177,4 +231,7 @@ plugin declares only `systemone`, at `/systemone` (its `/decisions` is a
 404) and nothing else: the translation is the gateway's.
 
 The two request forms are the contract with callers and do not change with the
-provider.
+provider. Every OpenAI-compatible plugin declares `DecisionSupport(paths={},
+judge=True)` (inherited from the generic one) and so serves a judge model; a
+plugin with a Decisions API of its own replaces it, and the search types and the
+local extractor, which serve no chat, declare none.

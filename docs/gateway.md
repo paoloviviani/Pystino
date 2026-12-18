@@ -492,7 +492,17 @@ when its upstream has a live mode of its own, and `GET /v1/models` says so with
 the provider's plugin, never typed on a model. Today that is Mistral's
 `voxtral-…-realtime-…` models (the `mistral` plugin) and, through a Pystino
 upstream, any model that other gateway lists as live (the `pystino` plugin reads
-the flag from the upstream's listing, as it reads every feature). Any other
+the flag from the upstream's listing, as it reads every feature). Two more are
+marked **by the administrator, on the model**: a model on a **vLLM** provider
+(`vllm` type: Voxtral Mini 4B Realtime and the other streaming models vLLM serves
+at `/v1/realtime`) and a model on an **OpenAI** provider (`openai` type:
+`gpt-live-transcribe`, `gpt-transcribe`). Neither provider's listing says which
+model has a live route, so the model carries the feature `realtime_transcription`
+(on the model's page, **Other features**), and it is honoured only on those two
+provider types: a generic OpenAI-compatible provider could be speaking any
+dialect, so the flag is not believed there. There is no setting. vLLM's live
+route is not OpenAI's protocol (it has its own events, one stream per connection,
+16 kHz audio), so the gateway translates it; OpenAI's is passed through. Any other
 transcription model (a local Whisper, a hosted file-only engine, a Mistral batch
 model) is refused at the upgrade, before any socket (HTTP 409, code
 `realtime_transcription_unavailable`), with a message that tells the client to use

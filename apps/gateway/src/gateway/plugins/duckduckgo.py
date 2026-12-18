@@ -169,6 +169,9 @@ def is_duckduckgo_challenge(html: str) -> bool:
 class DuckDuckGoSearchPlugin(GenericOpenAIPlugin):
     """DuckDuckGo's HTML endpoint: keyless form search, HTML answer."""
 
+    #: Serves no chat, so it cannot judge: no decision models.
+    decisions = None
+
     name = "duckduckgo"
     label = "DuckDuckGo (web search)"
     description = (

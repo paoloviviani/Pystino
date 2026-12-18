@@ -105,6 +105,9 @@ PRICE_HINTS: dict[str, Decimal] = {
 class EdenAISearchPlugin(GenericOpenAIPlugin):
     """Eden AI's search route: one key, six engines, results as title/url/snippet."""
 
+    #: Serves no chat, so it cannot judge: no decision models.
+    decisions = None
+
     name = "edenai_search"
     label = "Eden AI (web search)"
     description = (
