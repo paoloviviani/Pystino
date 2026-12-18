@@ -392,6 +392,9 @@ export function AdminProviders() {
                 headline={m["admin_providers.count"]({ count: items.length })}
                 detail={providerState(items)}
                 active={items.length > 0}
+                attention={items.some(
+                  (provider) => !provider.is_active || provider.unpriced_model_count > 0,
+                )}
               />
             </div>
             <Table

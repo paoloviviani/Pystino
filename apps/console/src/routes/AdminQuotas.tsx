@@ -224,6 +224,9 @@ export function AdminQuotas() {
                 headline={m["admin_quotas.count"]({ count: (limits.data?.items ?? []).length })}
                 detail={quotaState(limits.data?.items ?? [])}
                 active={(limits.data?.items ?? []).length > 0}
+                attention={(limits.data?.items ?? []).some(
+                  (rule) => exhausted(rule) || nearLimit(rule),
+                )}
               />
             </div>
             <Table

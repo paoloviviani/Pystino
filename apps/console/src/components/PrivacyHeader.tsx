@@ -36,7 +36,9 @@ export function PrivacyHeader({
     <div className="flex flex-col gap-3">
       {/* Across the whole Privacy area while it is off: strictly false, so a status
           that has not loaded (or is not shaped like one) never raises it. */}
-      {status.data?.enabled === false && (
+      {/* Not on the Pipelines tab: the master switch sits right under the title
+          there and says the same thing, in red while it is off. */}
+      {status.data?.enabled === false && tab !== "pipelines" && (
         <Notice tone="danger" title={m["privacy.off_banner.title"]()}>
           {m["privacy.off_banner.body"]()}{" "}
           <Link to="/admin/privacy" className="underline">
