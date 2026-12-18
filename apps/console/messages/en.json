@@ -1561,6 +1561,8 @@
   "overview.mint.expires": "Expires",
   "overview.mint.expires_hint": "An expiring key fails closed on its own.",
   "overview.mint.expires.never": "Never",
+  "overview.mint.expires.1": "In 1 day",
+  "overview.mint.expires.7": "In 7 days",
   "overview.mint.expires.30": "In 30 days",
   "overview.mint.expires.90": "In 90 days",
   "overview.mint.expires.365": "In a year",
