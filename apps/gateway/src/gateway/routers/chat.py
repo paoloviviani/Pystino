@@ -541,8 +541,8 @@ async def _stream_response(
     """
     stack = AsyncExitStack()
     try:
-        upstream_response = await stack.enter_async_context(
-            upstream.stream_chat_completion(payload, request_id=request_id)
+        upstream_response, source = await _metered.open_stream(
+            stack, upstream.stream_chat_completion(payload, request_id=request_id), metered
         )
     except UpstreamError as exc:
         await stack.aclose()
@@ -571,7 +571,7 @@ async def _stream_response(
     async def body_iterator() -> AsyncIterator[bytes]:
         completed = False
         try:
-            events = iter_sse_events(upstream_response.aiter_bytes())
+            events = iter_sse_events(source)
             pipeline = chain(
                 events,
                 # Observe first: accounting must see usage frames that the client

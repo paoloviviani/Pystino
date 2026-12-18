@@ -1436,7 +1436,7 @@ function price(overrides: Partial<Price> = {}): Price {
 }
 
 function alias(overrides: Partial<AdminAlias> = {}): AdminAlias {
-  const target = { id: "m1", name: "fast-summariser", kind: "chat", is_active: true, available: true, unavailable_reason: null, position: 0, weight: 1 };
+  const target = { id: "m1", name: "fast-summariser", kind: "chat", is_active: true, available: true, unavailable_reason: null, breaker_state: "closed", position: 0, weight: 1 };
   return {
     id: "a1",
     name: "code",

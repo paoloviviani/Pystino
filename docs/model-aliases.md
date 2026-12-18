@@ -211,6 +211,39 @@ target with a stricter rule is never sent text redacted for a laxer one.
 **If every attempt fails**, the caller gets the last attempt's failure, in the
 same form as for a direct call.
 
+### A target that keeps failing
+
+Fallback alone makes every request pay for a dead target before reaching a live
+one. The gateway therefore remembers failures, per target, and skips a target
+that keeps failing. There is nothing to configure.
+
+What counts as the target failing: a connection error, reset or timeout, an
+upstream `5xx`, and, for a streamed request, **no first byte within the built-in
+limit**. A `4xx`, a `429` and the credential and balance refusals listed above do
+not count: they are the request's, or ours, not a sign the target is unwell.
+
+| State | What happens |
+|---|---|
+| closed | Normal. Three failures in a row open it; any success resets the count. |
+| open | The target is left out of the plan for 30 seconds. |
+| probing | After the cool-down one request is let through. If it succeeds the target is closed again; if it fails it is open for another 30 seconds. |
+
+Rules that stay: it applies only to an alias with **more than one** target (a
+direct call or a single-target alias has nowhere to go, and refusing it would
+turn "slow" into "blocked"); if **every** target is open they are all tried
+anyway, in the rule's order; it is applied before stickiness, so a session is not
+pinned to a skipped target; and a stream that has started is never cut, because
+the limit only applies to the wait for the first byte, while failover is still
+possible. Non-streamed requests have no first-byte limit, since the answer only
+starts when it is complete.
+
+The state lives in memory in each gateway process. A restart forgets it, and with
+several workers each learns a dead target from its own failures. The Routing
+screen marks a skipped target (*Failing, skipped* or *Failing, being tested*),
+the alias API returns `breaker_state` on each target (`closed`, `open` or
+`probing`; the answering worker's view), and `/metrics` has
+`pystino_route_target_down` and `pystino_route_breaker_transitions_total`.
+
 ### What the ledger and the request log say
 
 Billing follows the target that **served**. A request that fell back leaves one

@@ -4249,6 +4249,11 @@ export interface components {
              */
             available: boolean;
             /**
+             * Breaker State
+             * @default closed
+             */
+            breaker_state: string;
+            /**
              * Id
              * Format: uuid
              */
