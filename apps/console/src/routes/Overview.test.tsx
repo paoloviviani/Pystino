@@ -341,7 +341,7 @@ describe("Overview", () => {
       await user.selectOptions(dialog.getByLabelText("Expires"), "1");
       expect(dialog.getByRole("option", { name: "In 7 days" })).toBeTruthy();
       await user.click(dialog.getByRole("button", { name: "Create" }));
-      await waitFor(() => expect(calls.minted[0]?.expires_in_days).toBe(1));
+      await waitFor(() => expect(calls.minted[0]).toMatchObject({ expires_in_days: 1 }));
     });
 
     it("warns before the click when no group can be resolved", async () => {
