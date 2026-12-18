@@ -65,7 +65,8 @@ COOLDOWN_SECONDS = 30.0
 #: time-to-first-token of the self-hosted Qwen4 (the production model), with
 #: headroom, and that measurement needs the live machine. Until it is taken
 #: this is a deliberately generous guess: too low fails over a model that is
-#: merely slow, which is the failure this limit must not cause. Replace it with the measured figure before a release.
+#: merely slow, which is the failure this limit must not cause.
+#: Replace it with the measured figure before a release.
 FIRST_BYTE_TIMEOUT_SECONDS = 120.0
 
 
