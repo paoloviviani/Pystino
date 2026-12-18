@@ -1725,6 +1725,12 @@ class AliasTargetResponse(ResponseModel):
     #: same reasons, from the same function, as the alias-level status.
     available: bool = True
     unavailable_reason: str | None = None
+    #: The circuit breaker's view of this target in the serving process:
+    #: `closed`, `open` (skipped for a cool-down after repeated failures) or
+    #: `probing` (one request is being let through to test it). Per process and
+    #: in memory, so with several workers it is the answering worker's view.
+    #: Only meaningful when the alias has more than one target.
+    breaker_state: str = "closed"
 
 
 class AliasResponse(ResponseModel):

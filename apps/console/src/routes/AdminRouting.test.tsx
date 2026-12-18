@@ -65,6 +65,7 @@ const TARGET: AliasTarget = {
   weight: 1,
   available: true,
   unavailable_reason: null,
+  breaker_state: "closed",
 };
 
 function alias(overrides: Partial<AdminAlias> = {}): AdminAlias {
@@ -215,6 +216,12 @@ describe("the Routing tab", () => {
       alias({ status: "unavailable", unavailable_reason: "target_inactive" }),
     ]);
     expect(screen.getAllByText(/Target inactive/).length).toBeGreaterThan(0);
+  });
+
+  it("marks a target the gateway is skipping after repeated failures", async () => {
+    const down = { ...TARGET, breaker_state: "open" };
+    await open([alias({ target: down, targets: [down, { ...TARGET, id: "m9", name: "other" }] })]);
+    expect(screen.getByText("Failing, skipped")).toBeTruthy();
   });
 
   it("leaves an unavailable alias in the list rather than hiding it", async () => {

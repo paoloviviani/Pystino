@@ -29,17 +29,19 @@ import logging
 import random
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, NoReturn, TypeVar, cast
 
+import anyio
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.background import BackgroundTask
 
-from gateway import metrics, provider_credit
+from gateway import circuit_breaker, metrics, provider_credit
 from gateway.access import accessible_model_by_name, alias_targets, alias_unavailable_reason
 from gateway.accounting import RequestAccounting, RequestContext, TokenCounts
 from gateway.accounting.cost import CostBreakdown, compute_cost, select_price
@@ -104,7 +106,7 @@ from gateway.routing import (
     status_falls_back,
 )
 from gateway.types import utcnow
-from gateway.upstream import OpenAICompatibleUpstream
+from gateway.upstream import OpenAICompatibleUpstream, UpstreamError
 
 logger = logging.getLogger(__name__)
 
@@ -391,6 +393,15 @@ async def resolve_plan(
         )
         raise AliasUnavailableError(f"The model alias {model.name!r} has no available target.")
 
+    # A target that keeps failing is skipped for a cool-down (P36), and only on a
+    # routed alias: with one target there is nothing to fall back to. Before
+    # stickiness, so a pin on a down target does not put it first. If every
+    # target is down they are all kept, in the rule's order.
+    if len(rows) > 1:
+        admitted = [c for c in ordered if circuit_breaker.BREAKER.admit(c.target.id)]
+        if admitted:
+            ordered = admitted
+
     # Stickiness is decided by how many targets the alias *has*, not how many
     # are up: a session pinned to B while A was down must still be on B when A
     # comes back, which is the whole point of pinning it.
@@ -484,6 +495,82 @@ def _alias_label(resolved: ResolvedModel) -> str:
     return "byok" if resolved.model.is_private else resolved.requested_name
 
 
+def _counts_against_target(reason: str) -> bool:
+    """Whether a failed attempt says the *target* is unwell (see `circuit_breaker`).
+
+    A connection error, a timeout or a 5xx. Not a 401, 402, 403 or 429: those are
+    our credential, balance or rate limit at that provider, which
+    ``provider_credit`` already handles, and a 4xx is the request's.
+    """
+    return reason == "upstream_unreachable" or (
+        reason.startswith("upstream_5") and reason[len("upstream_") :].isdigit()
+    )
+
+
+def _breaker_failure(resolved: ResolvedModel) -> None:
+    if not resolved.routed or resolved.model.is_private:
+        return
+    changed = circuit_breaker.BREAKER.failure(resolved.model.id)
+    if changed is not None:
+        logger.warning(
+            "target %r of alias %r is marked down for %.0fs after repeated failures",
+            resolved.model.name,
+            resolved.requested_name,
+            circuit_breaker.BREAKER.cooldown,
+        )
+        metrics.route_breaker(resolved.model.name, changed.value)
+
+
+def _breaker_success(resolved: ResolvedModel) -> None:
+    if not resolved.routed or resolved.model.is_private:
+        return
+    changed = circuit_breaker.BREAKER.success(resolved.model.id)
+    if changed is not None:
+        logger.info(
+            "target %r of alias %r is serving again", resolved.model.name, resolved.requested_name
+        )
+        metrics.route_breaker(resolved.model.name, changed.value)
+
+
+async def open_stream(
+    stack: AsyncExitStack,
+    opener: AbstractAsyncContextManager[Any],
+    metered: Metered,
+) -> tuple[Any, AsyncIterator[bytes]]:
+    """Open an upstream stream and wait for its first byte, on a routed alias.
+
+    Returns the response and the byte iterator to read it with (the first chunk
+    is put back in front). If nothing arrives within
+    ``metered.first_byte_limit`` the wait raises `UpstreamError` with a timeout
+    as its cause, which the route already turns into a failed attempt: the next
+    target is tried and the breaker counts it. This is the only place a hung
+    upstream is cut, and only before the first byte has reached the client; a
+    stream that has started is never interrupted. With no limit (a direct call,
+    an alias with one target) it is a plain open.
+    """
+    limit = metered.first_byte_limit
+    if limit is None:
+        response = await stack.enter_async_context(opener)
+        return response, response.aiter_bytes()
+    try:
+        with anyio.fail_after(limit):
+            response = await stack.enter_async_context(opener)
+            if response.status_code >= 400:
+                return response, response.aiter_bytes()
+            source = response.aiter_bytes()
+            first = await anext(source, None)
+    except TimeoutError as exc:
+        raise UpstreamError(f"no first byte within {limit:g}s", cause=exc) from exc
+
+    async def chained() -> AsyncIterator[bytes]:
+        if first is not None:
+            yield first
+            async for chunk in source:
+                yield chunk
+
+    return response, chained()
+
+
 async def serve_with_failover[ResponseT: Response](
     session: AsyncSession,
     plan: RoutePlan,
@@ -516,11 +603,15 @@ async def serve_with_failover[ResponseT: Response](
                 failed.reason,
             )
             failure = failed
+            if _counts_against_target(failed.reason):
+                _breaker_failure(resolved)
             metrics.route_failover(_alias_label(resolved), "failover")
             continue
-        except Exception:
+        except Exception as exc:
             # The last attempt raised (not an AttemptFailed): the caller gets the
             # error, and the alias still ran out of targets.
+            if isinstance(exc, UpstreamUnavailableError):
+                _breaker_failure(resolved)
             if resolved.attempt > 1:
                 metrics.route_failover(_alias_label(resolved), "exhausted")
             raise
@@ -528,6 +619,11 @@ async def serve_with_failover[ResponseT: Response](
             metrics.route_failover(
                 _alias_label(resolved), "recovered" if response.status_code < 400 else "exhausted"
             )
+        if response.status_code >= 500:
+            # The last attempt's own 5xx, returned as the caller's answer.
+            _breaker_failure(resolved)
+        elif response.status_code < 400:
+            _breaker_success(resolved)
         if response.status_code < 400:
             await _stick(session, plan, resolved)
             # Only when the provider was marked when this request was resolved:
@@ -673,6 +769,10 @@ class Metered:
     may_fall_back: bool = False
     #: For the warning a credential or balance failure logs.
     provider_name: str = ""
+    #: Seconds a *streamed* request on a routed alias may wait for the first
+    #: byte before the target counts as hung (circuit breaker, P36). None for a
+    #: direct call or an alias with one target, which have nowhere to go.
+    first_byte_limit: float | None = None
 
     def shape_payload(self, payload: dict[str, Any], *, surface: ApiSurface) -> dict[str, Any]:
         """Let the counterparty's plugin adjust the body before it is sent.
@@ -1217,6 +1317,7 @@ async def begin(
         quota=quota,
         may_fall_back=not resolved.last,
         provider_name=resolved.provider.name,
+        first_byte_limit=(circuit_breaker.FIRST_BYTE_TIMEOUT_SECONDS if resolved.routed else None),
     )
 
 
