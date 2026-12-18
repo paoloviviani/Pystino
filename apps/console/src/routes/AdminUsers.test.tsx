@@ -615,7 +615,7 @@ describe("AdminUsers bundled Authelia actions", () => {
     // ADR 0095: an external provider invites — the button is the invite
     // dialog's door, and the subtitle says how people arrive now.
     expect(
-      screen.getByText(/People arrive when you invite them/),
+      screen.getByText(/Users arrive when you invite them/),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Invite" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add user" })).not.toBeInTheDocument();
@@ -774,7 +774,7 @@ describe("AdminUsers bundled Authelia actions", () => {
 
     expect(
       within(dialog).getByText(
-        "'frank' is already another person's sign-in name — pick a different one.",
+        "'frank' is already another user's sign-in name — pick a different one.",
       ),
     ).toBeInTheDocument();
   });

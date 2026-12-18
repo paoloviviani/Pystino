@@ -857,7 +857,7 @@
   "admin_providers.field.name_hint.new": "Letters, digits, dot, dash and underscore.",
   "admin_providers.field.name_hint.edit": "Letters, digits, dot, dash and underscore. Renaming is safe; it changes owned_by on this provider's /v1/models cards.",
   "admin_providers.field.prefix": "Model name prefix",
-  "admin_providers.field.prefix_placeholder": "none",
+  "admin_providers.field.prefix_placeholder": "",
   "admin_providers.field.prefix_hint": "Used exactly as typed; end it with - or / to separate.",
   "admin_providers.field.type": "Type",
   "admin_providers.type.openai": "OpenAI-compatible",

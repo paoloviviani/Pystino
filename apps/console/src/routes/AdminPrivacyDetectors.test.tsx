@@ -268,6 +268,13 @@ describe("the master switch and the off banner", () => {
     await screen.findByRole("link", { name: "Detectors" });
     expect(screen.queryByText("Privacy is off")).toBeNull();
   });
+
+  it("leaves the banner out of the Pipelines tab, where the master switch says the same", async () => {
+    stub({ status: status({ enabled: false, engine: "noop" }) });
+    renderUi(<PrivacyHeader tab="pipelines" />);
+    await screen.findByRole("link", { name: "Detectors" });
+    expect(screen.queryByText("Privacy is off")).toBeNull();
+  });
 });
 
 describe("Detectors: a switch never shows On for a detector that cannot run", () => {

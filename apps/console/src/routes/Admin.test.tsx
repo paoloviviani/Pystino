@@ -26,7 +26,7 @@ describe("Admin", () => {
     const headings = screen
       .getAllByRole("region")
       .map((region) => region.querySelector("h2")?.textContent ?? "");
-    expect(headings).toEqual(["Usage & limits", "Serving", "Protection", "People", "Deployment"]);
+    expect(headings).toEqual(["Usage & limits", "Serving", "Protection", "Access", "Deployment"]);
   });
 
   it("carries every screen exactly once, in the grouped order", () => {

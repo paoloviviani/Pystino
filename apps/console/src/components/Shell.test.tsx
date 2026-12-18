@@ -331,7 +331,7 @@ describe("Shell: the sidebar", () => {
     renderShell(me({ is_admin: true }), "/admin/models");
 
     const sidebar = screen.getByRole("navigation", { name: "Administration" });
-    for (const heading of ["Usage & limits", "Serving", "Protection", "People", "Deployment"]) {
+    for (const heading of ["Usage & limits", "Serving", "Protection", "Access", "Deployment"]) {
       expect(within(sidebar).getByText(heading)).toBeInTheDocument();
     }
 
