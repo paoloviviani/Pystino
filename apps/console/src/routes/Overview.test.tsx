@@ -330,6 +330,20 @@ describe("Overview", () => {
       });
     });
 
+    it("offers 1-day and 7-day expiry", async () => {
+      const user = setup();
+      const calls: Calls = { minted: [], revoked: [], deleted: [] };
+      vi.stubGlobal("fetch", keyRoutes([], calls));
+      renderScreen(<Overview me={ME} />);
+
+      const dialog = await openMintDialog(user);
+      await user.selectOptions(dialog.getByLabelText("Billing group"), "g1");
+      await user.selectOptions(dialog.getByLabelText("Expires"), "1");
+      expect(dialog.getByRole("option", { name: "In 7 days" })).toBeTruthy();
+      await user.click(dialog.getByRole("button", { name: "Create" }));
+      await waitFor(() => expect(calls.minted[0]?.expires_in_days).toBe(1));
+    });
+
     it("warns before the click when no group can be resolved", async () => {
       // The API refuses this with a good sentence, but a key that cannot be
       // billed is worth catching before it is asked for.
