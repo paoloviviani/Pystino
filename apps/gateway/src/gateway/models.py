@@ -1744,6 +1744,13 @@ class UsageRecord(Base):
     # reported neither, which is most non-routing endpoints.
     upstream_model: Mapped[str | None] = mapped_column(String(255), default=None)
     upstream_provider: Mapped[str | None] = mapped_column(String(128), default=None)
+    # The provider's own id for this call, so a row can be matched to the
+    # provider's bill or logs (spend reconciliation, P52): the response `id`
+    # (`chatcmpl-...`, `msg_...`, `resp_...`, a generation id), else the id in a
+    # response header where the body has none. First one seen wins. Null when the
+    # provider sent none, the request never reached one, or the row is older than
+    # migration 0095. Not our own `request_id`, which the provider only echoes.
+    provider_request_id: Mapped[str | None] = mapped_column(String(255), default=None)
     # Whether that differs from the model we actually asked the provider for.
     #
     # Decided at write time, not by comparing columns later: `model_name` is our

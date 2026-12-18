@@ -797,6 +797,13 @@ class Metered:
             for name in ROUTER_ROUTING_FIELDS:
                 if name not in allowed:
                     payload.pop(name, None)
+        # A counterparty that takes our correlation id in the body (Melious's
+        # `request_id`) gets it, so its logs and bill carry the id this ledger
+        # has. Only on the chat surface, the one its field was verified on; a
+        # value the caller set is theirs and stays.
+        field = getattr(plugin, "request_id_body_field", None)
+        if field and surface is ApiSurface.CHAT_COMPLETIONS:
+            payload.setdefault(field, self.accounting.request_id)
         return plugin.prepare_payload(payload, surface=surface)
 
     async def report_charge(self, body: dict[str, Any], *, usage_key: str = "usage") -> None:
