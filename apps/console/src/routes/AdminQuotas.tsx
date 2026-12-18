@@ -16,7 +16,6 @@ import {
 import type { Column } from "@llmp/ui";
 import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   useCreateLimit,
   useDeleteLimit,
@@ -30,6 +29,7 @@ import {
   useUsers,
 } from "../lib/admin";
 import { unitFor } from "../lib/metrics";
+import { exhausted, nearLimit } from "../lib/quota-state";
 import { quotaFilter } from "../lib/quota-filter";
 import { spentAndReserved } from "../lib/quota-reserved";
 import { formatNumber, formatShortDate, formatDateTime } from "../lib/format";
@@ -37,6 +37,7 @@ import { m } from "../paraglide/messages.js";
 import { usePaginated } from "../lib/paging";
 import type { LimitRule, QuotaWindowHealth } from "../lib/types";
 import { PageHeader } from "../components/PageHeader";
+import { QuotasTabs } from "../components/QuotasTabs";
 import { CHIPS, FORM_ROW, MUTED, NOWRAP, PAGE, ROW_ACTIONS } from "../lib/layout";
 import { useOptionalToast } from "../lib/toast";
 
@@ -179,22 +180,15 @@ export function AdminQuotas() {
     <div className={PAGE}>
       <PageHeader
         title={m["admin_quotas.title"]()}
-        subtitle={
-          <>
-            {m["admin_quotas.subtitle"]()}
-            {" · "}
-            {/* Resetting lives in one place: Quota usage, per user and per shared quota. */}
-            <Link className="underline" to="/admin/quota-usage">
-              {m["admin_quotas.usage_link"]()}
-            </Link>
-          </>
-        }
+        subtitle={m["admin_quotas.subtitle"]()}
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             {m["admin_quotas.new_rule"]()}
           </Button>
         }
       />
+
+      <QuotasTabs tab="rules" />
 
       {remove.error ? (
         <Notice tone="danger" title={m["admin_quotas.toast.delete_failed"]()}>
@@ -241,10 +235,19 @@ export function AdminQuotas() {
         )}
       </Card>
 
-      <QuotaHealthPanel />
-
       <CreateRuleDialog open={creating} onClose={() => setCreating(false)} />
       <HistoryDialog rule={history} onClose={() => setHistory(null)} />
+    </div>
+  );
+}
+
+/** The Health tab: counters against the ledger, with Reconcile beside them. */
+export function AdminQuotaHealth() {
+  return (
+    <div className={PAGE}>
+      <PageHeader title={m["admin_quotas.title"]()} subtitle={m["admin_quotas.subtitle"]()} />
+      <QuotasTabs tab="health" />
+      <QuotaHealthPanel />
     </div>
   );
 }
@@ -841,12 +844,6 @@ function describeWindow(rule: LimitRule): string {
   return m["admin_quotas.window.seconds"]({ count: seconds });
 }
 
-/** At or past the cap: the next request against this rule is refused. */
-function exhausted(rule: LimitRule): boolean {
-  if (rule.current_value === null) return false;
-  return Number(rule.current_value) >= Number(rule.limit_value);
-}
-
 /**
  * The strip's state line: whether any ceiling is currently refusing requests,
  * else whether any is close, else the quiet fact that everything is within
@@ -860,12 +857,6 @@ function quotaState(rules: LimitRule[]): string {
   const near = rules.filter(nearLimit).length;
   if (near > 0) return m["admin_quotas.state.near"]({ count: near });
   return m["admin_quotas.state.ok"]();
-}
-
-function nearLimit(rule: LimitRule): boolean {
-  if (rule.current_value === null) return false;
-  const limit = Number(rule.limit_value);
-  return limit > 0 && Number(rule.current_value) / limit >= 0.8;
 }
 
 function shortId(id: string | null): string {

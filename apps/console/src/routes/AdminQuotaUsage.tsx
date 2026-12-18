@@ -4,6 +4,7 @@ import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { PageHeader } from "../components/PageHeader";
+import { QuotasTabs } from "../components/QuotasTabs";
 import { useGroups, useLimits, useQuotaUsage, useResetLimit, useUserQuotaUsage } from "../lib/admin";
 import { formatDateTime, formatNumber } from "../lib/format";
 import { quotaFilter } from "../lib/quota-filter";
@@ -87,7 +88,7 @@ function UserList() {
       render: (row) => (
         <>
           <div>
-            <Link className="underline" to={`/admin/quota-usage/${row.user_id}`}>
+            <Link className="underline" to={`/admin/quotas/usage/${row.user_id}`}>
               {who(row)}
             </Link>
             {!row.is_active && (
@@ -128,7 +129,8 @@ function UserList() {
 
   return (
     <div className={PAGE}>
-      <PageHeader title={m["quota_usage.title"]()} subtitle={m["quota_usage.subtitle"]()} />
+      <PageHeader title={m["admin_quotas.title"]()} subtitle={m["quota_usage.subtitle"]()} />
+      <QuotasTabs tab="usage" />
       <Card>
         <Input
           label={m["quota_usage.search"]()}
@@ -320,7 +322,7 @@ function UserDetail({ userId }: { userId: string }) {
         title={m["quota_usage.detail.title"]({ name })}
         subtitle={
           <>
-            <Link className="underline" to="/admin/quota-usage">
+            <Link className="underline" to="/admin/quotas/usage">
               {m["quota_usage.detail.back"]()}
             </Link>
             {" · "}

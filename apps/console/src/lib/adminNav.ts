@@ -8,7 +8,6 @@ import {
   GlobeIcon,
   KeyRoundIcon,
   LayoutDashboardIcon,
-  ListChecksIcon,
   ListIcon,
   ServerIcon,
   SettingsIcon,
@@ -70,12 +69,6 @@ export const ADMIN_GROUPS: AdminGroup[] = [
         to: "/admin/quotas",
         title: m["admin.sections.quotas.title"],
         description: m["admin.sections.quotas.description"],
-      },
-      {
-        // Beside Quotas: the rules there, each user's consumption of them here.
-        to: "/admin/quota-usage",
-        title: m["admin.sections.quota_usage.title"],
-        description: m["admin.sections.quota_usage.description"],
       },
     ],
   },
@@ -179,7 +172,6 @@ const ADMIN_ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   "/admin/reports": ChartColumnIcon,
   "/admin/requests": ListIcon,
   "/admin/quotas": GaugeIcon,
-  "/admin/quota-usage": ListChecksIcon,
   "/admin/providers": ServerIcon,
   "/admin/models": BoxIcon,
   "/admin/routing": ShuffleIcon,

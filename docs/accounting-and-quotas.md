@@ -367,7 +367,7 @@ must not raise a ceiling someone else set.
   calendar period's end; for a rolling window, the estimated moment its oldest
   counted use leaves it) and the latest reset with who made it. An each-user
   rule that a user's override replaces is listed as *replaced*, not as a
-  second budget. Non-administrators get `403`. The console's **Quota usage**
+  second budget. Non-administrators get `403`. The console's **Quotas** screen, on its **Usage and resets** tab,
   is the one place quotas are reset: a per-user rule with `user_id`, a user's
   own rule and a shared total whole (the dialog names everyone a shared reset
   counts), and a *replaced* rule offers no reset, matching the API's `422`.
