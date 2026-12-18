@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **The provider's own request id is stored on every usage row (gateway, P52 step 1).** New nullable column `usage_records.provider_request_id` (migration 0095): the response `id` the provider sent (`chatcmpl-…`, `msg_…`, `resp_…`, an OpenRouter generation id), or, when the body has none, the `request-id` / `x-request-id` response header (our own id echoed back is ignored). It is what a provider's bill or logs can be matched on in a later reconciliation. Null for older rows and for providers that send no id. Not shown in the console, the API or the CSV export, and no new setting. A Melious provider is also sent our request id as `request_id` in the chat-completions body (a value the caller set is kept), so Melious's logs carry the id of the ledger row.
+
 ## v0.42.0 — 2026-12-18
 
 Paired with Cerea 0.90.1.
