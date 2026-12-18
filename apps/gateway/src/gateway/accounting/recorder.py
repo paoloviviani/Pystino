@@ -212,6 +212,13 @@ class _Charge:
     search: SearchQuote
 
 
+def _clean_id(value: Any) -> str | None:
+    """A provider's id as a short non-empty string, or None."""
+    if isinstance(value, str) and (value := value.strip()):
+        return value[:255]
+    return None
+
+
 class RequestAccounting:
     """Owns one usage row from creation to finalisation."""
 
@@ -264,6 +271,8 @@ class RequestAccounting:
         # longer describes the answer (ADR 0028).
         self._upstream_model: str | None = None
         self._upstream_provider: str | None = None
+        #: The provider's own id for the call (see `UsageRecord.provider_request_id`).
+        self._provider_request_id: str | None = None
         # The sweep finalises a row long after it began: the latency and the
         # price in force are the request's own, not the sweeper's.
         self._started_at = started_at or utcnow()
@@ -448,6 +457,10 @@ class RequestAccounting:
                     # still has to read it.
                     self._upstream_usage = dict(usage)
 
+            # First wins, as for the model: a stream repeats the id on every chunk.
+            if self._provider_request_id is None:
+                self._provider_request_id = _clean_id(frame.get("id"))
+
             if isinstance(billing_cost := frame.get("billing_cost"), dict):
                 self._upstream_billing_cost = dict(billing_cost)
 
@@ -469,6 +482,18 @@ class RequestAccounting:
         # response header — which is why this column was null for every request
         # through it until ADR 0032.
         self.observe_served_by(self._plugin.read_served_by(payload, headers or {}))
+
+        # A body with no id (embeddings on some providers, a stream whose first
+        # frame is a keepalive) may still carry one in a header. `x-request-id`
+        # is skipped when it is only our own id echoed back: that would "match"
+        # every row and prove nothing against a bill.
+        if self._provider_request_id is None and headers:
+            lowered = {k.lower(): v for k, v in headers.items()}
+            for name in ("request-id", "x-request-id"):
+                found = _clean_id(lowered.get(name))
+                if found and found != self.request_id:
+                    self._provider_request_id = found
+                    break
 
         for index, delta in self._reader.deltas(payload):
             slot = self._choices.setdefault(index, ChoiceAccumulator())
@@ -1092,6 +1117,7 @@ class RequestAccounting:
             "usage_source": source,
             "upstream_model": self._upstream_model,
             "upstream_provider": self._upstream_provider,
+            "provider_request_id": self._provider_request_id,
             "model_substituted": self._was_substituted(),
             # Only when the response was what got redacted. On every other
             # surface these were written with the row, and rewriting them here

@@ -125,6 +125,10 @@ class MeliousPlugin(GenericOpenAIPlugin):
     #: ``billing_cost.credits`` is the cost it settled, in EUR, so a deployment
     #: may choose pass-through billing (``billing_mode: provider_reported``).
     reports_authoritative_cost = True
+    #: Melious takes a correlation id as the body parameter ``request_id`` and
+    #: echoes it in ``X-Request-ID`` (docs read 2026-12-18, not yet measured
+    #: live). Sent on chat completions so its logs carry our request id.
+    request_id_body_field = "request_id"
     #: System One only upstream (``/decisions`` is a 404 on Melious): it speaks
     #: only the ``systemone`` dialect, and the gateway translates a ``decisions``
     #: request to it and back. Melious documents no routing fields (its routing
