@@ -208,6 +208,13 @@ class DecisionSupport:
     #: its path; any other is translated to the first listed and back
     #: (``gateway.translate.decisions``).
     paths: Mapping[str, str]
+    #: Whether the provider can answer ``predicate`` questions by asking a yes/no
+    #: chat model (a *judge*: Granite Guardian, Qwen3Guard) and reading the
+    #: log-probabilities of its yes and no, which is how a provider with no
+    #: decision API of its own serves a ``decision`` model: any OpenAI-compatible
+    #: server that returns ``logprobs`` (vLLM, SGLang, llama.cpp). It is used only
+    #: when ``paths`` is empty (``gateway.translate.judge``).
+    judge: bool = False
     #: Body fields that choose providers, regions, quantisations or fallbacks.
     #: They are the deployment's settings (the provider row), as for chat, so a
     #: caller sending one is refused with a 400 naming the field instead of

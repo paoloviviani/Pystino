@@ -41,6 +41,7 @@ the redacted text and the questions, since the provider tokenises both.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Iterator
 from typing import Any, Literal
@@ -66,6 +67,7 @@ from gateway.plugins.base import DIALECT_DECISIONS, DIALECT_SYSTEMONE, DecisionS
 from gateway.routers import _metered
 from gateway.routing import affinity_key
 from gateway.schemas import DecisionsRequest
+from gateway.translate import judge
 from gateway.translate.decisions import translate_request, translate_response
 from gateway.upstream import UpstreamError
 
@@ -242,6 +244,24 @@ async def _decide(
         # translated to the provider's first dialect, before anything is
         # reserved, so a question it cannot express is a 400 that leaves no row.
         caller = DIALECT_DECISIONS if fmt == "input" else DIALECT_SYSTEMONE
+        if not support.paths:
+            # No decision API at all: a yes/no chat model judges each question
+            # (translate/judge.py). The caller's form is translated to the
+            # `decisions` one to read it, and the answer back.
+            return await _judge(
+                request,
+                payload,
+                caller=caller,
+                resolved=resolved,
+                upstream=upstream,
+                outcome=outcome,
+                request_id=request_id,
+                principal=principal,
+                session=session,
+                settings=settings,
+                quota=quota,
+                estimator=estimator,
+            )
         target = caller if caller in support.paths else next(iter(support.paths))
         path = support.paths[target]
         wire, plan_back = translate_request(payload, source=caller, target=target)
@@ -309,6 +329,109 @@ async def _decide(
         )
 
     return await _metered.serve_with_failover(session, plan, serve)
+
+
+async def _judge(
+    request: Request,
+    payload: dict[str, Any],
+    *,
+    caller: str,
+    resolved: _metered.ResolvedModel,
+    upstream: Any,
+    outcome: Any,
+    request_id: str,
+    principal: Any,
+    session: Any,
+    settings: Any,
+    quota: Any,
+    estimator: Any,
+) -> JSONResponse:
+    """Serve the request by asking a yes/no chat model one question at a time.
+
+    Same pipeline as the native path (reserve, call, record, settle); what
+    differs is the call: one chat completion with ``logprobs`` per predicate
+    question, whose yes/no probabilities are the answer (``translate/judge.py``).
+    The reservation counts every question's prompt and its few output tokens,
+    since each is a separate request to the server.
+    """
+    model = resolved.model
+    wire, plan_back = translate_request(payload, source=caller, target=DIALECT_DECISIONS)
+    messages = judge.conversation(wire["input"])
+    questions = wire["questions"]
+    names: list[str | None] = []
+    chats: list[dict[str, Any]] = []
+    for index, question in enumerate(questions):
+        instructions = judge.predicate_instructions(question, index)
+        name = question.get("name")
+        names.append(name if isinstance(name, str) else None)
+        chats.append(judge.chat_request(resolved.upstream_model, messages, instructions))
+
+    # Each question is its own prompt on the server: the text plus the criterion
+    # plus the format's fixed block, and a few tokens back.
+    text_tokens = estimator.count_text(orjson.dumps(wire["input"]).decode())
+    prompt_tokens = sum(
+        text_tokens
+        + estimator.count_text(str(question.get("instructions") or ""))
+        + judge.PROMPT_OVERHEAD_TOKENS
+        for question in questions
+    )
+    _metered.enforce_input_limit(model, prompt_tokens)
+    metered = await _metered.begin(
+        fx=request.app.state.fx,
+        session_factory=request.app.state.session_factory,
+        session=session,
+        principal=principal,
+        settings=settings,
+        quota=quota,
+        estimator=estimator,
+        resolved=resolved,
+        surface=SURFACE,
+        request_id=request_id,
+        worst_case=TokenCounts(prompt=prompt_tokens, completion=judge.MAX_TOKENS * len(chats)),
+        outcome=outcome,
+        streamed=False,
+    )
+    if isinstance(metered, JSONResponse):
+        return metered
+
+    async def ask(chat: dict[str, Any]) -> Any:
+        shaped = metered.shape_payload(chat, surface=ApiSurface.CHAT_COMPLETIONS)
+        return await upstream.post_json("/chat/completions", shaped, request_id=request_id)
+
+    try:
+        responses = await asyncio.gather(*(ask(chat) for chat in chats))
+    except UpstreamError as exc:
+        raise await metered.upstream_unreachable(exc) from exc
+
+    failed = next((r for r in responses if r.status_code >= 400), None)
+    if failed is not None:
+        return await metered.upstream_refused(
+            status_code=failed.status_code,
+            message=_metered.error_text(failed.payload),
+            content=failed.payload,
+        )
+
+    usage = {"input_tokens": 0, "output_tokens": 0}
+    judgements: list[judge.Judgement] = []
+    for response in responses:
+        reported = (response.payload or {}).get("usage")
+        if isinstance(reported, dict):
+            usage["input_tokens"] += int(reported.get("prompt_tokens") or 0)
+            usage["output_tokens"] += int(reported.get("completion_tokens") or 0)
+        judgements.append(judge.judgement_of(resolved.upstream_model, response.payload))
+    usage["total_tokens"] = usage["input_tokens"] + usage["output_tokens"]
+
+    body_out = judge.answers_payload(resolved.requested_name, names, judgements, usage)
+    metered.accounting.observe_payload(
+        {"usage": usage, "model": resolved.upstream_model}, headers=responses[0].headers
+    )
+    body_out = translate_response(body_out, plan_back)
+    await metered.report_charge(body_out)
+    return JSONResponse(
+        status_code=200,
+        content=body_out,
+        background=metered.completed_after_response(upstream_status=200),
+    )
 
 
 @router.post("/decisions", response_model=None)

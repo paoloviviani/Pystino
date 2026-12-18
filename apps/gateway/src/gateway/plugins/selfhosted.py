@@ -25,6 +25,7 @@ import re
 from typing import Any
 
 from gateway.models import ApiSurface
+from gateway.plugins.base import REALTIME_TRANSCRIPTION
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.server_probe import LLAMACPP, SGLANG, VLLM
 
@@ -49,6 +50,25 @@ class VllmPlugin(SelfHostedPlugin):
         "gateway; tools and reasoning need the server's parser flags."
     )
     flavour = VLLM
+    #: vLLM's live transcription WebSocket (``/v1/realtime``: Voxtral Mini 4B
+    #: Realtime), translated to the OpenAI Realtime transcription contract by
+    #: ``gateway.realtime.vllm`` (ADR 0146).
+    realtime_transcription = "vllm"
+
+    def supports_realtime_transcription(
+        self, upstream_model: str, stored_features: tuple[str, ...]
+    ) -> bool:
+        """Live when the administrator marked the model so.
+
+        Nothing in vLLM's ``/v1/models`` says which served model has the live
+        route (it exists for streaming architectures only), and the name cannot
+        tell, so the model carries the ``realtime_transcription`` feature the
+        operator set on it (the model's "Other features" in the console), as
+        ``tool_images`` is set. The flag only counts on a ``transcription``
+        model of this provider type: a server with no such route answers the
+        upgrade with an error the session reports.
+        """
+        return REALTIME_TRANSCRIPTION in stored_features
 
 
 class LlamaCppPlugin(SelfHostedPlugin):

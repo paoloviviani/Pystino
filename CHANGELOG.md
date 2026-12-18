@@ -4,6 +4,9 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Decision models on a yes/no model you run (gateway).** A provider with no Decisions API can serve a `decision` model when the model is a judge (IBM Granite Guardian 4.x, Qwen3Guard, any model that answers yes or no): `POST /v1/decisions` and `/v1/systemone` ask each `predicate` question as a chat completion in the model's judging format (Granite Guardian's criteria and scoring schema when the upstream name contains `granite-guardian-4`, a plain prompt otherwise) with logprobs, and return P(yes) against P(no) as the probability. Every OpenAI-compatible provider type can do it, with no setting: add the model as kind Decision. `choice` and `score` questions are refused (400). Metered by the tokens of all the completions. See *Decision models*, "A yes/no model you run yourself".
+- **Live transcription from a vLLM or an OpenAI upstream (gateway).** `GET /v1/realtime?intent=transcription` can now serve a model on a `vllm` provider (translating vLLM's own live protocol, as run by Voxtral Mini 4B Realtime; 24 kHz sessions are resampled to the 16 kHz vLLM takes) or an `openai` provider (passed through, written from OpenAI's guide and not run against OpenAI). The administrator marks the model live-capable by giving it the `realtime_transcription` feature, honoured on those two provider types only; no setting. See *Gateway*, "Streaming transcription".
+
 ## v0.41.0 — 2026-12-18
 
 Paired with Cerea 0.89.1.

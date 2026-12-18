@@ -50,6 +50,12 @@ USAGE_TIMEOUT_SECONDS = 5.0
 
 
 class PystinoLive:
+    #: What distinguishes OpenAI's own endpoint (``OpenAILive``) from another
+    #: Pystino: OpenAI names the model in ``session.update`` only and has neither
+    #: our ``keywords`` field nor our end-of-session usage event.
+    model_in_query = True
+    pystino_extensions = True
+
     def __init__(
         self,
         upstream: OpenAICompatibleUpstream,
@@ -90,7 +96,7 @@ class PystinoLive:
     async def end(self) -> Usage | None:
         usage: Usage | None = None
         self._closed = True  # the upstream closing after its usage event is the plan
-        if self._conn is not None:
+        if self._conn is not None and self.pystino_extensions:
             with contextlib.suppress(UpstreamFailure):
                 await self._send({"type": "pystino.session.end"})
                 with contextlib.suppress(TimeoutError):
@@ -124,9 +130,10 @@ class PystinoLive:
             yield item
 
     async def _open(self) -> None:
-        url, headers = self._upstream.websocket_target(
-            PATH, {"intent": "transcription", "model": self._model}, request_id=self._request_id
-        )
+        query = {"intent": "transcription"}
+        if self.model_in_query:
+            query["model"] = self._model
+        url, headers = self._upstream.websocket_target(PATH, query, request_id=self._request_id)
         try:
             self._conn = await connect(
                 url,
@@ -148,7 +155,7 @@ class PystinoLive:
         transcription: dict[str, Any] = {"model": self._model}
         if self._language:
             transcription["language"] = self._language
-        if self._keywords:
+        if self._keywords and self.pystino_extensions:
             transcription["keywords"] = self._keywords
         await self._send(
             {

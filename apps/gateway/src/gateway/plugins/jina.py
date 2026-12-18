@@ -55,6 +55,9 @@ from gateway.plugins.search import UnifiedSearchResult
 class JinaSearchPlugin(GenericOpenAIPlugin):
     """Jina's search API: SERP entries with page text excluded by header."""
 
+    #: Serves no chat, so it cannot judge: no decision models.
+    decisions = None
+
     name = "jina"
     label = "Jina (web search)"
     description = (
