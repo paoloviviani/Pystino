@@ -145,9 +145,6 @@ def get_oidc_policy(request: Request) -> OIDCPolicy:
     return policy
 
 
-OidcPolicyDep = Annotated[OIDCPolicy, Depends(get_oidc_policy)]
-
-
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """A session for the lifetime of one request.
 

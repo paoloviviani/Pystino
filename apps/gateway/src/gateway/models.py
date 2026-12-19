@@ -152,36 +152,6 @@ class LimitAppliesTo(enum.StrEnum):
     EACH_USER = "each_user"
 
 
-class RedactionScope(enum.StrEnum):
-    """What a redaction rule attaches to.
-
-    Not ``LimitScope``, though the table shape is copied from ``limit_rules``.
-    Quotas are about spending, so they scope to who pays; redaction is about
-    where personal data goes, so it scopes to **the endpoint text reaches** and
-    **the person who wrote it**. Hence ``provider`` and ``model``, which quotas
-    have no use for.
-
-    ``ALL`` is the catch-all, and it is a scope rather than a separate
-    "deployment policy" object (ADR 0039). Keeping it out of this enum was the
-    earlier design's mistake: it gave "what applies here" two answers with
-    different shapes — one edited on its own screen, one in a list — and an
-    operator had to know that the screen they were looking at was only half the
-    answer.
-    """
-
-    #: Every request. The catch-all, and the only scope whose ``scope_id`` is
-    #: null: there is exactly one subject and it is "everything".
-    ALL = "all"
-    PROVIDER = "provider"
-    MODEL = "model"
-    GROUP = "group"
-    USER = "user"
-    #: The narrowest, and the one a person can set without being an admin only in
-    #: the sense that it is their own key. Useful for "this CI key handles
-    #: customer data and needs stricter treatment than I do".
-    API_KEY = "api_key"
-
-
 class LimitMetric(enum.StrEnum):
     """What a quota rule counts.
 

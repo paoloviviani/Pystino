@@ -78,10 +78,6 @@ class WindowSpec:
         """Index of the bucket containing *timestamp* (a unix time)."""
         return int(timestamp // self.granularity_seconds)
 
-    def bucket_start(self, index: int) -> float:
-        """Unix time at which bucket *index* begins."""
-        return index * self.granularity_seconds
-
     def bucket_end(self, index: int) -> float:
         """Unix time at which bucket *index* ends (exclusive)."""
         return (index + 1) * self.granularity_seconds

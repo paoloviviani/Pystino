@@ -3479,9 +3479,6 @@ class ModelImportResponse(ResponseModel):
 
 # -- redaction visibility (ADR 0112) ------------------------------------------
 
-#: The modes a user may choose for their own rule: every mode but ``off``.
-UserRedactionMode = Literal["anonymise_restore", "anonymise", "redact", "block"]
-
 
 class RedactionEventRule(ResponseModel):
     id: uuid.UUID | None = None

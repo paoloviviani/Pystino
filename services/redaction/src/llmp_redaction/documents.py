@@ -173,8 +173,6 @@ _BY_EXTENSION: Final[dict[str, str]] = {
 #: PDF are not zips, so opening them as one would fail for the wrong reason.
 _ZIP_BACKED: Final = frozenset({_DOCX, _XLSX, _PPTX})
 
-SUPPORTED_MEDIA_TYPES: Final = tuple(sorted(_ACCEPTED))
-
 
 #: The two containers an Office file can arrive in.
 _ZIP_MAGIC: Final = b"PK\x03\x04"

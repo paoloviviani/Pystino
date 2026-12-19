@@ -63,14 +63,3 @@ def tap(callback: Callable[[SSEEvent], None]) -> StreamStage:
             yield event
 
     return stage
-
-
-def drop_if(predicate: Callable[[SSEEvent], bool]) -> StreamStage:
-    """Remove events matching *predicate* from the client-facing stream."""
-
-    async def stage(events: AsyncIterator[SSEEvent]) -> AsyncIterator[SSEEvent]:
-        async for event in events:
-            if not predicate(event):
-                yield event
-
-    return stage

@@ -63,7 +63,6 @@ from gateway.upstream import OpenAICompatibleUpstream
 logger = logging.getLogger(__name__)
 
 PATH = "/realtime"
-UPSTREAM_RATE = 16000
 OPEN_TIMEOUT_SECONDS = 10.0
 DONE_TIMEOUT_SECONDS = 60.0
 

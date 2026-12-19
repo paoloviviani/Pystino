@@ -59,12 +59,6 @@ PASSTHROUGH: Final = "passthrough"
 ALL: Final = "all"
 ERROR_MODES: Final = (STANDARD, PASSTHROUGH, ALL)
 
-#: Bounds an administrator may set. Wide enough to be useful, narrow enough that
-#: a typo cannot turn a request into hundreds of attempts or a cool-down of years.
-MAX_ATTEMPTS_RANGE: Final = (1, 8)
-BREAKER_FAILURES_RANGE: Final = (1, 100)
-BREAKER_COOLDOWN_RANGE: Final = (1, 86_400)
-BREAKER_FIRST_BYTE_RANGE: Final = (1, 3_600)
 
 REFRESH_SECONDS = 10.0
 
