@@ -88,6 +88,7 @@ def _limit_response(rule: LimitRule, measured: Measurement | None = None) -> Lim
         limit_value=rule.limit_value,
         applies_to=rule.applies_to.value,
         overrides_each_user=rule.overrides_each_user,
+        self_imposed=rule.self_imposed,
         provider_id=rule.shown_provider.id if rule.shown_provider else None,
         provider_name=rule.shown_provider.name if rule.shown_provider else None,
         model_id=rule.model_id,

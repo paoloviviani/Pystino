@@ -57,6 +57,7 @@ from gateway.schemas import (
     UsageSummaryResponse,
 )
 from gateway.security import generate_api_key
+from gateway.self_quotas import delete_self_imposed_rules
 from gateway.types import utcnow
 
 router = APIRouter(prefix="/api", tags=["self-service"])
@@ -249,6 +250,7 @@ async def delete_key(key_id: uuid.UUID, user: ManagementUserDep, session: Sessio
     if key is None:
         raise PermissionError_("No such key.")
 
+    await delete_self_imposed_rules(session, api_key_id=key.id)
     await session.delete(key)
     await session.commit()
 
