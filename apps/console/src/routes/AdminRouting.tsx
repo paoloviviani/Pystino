@@ -698,7 +698,7 @@ function AliasDialog({
         {/* Most aliases never touch session stickiness, so it sits under More;
             opened when the alias already has a non-default value. */}
         <details open={minutes !== "60"}>
-          <summary className="cursor-pointer text-sm font-medium">
+          <summary className="cursor-pointer text-body font-medium">
             {m["admin_routing.form.more"]()}
           </summary>
           <div className="mt-3">

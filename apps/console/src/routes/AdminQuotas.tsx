@@ -716,7 +716,7 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
 
       {/* Rarely used, so it sits last: opened when a filter is already set. */}
       <details open={providerId !== "" || modelId !== ""}>
-        <summary className="cursor-pointer text-sm font-medium">
+        <summary className="cursor-pointer text-body font-medium">
           {m["admin_quotas.create.only_for"]()}
         </summary>
         <div className="mt-3 flex flex-col gap-3">
