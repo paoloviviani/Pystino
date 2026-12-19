@@ -817,71 +817,89 @@ function ManualPriceFields({
   onChange: (next: ManualPriceDraft) => void;
 }) {
   const fields = RATE_FIELDS[row.kind] ?? ["input"];
+  // What was typed is judged as it is typed; an empty box is not an error yet.
+  // The row says once, above the boxes, that a price is needed, instead of a red
+  // "required" under every empty field.
+  const typedError = (value: string) => (value === "" ? undefined : (rateError(value) ?? undefined));
+  const rate = (
+    field: "input" | "output" | "perPage" | "perMinute" | "perImage",
+    optional = false,
+    hint?: string,
+  ) => (
+    <Input
+      key={field}
+      label={RATE_LABELS[field]?.() ?? field}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      value={draft[field]}
+      onChange={(event) => onChange({ ...draft, [field]: event.target.value })}
+      error={(optional ? optionalRateError(draft[field]) : typedError(draft[field])) ?? undefined}
+      hint={hint}
+    />
+  );
+  const cache = takesCacheRates(row);
+  const megapixel = takesExtraMegapixel(row);
+  const more = cache || megapixel;
   return (
     <div className="mt-2 flex w-full flex-col gap-2">
-      {fields.map((field) => (
-        <Input
-          key={field}
-          label={RATE_LABELS[field]?.() ?? field}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={draft[field]}
-          onChange={(event) => onChange({ ...draft, [field]: event.target.value })}
-          error={rateError(draft[field]) ?? undefined}
-          hint={m["admin_models.discover.manual_rate.rate_hint"]()}
-        />
-      ))}
-      {isImage(row) &&
-        IMAGE_RATES.map((field) => (
-          <Input
-            key={field}
-            label={RATE_LABELS[field]?.() ?? field}
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            value={draft[field]}
-            onChange={(event) => onChange({ ...draft, [field]: event.target.value })}
-            error={optionalRateError(draft[field]) ?? undefined}
-            hint={
-              field === "perImage" ? m["admin_models.discover.manual_rate.image_hint"]() : undefined
-            }
-          />
-        ))}
-      {takesExtraMegapixel(row) && (
-        <Input
-          label={m["admin_models.discover.manual_rate.per_extra_megapixel"]()}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={draft.perExtraMegapixel}
-          onChange={(event) => onChange({ ...draft, perExtraMegapixel: event.target.value })}
-          error={optionalRateError(draft.perExtraMegapixel) ?? undefined}
-          hint={m["admin_models.discover.manual_rate.per_extra_megapixel_hint"]()}
-        />
-      )}
-      {takesCacheRates(row) && (
-        <>
-          <Input
-            label={m["admin_models.discover.manual_rate.cache_read"]()}
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            value={draft.cacheRead}
-            onChange={(event) => onChange({ ...draft, cacheRead: event.target.value })}
-            error={optionalRateError(draft.cacheRead) ?? undefined}
-            hint={m["admin_models.discover.manual_rate.cache_hint"]()}
-          />
-          <Input
-            label={m["admin_models.discover.manual_rate.cache_write"]()}
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            value={draft.cacheWrite}
-            onChange={(event) => onChange({ ...draft, cacheWrite: event.target.value })}
-            error={optionalRateError(draft.cacheWrite) ?? undefined}
-          />
-        </>
+      <p className={MUTED}>{m["admin_models.discover.manual_rate.enter_price"]()}</p>
+      {/* The main rates side by side: a chat model's two figures are one
+          decision, and stacked they filled a whole screen per model. */}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {fields.map((field) => rate(field))}
+        {isImage(row) &&
+          IMAGE_RATES.map((field) =>
+            rate(
+              field,
+              true,
+              field === "perImage" ? m["admin_models.discover.manual_rate.image_hint"]() : undefined,
+            ),
+          )}
+      </div>
+      {more && (
+        <details>
+          <summary className={`${MUTED} cursor-pointer`}>
+            {m["admin_models.discover.manual_rate.more"]()}
+          </summary>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {megapixel && (
+              <Input
+                label={m["admin_models.discover.manual_rate.per_extra_megapixel"]()}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={draft.perExtraMegapixel}
+                onChange={(event) => onChange({ ...draft, perExtraMegapixel: event.target.value })}
+                error={optionalRateError(draft.perExtraMegapixel) ?? undefined}
+                hint={m["admin_models.discover.manual_rate.per_extra_megapixel_hint"]()}
+              />
+            )}
+            {cache && (
+              <>
+                <Input
+                  label={m["admin_models.discover.manual_rate.cache_read"]()}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={draft.cacheRead}
+                  onChange={(event) => onChange({ ...draft, cacheRead: event.target.value })}
+                  error={optionalRateError(draft.cacheRead) ?? undefined}
+                  hint={m["admin_models.discover.manual_rate.cache_hint"]()}
+                />
+                <Input
+                  label={m["admin_models.discover.manual_rate.cache_write"]()}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={draft.cacheWrite}
+                  onChange={(event) => onChange({ ...draft, cacheWrite: event.target.value })}
+                  error={optionalRateError(draft.cacheWrite) ?? undefined}
+                />
+              </>
+            )}
+          </div>
+        </details>
       )}
       <Input
         label={m["admin_models.discover.manual_rate.currency"]()}
@@ -1090,6 +1108,30 @@ function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }
   );
 }
 
+/** The kinds an imported model can be set to. Search tiers are not here: a tier
+ * is created with its backend and has no kind to choose. */
+const IMPORT_KINDS = [
+  "chat",
+  "embedding",
+  "rerank",
+  "ocr",
+  "transcription",
+  "decision",
+  "image",
+] as const;
+
+const KIND_TITLES: Record<string, () => string> = {
+  chat: m["admin_models.section.chat"],
+  embedding: m["admin_models.section.embedding"],
+  rerank: m["admin_models.section.rerank"],
+  ocr: m["admin_models.section.ocr"],
+  transcription: m["admin_models.section.transcription"],
+  decision: m["admin_models.section.decision"],
+  image: m["admin_models.section.image"],
+};
+
+const kindTitle = (kind: string) => KIND_TITLES[kind]?.() ?? kind;
+
 /**
  * What the provider offers against what we carry.
  *
@@ -1123,7 +1165,20 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
   // across a fill tick that changes which rows need one) would be a price
   // applied to a row nobody reviewed it against.
   const [manualPrices, setManualPrices] = useState<Record<string, ManualPriceDraft>>({});
-  const forgetManualPrices = () => setManualPrices({});
+  // What the administrator says a row is, where discovery guessed otherwise,
+  // keyed by upstream id like the prices. Absent means "as discovered".
+  const [kindChoice, setKindChoice] = useState<Record<string, string>>({});
+  const forgetManualPrices = () => {
+    setManualPrices({});
+    setKindChoice({});
+  };
+  // The row as the administrator has set it: the price fields, the rates the
+  // import will demand and the payload all follow the chosen kind, not the
+  // guessed one.
+  const effective = (row: DiscoveredModel): DiscoveredModel => {
+    const chosen = kindChoice[row.upstream_model];
+    return chosen ? { ...row, kind: chosen as DiscoveredModel["kind"] } : row;
+  };
   // The view over the list, not the list: filtering hides rows, it never
   // drops a tick or a typed price. `selected` and `manualPrices` stay keyed by
   // upstream id and are indexed from the full response below, so an import
@@ -1142,6 +1197,11 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
   const engineBackends = new Set(
     (Array.isArray(plugins.data) ? plugins.data : []).filter((entry) => entry.offers_search_models).map((entry) => entry.name),
   );
+  const chosenProvider = (providers.data?.items ?? []).find((provider) => provider.id === providerId);
+  const chosenProviderSelfHosted =
+    (Array.isArray(plugins.data) ? plugins.data : []).find(
+      (entry) => entry.name === (chosenProvider?.plugin ?? ""),
+    )?.self_hosted === true;
   const choices = (providers.data?.items ?? []).filter(
     // A search backend has one model and no list to read, so most are not
     // catalogue importers: their grant anchor is created with the provider and
@@ -1206,7 +1266,9 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
   // can go: the server would refuse it per item, and a button that goes
   // nowhere is the honest version of that refusal.
   const manualBlocked = selectedRows.some(
-    (row) => needsManualPrice(row) && manualPriceProblem(row, manualPrices[row.upstream_model]) !== null,
+    (row) =>
+      needsManualPrice(row) &&
+      manualPriceProblem(effective(row), manualPrices[row.upstream_model]) !== null,
   );
   // The first ticked unpriced row whose price is complete — the source for
   // "apply this price to all ticked", for a provider with many models at one
@@ -1214,7 +1276,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
   const priceSourceRow = selectedRows.find(
     (row) =>
       needsManualPrice(row) &&
-      manualPriceProblem(row, manualPrices[row.upstream_model]) === null &&
+      manualPriceProblem(effective(row), manualPrices[row.upstream_model]) === null &&
       manualPrices[row.upstream_model] !== undefined,
   );
   const copyableCount = selectedRows.filter(needsManualPrice).length;
@@ -1287,6 +1349,22 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
         </div>
         <div className="flex flex-col gap-1 pl-7 text-body">
           <DiscoveryPrice row={row} exact={exact} />
+          {selected.includes(row.upstream_model) && row.kind !== "search" && (
+            <Select
+              label={m["admin_models.discover.kind.label"]()}
+              value={kindChoice[row.upstream_model] ?? row.kind}
+              onChange={(event) =>
+                setKindChoice((current) => ({ ...current, [row.upstream_model]: event.target.value }))
+              }
+              hint={m["admin_models.discover.kind.found"]({ kind: kindTitle(row.kind) })}
+            >
+              {IMPORT_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kindTitle(kind)}
+                </option>
+              ))}
+            </Select>
+          )}
           {(row.warnings ?? []).map((warning) => (
             <div key={warning} className={MUTED}>
               <Badge tone="warn">{m["admin_models.discover.badge.server_warning"]()}</Badge>{" "}
@@ -1296,7 +1374,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
           ))}
           {selected.includes(row.upstream_model) && needsManualPrice(row) && (
             <ManualPriceFields
-              row={row}
+              row={effective(row)}
               draft={manualPrices[row.upstream_model] ?? EMPTY_DRAFT}
               onChange={(next) =>
                 setManualPrices((current) => ({ ...current, [row.upstream_model]: next }))
@@ -1328,9 +1406,18 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                     const row = rowsById.get(upstream_model);
                     const manual_price =
                       row && needsManualPrice(row)
-                        ? manualPricePayload(row, manualPrices[upstream_model])
+                        ? manualPricePayload(effective(row), manualPrices[upstream_model])
                         : undefined;
-                    return manual_price ? { upstream_model, manual_price } : { upstream_model };
+                    // Sent only when it differs from what discovery found.
+                    const kind =
+                      row && kindChoice[upstream_model] && kindChoice[upstream_model] !== row.kind
+                        ? kindChoice[upstream_model]
+                        : undefined;
+                    return {
+                      upstream_model,
+                      ...(manual_price ? { manual_price } : {}),
+                      ...(kind ? { kind } : {}),
+                    };
                   }),
                   fillMissingPrices: fillMissing,
                 },
@@ -1464,6 +1551,15 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
 
         {discovery.data && (
           <>
+            {/* Where the unpriced rows come from a server the administrator
+                runs, the way out is the provider's type, not a price per
+                model. Said once, at the place the question is being asked. */}
+            {allRows.some(needsManualPrice) && !chosenProviderSelfHosted && (
+              <Notice tone="info" title={m["admin_models.discover.own_server.title"]()}>
+                {m["admin_models.discover.own_server.body"]()}{" "}
+                <Link to="/admin/providers">{m["admin_models.discover.own_server.link"]()}</Link>
+              </Notice>
+            )}
             {/* A self-hosted server's own identity, and what is wrong with it as a whole. */}
             {discovery.data.server && (
               <Notice
@@ -1548,6 +1644,30 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                         {m["admin_models.discover.clear_filters"]()}
                       </Button>
                     </div>
+                  )}
+                  {selectedRows.filter((row) => row.kind !== "search").length > 1 && (
+                    <Select
+                      label={m["admin_models.discover.kind.bulk"]()}
+                      value=""
+                      onChange={(event) => {
+                        const kind = event.target.value;
+                        if (kind === "") return;
+                        setKindChoice((current) => {
+                          const next = { ...current };
+                          for (const row of selectedRows) {
+                            if (row.kind !== "search") next[row.upstream_model] = kind;
+                          }
+                          return next;
+                        });
+                      }}
+                    >
+                      <option value="">{m["admin_models.discover.kind.bulk_choose"]()}</option>
+                      {IMPORT_KINDS.map((kind) => (
+                        <option key={kind} value={kind}>
+                          {kindTitle(kind)}
+                        </option>
+                      ))}
+                    </Select>
                   )}
                   {priceSourceRow && copyableCount > 1 && (
                     <div className="flex items-baseline gap-2">

@@ -3285,6 +3285,24 @@ class ModelImportItem(BaseModel):
     # the counterparty's own figure outranks one typed from memory, and the
     # result says so when it happens.
     manual_price: ManualImportPrice | None = None
+    # What the administrator says this model is, when discovery guessed wrong
+    # (a speech model listed by a server that calls everything a model). Absent
+    # means what discovery inferred. It decides which rates a hand-typed price
+    # must carry and which route serves the model, exactly as the kind on the
+    # model page does.
+    kind: str | None = None
+
+    @field_validator("kind")
+    @classmethod
+    def _kind_is_known(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        from gateway.models import ModelKind
+
+        try:
+            return ModelKind(value).value
+        except ValueError as exc:
+            raise ValueError(f"unknown model kind {value!r}") from exc
 
 
 class ModelImportRequest(BaseModel):

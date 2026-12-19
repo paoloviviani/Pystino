@@ -666,6 +666,13 @@ export function ProviderDialog({
     protocolOf(allPlugins.data, name) === "anthropic"
       ? m["admin_providers.type.anthropic"]()
       : m["admin_providers.type.openai"]();
+  // Split by what the type is, from the API's own flag: a self-hosted type has
+  // no price list, so its models are free to the gateway.
+  const isOwnServer = (entry: { plugin: string }) =>
+    (allPlugins.data ?? []).find((p) => p.name === entry.plugin)?.self_hosted ===
+    true;
+  const ownServer = offered.filter(isOwnServer);
+  const hosted = offered.filter((entry) => !isOwnServer(entry));
   const providerHint = (() => {
     if (selectedEntry) {
       const type = (allPlugins.data ?? []).find(
@@ -684,6 +691,13 @@ export function ProviderDialog({
       return m["admin_providers.field.provider_hint_legacy"]({
         plugin: pluginLabel(plugins.data, plugin),
       });
+    }
+    // The generic type bills from configured prices, so a server the
+    // administrator runs is better served by its own type; say so where the
+    // choice is made rather than after an import asks for prices.
+    if (selection === "g:openai" && chosen) {
+      // i18n: server text — the plugin's own description, then ours.
+      return `${chosen.description} ${m["admin_providers.field.generic_hint"]()}`;
     }
     // i18n: server text — the plugin's own description.
     return chosen ? chosen.description : m["admin_providers.field.type_hint"]();
@@ -880,20 +894,37 @@ export function ProviderDialog({
           onChange={(event) => chooseProvider(event.target.value)}
           hint={providerHint}
         >
-          {offered.map((entry) => (
-            // i18n: server text — the catalogue entry's own name.
-            <option key={entry.id} value={`c:${entry.id}`}>
-              {entry.name}
-            </option>
-          ))}
-          <option value="g:openai">
-            {m["admin_providers.type.generic_openai"]()}
-          </option>
-          {hasAnthropic && (
-            <option value="g:anthropic">
-              {m["admin_providers.type.generic_anthropic"]()}
-            </option>
+          {/* Servers the administrator runs come first and are named for what
+              matters at import: they have no price list, so their models come
+              in free. Under one flat list they sat among the vendors, and the
+              generic type that every hosted-service form defaults to asked for
+              a price on every model. */}
+          {ownServer.length > 0 && (
+            <optgroup label={m["admin_providers.group.own_server"]()}>
+              {ownServer.map((entry) => (
+                // i18n: server text — the catalogue entry's own name.
+                <option key={entry.id} value={`c:${entry.id}`}>
+                  {entry.name}
+                </option>
+              ))}
+            </optgroup>
           )}
+          <optgroup label={m["admin_providers.group.hosted"]()}>
+            {hosted.map((entry) => (
+              // i18n: server text — the catalogue entry's own name.
+              <option key={entry.id} value={`c:${entry.id}`}>
+                {entry.name}
+              </option>
+            ))}
+            <option value="g:openai">
+              {m["admin_providers.type.generic_openai"]()}
+            </option>
+            {hasAnthropic && (
+              <option value="g:anthropic">
+                {m["admin_providers.type.generic_anthropic"]()}
+              </option>
+            )}
+          </optgroup>
           {selection === "legacy" && (
             <option value="legacy" disabled>
               {m["admin_providers.type.legacy"]({

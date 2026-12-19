@@ -618,14 +618,14 @@ export function useImportModels() {
         {
           method: "POST",
           body: {
-            models: models.map((item) =>
-              item.manual_price
-                ? {
-                    upstream_model: item.upstream_model,
-                    manual_price: item.manual_price,
-                  }
-                : { upstream_model: item.upstream_model },
-            ),
+            // Only what was set: a row nobody retyped or repriced is sent as
+            // its upstream id alone, which is what the gateway reads as "as
+            // discovered".
+            models: models.map((item) => ({
+              upstream_model: item.upstream_model,
+              ...(item.manual_price ? { manual_price: item.manual_price } : {}),
+              ...(item.kind ? { kind: item.kind } : {}),
+            })),
           },
         },
       ),

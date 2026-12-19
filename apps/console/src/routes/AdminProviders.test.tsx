@@ -80,6 +80,7 @@ const PLUGINS = [
     name: "vllm",
     label: "vLLM",
     description: "A vLLM server you run yourself.",
+    self_hosted: true,
     kind: "provider",
     billing_modes: ["own_prices"],
     default_base_url: null,
@@ -552,6 +553,47 @@ describe("AdminProviders: choosing a type", () => {
     );
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(/Tokens are counted here/)).toBeInTheDocument();
+  });
+
+  it("puts the servers you run first, apart from the hosted services", async () => {
+    // The generic type asks a price for every imported model; the self-hosted
+    // types do not. They must be findable where the type is chosen.
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal(
+      "fetch",
+      routes([provider()], undefined, undefined, [
+        CORTECS(),
+        entry({
+          id: "vllm",
+          name: "vLLM",
+          plugin: "vllm",
+          base_url: null,
+          prefix: "",
+        }),
+      ]),
+    );
+    renderScreen(<AdminProviders />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Add provider" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    const groups = [
+      ...dialog.getByLabelText("Provider").querySelectorAll("optgroup"),
+    ];
+    expect(groups.map((group) => group.label)).toEqual([
+      "Your own server (no price list)",
+      "Hosted services",
+    ]);
+    expect([...groups[0]!.querySelectorAll("option")].map((o) => o.text)).toEqual([
+      "vLLM",
+    ]);
+    const hosted = [...groups[1]!.querySelectorAll("option")].map((o) => o.text);
+    expect(hosted).toContain("Cortecs");
+    expect(hosted).toContain("OpenAI-compatible (generic)");
+    expect(hosted).not.toContain("vLLM");
+    // The generic type says where a server of your own belongs.
+    expect(dialog.getByText(/choose vLLM, SGLang or llama\.cpp/)).toBeInTheDocument();
   });
 
   it("only offers pass-through billing for a type that can support it", async () => {

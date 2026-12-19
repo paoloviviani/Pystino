@@ -6597,6 +6597,17 @@
       },
       "ModelImportItem": {
         "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "manual_price": {
             "anyOf": [
               {

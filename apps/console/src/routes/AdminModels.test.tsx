@@ -1017,10 +1017,10 @@ describe("AdminModels", () => {
 
     // Nothing to type until the row is chosen: the fields belong to a row, not
     // to the dialog.
-    expect(screen.queryByLabelText("Input per Mtok")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Input, per million tokens")).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Import nowhere-1" }));
-    await user.type(await screen.findByLabelText("Input per Mtok"), "1.5");
-    await user.type(screen.getByLabelText("Output per Mtok"), "6");
+    await user.type(await screen.findByLabelText("Input, per million tokens"), "1.5");
+    await user.type(screen.getByLabelText("Output, per million tokens"), "6");
 
     await user.click(screen.getByRole("button", { name: /^Import/ }));
     await waitFor(() => expect(calls.imported).toEqual(["provider/nowhere-1"]));
@@ -1049,14 +1049,14 @@ describe("AdminModels", () => {
     const importButton = await screen.findByRole("button", { name: /^Import/ });
     await waitFor(() => expect(importButton).toBeDisabled());
 
-    const input = screen.getByLabelText("Input per Mtok");
+    const input = screen.getByLabelText("Input, per million tokens");
     await user.type(input, "1,5");
     expect(importButton).toBeDisabled();
     expect(screen.getByText(/digits and an optional decimal point/i)).toBeInTheDocument();
 
     await user.clear(input);
     await user.type(input, "1.5");
-    await user.type(screen.getByLabelText("Output per Mtok"), "6");
+    await user.type(screen.getByLabelText("Output, per million tokens"), "6");
     await waitFor(() => expect(importButton).toBeEnabled());
   });
 
@@ -1077,8 +1077,8 @@ describe("AdminModels", () => {
     // page's price form sends — so an empty field is a valid one.
     expect(currency).toHaveValue("");
     await user.type(currency, "EURO");
-    await user.type(screen.getByLabelText("Input per Mtok"), "1");
-    await user.type(screen.getByLabelText("Output per Mtok"), "2");
+    await user.type(screen.getByLabelText("Input, per million tokens"), "1");
+    await user.type(screen.getByLabelText("Output, per million tokens"), "2");
     await waitFor(() => expect(importButton).toBeDisabled());
 
     await user.clear(currency);
@@ -1145,8 +1145,8 @@ describe("AdminModels", () => {
 
     // The chat row wants both token rates; the embedding row only an input
     // rate; the OCR row only a page rate.
-    expect(screen.getAllByLabelText("Input per Mtok")).toHaveLength(2);
-    expect(screen.getByLabelText("Output per Mtok")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Input, per million tokens")).toHaveLength(2);
+    expect(screen.getByLabelText("Output, per million tokens")).toBeInTheDocument();
     expect(screen.getByLabelText("Per page")).toBeInTheDocument();
     // And the search tier wants nothing at all — it was never priced per token.
     expect(screen.getAllByLabelText("Currency")).toHaveLength(3);
@@ -1205,18 +1205,18 @@ describe("AdminModels", () => {
     await user.click(screen.getByRole("checkbox", { name: "Import cheap-a" }));
     await user.click(screen.getByRole("checkbox", { name: "Import cheap-b" }));
 
-    const firstInput = (await screen.findAllByLabelText("Input per Mtok"))[0]!;
+    const firstInput = (await screen.findAllByLabelText("Input, per million tokens"))[0]!;
     await user.type(firstInput, "0.5");
-    await user.type(screen.getAllByLabelText("Output per Mtok")[0]!, "2");
+    await user.type(screen.getAllByLabelText("Output, per million tokens")[0]!, "2");
     await user.click(
       await screen.findByRole("button", { name: /apply this price to all ticked/i }),
     );
 
     // Both rows carry the same figures now, and both go out priced by hand.
-    const inputs = screen.getAllByLabelText("Input per Mtok");
+    const inputs = screen.getAllByLabelText("Input, per million tokens");
     expect(inputs).toHaveLength(2);
     expect(inputs[1]).toHaveValue("0.5");
-    expect(screen.getAllByLabelText("Output per Mtok")[1]).toHaveValue("2");
+    expect(screen.getAllByLabelText("Output, per million tokens")[1]).toHaveValue("2");
 
     await user.click(screen.getByRole("button", { name: /^Import/ }));
     await waitFor(() => expect(calls.importBodies).toHaveLength(1));
@@ -1228,6 +1228,74 @@ describe("AdminModels", () => {
       {
         upstream_model: "provider/cheap-b",
         manual_price: { input_per_mtok: "0.5", output_per_mtok: "2" },
+      },
+    ]);
+  });
+
+  it("lets the kind of a ticked row be set, and prices it in that kind's unit", async () => {
+    // Discovery listed a speech model as chat. The row asked for token prices,
+    // the wrong unit for it. Setting its kind changes the rates asked for and
+    // goes out with the import, so it is not left to be fixed afterwards.
+    const user = userEvent.setup();
+    const calls: {
+      importBodies?: { models: { upstream_model: string; manual_price?: unknown }[] }[];
+    } = {};
+    const base = routes([model()], calls);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes("/models/discover")) {
+          return jsonResponse({
+            ...DISCOVERY_FILLED,
+            available: [
+              {
+                upstream_model: "provider/speech-a",
+                suggested_name: "speech-a",
+                input_per_mtok: null,
+                output_per_mtok: null,
+                per_page: null,
+                per_minute: null,
+                cache_read_per_mtok: null,
+                cache_write_per_mtok: null,
+                per_search: null,
+                per_image: null,
+                per_extra_megapixel: null,
+                currency: null,
+                context_window: null,
+                kind: "chat",
+                input_modalities: [],
+                output_modalities: [],
+                supported_features: [],
+                blocked_reason: "the provider publishes no price: enter one to import it",
+                price_source: null,
+                max_input_tokens: null,
+                max_output_tokens: null,
+              },
+            ],
+          });
+        }
+        return base(input, init);
+      }),
+    );
+    renderScreen(<AdminModels />);
+
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+    await openCatalogue(user);
+    await waitFor(() => expect(screen.getByText("speech-a")).toBeInTheDocument());
+    await user.click(screen.getByRole("checkbox", { name: "Import speech-a" }));
+
+    expect(screen.getByLabelText("Input, per million tokens")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Kind"), "transcription");
+    expect(screen.queryByLabelText("Input, per million tokens")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Per minute of audio"), "0.006");
+
+    await user.click(screen.getByRole("button", { name: /^Import/ }));
+    await waitFor(() => expect(calls.importBodies).toHaveLength(1));
+    expect(calls.importBodies?.[0]?.models).toEqual([
+      {
+        upstream_model: "provider/speech-a",
+        manual_price: { per_minute: "0.006" },
+        kind: "transcription",
       },
     ]);
   });
@@ -1290,28 +1358,28 @@ describe("AdminModels", () => {
       );
       await user.click(screen.getByRole("checkbox", { name: "Import reader" }));
       // Chat and embedding: a pair of cache fields each. OCR is priced per page: none.
-      expect(screen.getAllByLabelText("Cache read per Mtok")).toHaveLength(2);
-      expect(screen.getAllByLabelText("Cache write per Mtok")).toHaveLength(2);
+      expect(screen.getAllByLabelText("Cache read, per million tokens")).toHaveLength(2);
+      expect(screen.getAllByLabelText("Cache write, per million tokens")).toHaveLength(2);
       expect(
         screen.getAllByText(
           "Leave empty to bill cached tokens at the input rate.",
         ),
       ).toHaveLength(2);
 
-      const inputs = screen.getAllByLabelText("Input per Mtok");
+      const inputs = screen.getAllByLabelText("Input, per million tokens");
       await user.type(inputs[0]!, "1.5");
-      await user.type(screen.getByLabelText("Output per Mtok"), "6");
+      await user.type(screen.getByLabelText("Output, per million tokens"), "6");
       await user.type(inputs[1]!, "0.1");
       await user.type(
-        screen.getAllByLabelText("Cache read per Mtok")[0]!,
+        screen.getAllByLabelText("Cache read, per million tokens")[0]!,
         "0.15",
       );
       await user.type(
-        screen.getAllByLabelText("Cache write per Mtok")[0]!,
+        screen.getAllByLabelText("Cache write, per million tokens")[0]!,
         "1.875",
       );
       await user.type(
-        screen.getAllByLabelText("Cache read per Mtok")[1]!,
+        screen.getAllByLabelText("Cache read, per million tokens")[1]!,
         "0.01",
       );
       await user.type(screen.getByLabelText("Per page"), "0.002");
@@ -1348,9 +1416,9 @@ describe("AdminModels", () => {
       ]);
       await user.click(screen.getByRole("checkbox", { name: "Import whisper-large" }));
       // Priced per minute: no token rates, no cache fields, no page rate.
-      expect(screen.queryByLabelText("Input per Mtok")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Input, per million tokens")).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Per page")).not.toBeInTheDocument();
-      expect(screen.queryByLabelText("Cache read per Mtok")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Cache read, per million tokens")).not.toBeInTheDocument();
       await user.type(screen.getByLabelText("Per minute of audio"), "0.006");
       await user.click(screen.getByRole("button", { name: /^Import/ }));
       await waitFor(() => expect(calls.importBodies).toHaveLength(1));
@@ -1377,8 +1445,8 @@ describe("AdminModels", () => {
     it("takes a token rate for an image model instead of a per-image one", async () => {
       const { user, calls } = await setup([unpriced("provider/gpt-image", "image")]);
       await user.click(screen.getByRole("checkbox", { name: "Import gpt-image" }));
-      await user.type(screen.getByLabelText("Input per Mtok"), "5");
-      await user.type(screen.getByLabelText("Output per Mtok"), "40");
+      await user.type(screen.getByLabelText("Input, per million tokens"), "5");
+      await user.type(screen.getByLabelText("Output, per million tokens"), "40");
       await user.click(screen.getByRole("button", { name: /^Import/ }));
       await waitFor(() => expect(calls.importBodies).toHaveLength(1));
       expect(calls.importBodies![0]!.models[0]?.manual_price).toEqual({
@@ -1390,11 +1458,11 @@ describe("AdminModels", () => {
     it("omits an empty cache field, and blocks a malformed one", async () => {
       const { user, calls } = await setup([unpriced("provider/chatty")]);
       await user.click(screen.getByRole("checkbox", { name: "Import chatty" }));
-      await user.type(await screen.findByLabelText("Input per Mtok"), "1");
-      await user.type(screen.getByLabelText("Output per Mtok"), "2");
-      await user.type(screen.getByLabelText("Cache read per Mtok"), "abc");
+      await user.type(await screen.findByLabelText("Input, per million tokens"), "1");
+      await user.type(screen.getByLabelText("Output, per million tokens"), "2");
+      await user.type(screen.getByLabelText("Cache read, per million tokens"), "abc");
       expect(screen.getByRole("button", { name: /^Import/ })).toBeDisabled();
-      await user.clear(screen.getByLabelText("Cache read per Mtok"));
+      await user.clear(screen.getByLabelText("Cache read, per million tokens"));
       await user.click(screen.getByRole("button", { name: /^Import/ }));
       await waitFor(() => expect(calls.importBodies).toHaveLength(1));
       expect(calls.importBodies![0]!.models[0]!.manual_price).toEqual({
@@ -1410,13 +1478,13 @@ describe("AdminModels", () => {
       ]);
       await user.click(screen.getByRole("checkbox", { name: "Import cheap-a" }));
       await user.click(screen.getByRole("checkbox", { name: "Import cheap-b" }));
-      await user.type((await screen.findAllByLabelText("Input per Mtok"))[0]!, "0.5");
-      await user.type(screen.getAllByLabelText("Output per Mtok")[0]!, "2");
-      await user.type(screen.getAllByLabelText("Cache read per Mtok")[0]!, "0.05");
+      await user.type((await screen.findAllByLabelText("Input, per million tokens"))[0]!, "0.5");
+      await user.type(screen.getAllByLabelText("Output, per million tokens")[0]!, "2");
+      await user.type(screen.getAllByLabelText("Cache read, per million tokens")[0]!, "0.05");
       await user.click(
         await screen.findByRole("button", { name: /apply this price to all ticked/i }),
       );
-      expect(screen.getAllByLabelText("Cache read per Mtok")[1]).toHaveValue("0.05");
+      expect(screen.getAllByLabelText("Cache read, per million tokens")[1]).toHaveValue("0.05");
       await user.click(screen.getByRole("button", { name: /^Import/ }));
       await waitFor(() => expect(calls.importBodies).toHaveLength(1));
       for (const entry of calls.importBodies![0]!.models) {
@@ -2070,14 +2138,14 @@ describe("AdminModels: the catalogue view (P45)", () => {
       const { user, calls, dialog } = await setup();
       await user.type(search(dialog), "unpriced-small");
       await user.click(within(dialog).getByLabelText("Import unpriced-small"));
-      await user.type(within(dialog).getByLabelText("Input per Mtok"), "0.7");
-      await user.type(within(dialog).getByLabelText("Output per Mtok"), "2.1");
+      await user.type(within(dialog).getByLabelText("Input, per million tokens"), "0.7");
+      await user.type(within(dialog).getByLabelText("Output, per million tokens"), "2.1");
       await user.clear(search(dialog));
       await user.type(search(dialog), "nemo");
-      expect(within(dialog).queryByLabelText("Input per Mtok")).not.toBeInTheDocument();
+      expect(within(dialog).queryByLabelText("Input, per million tokens")).not.toBeInTheDocument();
       await user.clear(search(dialog));
       await user.type(search(dialog), "unpriced");
-      expect(within(dialog).getByLabelText("Input per Mtok")).toHaveValue("0.7");
+      expect(within(dialog).getByLabelText("Input, per million tokens")).toHaveValue("0.7");
       await user.clear(search(dialog));
       // Hidden or not, the draft is what goes with the import.
       await user.type(search(dialog), "nemo");

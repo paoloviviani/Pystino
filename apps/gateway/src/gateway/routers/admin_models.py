@@ -1657,6 +1657,24 @@ async def import_models(
         # models; the import is where it earns its keep.
         suggested = f"{provider.prefix}{_suggested_name(item.upstream_model)}"
         name = item.name or suggested
+        # The kind the administrator chose in the dialog, over what discovery
+        # inferred. A decision model needs a provider that can serve one; that
+        # is refused for this item alone, as on the model form.
+        chosen_kind = ModelKind(item.kind) if item.kind is not None else None
+        if chosen_kind is ModelKind.DECISION:
+            try:
+                _require_decision_provider(provider, name)
+            except BadRequestError as exc:
+                results.append(
+                    ModelImportResult(
+                        upstream_model=item.upstream_model,
+                        name=name,
+                        imported=False,
+                        priced=False,
+                        reason=str(exc),
+                    )
+                )
+                continue
 
         # Duplicate checks run before any insert — an import that reached the
         # database's constraint instead of these reports was a 500 where the
@@ -1785,7 +1803,7 @@ async def import_models(
             # the kind before anything is written, so a per-page figure cannot
             # quietly become a chat model's token rate (or vice versa).
             manual_used = True
-            kind = kinds.get(item.upstream_model, ModelKind.CHAT)
+            kind = chosen_kind or kinds.get(item.upstream_model, ModelKind.CHAT)
             candidate, refusal = await _manual_catalogue_price(
                 item.manual_price, kind, settings, request.app.state.fx
             )
@@ -1805,14 +1823,15 @@ async def import_models(
         if scope.private:
             # What a member may add as their own (see `byok.MODEL_KINDS`), and
             # how many; reported per item like every other refusal here.
-            if price.kind not in MODEL_KINDS:
+            if (chosen_kind or price.kind) not in MODEL_KINDS:
                 results.append(
                     ModelImportResult(
                         upstream_model=item.upstream_model,
                         name=name,
                         imported=False,
                         priced=False,
-                        reason=f"a {price.kind.value} model cannot be added as your own",
+                        reason=f"a {(chosen_kind or price.kind).value} model cannot be "
+                        "added as your own",
                     )
                 )
                 continue
@@ -1862,7 +1881,7 @@ async def import_models(
             reasoning_efforts=carried.get("reasoning_efforts"),
             # From the catalogue, so an imported embedding model lands on the
             # right route without anyone editing it afterwards (ADR 0028).
-            kind=price.kind,
+            kind=chosen_kind or price.kind,
             input_modalities=list(
                 in_modalities or (found.input_modalities if found is not None else ())
             ),
