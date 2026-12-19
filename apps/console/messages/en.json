@@ -421,8 +421,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{n} person will lose access at their next request",
-        "countPlural=other": "{n} people will lose access at their next request"
+        "countPlural=one": "{n} user will lose access at their next request",
+        "countPlural=other": "{n} users will lose access at their next request"
       }
     }
   ],
