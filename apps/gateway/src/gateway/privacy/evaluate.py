@@ -440,7 +440,3 @@ class Evaluator:
         if condition.key in CONTENT_KEYS:
             return await self._content(condition, facts, ev, degraded, rule, items)
         return State.FALSE, f"Unknown condition {condition.key}."
-
-
-def rule_id_str(rule: Rule | None) -> str | None:
-    return str(rule.id) if rule is not None else None

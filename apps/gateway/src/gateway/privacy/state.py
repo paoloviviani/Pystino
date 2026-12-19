@@ -226,14 +226,6 @@ class PrivacyState:
             pid: name for views in self._user_views.values() for pid, (name, _) in views.items()
         }
 
-    def name_of(self, ident: str) -> str | None:
-        """The name of a policy or a classifier by id."""
-        found = self.policy_name(ident)
-        if found is not None:
-            return found
-        ref = self.classifiers.get(ident)
-        return ref.name if ref is not None else None
-
     def policy_name(self, policy_id: str) -> str | None:
         found = self.policies.get(policy_id)
         if found is not None:

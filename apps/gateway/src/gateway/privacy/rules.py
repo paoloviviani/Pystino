@@ -724,10 +724,6 @@ def check(
     return issues
 
 
-#: Warning codes that mean "look at this" without being a status of their own.
-BADGE_CODES: tuple[str, ...] = ()
-
-
 def filetype_of(mime: str | None, filename: str | None) -> str | None:
     """The coarse file type a ``filetype`` condition names, from MIME or extension."""
     mime = (mime or "").split(";")[0].strip().lower()
