@@ -49,6 +49,7 @@ import {
 } from "../lib/layout";
 import type { AdminModel, ModelKind, Price } from "../lib/types";
 import { useScopeName } from "../lib/scope";
+import { ERROR_MODES, ERROR_MODE_LABELS } from "./AdminRouting";
 import { useOptionalToast } from "../lib/toast";
 
 /**
@@ -455,6 +456,7 @@ function Describe({ model }: { model: AdminModel }) {
     model.max_output_tokens ? String(model.max_output_tokens) : "",
   );
   const [effort, setEffort] = useState(model.default_reasoning_effort ?? "");
+  const [errorMode, setErrorMode] = useState(model.route_error_mode ?? "");
   // Comma-separated, blank = unknown (a client then offers its usual levels).
   const [efforts, setEfforts] = useState(
     (model.reasoning_efforts ?? []).join(", "),
@@ -726,6 +728,20 @@ function Describe({ model }: { model: AdminModel }) {
           hint={m["model_detail.describe.max_output_hint"]()}
         />
 
+        <Select
+          label={m["admin_routing.errmode.label"]()}
+          value={errorMode}
+          onChange={(event) => setErrorMode(event.target.value)}
+          hint={m["admin_routing.errmode.model_hint"]()}
+        >
+          <option value="">{m["admin_routing.errmode.inherit"]()}</option>
+          {ERROR_MODES.map((value) => (
+            <option key={value} value={value}>
+              {ERROR_MODE_LABELS[value]()}
+            </option>
+          ))}
+        </Select>
+
         <div>
           <Button
             variant="primary"
@@ -734,6 +750,7 @@ function Describe({ model }: { model: AdminModel }) {
               update.mutate(
                 {
                   id: model.id,
+                  route_error_mode: errorMode === "" ? null : errorMode,
                   display_name: displayName.trim() || null,
                   kind,
                   input_modalities: inputs,

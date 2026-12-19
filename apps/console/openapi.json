@@ -164,6 +164,74 @@
             "title": "Name",
             "type": "string"
           },
+          "route_breaker_cooldown_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker Cooldown Seconds"
+          },
+          "route_breaker_failures": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker Failures"
+          },
+          "route_breaker_first_byte_seconds": {
+            "anyOf": [
+              {
+                "maximum": 3600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker First Byte Seconds"
+          },
+          "route_error_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "standard",
+                  "passthrough",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Error Mode"
+          },
+          "route_max_attempts": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Max Attempts"
+          },
           "route_price_input_weight": {
             "default": 1,
             "maximum": 1000.0,
@@ -316,6 +384,61 @@
             "title": "Name",
             "type": "string"
           },
+          "route_breaker_cooldown_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker Cooldown Seconds"
+          },
+          "route_breaker_failures": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker Failures"
+          },
+          "route_breaker_first_byte_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker First Byte Seconds"
+          },
+          "route_error_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Error Mode"
+          },
+          "route_max_attempts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Max Attempts"
+          },
           "route_price_input_weight": {
             "default": 1,
             "title": "Route Price Input Weight",
@@ -383,6 +506,11 @@
           "route_sticky_ttl_seconds",
           "route_price_input_weight",
           "route_price_output_weight",
+          "route_error_mode",
+          "route_max_attempts",
+          "route_breaker_failures",
+          "route_breaker_cooldown_seconds",
+          "route_breaker_first_byte_seconds",
           "status",
           "unavailable_reason",
           "granted_to",
@@ -540,6 +668,74 @@
               }
             ],
             "title": "Name"
+          },
+          "route_breaker_cooldown_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker Cooldown Seconds"
+          },
+          "route_breaker_failures": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker Failures"
+          },
+          "route_breaker_first_byte_seconds": {
+            "anyOf": [
+              {
+                "maximum": 3600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Breaker First Byte Seconds"
+          },
+          "route_error_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "standard",
+                  "passthrough",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Error Mode"
+          },
+          "route_max_attempts": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Max Attempts"
           },
           "route_price_input_weight": {
             "anyOf": [
@@ -6182,6 +6378,17 @@
             ],
             "title": "Reasoning Efforts"
           },
+          "route_error_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Error Mode"
+          },
           "supported_features": {
             "items": {
               "type": "string"
@@ -6214,6 +6421,7 @@
           "max_output_tokens",
           "max_input_tokens",
           "default_reasoning_effort",
+          "route_error_mode",
           "reasoning_efforts",
           "input_modalities",
           "output_modalities",
@@ -7221,6 +7429,22 @@
               }
             ],
             "title": "Reasoning Efforts"
+          },
+          "route_error_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "standard",
+                  "passthrough",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Error Mode"
           },
           "supported_features": {
             "anyOf": [
@@ -12865,6 +13089,133 @@
           "owner"
         ],
         "title": "RoutingRule",
+        "type": "object"
+      },
+      "RoutingSettingsResponse": {
+        "description": "The deployment-wide defaults for routed aliases.\n\nAn alias (or, for `error_mode`, a served model) overrides any of these. They\nnever apply to a direct call or an alias with one target, which relay every\nerror.",
+        "properties": {
+          "breaker_cooldown_seconds": {
+            "title": "Breaker Cooldown Seconds",
+            "type": "integer"
+          },
+          "breaker_failures": {
+            "title": "Breaker Failures",
+            "type": "integer"
+          },
+          "breaker_first_byte_seconds": {
+            "title": "Breaker First Byte Seconds",
+            "type": "integer"
+          },
+          "error_mode": {
+            "enum": [
+              "standard",
+              "passthrough",
+              "all"
+            ],
+            "title": "Error Mode",
+            "type": "string"
+          },
+          "max_attempts": {
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "error_mode",
+          "max_attempts",
+          "breaker_failures",
+          "breaker_cooldown_seconds",
+          "breaker_first_byte_seconds",
+          "updated_at"
+        ],
+        "title": "RoutingSettingsResponse",
+        "type": "object"
+      },
+      "RoutingSettingsUpdate": {
+        "description": "Every field optional; only what is sent changes.",
+        "properties": {
+          "breaker_cooldown_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breaker Cooldown Seconds"
+          },
+          "breaker_failures": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breaker Failures"
+          },
+          "breaker_first_byte_seconds": {
+            "anyOf": [
+              {
+                "maximum": 3600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breaker First Byte Seconds"
+          },
+          "error_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "standard",
+                  "passthrough",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Mode"
+          },
+          "max_attempts": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Attempts"
+          }
+        },
+        "title": "RoutingSettingsUpdate",
         "type": "object"
       },
       "RoutingTarget": {
@@ -20794,6 +21145,68 @@
           }
         },
         "summary": "Request Log Csv",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/admin/routing/settings": {
+      "get": {
+        "description": "The defaults every routed alias inherits (see `route_policy`).",
+        "operationId": "get_routing_settings_api_admin_routing_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Routing Settings",
+        "tags": [
+          "administration"
+        ]
+      },
+      "patch": {
+        "description": "Change the deployment-wide defaults; only what is sent changes.\n\nTakes effect on this worker at once and on the others within ten seconds. A\ndirect call and an alias with one target are unaffected: they relay every error.",
+        "operationId": "update_routing_settings_api_admin_routing_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutingSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Routing Settings",
         "tags": [
           "administration"
         ]

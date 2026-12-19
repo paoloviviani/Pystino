@@ -79,6 +79,9 @@ Capabilities = Annotated[
 #: The efforts a model may carry as its default (``models.default_reasoning_effort``).
 #: The union of what the OpenAI-compatible servers accept: ``none`` turns thinking
 #: off where the upstream has a switch, ``xhigh`` and ``max`` are the newest tiers.
+#: What happens to an upstream error on a routed alias (`gateway.route_policy`).
+ErrorMode = Literal["standard", "passthrough", "all"]
+
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 #: What a model may declare it accepts (``models.reasoning_efforts``): the same
@@ -1503,6 +1506,10 @@ class ModelUpdateRequest(BaseModel):
     max_output_tokens: int | None = Field(default=None, ge=1)
     max_input_tokens: int | None = Field(default=None, ge=1)
     default_reasoning_effort: ReasoningEffort | None = None
+    #: How an upstream error from this model is handled when it is a target of a
+    #: routed alias that sets no mode of its own (`gateway.route_policy`). An
+    #: explicit null clears it (inherit the deployment default).
+    route_error_mode: ErrorMode | None = None
     reasoning_efforts: Annotated[
         list[ReasoningEffortChoice] | None, AfterValidator(_declared_efforts)
     ] = None
@@ -1669,6 +1676,7 @@ class ModelAdminResponse(ResponseModel):
     max_output_tokens: int | None
     max_input_tokens: int | None
     default_reasoning_effort: str | None = None
+    route_error_mode: str | None = None
     reasoning_efforts: list[str] | None = None
     input_modalities: list[str]
     output_modalities: list[str]
@@ -1763,6 +1771,14 @@ class AliasResponse(ResponseModel):
     #: output * that). 1:1 by default.
     route_price_input_weight: int = 1
     route_price_output_weight: int = 1
+    #: Overrides of the deployment's routing defaults for this alias; null
+    #: inherits (see `RoutingSettingsResponse`). `route_error_mode` is
+    #: `standard`, `passthrough` or `all`.
+    route_error_mode: str | None = None
+    route_max_attempts: int | None = None
+    route_breaker_failures: int | None = None
+    route_breaker_cooldown_seconds: int | None = None
+    route_breaker_first_byte_seconds: int | None = None
     #: `available` while at least one target can serve, otherwise `unavailable`
     #: with `unavailable_reason` set to one of `target_deleted`,
     #: `target_inactive`, `target_provider_inactive`.
@@ -1771,6 +1787,41 @@ class AliasResponse(ResponseModel):
     granted_to: list[str] = Field(default_factory=list)
     granted_to_users: list[str] = Field(default_factory=list)
     created_at: datetime
+
+
+class RoutingSettingsResponse(ResponseModel):
+    """The deployment-wide defaults for routed aliases.
+
+    An alias (or, for `error_mode`, a served model) overrides any of these. They
+    never apply to a direct call or an alias with one target, which relay every
+    error.
+    """
+
+    #: `standard` falls back on connection errors, timeouts, 5xx, 408, 429 and
+    #: credential or balance refusals (401, 402, billing 403) and relays other
+    #: errors; `passthrough` relays every upstream answer; `all` moves on from
+    #: every error status.
+    error_mode: ErrorMode
+    #: Targets tried for one request, at most.
+    max_attempts: int
+    #: Consecutive failures that mark a target down.
+    breaker_failures: int
+    #: Seconds a down target is skipped before one request tests it.
+    breaker_cooldown_seconds: int
+    #: Seconds a streamed request waits for its first byte before the target
+    #: counts as hung.
+    breaker_first_byte_seconds: int
+    updated_at: datetime | None = None
+
+
+class RoutingSettingsUpdate(BaseModel):
+    """Every field optional; only what is sent changes."""
+
+    error_mode: ErrorMode | None = None
+    max_attempts: int | None = Field(default=None, ge=1, le=8)
+    breaker_failures: int | None = Field(default=None, ge=1, le=100)
+    breaker_cooldown_seconds: int | None = Field(default=None, ge=1, le=86_400)
+    breaker_first_byte_seconds: int | None = Field(default=None, ge=1, le=3_600)
 
 
 class AliasTargetInput(BaseModel):
@@ -1802,6 +1853,11 @@ class AliasCreateRequest(BaseModel):
     route_sticky_ttl_seconds: int = Field(default=3600, ge=0, le=2_592_000)
     route_price_input_weight: int = Field(default=1, ge=1, le=1000)
     route_price_output_weight: int = Field(default=1, ge=1, le=1000)
+    route_error_mode: ErrorMode | None = None
+    route_max_attempts: int | None = Field(default=None, ge=1, le=8)
+    route_breaker_failures: int | None = Field(default=None, ge=1, le=100)
+    route_breaker_cooldown_seconds: int | None = Field(default=None, ge=1, le=86_400)
+    route_breaker_first_byte_seconds: int | None = Field(default=None, ge=1, le=3_600)
     is_active: bool = True
     # Defaults closed, as for a model (ADR 0045): widening access is a decision,
     # and granting an alias is how a caller gets a model they cannot otherwise
@@ -1840,6 +1896,12 @@ class AliasUpdateRequest(BaseModel):
     route_sticky_ttl_seconds: int | None = Field(default=None, ge=0, le=2_592_000)
     route_price_input_weight: int | None = Field(default=None, ge=1, le=1000)
     route_price_output_weight: int | None = Field(default=None, ge=1, le=1000)
+    #: For these five, an explicit null clears the override (inherit).
+    route_error_mode: ErrorMode | None = None
+    route_max_attempts: int | None = Field(default=None, ge=1, le=8)
+    route_breaker_failures: int | None = Field(default=None, ge=1, le=100)
+    route_breaker_cooldown_seconds: int | None = Field(default=None, ge=1, le=86_400)
+    route_breaker_first_byte_seconds: int | None = Field(default=None, ge=1, le=3_600)
     is_active: bool | None = None
     is_public: bool | None = None
 

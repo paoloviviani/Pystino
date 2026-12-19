@@ -20,8 +20,11 @@ import {
   useCreateAlias,
   useDeleteAlias,
   useModels,
+  useRoutingSettings,
   useUpdateAlias,
+  useUpdateRoutingSettings,
 } from "../lib/admin";
+import type { RoutingSettings } from "../lib/admin";
 import { CHIPS, CODE, FORM, FORM_ROW, MUTED, PAGE, ROW_ACTIONS } from "../lib/layout";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -74,6 +77,24 @@ const RULE_LABELS: Record<(typeof RULES)[number], () => string> = {
   weighted: () => m["admin_routing.rule.weighted"](),
   cheapest: () => m["admin_routing.rule.cheapest"](),
 };
+
+/** How an upstream error is handled on an alias with more than one target. The
+ *  gateway validates the name. */
+export const ERROR_MODES = ["standard", "passthrough", "all"] as const;
+
+export const ERROR_MODE_LABELS: Record<(typeof ERROR_MODES)[number], () => string> = {
+  standard: () => m["admin_routing.errmode.standard"](),
+  passthrough: () => m["admin_routing.errmode.passthrough"](),
+  all: () => m["admin_routing.errmode.all"](),
+};
+
+/** A whole number within bounds, or empty when empty is allowed (inherit). */
+function intIn(value: string, min: number, max: number, allowEmpty: boolean): boolean {
+  if (value === "") return allowEmpty;
+  return /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
+}
+
+const optionalNumber = (value: string): number | null => (value === "" ? null : Number(value));
 
 /**
  * The reason's words, or a generic pair for a code this console does not know
@@ -325,6 +346,8 @@ export function AdminRouting() {
           </Notice>
         ))}
 
+      <FailoverDefaults />
+
       <Card flush>
         {aliases.isPending ? (
           <Spinner label={m["admin_routing.loading"]()} />
@@ -468,6 +491,11 @@ function AliasDialog({
     route_sticky_ttl_seconds?: number;
     route_price_input_weight: number;
     route_price_output_weight: number;
+    route_error_mode: string | null;
+    route_max_attempts: number | null;
+    route_breaker_failures: number | null;
+    route_breaker_cooldown_seconds: number | null;
+    route_breaker_first_byte_seconds: number | null;
     is_public: boolean;
   }) => void;
 }) {
@@ -485,6 +513,18 @@ function AliasDialog({
   const [minutes, setMinutes] = useState(String(initialMinutes));
   const [inputWeight, setInputWeight] = useState(String(alias?.route_price_input_weight ?? 1));
   const [outputWeight, setOutputWeight] = useState(String(alias?.route_price_output_weight ?? 1));
+  const defaults = useRoutingSettings().data;
+  const [errorMode, setErrorMode] = useState(alias?.route_error_mode ?? "");
+  const [maxAttempts, setMaxAttempts] = useState(String(alias?.route_max_attempts ?? ""));
+  const [breakerFailures, setBreakerFailures] = useState(
+    String(alias?.route_breaker_failures ?? ""),
+  );
+  const [breakerCooldown, setBreakerCooldown] = useState(
+    String(alias?.route_breaker_cooldown_seconds ?? ""),
+  );
+  const [breakerFirstByte, setBreakerFirstByte] = useState(
+    String(alias?.route_breaker_first_byte_seconds ?? ""),
+  );
   const [nextKey, setNextKey] = useState(1000);
   const [rows, setRows] = useState<TargetRow[]>(() =>
     alias && alias.targets.length > 0
@@ -533,6 +573,12 @@ function AliasDialog({
     /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 1000;
   const priceWeightsValid = priceWeightValid(inputWeight) && priceWeightValid(outputWeight);
 
+  const failoverValid =
+    intIn(maxAttempts, 1, 8, true) &&
+    intIn(breakerFailures, 1, 100, true) &&
+    intIn(breakerCooldown, 1, 86400, true) &&
+    intIn(breakerFirstByte, 1, 3600, true);
+
   const submit = () => {
     onSubmit({
       name: name.trim(),
@@ -547,6 +593,11 @@ function AliasDialog({
         : {}),
       route_price_input_weight: Number(inputWeight),
       route_price_output_weight: Number(outputWeight),
+      route_error_mode: errorMode === "" ? null : errorMode,
+      route_max_attempts: optionalNumber(maxAttempts),
+      route_breaker_failures: optionalNumber(breakerFailures),
+      route_breaker_cooldown_seconds: optionalNumber(breakerCooldown),
+      route_breaker_first_byte_seconds: optionalNumber(breakerFirstByte),
       is_public: isPublic,
     });
   };
@@ -564,7 +615,7 @@ function AliasDialog({
           <Button
             variant="primary"
             busy={busy}
-            disabled={name.trim() === "" || chosen.length === 0 || !weightsValid || !minutesValid || !priceWeightsValid}
+            disabled={name.trim() === "" || chosen.length === 0 || !weightsValid || !minutesValid || !priceWeightsValid || !failoverValid}
             onClick={submit}
           >
             {alias ? m["admin_routing.action.save"]() : m["admin_routing.action.create"]()}
@@ -714,6 +765,77 @@ function AliasDialog({
           </div>
         </details>
 
+        {/* Overrides of the deployment defaults; empty inherits. Under More
+            because most aliases never need one, opened when one is set. */}
+        <details
+          open={
+            errorMode !== "" ||
+            maxAttempts !== "" ||
+            breakerFailures !== "" ||
+            breakerCooldown !== "" ||
+            breakerFirstByte !== ""
+          }
+        >
+          <summary className="cursor-pointer text-body font-medium">
+            {m["admin_routing.form.failover"]()}
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <Select
+              label={m["admin_routing.errmode.label"]()}
+              value={errorMode}
+              onChange={(event) => setErrorMode(event.target.value)}
+              hint={m["admin_routing.errmode.hint"]()}
+            >
+              <option value="">{m["admin_routing.errmode.inherit"]()}</option>
+              {ERROR_MODES.map((value) => (
+                <option key={value} value={value}>
+                  {ERROR_MODE_LABELS[value]()}
+                </option>
+              ))}
+            </Select>
+            <div className={FORM_ROW}>
+              <Input
+                label={m["admin_routing.attempts.label"]()}
+                type="number"
+                min={1}
+                max={8}
+                value={maxAttempts}
+                onChange={(event) => setMaxAttempts(event.target.value)}
+                hint={m["admin_routing.override.inherit_hint"]({ value: defaults?.max_attempts ?? 3 })}
+              />
+              <Input
+                label={m["admin_routing.breaker.failures"]()}
+                type="number"
+                min={1}
+                max={100}
+                value={breakerFailures}
+                onChange={(event) => setBreakerFailures(event.target.value)}
+                hint={m["admin_routing.override.inherit_hint"]({ value: defaults?.breaker_failures ?? 3 })}
+              />
+            </div>
+            <div className={FORM_ROW}>
+              <Input
+                label={m["admin_routing.breaker.cooldown"]()}
+                type="number"
+                min={1}
+                max={86400}
+                value={breakerCooldown}
+                onChange={(event) => setBreakerCooldown(event.target.value)}
+                hint={m["admin_routing.override.inherit_hint"]({ value: defaults?.breaker_cooldown_seconds ?? 30 })}
+              />
+              <Input
+                label={m["admin_routing.breaker.first_byte"]()}
+                type="number"
+                min={1}
+                max={3600}
+                value={breakerFirstByte}
+                onChange={(event) => setBreakerFirstByte(event.target.value)}
+                hint={m["admin_routing.override.inherit_hint"]({ value: defaults?.breaker_first_byte_seconds ?? 300 })}
+              />
+            </div>
+          </div>
+        </details>
+
         {/* Only the cheapest rule reads them; hidden otherwise rather than
             shown disabled, because they mean nothing to the other rules. */}
         {rule === "cheapest" ? (
@@ -781,5 +903,118 @@ function AliasDialog({
         <Notice tone="warn">{m["admin_routing.form.no_targets"]()}</Notice>
       ) : null}
     </Dialog>
+  );
+}
+
+/**
+ * The deployment-wide defaults an alias inherits: how it treats an upstream
+ * error, how many targets a request tries, and the circuit breaker's numbers.
+ * Applied by every gateway worker within ten seconds.
+ */
+function FailoverDefaults() {
+  const settings = useRoutingSettings();
+  const update = useUpdateRoutingSettings();
+  const toast = useOptionalToast();
+  const [draft, setDraft] = useState<Record<keyof RoutingSettings, string> | null>(null);
+
+  const saved = settings.data;
+  if (!saved) return null;
+  const form =
+    draft ??
+    ({
+      error_mode: saved.error_mode,
+      max_attempts: String(saved.max_attempts),
+      breaker_failures: String(saved.breaker_failures),
+      breaker_cooldown_seconds: String(saved.breaker_cooldown_seconds),
+      breaker_first_byte_seconds: String(saved.breaker_first_byte_seconds),
+    } satisfies Record<keyof RoutingSettings, string>);
+  const set = (key: keyof RoutingSettings, value: string) => setDraft({ ...form, [key]: value });
+  const valid =
+    intIn(form.max_attempts, 1, 8, false) &&
+    intIn(form.breaker_failures, 1, 100, false) &&
+    intIn(form.breaker_cooldown_seconds, 1, 86400, false) &&
+    intIn(form.breaker_first_byte_seconds, 1, 3600, false);
+
+  return (
+    <Card title={m["admin_routing.defaults.title"]()} description={m["admin_routing.defaults.subtitle"]()}>
+      <div className={FORM}>
+        <Select
+          label={m["admin_routing.errmode.label"]()}
+          value={form.error_mode}
+          onChange={(event) => set("error_mode", event.target.value)}
+          hint={m["admin_routing.errmode.hint"]()}
+        >
+          {ERROR_MODES.map((value) => (
+            <option key={value} value={value}>
+              {ERROR_MODE_LABELS[value]()}
+            </option>
+          ))}
+        </Select>
+        <div className={FORM_ROW}>
+          <Input
+            label={m["admin_routing.attempts.label"]()}
+            type="number"
+            min={1}
+            max={8}
+            value={form.max_attempts}
+            onChange={(event) => set("max_attempts", event.target.value)}
+          />
+          <Input
+            label={m["admin_routing.breaker.failures"]()}
+            type="number"
+            min={1}
+            max={100}
+            value={form.breaker_failures}
+            onChange={(event) => set("breaker_failures", event.target.value)}
+          />
+        </div>
+        <div className={FORM_ROW}>
+          <Input
+            label={m["admin_routing.breaker.cooldown"]()}
+            type="number"
+            min={1}
+            max={86400}
+            value={form.breaker_cooldown_seconds}
+            onChange={(event) => set("breaker_cooldown_seconds", event.target.value)}
+          />
+          <Input
+            label={m["admin_routing.breaker.first_byte"]()}
+            type="number"
+            min={1}
+            max={3600}
+            value={form.breaker_first_byte_seconds}
+            onChange={(event) => set("breaker_first_byte_seconds", event.target.value)}
+          />
+        </div>
+        <div>
+          <Button
+            variant="primary"
+            busy={update.isPending}
+            disabled={draft === null || !valid}
+            onClick={() =>
+              update.mutate(
+                {
+                  error_mode: form.error_mode,
+                  max_attempts: Number(form.max_attempts),
+                  breaker_failures: Number(form.breaker_failures),
+                  breaker_cooldown_seconds: Number(form.breaker_cooldown_seconds),
+                  breaker_first_byte_seconds: Number(form.breaker_first_byte_seconds),
+                },
+                {
+                  onSuccess: () => {
+                    setDraft(null);
+                    toast?.add({ title: m["admin_routing.defaults.saved"](), type: "success" });
+                  },
+                  onError: () =>
+                    toast?.add({ title: m["admin_routing.defaults.save_failed"](), type: "error" }),
+                },
+              )
+            }
+          >
+            {m["admin_routing.defaults.save"]()}
+          </Button>
+        </div>
+      </div>
+    </Card>
   );
 }

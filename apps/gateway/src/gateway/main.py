@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from gateway import metrics
+from gateway import metrics, route_policy
 from gateway.accounting import DEFAULT_ESTIMATOR
 from gateway.catalogue import CatalogueError, load_catalogue
 from gateway.config import Settings, get_settings, startup_warnings
@@ -21,6 +21,7 @@ from gateway.db import create_engine, create_session_factory
 from gateway.directory.bundled_migration import migrate_bundled_directory
 from gateway.erasure import ErasureRetryLoop
 from gateway.errors import GatewayError, error_payload, gateway_error_handler
+from gateway.failover_notice import FailoverNotifier
 from gateway.fx import FXService
 from gateway.identity_registry import (
     OIDCProviderRegistry,
@@ -260,6 +261,12 @@ async def init_app_state(
     app.state.privacy = privacy_state
     await privacy_state.refresh()
     privacy_state.start()
+    # Defaults for routed aliases (error handling, attempts, circuit breaker),
+    # polled the same way so a request adds no query. Non-fatal for the same reason.
+    route_defaults = route_policy.RouteDefaults(session_factory)
+    route_policy.DEFAULTS = route_defaults
+    await route_defaults.refresh()
+    route_defaults.start()
     # The identity policy (ADR 0048): console-decided, environment-baselined,
     # polled the same way redaction is. Read once before serving, so a worker
     # never answers a login with the environment's policy when the console has
@@ -336,6 +343,8 @@ async def init_app_state(
     # Mails the administrators once when a provider runs out of credit.
     app.state.credit_notifier = CreditNotifier(session_factory, settings, app.state.secrets)
     app.state.credit_notifier.start()
+    app.state.failover_notifier = FailoverNotifier(session_factory, settings, app.state.secrets)
+    app.state.failover_notifier.start()
     # Clears reply text from old usage rows (retention.py). 0 hours means keep
     # it, so no loop is started at all rather than one that does nothing.
     if settings.transcript_retention_hours > 0:
@@ -461,12 +470,15 @@ async def shutdown_app_state(app: FastAPI) -> None:
     if (policy := getattr(app.state, "oidc_policy", None)) is not None:
         await policy.stop()
     if (notifier := getattr(app.state, "quota_notifier", None)) is not None:
+        await route_policy.DEFAULTS.stop()
         await notifier.stop()
     if (scheduler := getattr(app.state, "directory_scheduler", None)) is not None:
         await scheduler.stop()
     if (fx := getattr(app.state, "fx", None)) is not None:
         await fx.stop()
         await fx.close()
+    if (failover_notifier := getattr(app.state, "failover_notifier", None)) is not None:
+        await failover_notifier.stop()
     if (credit_notifier := getattr(app.state, "credit_notifier", None)) is not None:
         await credit_notifier.stop()
     if (erasure_loop := getattr(app.state, "erasure_retry_loop", None)) is not None:

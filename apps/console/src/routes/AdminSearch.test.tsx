@@ -55,6 +55,7 @@ function backend(overrides: Partial<AdminProvider> = {}): AdminProvider {
 function tier(overrides: Partial<AdminModel> = {}): AdminModel {
   return {
     default_reasoning_effort: null,
+    route_error_mode: null,
     reasoning_efforts: null,
     provider_self_hosted: false,
     provider_syncs_metadata: false,

@@ -18,6 +18,7 @@ import { AdminRouting } from "./AdminRouting";
  */
 
 const MODEL: AdminModel = {
+    route_error_mode: null,
   default_reasoning_effort: null,
   reasoning_efforts: null,
   provider_self_hosted: false,
@@ -83,6 +84,11 @@ function alias(overrides: Partial<AdminAlias> = {}): AdminAlias {
     route_sticky_ttl_seconds: 3600,
     route_price_input_weight: 1,
     route_price_output_weight: 1,
+    route_error_mode: null,
+    route_max_attempts: null,
+    route_breaker_failures: null,
+    route_breaker_cooldown_seconds: null,
+    route_breaker_first_byte_seconds: null,
     status: "available",
     unavailable_reason: null,
     granted_to: ["research"],
@@ -110,6 +116,15 @@ function routes(captured: Captured) {
         method,
         url,
         body: init?.body ? JSON.parse(String(init.body)) : null,
+      });
+    }
+    if (url.includes("/api/admin/routing/settings")) {
+      return jsonResponse({
+        error_mode: "standard",
+        max_attempts: 3,
+        breaker_failures: 3,
+        breaker_cooldown_seconds: 30,
+        breaker_first_byte_seconds: 300,
       });
     }
     if (url.includes("/api/admin/aliases") && method === "GET") {
@@ -265,6 +280,38 @@ describe("the Routing tab", () => {
     expect(posted.targets).toEqual([{ model_id: "m1", weight: 1 }]);
     expect(posted.route_rule).toBe("first_available");
     expect(posted.route_sticky_ttl_seconds).toBe(3600);
+  });
+
+  it("saves the failover defaults", async () => {
+    const { captured, user } = await open([alias()]);
+
+    const select = await screen.findByLabelText("Upstream errors");
+    await user.selectOptions(select, "passthrough");
+    const cooldown = screen.getByLabelText("Seconds a target is skipped");
+    await user.clear(cooldown);
+    await user.type(cooldown, "90");
+    await user.click(screen.getByRole("button", { name: "Save defaults" }));
+
+    await waitFor(() => expect(captured.bodies.some((b) => b.method === "PATCH")).toBe(true));
+    const sent = captured.bodies.find((b) => b.method === "PATCH")!;
+    expect(sent.url).toContain("/api/admin/routing/settings");
+    expect(sent.body).toMatchObject({ error_mode: "passthrough", breaker_cooldown_seconds: 90 });
+  });
+
+  it("sends an alias's own failover setting, and null to inherit", async () => {
+    const { captured, user } = await open([alias({ route_error_mode: "all", route_max_attempts: 2 })]);
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    // Opened because the alias already sets one.
+    expect((within(dialog).getByLabelText("Upstream errors") as HTMLSelectElement).value).toBe("all");
+    await user.selectOptions(within(dialog).getByLabelText("Upstream errors"), "");
+    await user.clear(within(dialog).getByLabelText("Targets tried per request"));
+    await user.click(within(dialog).getByRole("button", { name: /Save alias/ }));
+
+    await waitFor(() => expect(captured.bodies.some((b) => b.method === "PATCH" && b.url.includes("/aliases/"))).toBe(true));
+    const sent = captured.bodies.find((b) => b.url.includes("/aliases/"))!.body;
+    expect(sent).toMatchObject({ route_error_mode: null, route_max_attempts: null });
   });
 
   it("edits the target and sends exactly the change", async () => {

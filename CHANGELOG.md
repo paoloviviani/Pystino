@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Failover, attempts and the circuit breaker are configurable; administrators are mailed about hidden errors (gateway, console).** New migration `0097`. A deployment default (Routing screen, *Failover defaults*; `GET`/`PATCH /api/admin/routing/settings`) and a per-alias override set how an alias with several targets treats an upstream error (`standard`, as today: provider-side failures and credit or credential refusals move to the next target and other 4xx are shown; `passthrough`: every upstream answer is shown; `all`: every error status moves on), how many targets are tried (3), and the breaker's failure count (3), cool-down (30 s) and first-byte limit (300 s). A model can also set the error mode, for when it is a target of an alias that sets none. The defaults are today's behaviour, so nothing changes until a value is edited. A model on its own and an alias with one target always show users every error. When routing hides an error, administrators get a mail, at most once an hour per model (in memory per gateway process; none if mail is not configured). See *Model aliases*, "Configuring failover and the breaker".
+
 ## v0.43.0 — 2026-12-19
 
 Paired with Cerea 0.91.1.

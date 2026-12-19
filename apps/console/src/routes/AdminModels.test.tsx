@@ -17,6 +17,7 @@ import { AdminModels } from "./AdminModels";
 
 function model(overrides: Partial<AdminModel> = {}): AdminModel {
   return {
+    route_error_mode: null,
     default_reasoning_effort: null,
     reasoning_efforts: null,
     provider_self_hosted: false,

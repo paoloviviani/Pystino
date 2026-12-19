@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from dataclasses import replace
 from typing import Any
 
 import httpx
 import pytest
 from conftest import Seeded
-from gateway import circuit_breaker
+from gateway import circuit_breaker, route_policy
 from gateway.circuit_breaker import BREAKER, BreakerState, CircuitBreaker
 from test_routing_policies import (
     Upstreams,
@@ -170,7 +171,11 @@ class TestThroughAnAlias:
         upstreams: Upstreams,  # noqa: F811
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setattr(circuit_breaker, "FIRST_BYTE_TIMEOUT_SECONDS", 0.2)
+        monkeypatch.setattr(
+            route_policy.DEFAULTS,
+            "current",
+            replace(route_policy.DEFAULTS.current, breaker_first_byte_seconds=0.2),
+        )
         await make_route(session_factory, seeded, ("t-a", 1), ("t-b", 1))
 
         def hang(_: httpx.Request) -> httpx.Response:
