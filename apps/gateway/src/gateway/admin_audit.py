@@ -113,6 +113,7 @@ LIMIT_FIELDS = (
     "is_active",
     "applies_to",
     "overrides_each_user",
+    "self_imposed",
     "provider_id",
     "model_id",
 )

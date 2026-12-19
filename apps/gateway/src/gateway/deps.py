@@ -96,7 +96,13 @@ class Principal:
 
     @property
     def quota_subject(self) -> QuotaSubject:
-        return QuotaSubject(user_id=self.user.id, group_id=self.require_billing_group().id)
+        # The key counts too: a rule scoped to an API key (an administrator's, or one
+        # a user set on their own key, ADR 0148) matches only when the subject names it.
+        return QuotaSubject(
+            user_id=self.user.id,
+            group_id=self.require_billing_group().id,
+            api_key_id=self.api_key.id if self.api_key is not None else None,
+        )
 
 
 @dataclass(slots=True)

@@ -5389,6 +5389,11 @@
             ],
             "title": "Scope Id"
           },
+          "self_imposed": {
+            "default": false,
+            "title": "Self Imposed",
+            "type": "boolean"
+          },
           "window_label": {
             "default": "",
             "title": "Window Label",
@@ -5418,6 +5423,7 @@
           "limit_value",
           "applies_to",
           "overrides_each_user",
+          "self_imposed",
           "provider_id",
           "provider_name",
           "model_id",
@@ -7236,6 +7242,113 @@
         "title": "ModelUpdateRequest",
         "type": "object"
       },
+      "MyLimitCreateRequest": {
+        "description": "A quota a user sets on themselves or on one of their own keys (ADR 0148).\n\nThe same options as an administrator's rule, minus the scope: the caller, or\nthe key named by ``api_key_id``. Per-member, per-user and override rules are\nnot offered, and nothing here can loosen an administrator's ceiling.",
+        "properties": {
+          "api_key_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Id"
+          },
+          "limit_value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Limit Value"
+          },
+          "metric": {
+            "enum": [
+              "requests",
+              "tokens",
+              "cost",
+              "own_search_requests"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "week",
+                  "month",
+                  "quarter",
+                  "year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "window_seconds": {
+            "anyOf": [
+              {
+                "maximum": 31622400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Seconds"
+          }
+        },
+        "required": [
+          "metric",
+          "limit_value"
+        ],
+        "title": "MyLimitCreateRequest",
+        "type": "object"
+      },
       "MyLimitResponse": {
         "description": "One quota rule that constrains the caller, and how much of it is spent.\n\nDeliberately narrower than :class:`LimitRuleResponse`. It carries no\n``scope_id`` — the only scopes here are global, this user, or a group they\nare in, so an id would name either themselves or something they already know\n— and no ``is_active``, because an inactive rule is not returned at all.\n\n``current_value`` is absent, not zero, when the counter store cannot be\nreached. A budget shown as untouched because Valkey is down is worse than one\nshown as unknown.",
         "properties": {
@@ -7321,6 +7434,11 @@
             "title": "Scope",
             "type": "string"
           },
+          "self_imposed": {
+            "default": false,
+            "title": "Self Imposed",
+            "type": "boolean"
+          },
           "window_label": {
             "default": "",
             "title": "Window Label",
@@ -7333,6 +7451,7 @@
           "scope",
           "applies_to",
           "overrides_each_user",
+          "self_imposed",
           "provider_name",
           "model_name",
           "metric",
@@ -7343,6 +7462,41 @@
           "notification_thresholds"
         ],
         "title": "MyLimitResponse",
+        "type": "object"
+      },
+      "MyLimitUpdateRequest": {
+        "description": "Name and limit only: a user removes a quota of their own by deleting it.\n\nA rule that is switched off drops out of the list of rules that constrain\nthem (ADR 0148), so there would be no way back to it.",
+        "properties": {
+          "limit_value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Value"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "MyLimitUpdateRequest",
         "type": "object"
       },
       "MyNotificationThresholdsRequest": {
@@ -21660,6 +21814,77 @@
         ]
       }
     },
+    "/api/me/keys/{key_id}/limits": {
+      "get": {
+        "description": "The quotas on one of your keys. An administrator may have set some too.",
+        "operationId": "list_key_limits_api_me_keys__key_id__limits_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows to return, at most 200.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows to return, at most 200.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Rows to skip.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_LimitRuleResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Key Limits",
+        "tags": [
+          "self-service"
+        ]
+      }
+    },
     "/api/me/keys/{key_id}/permanent": {
       "delete": {
         "description": "Delete a key outright, revoked or not.\n\nDistinct from revoking because a list of dead keys grows without limit and\nonly its owner can say which entries are still worth seeing. The ledger\ndoes not suffer for it: usage rows reference the key ON DELETE SET NULL,\nand they carry user and group ids of their own, so historical spend stays\nattributed to both — what is lost is only the per-key label in the \"by API\nkey\" breakdown of rows from before the deletion, which is inherent to\nremoving the key and the trade the caller is choosing.",
@@ -21753,6 +21978,134 @@
           }
         },
         "summary": "My Limits",
+        "tags": [
+          "self-service"
+        ]
+      },
+      "post": {
+        "description": "Limit yourself, or one of your keys when ``api_key_id`` is given.\n\nSame metrics, windows and provider or model filters as an administrator's\nrule. It is added to the administrators' rules, never in place of one: a\nvalue above an administrator's ceiling never binds.",
+        "operationId": "create_my_limit_api_me_limits_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyLimitCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitRuleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create My Limit",
+        "tags": [
+          "self-service"
+        ]
+      }
+    },
+    "/api/me/limits/{rule_id}": {
+      "delete": {
+        "operationId": "delete_my_limit_api_me_limits__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete My Limit",
+        "tags": [
+          "self-service"
+        ]
+      },
+      "patch": {
+        "description": "Change the name or the limit of a quota of your own.\n\nNot its window, filter or scope (they decide the counter): delete it and add\nthe one you want.",
+        "operationId": "update_my_limit_api_me_limits__rule_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyLimitUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitRuleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update My Limit",
         "tags": [
           "self-service"
         ]

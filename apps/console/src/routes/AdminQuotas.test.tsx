@@ -26,6 +26,7 @@ function rule(overrides: Partial<LimitRule> = {}): LimitRule {
     metric: "cost",
     applies_to: "aggregate",
     overrides_each_user: false,
+    self_imposed: false,
     provider_id: null,
     provider_name: null,
     model_id: null,

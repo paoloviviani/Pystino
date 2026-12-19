@@ -1481,7 +1481,7 @@ describe("AdminModels: the catalogue view (P45)", () => {
 
     await user.click(screen.getByRole("tab", { name: /^Chat/ }));
     expect(location.search).toBe("?kind=chat");
-    expect(screen.getByText("fast-summariser")).toBeInTheDocument();
+    expect(await screen.findByText("fast-summariser")).toBeInTheDocument();
   });
 
   it("falls back to the first tab when the URL names a kind with nothing in it", async () => {

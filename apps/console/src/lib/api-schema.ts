@@ -2516,6 +2516,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/keys/{key_id}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Key Limits
+         * @description The quotas on one of your keys. An administrator may have set some too.
+         */
+        get: operations["list_key_limits_api_me_keys__key_id__limits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/keys/{key_id}/permanent": {
         parameters: {
             query?: never;
@@ -2573,11 +2593,43 @@ export interface paths {
          */
         get: operations["my_limits_api_me_limits_get"];
         put?: never;
-        post?: never;
+        /**
+         * Create My Limit
+         * @description Limit yourself, or one of your keys when ``api_key_id`` is given.
+         *
+         *     Same metrics, windows and provider or model filters as an administrator's
+         *     rule. It is added to the administrators' rules, never in place of one: a
+         *     value above an administrator's ceiling never binds.
+         */
+        post: operations["create_my_limit_api_me_limits_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/me/limits/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete My Limit */
+        delete: operations["delete_my_limit_api_me_limits__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update My Limit
+         * @description Change the name or the limit of a quota of your own.
+         *
+         *     Not its window, filter or scope (they decide the counter): delete it and add
+         *     the one you want.
+         */
+        patch: operations["update_my_limit_api_me_limits__rule_id__patch"];
         trace?: never;
     };
     "/api/me/limits/{rule_id}/notifications": {
@@ -6135,6 +6187,11 @@ export interface components {
             /** Scope Id */
             scope_id: string | null;
             /**
+             * Self Imposed
+             * @default false
+             */
+            self_imposed: boolean;
+            /**
              * Window Label
              * @default
              */
@@ -6727,6 +6784,38 @@ export interface components {
             upstream_model?: string | null;
         };
         /**
+         * MyLimitCreateRequest
+         * @description A quota a user sets on themselves or on one of their own keys (ADR 0148).
+         *
+         *     The same options as an administrator's rule, minus the scope: the caller, or
+         *     the key named by ``api_key_id``. Per-member, per-user and override rules are
+         *     not offered, and nothing here can loosen an administrator's ceiling.
+         */
+        MyLimitCreateRequest: {
+            /** Api Key Id */
+            api_key_id?: string | null;
+            /** Limit Value */
+            limit_value: number | string;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "requests" | "tokens" | "cost" | "own_search_requests";
+            /** Model Id */
+            model_id?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /** Period */
+            period?: ("day" | "week" | "month" | "quarter" | "year") | null;
+            /** Provider Id */
+            provider_id?: string | null;
+            /** Window Seconds */
+            window_seconds?: number | null;
+        };
+        /**
          * MyLimitResponse
          * @description One quota rule that constrains the caller, and how much of it is spent.
          *
@@ -6774,10 +6863,28 @@ export interface components {
             /** Scope */
             scope: string;
             /**
+             * Self Imposed
+             * @default false
+             */
+            self_imposed: boolean;
+            /**
              * Window Label
              * @default
              */
             window_label: string;
+        };
+        /**
+         * MyLimitUpdateRequest
+         * @description Name and limit only: a user removes a quota of their own by deleting it.
+         *
+         *     A rule that is switched off drops out of the list of rules that constrain
+         *     them (ADR 0148), so there would be no way back to it.
+         */
+        MyLimitUpdateRequest: {
+            /** Limit Value */
+            limit_value?: number | string | null;
+            /** Name */
+            name?: string | null;
         };
         /**
          * MyNotificationThresholdsRequest
@@ -13604,6 +13711,42 @@ export interface operations {
             };
         };
     };
+    list_key_limits_api_me_keys__key_id__limits_get: {
+        parameters: {
+            query?: {
+                /** @description Rows to return, at most 200. */
+                limit?: number;
+                /** @description Rows to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_LimitRuleResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_key_api_me_keys__key_id__permanent_delete: {
         parameters: {
             query?: never;
@@ -13654,6 +13797,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_MyLimitResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_my_limit_api_me_limits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyLimitCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitRuleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_my_limit_api_me_limits__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_my_limit_api_me_limits__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyLimitUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitRuleResponse"];
                 };
             };
             /** @description Validation Error */
