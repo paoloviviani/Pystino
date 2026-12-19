@@ -19,6 +19,7 @@ import {
   useProviderCatalogue,
   useProviderPlugins,
   useProviders,
+  useMarkProviderHealthy,
   useTestProvider,
   useUpdateProvider,
 } from "../lib/admin";
@@ -59,6 +60,7 @@ export function AdminProviders() {
   const update = useUpdateProvider();
   const remove = useDeleteProvider();
   const test = useTestProvider();
+  const markHealthy = useMarkProviderHealthy();
   const toast = useOptionalToast();
 
   const [creating, setCreating] = useState(false);
@@ -280,6 +282,30 @@ export function AdminProviders() {
                 onSelect: () => runTest(provider),
                 disabled: test.isPending && test.variables === provider.id,
               },
+              ...(provider.out_of_credit_at
+                ? [
+                    {
+                      key: "mark_healthy",
+                      label: m["admin_providers.action.mark_healthy"](),
+                      onSelect: () =>
+                        markHealthy.mutate(provider.id, {
+                          onSuccess: () =>
+                            toast?.add({
+                              title: m["admin_providers.toast.marked_healthy"](),
+                              type: "success",
+                            }),
+                          onError: () =>
+                            toast?.add({
+                              title: m["admin_providers.toast.update_failed"](),
+                              type: "error",
+                            }),
+                        }),
+                      disabled:
+                        markHealthy.isPending &&
+                        markHealthy.variables === provider.id,
+                    },
+                  ]
+                : []),
               {
                 key: "toggle",
                 label: provider.is_active

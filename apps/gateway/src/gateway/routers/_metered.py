@@ -830,6 +830,16 @@ class Metered:
             payload.setdefault(field, self.accounting.request_id)
         return plugin.prepare_payload(payload, surface=surface)
 
+    def scrub_cost_beside_usage(self, body: dict[str, Any]) -> None:
+        """Remove a counterparty's bare ``cost`` that sits beside ``usage``.
+
+        Only for a plugin that says it reports one (Eden AI's chat), and only on
+        the chat surface: another surface's top-level ``cost`` can be part of the
+        answer itself (an Eden AI decision carries one), and is not ours to drop.
+        """
+        if getattr(self.accounting.plugin, "cost_beside_usage", False):
+            body.pop("cost", None)
+
     async def report_charge(self, body: dict[str, Any], *, usage_key: str = "usage") -> None:
         """Put this gateway's charge for the request on the response body.
 

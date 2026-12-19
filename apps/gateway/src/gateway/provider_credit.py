@@ -41,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from gateway.config import Settings
 from gateway.email_config import effective_smtp
 from gateway.mail import send_mail_async
-from gateway.models import Provider, User
+from gateway.models import Provider, UsageRecord, UsageStatus, User
 from gateway.secrets import SecretBox
 from gateway.types import utcnow
 
@@ -277,20 +277,60 @@ class CreditNotifier:
                         "email is not configured" if not effective.usable else "no administrators",
                     )
                     continue
+                subject, body = await _alert(session, provider_id, name, since)
                 for address in filter(None, admins):
                     try:
                         await send_mail_async(
                             effective.to_smtp_settings(),
                             address,
-                            f"Provider out of credit: {name}",
-                            f'The provider "{name}" has refused requests because its account '
-                            f"has no credit left (first seen {since:%Y-%m-%d %H:%M} UTC).\n\n"
-                            "While this lasts, aliases skip it and try it again every "
-                            f"{PROBE_SECONDS // 60} minutes; it is marked in the console, on "
-                            "the Providers screen. Top up the account at the provider and the "
-                            "mark clears with the next successful request.",
+                            subject,
+                            body,
                         )
                         sent += 1
                     except Exception:
                         logger.exception("out-of-credit mail to %s failed", address)
             return sent
+
+
+async def _alert(session: AsyncSession, provider_id: Any, name: str, since: Any) -> tuple[str, str]:
+    """The subject and text of the mail, quoting the refusal that started the incident.
+
+    The provider's words are the evidence: a refusal for one model's own
+    subscription reads very differently from an empty account, and the mail
+    cannot tell them apart, so it says what was refused and leaves the
+    judgement to the reader.
+    """
+    refusal = (
+        await session.execute(
+            select(UsageRecord.model_name, UsageRecord.upstream_status, UsageRecord.error_message)
+            .where(
+                UsageRecord.provider_id == provider_id,
+                UsageRecord.status == UsageStatus.UPSTREAM_ERROR,
+                UsageRecord.created_at <= since,
+            )
+            .order_by(UsageRecord.created_at.desc())
+            .limit(1)
+        )
+    ).first()
+    lines = [
+        f'The provider "{name}" refused a request for what looks like a billing reason '
+        f"(first seen {since:%Y-%m-%d %H:%M} UTC)."
+    ]
+    if refusal is not None:
+        model_name, status, message = refusal
+        lines.append(
+            f"The refused model was {model_name or 'unknown'}; the provider answered "
+            f"{status or 'an error'}: {(message or 'no message')[:400]}"
+        )
+    lines.append(
+        "The account may be out of credit, but a refusal can also be about one model "
+        "only (for example one that needs its own subscription at the provider), while "
+        "the account still has credit."
+    )
+    lines.append(
+        "While the mark lasts, aliases skip the provider's models and try it again every "
+        f"{PROBE_SECONDS // 60} minutes; it is marked in the console, on the Providers "
+        "screen. If the account is fine, use Mark healthy there. Otherwise top up the "
+        "account at the provider: the mark clears with the next successful request."
+    )
+    return f"Provider refused for billing: {name}", "\n\n".join(lines)

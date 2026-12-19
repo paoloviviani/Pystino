@@ -21,6 +21,8 @@ from gateway.models import (
     ModelPrice,
     ModelRouteTarget,
     Provider,
+    UsageRecord,
+    UsageStatus,
     User,
 )
 from gateway.provider_credit import CreditNotifier, is_billing_refusal
@@ -287,11 +289,31 @@ class TestAnnouncement:
         notifier = CreditNotifier(session_factory, Settings(), SecretBox([]))
 
         assert await notifier.notify_once() == 0  # nothing marked
+        async with session_factory() as session:
+            session.add(
+                UsageRecord(
+                    request_id="req-refused-1",
+                    status=UsageStatus.UPSTREAM_ERROR,
+                    model_id=seeded.model.id,
+                    provider_id=seeded.provider.id,
+                    model_name=seeded.model.name,
+                    upstream_status=402,
+                    error_message="You need a subscription to access this API.",
+                    currency="EUR",
+                )
+            )
+            await session.commit()
         assert await provider_credit.mark(session_factory, seeded.provider.id) is True
         assert await notifier.notify_once() == 2
         recipients = {call.args[1] for call in sent.await_args_list}
         assert recipients == {"admin1@example.test", "admin2@example.test"}
         assert seeded.provider.name in sent.await_args_list[0].args[2]
+        # What the provider said and which model was refused is in the text, and it
+        # does not claim the account is empty.
+        text = sent.await_args_list[0].args[3]
+        assert "You need a subscription" in text
+        assert seeded.model.name in text
+        assert "no credit left" not in text
 
         # The same incident: another refusal (a failed probe) and another pass say nothing.
         assert await provider_credit.mark(session_factory, seeded.provider.id) is False
@@ -340,3 +362,37 @@ class TestBadge:
         assert next(m for m in models if m["id"] == str(seeded.model.id))[
             "provider_out_of_credit_at"
         ]
+
+
+class TestMarkHealthy:
+    async def test_an_administrator_clears_the_mark_by_hand(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        await provider_credit.mark(session_factory, seeded.provider.id)
+
+        answer = await client.post(f"/api/admin/providers/{seeded.provider.id}/mark-healthy")
+
+        assert answer.status_code == 200
+        assert answer.json()["out_of_credit_at"] is None
+        provider = await provider_named(session_factory, seeded.provider.name)
+        assert provider.out_of_credit_at is None
+        assert provider.credit_probe_at is None
+        # An incident that begins afterwards is announced again.
+        assert await provider_credit.mark(session_factory, seeded.provider.id) is True
+
+    async def test_a_healthy_provider_is_left_alone(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        answer = await client.post(f"/api/admin/providers/{seeded.provider.id}/mark-healthy")
+        assert answer.status_code == 200
+        assert answer.json()["out_of_credit_at"] is None

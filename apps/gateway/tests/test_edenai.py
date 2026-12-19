@@ -173,11 +173,11 @@ class TestEntry:
         # Eden AI lists some upstreams as able to train on data: it cannot say "no".
         assert retention.trains_on_customer_data is None
 
-    def test_it_is_a_provider_on_the_openai_protocol_with_no_authoritative_cost(self) -> None:
+    def test_it_is_a_provider_on_the_openai_protocol_that_reports_its_cost(self) -> None:
         plugin = resolve("edenai")
         assert plugin.kind is ProviderKind.PROVIDER
         assert plugin.protocol == "openai"  # type: ignore[attr-defined]
-        assert plugin.reports_authoritative_cost is False
+        assert plugin.reports_authoritative_cost is True
 
     def test_it_offers_the_global_and_the_eu_host(self) -> None:
         options = dict(resolve("edenai").base_url_options)  # type: ignore[attr-defined]
