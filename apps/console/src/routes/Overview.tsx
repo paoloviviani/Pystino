@@ -627,6 +627,8 @@ function MintKeyDialog({
             hint={m["overview.mint.expires_hint"]()}
           >
             <option value="">{m["overview.mint.expires.never"]()}</option>
+            <option value="1">{m["overview.mint.expires.1"]()}</option>
+            <option value="7">{m["overview.mint.expires.7"]()}</option>
             <option value="30">{m["overview.mint.expires.30"]()}</option>
             <option value="90">{m["overview.mint.expires.90"]()}</option>
             <option value="365">{m["overview.mint.expires.365"]()}</option>
