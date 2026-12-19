@@ -33,7 +33,6 @@ from gateway.oidc import normalise_groups, resolve_claim
 KINDS = ("generic", "authelia", "entra", "okta", "authentik", "google")
 GROUP_SOURCES = ("claim", "directory", "none")
 ADMIN_SOURCES = ("console", "claim")
-SYNC_ADAPTERS = ("none", "authelia_file", "scim")
 DEPROVISION = ("disable", "ignore")
 
 

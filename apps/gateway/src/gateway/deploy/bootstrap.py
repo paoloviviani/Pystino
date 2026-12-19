@@ -35,10 +35,6 @@ _DB_NAME = "chat"
 _USER = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
-class BootstrapError(RuntimeError):
-    pass
-
-
 @dataclass(frozen=True)
 class BootstrapEnv:
     profiles: frozenset[str]

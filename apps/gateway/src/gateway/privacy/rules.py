@@ -246,24 +246,6 @@ def condition_to_json(condition: Condition) -> dict[str, Any]:
     return out
 
 
-def rule_to_json(rule: Rule) -> dict[str, Any]:
-    out: dict[str, Any] = {
-        "id": str(rule.id),
-        "name": rule.name,
-        "enabled": rule.enabled,
-        "policies": list(rule.policies),
-        "match": rule.match,
-        "conditions": [condition_to_json(c) for c in rule.conditions],
-        "mode": rule.mode,
-        "overrides": dict(rule.overrides),
-    }
-    if rule.kind == KIND_EXTRACT:
-        out["action"] = dict(rule.action)
-    if rule.note:
-        out["note"] = rule.note
-    return out
-
-
 def rule_from_json(kind: str, position: int, raw: Mapping[str, Any]) -> Rule:
     """A stored rule. Raises ``ValueError`` for one that does not read."""
     for condition in raw.get("conditions") or []:

@@ -337,10 +337,6 @@ class Detector:
             selected.extend(capabilities.model_entities)
         return sorted(set(selected))
 
-    def effective_entities(self, pattern_matching: bool | None, ner: bool | None) -> list[str]:
-        """Installed entity labels after applying the requested family toggles."""
-        return self.family_entities(self.capabilities(), pattern_matching, ner)
-
     def resolve_language(self, requested: str) -> str:
         """The language to analyse in.
 

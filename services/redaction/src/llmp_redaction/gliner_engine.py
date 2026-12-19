@@ -26,7 +26,6 @@ CUSTOM_LABELS: ContextVar[Mapping[str, str] | None] = ContextVar(
     "gliner_custom_labels", default=None
 )
 
-DEFAULT_GLINER_MODEL = "urchade/gliner_multi_pii-v1"
 
 # GLiNER label (what the model is asked for) -> entity type (what the gateway
 # sees). The label text matters to a zero-shot model, so it is plain English
