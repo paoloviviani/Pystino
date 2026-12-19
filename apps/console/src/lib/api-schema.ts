@@ -6805,6 +6805,8 @@ export interface components {
             metric: "requests" | "tokens" | "cost" | "own_search_requests";
             /** Model Id */
             model_id?: string | null;
+            /** Model Name */
+            model_name?: string | null;
             /**
              * Name
              * @default

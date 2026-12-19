@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from gateway.deps import ManagementUserDep, QuotaDep, SessionDep
 from gateway.errors import PermissionError_
-from gateway.models import ApiKey, LimitAppliesTo, LimitMetric, LimitRule, LimitScope
+from gateway.models import ApiKey, LimitAppliesTo, LimitMetric, LimitRule, LimitScope, ModelDef
 from gateway.pagination import Page, PageDep, count_of
 from gateway.periods import PeriodKind
 from gateway.routers.admin_common import ConflictError, NotFoundError, UnprocessableError
@@ -112,14 +112,23 @@ async def create_my_limit(
         )
 
     metric = LimitMetric(payload.metric)
-    stored_provider_id = await _check_limit_filter(
-        session, payload.provider_id, payload.model_id, metric
-    )
+    model_id = payload.model_id
+    if payload.model_name is not None:
+        model_id = (
+            await session.execute(
+                select(ModelDef.id).where(
+                    ModelDef.name == payload.model_name, ModelDef.owner_id.is_(None)
+                )
+            )
+        ).scalar_one_or_none()
+        if model_id is None:
+            raise NotFoundError(f"No model named {payload.model_name}.")
+    stored_provider_id = await _check_limit_filter(session, payload.provider_id, model_id, metric)
     rule = LimitRule(
         id=uuid.uuid4(),
         name=payload.name,
         provider_id=stored_provider_id,
-        model_id=payload.model_id,
+        model_id=model_id,
         scope=scope,
         scope_id=scope_id,
         metric=metric,

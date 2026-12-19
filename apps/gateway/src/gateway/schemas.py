@@ -2548,6 +2548,9 @@ class MyLimitCreateRequest(BaseModel):
     api_key_id: uuid.UUID | None = None
     provider_id: uuid.UUID | None = None
     model_id: uuid.UUID | None = None
+    #: The model by the name a caller sends, for clients that list models through
+    #: ``/v1/models`` and so hold no model id. Not with ``model_id``.
+    model_name: str | None = Field(default=None, max_length=255)
     metric: Literal["requests", "tokens", "cost", "own_search_requests"]
     window_seconds: int | None = Field(default=None, ge=1, le=366 * 86_400)
     period: Literal["day", "week", "month", "quarter", "year"] | None = None
@@ -2555,6 +2558,8 @@ class MyLimitCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def _exactly_one_window(self) -> MyLimitCreateRequest:
+        if self.model_name is not None and self.model_id is not None:
+            raise ValueError("give model_id or model_name, not both")
         if (self.window_seconds is None) == (self.period is None):
             raise ValueError(
                 "give either window_seconds (a rolling window) or period (a calendar "

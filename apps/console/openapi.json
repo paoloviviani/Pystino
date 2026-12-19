@@ -7303,6 +7303,18 @@
             ],
             "title": "Model Id"
           },
+          "model_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
           "name": {
             "default": "",
             "maxLength": 255,

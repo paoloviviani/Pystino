@@ -619,7 +619,9 @@ user, a global rule or an override.
 
 Such a rule is an ordinary rule marked `self_imposed`. Rules add up and every
 matching rule must pass, so a self-imposed quota can only **tighten**: one set
-above an administrator's ceiling never binds. A user can change the name or limit of, or
+above an administrator's ceiling never binds. The Overview page offers this: "Add a quota" on the Quotas card, and a
+"Quotas" action on each active key. `POST /api/me/limits` takes the model by
+`model_id` or by `model_name`. A user can change the name or limit of, or
 delete, only their own self-imposed rules (`PATCH` and `DELETE
 /api/me/limits/{id}`; anything else answers 404), and cannot change a rule's
 window, filter or scope afterwards: delete it and add the one wanted. At most 20

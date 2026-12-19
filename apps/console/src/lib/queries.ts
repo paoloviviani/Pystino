@@ -3,6 +3,7 @@ import { ApiError, request } from "./api";
 import { MAX_LIMIT, type Page, pageParams } from "./paging";
 import type {
   ApiKey,
+  LimitRule,
   Me,
   MintedApiKey,
   MyLimit,
@@ -24,6 +25,7 @@ export const keys = {
   myReport: (period: string, groupBy: string, splitBy: string, ownKeys = false) =>
     ["me", "report", period, groupBy, splitBy, ownKeys] as const,
   myLimits: ["me", "limits"] as const,
+  keyLimits: ["me", "key-limits"] as const,
 };
 
 /**
@@ -205,5 +207,64 @@ export function useMyLimits() {
     queryFn: () => request<Page<MyLimit>>(`/api/me/limits?${pageParams({ limit: MAX_LIMIT })}`),
     retry: retryUnlessRejected,
     refetchInterval: 60_000,
+  });
+}
+
+// -- quotas users set on themselves (ADR 0148) --------------------------------
+
+export interface CreateMyLimitInput {
+  name: string;
+  api_key_id?: string | null;
+  model_name?: string | null;
+  metric: "requests" | "tokens" | "cost" | "own_search_requests";
+  window_seconds?: number | null;
+  period?: "day" | "week" | "month" | "quarter" | "year" | null;
+  limit_value: string;
+}
+
+export function useCreateMyLimit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateMyLimitInput) =>
+      request<unknown>("/api/me/limits", { method: "POST", body }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.myLimits });
+      client.invalidateQueries({ queryKey: keys.keyLimits });
+    },
+  });
+}
+
+export function useUpdateMyLimit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ruleId, limit_value }: { ruleId: string; limit_value: string }) =>
+      request<unknown>(`/api/me/limits/${ruleId}`, { method: "PATCH", body: { limit_value } }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.myLimits });
+      client.invalidateQueries({ queryKey: keys.keyLimits });
+    },
+  });
+}
+
+export function useDeleteMyLimit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ruleId: string) => request<void>(`/api/me/limits/${ruleId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.myLimits });
+      client.invalidateQueries({ queryKey: keys.keyLimits });
+    },
+  });
+}
+
+export function useKeyLimits(keyId: string | null) {
+  return useQuery({
+    queryKey: [...keys.keyLimits, keyId],
+    queryFn: () =>
+      request<Page<LimitRule>>(
+        `/api/me/keys/${keyId}/limits?${pageParams({ limit: MAX_LIMIT })}`,
+      ),
+    enabled: keyId !== null,
+    retry: retryUnlessRejected,
   });
 }

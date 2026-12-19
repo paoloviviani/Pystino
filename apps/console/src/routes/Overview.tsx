@@ -18,6 +18,7 @@ import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
 import { AboutServer } from "../components/AboutServer";
 import { OpencodeSetup } from "../components/OpencodeSetup";
+import { AddQuotaDialog, KeyLimitsDialog, OwnQuotaActions } from "../components/SelfQuotas";
 import { PageHeader } from "../components/PageHeader";
 import { downloadCsv } from "../lib/api";
 import {
@@ -88,6 +89,7 @@ export function Overview({ me }: OverviewProps) {
   const [minting, setMinting] = useState(false);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [deleting, setDeleting] = useState<ApiKey | null>(null);
+  const [limiting, setLimiting] = useState<ApiKey | null>(null);
 
   const columns: Column<UsageReportRow>[] = [
     { key: "label", header: breakdownNoun(groupBy), render: (row) => row.label },
@@ -307,7 +309,7 @@ export function Overview({ me }: OverviewProps) {
             )}
 
             <Table
-              columns={keyColumns(setRevoking, setDeleting)}
+              columns={keyColumns(setRevoking, setDeleting, setLimiting)}
               rows={keys.data?.items ?? []}
               rowKey={(key) => key.id}
               empty={m["overview.keys.empty"]()}
@@ -323,6 +325,7 @@ export function Overview({ me }: OverviewProps) {
       <MintKeyDialog open={minting} me={me} onClose={() => setMinting(false)} />
       <RevokeKeyDialog apiKey={revoking} onClose={() => setRevoking(null)} />
       <DeleteKeyDialog apiKey={deleting} onClose={() => setDeleting(null)} />
+      <KeyLimitsDialog apiKey={limiting} onClose={() => setLimiting(null)} />
     </div>
   );
 }
@@ -342,6 +345,13 @@ export function Overview({ me }: OverviewProps) {
  */
 function QuotaCard({ currency }: { currency: string }) {
   const limits = useMyLimits();
+  const [adding, setAdding] = useState(false);
+  const addButton = (
+    <>
+      <Button onClick={() => setAdding(true)}>{m["overview.quotas.add"]()}</Button>
+      <AddQuotaDialog open={adding} onClose={() => setAdding(false)} />
+    </>
+  );
 
   if (limits.error) {
     return (
@@ -365,7 +375,11 @@ function QuotaCard({ currency }: { currency: string }) {
   const rules = limits.data?.items ?? [];
   if (rules.length === 0) {
     return (
-      <Card title={m["overview.quotas.title"]()} description={m["overview.quotas.none"]()}>
+      <Card
+        title={m["overview.quotas.title"]()}
+        description={m["overview.quotas.none"]()}
+        actions={addButton}
+      >
         {/* Said plainly rather than left blank: an empty card reads as a screen
             that failed to load, and "no limit" is a fact worth stating. */}
       </Card>
@@ -373,7 +387,11 @@ function QuotaCard({ currency }: { currency: string }) {
   }
 
   return (
-    <Card title={m["overview.quotas.title"]()} description={m["overview.quotas.description"]()}>
+    <Card
+      title={m["overview.quotas.title"]()}
+      description={m["overview.quotas.description"]()}
+      actions={addButton}
+    >
       <div className={QUOTA_LIST}>
         {rules.map((rule) => (
           <QuotaMeter key={rule.id} rule={rule} currency={currency} />
@@ -404,6 +422,8 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
         <span className={QUOTA_NAME}>{rule.name}</span>
         <Badge>{SCOPE_LABEL[rule.scope]?.() ?? rule.scope}</Badge>
         {quotaFilter(rule) && <Badge>{quotaFilter(rule)}</Badge>}
+        {rule.self_imposed && <Badge>{m["overview.quotas.own_badge"]()}</Badge>}
+        {rule.self_imposed && <OwnQuotaActions ruleId={rule.id} name={rule.name} />}
       </div>
       {used === null ? (
         <p className={QUOTA_DETAIL}>{m["overview.quotas.unavailable"]()}</p>
@@ -819,6 +839,7 @@ function DeleteKeyDialog({ apiKey, onClose }: { apiKey: ApiKey | null; onClose: 
 const keyColumns = (
   onRevoke: (key: ApiKey) => void,
   onDelete: (key: ApiKey) => void,
+  onLimits: (key: ApiKey) => void,
 ): Column<ApiKey>[] => [
   {
     key: "name",
@@ -860,6 +881,11 @@ const keyColumns = (
     // having it — a revoked entry is exactly the clutter in question.
     render: (key) => (
       <div className={ROW_ACTIONS}>
+        {key.revoked_at ? null : (
+          <Button variant="ghost" onClick={() => onLimits(key)}>
+            {m["overview.key_action.limits"]()}
+          </Button>
+        )}
         {key.revoked_at ? null : (
           <Button variant="ghost" className="text-danger" onClick={() => onRevoke(key)}>
             {m["overview.key_action.revoke"]()}
