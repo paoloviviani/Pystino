@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Usage shows the totals first and has one breakdown control (console).** The spend, request and measured figures come before the filters, and the chart follows the breakdown chosen for the table, so the two cannot disagree. For a breakdown the chart cannot show (by day, by API key, total) it keeps its own selector.
+
 - **Alias and quota-rule forms read in order (console).** The alias form shows *Kind* only once a target is chosen, and keeps session stickiness under *More options*. The quota-rule form asks who it is for, then what is limited and how much, then how long, and keeps the provider and model filter under *Only for one provider or model*. The fields are the same.
 
 - **The model page has one Save and ticks the usual capabilities for the kind (console).** The display name is saved with the rest of the page, not on its own. Choosing a kind such as transcription ticks what it usually accepts and produces (audio in, text out), unless those boxes were already edited; the input and output types are folded away while they match the kind. On a wide screen the page uses two columns: name and capabilities beside price history and access.

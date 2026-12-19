@@ -30,7 +30,7 @@ The first page, **Summary**, lists what needs a look: privacy off, no sign-in pr
 
 | I want to… | Screen | Read |
 |---|---|---|
-| see what the deployment spent, by group, person, model, provider or day, and chart it over time | **Usage** | [Accounting and quotas](accounting-and-quotas.md#the-ledger) |
+| see what the deployment spent, by group, user, model, provider or day (the totals come first, then the filters; the chart follows the breakdown you pick) | **Usage** | [Accounting and quotas](accounting-and-quotas.md#the-ledger) |
 | list every request, one line each and never its content, filter it and export it | **Requests** | [The request log](accounting-and-quotas.md#the-request-log) |
 | set a ceiling — the group's total or each member — see what it has consumed, read a rule's reset history, and, on the other tabs of the same screen, see each user's use and reset a quota (**Usage and resets**) or check a counter against the ledger (**Health**, with **Reconcile**) | **Quotas** | [Quotas](accounting-and-quotas.md#quotas), [Group rules: the total, or each member](accounting-and-quotas.md#group-rules-the-total-or-each-member), [Quota health and reconcile](accounting-and-quotas.md#quota-health-and-reconcile) |
 | see each user's quotas: which apply, how much of each they have used, the limit and when it resets, and **reset** any quota on the record, with or without a reason: one user's count of a per-user quota, a user's own quota, or a shared total for everyone it counts | **Quotas**, Usage and resets tab | [Quotas](accounting-and-quotas.md#quotas) |
