@@ -107,34 +107,10 @@ function ModelPage({ model }: { model: AdminModel }) {
   const navigate = useNavigate();
   const toast = useOptionalToast();
   const [confirming, setConfirming] = useState(false);
-  // The name callers send is the identity of the model — a request carries it,
-  // every report is grouped by it — so it is shown, never edited here. What an
-  // operator names freely is the display name, which is what a picker shows.
-  const [displayName, setDisplayName] = useState(model.display_name ?? "");
-  const displayNameSaved =
-    (displayName.trim() || null) === (model.display_name ?? null);
   // Always an array: the gateway sends `[]` on the listing as well as the
   // detail, so this cannot be undefined on a deployment whose gateway is behind
   // and a `.length` here would crash the page rather than hide a section.
   const pointingHere = model.aliases_pointing_here ?? [];
-
-  function saveDisplayName(value: string | null) {
-    update.mutate(
-      { id: model.id, display_name: value },
-      {
-        onSuccess: () =>
-          toast?.add({
-            title: m["model_detail.toast.name_saved"](),
-            type: "success",
-          }),
-        onError: () =>
-          toast?.add({
-            title: m["model_detail.toast.name_failed"](),
-            type: "error",
-          }),
-      },
-    );
-  }
 
   return (
     <div className={PAGE}>
@@ -365,37 +341,6 @@ function ModelPage({ model }: { model: AdminModel }) {
               <code className={CODE}>{model.name}</code>
             )}
           </Detail>
-          <Detail label={m["model_detail.detail.display_name"]()}>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-48 flex-1">
-                <Input
-                  label={m["model_detail.detail.display_name"]()}
-                  value={displayName}
-                  placeholder={model.name}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  hint={m["model_detail.display_name_hint"]()}
-                />
-              </div>
-              <Button
-                busy={update.isPending}
-                disabled={displayNameSaved}
-                onClick={() => saveDisplayName(displayName.trim() || null)}
-              >
-                {m["model_detail.action.save_display_name"]()}
-              </Button>
-              {model.display_name && (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setDisplayName("");
-                    saveDisplayName(null);
-                  }}
-                >
-                  {m["model_detail.action.clear_display_name"]()}
-                </Button>
-              )}
-            </div>
-          </Detail>
           <Detail label={m["model_detail.detail.upstream"]()}>
             <code className={CODE}>{model.upstream_model}</code>
           </Detail>
@@ -405,36 +350,46 @@ function ModelPage({ model }: { model: AdminModel }) {
         </dl>
       </Card>
 
-      <Describe model={model} />
-      <Pricing model={model} />
-      {!mine && (
-        <ModelAccess
-          id={model.id}
-          name={model.name}
-          grantedToUsers={model.granted_to_users}
-          revokedNote={() => m["model_detail.access.revoke_note"]()}
-          cardDescription={() => m["model_detail.access.description"]()}
-        />
-      )}
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <div className="flex flex-col gap-5">
+          <Describe model={model} />
+        </div>
+        <div className="flex flex-col gap-5">
+          <Pricing model={model} />
+          {!mine && (
+            <ModelAccess
+              id={model.id}
+              name={model.name}
+              grantedToUsers={model.granted_to_users}
+              revokedNote={() => m["model_detail.access.revoke_note"]()}
+              cardDescription={() => m["model_detail.access.description"]()}
+            />
+          )}
 
-      {/* The reverse direction over the routing table: which names resolve to
+          {/* The reverse direction over the routing table: which names resolve to
           **this** model. Here because deleting or deactivating it is what
           breaks them, and an administrator should not have to know that an
           alias exists to be told one is about to stop working (ADR 0101). */}
-      {!mine && pointingHere.length > 0 ? (
-        <Card
-          title={m["model_detail.aliases.title"]()}
-          description={m["model_detail.aliases.description"]()}
-        >
-          <div className={CHIPS}>
-            {pointingHere.map((alias) => (
-              <Link key={alias.id} to="/admin/routing" className="underline">
-                <code className={CODE}>{alias.name}</code>
-              </Link>
-            ))}
-          </div>
-        </Card>
-      ) : null}
+          {!mine && pointingHere.length > 0 ? (
+            <Card
+              title={m["model_detail.aliases.title"]()}
+              description={m["model_detail.aliases.description"]()}
+            >
+              <div className={CHIPS}>
+                {pointingHere.map((alias) => (
+                  <Link
+                    key={alias.id}
+                    to="/admin/routing"
+                    className="underline"
+                  >
+                    <code className={CODE}>{alias.name}</code>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
@@ -460,10 +415,33 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
  * inferred from modality tags, and inferring it wrong takes a model off the
  * only route that would serve it.
  */
+/**
+ * What each kind usually accepts and produces. Choosing a kind ticks these, so
+ * a speech model arrives accepting audio and producing text without the
+ * administrator knowing the vocabulary. Only boxes still at the previous
+ * kind's usual values are replaced: a hand-edited set is left alone.
+ */
+const KIND_DEFAULTS: Record<string, { inputs: string[]; outputs: string[] }> = {
+  chat: { inputs: ["text"], outputs: ["text"] },
+  embedding: { inputs: ["text"], outputs: ["embeddings"] },
+  rerank: { inputs: ["text"], outputs: ["text"] },
+  image: { inputs: ["text"], outputs: ["image"] },
+  transcription: { inputs: ["audio"], outputs: ["text"] },
+  decision: { inputs: ["text"], outputs: ["text"] },
+};
+
+const sameSet = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item) => b.includes(item));
+
 function Describe({ model }: { model: AdminModel }) {
   const update = useUpdateModel();
   const toast = useOptionalToast();
   const [kind, setKind] = useState<ModelKind>(model.kind);
+  // The name callers send is the identity of the model — a request carries it,
+  // every report is grouped by it — so it is shown, never edited here. What an
+  // operator names freely is the display name, which a picker shows. It is
+  // saved with the rest of the page: one Save, not one per box.
+  const [displayName, setDisplayName] = useState(model.display_name ?? "");
   const [inputs, setInputs] = useState<string[]>(model.input_modalities);
   const [outputs, setOutputs] = useState<string[]>(model.output_modalities);
   const [features, setFeatures] = useState<string[]>(model.supported_features);
@@ -605,10 +583,35 @@ function Describe({ model }: { model: AdminModel }) {
           </div>
         )}
 
+        <Input
+          label={m["model_detail.detail.display_name"]()}
+          value={displayName}
+          placeholder={model.name}
+          onChange={(event) => setDisplayName(event.target.value)}
+          hint={m["model_detail.display_name_hint"]()}
+        />
+
         <Select
           label={m["model_detail.describe.kind"]()}
           value={kind}
-          onChange={(event) => setKind(event.target.value as ModelKind)}
+          onChange={(event) => {
+            const next = event.target.value as ModelKind;
+            const before = KIND_DEFAULTS[kind];
+            const after = KIND_DEFAULTS[next];
+            if (after) {
+              if (
+                inputs.length === 0 ||
+                (before && sameSet(inputs, before.inputs))
+              )
+                setInputs(after.inputs);
+              if (
+                outputs.length === 0 ||
+                (before && sameSet(outputs, before.outputs))
+              )
+                setOutputs(after.outputs);
+            }
+            setKind(next);
+          }}
           hint={m["model_detail.describe.kind_hint"]()}
         >
           <option value="chat">{m["model_detail.kind.chat"]()}</option>
@@ -623,31 +626,50 @@ function Describe({ model }: { model: AdminModel }) {
           <option value="decision">{m["model_detail.kind.decision"]()}</option>
         </Select>
 
-        <CapabilityPicker
-          label={m["model_detail.describe.accepts"]()}
-          otherLabel={m["model_detail.describe.accepts_other"]()}
-          hint={m["model_detail.describe.accepts_hint"]()}
-          known={KNOWN_INPUTS}
-          value={inputs}
-          onChange={(next) => {
-            // "Images in tool results" means nothing without image input, so
-            // it is dropped with it rather than saved on a model that cannot use it.
-            if (!next.includes("image")) {
-              setFeatures((current) =>
-                current.filter((item) => item !== "tool_images"),
-              );
-            }
-            setInputs(next);
-          }}
-        />
-        <CapabilityPicker
-          label={m["model_detail.describe.produces"]()}
-          otherLabel={m["model_detail.describe.produces_other"]()}
-          hint={m["model_detail.describe.produces_hint"]()}
-          known={KNOWN_OUTPUTS}
-          value={outputs}
-          onChange={setOutputs}
-        />
+        {/* Follows from the kind, so it is folded away: opened when the
+            model differs from the usual for its kind. */}
+        <details
+          className="flex flex-col gap-4"
+          open={
+            !(
+              KIND_DEFAULTS[kind] &&
+              sameSet(inputs, KIND_DEFAULTS[kind].inputs) &&
+              sameSet(outputs, KIND_DEFAULTS[kind].outputs)
+            )
+          }
+        >
+          <summary className="cursor-pointer text-sm font-medium">
+            {m["model_detail.describe.types_summary"]({
+              accepts: inputs.join(", ") || "-",
+              produces: outputs.join(", ") || "-",
+            })}
+          </summary>
+          <CapabilityPicker
+            label={m["model_detail.describe.accepts"]()}
+            otherLabel={m["model_detail.describe.accepts_other"]()}
+            hint={m["model_detail.describe.accepts_hint"]()}
+            known={KNOWN_INPUTS}
+            value={inputs}
+            onChange={(next) => {
+              // "Images in tool results" means nothing without image input, so
+              // it is dropped with it rather than saved on a model that cannot use it.
+              if (!next.includes("image")) {
+                setFeatures((current) =>
+                  current.filter((item) => item !== "tool_images"),
+                );
+              }
+              setInputs(next);
+            }}
+          />
+          <CapabilityPicker
+            label={m["model_detail.describe.produces"]()}
+            otherLabel={m["model_detail.describe.produces_other"]()}
+            hint={m["model_detail.describe.produces_hint"]()}
+            known={KNOWN_OUTPUTS}
+            value={outputs}
+            onChange={setOutputs}
+          />
+        </details>
         <CapabilityPicker
           label={m["model_detail.describe.features"]()}
           otherLabel={m["model_detail.describe.features_other"]()}
@@ -712,6 +734,7 @@ function Describe({ model }: { model: AdminModel }) {
               update.mutate(
                 {
                   id: model.id,
+                  display_name: displayName.trim() || null,
                   kind,
                   input_modalities: inputs,
                   output_modalities: outputs,
