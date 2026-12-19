@@ -93,7 +93,60 @@ export function AdminReports() {
     <div className={PAGE}>
       <PageHeader title={m["admin_reports.title"]()} subtitle={m["admin_reports.subtitle"]()} />
 
-      <Card title={m["admin_reports.filters"]()}>
+      <Card>
+        {report.isPending && <Spinner label={m["admin_reports.running"]()} />}
+        {report.error ? (
+          <Notice tone="danger" title={m["admin_reports.error.title"]()}>
+            {/* i18n: server text — the API's own error message. */}
+            {report.error instanceof Error ? report.error.message : m["admin_reports.error.unknown"]()}
+          </Notice>
+        ) : null}
+        {report.data && (
+          <>
+            <div className={STATS}>
+              <Stat
+                label={m["admin_reports.stat.spend"]({ period: report.data.period.label })}
+                value={<Money amount={report.data.totals.cost} currency={currency} />}
+                detail={report.data.period.days_cut ?? m["admin_reports.stat.period_detail"]({ timezone: report.data.period.timezone })}
+              />
+              <Stat
+                label={m["admin_reports.stat.requests"]()}
+                value={formatNumber(report.data.totals.requests)}
+                detail={
+                  report.data.totals.images
+                    ? m["admin_reports.stat.tokens_and_images_detail"]({
+                        tokens: report.data.totals.total_tokens,
+                        images: report.data.totals.images,
+                      })
+                    : m["admin_reports.stat.tokens_detail"]({ tokens: report.data.totals.total_tokens })
+                }
+              />
+              <Stat
+                label={m["admin_reports.stat.measured"]()}
+                value={m["admin_reports.stat.measured_value"]({
+                  percent: measuredPercent(report.data.totals),
+                })}
+                detail={
+                  report.data.totals.estimated_requests + report.data.totals.unavailable_requests >
+                  0
+                    ? m["admin_reports.stat.measured_detail.incomplete"]()
+                    : m["admin_reports.stat.measured_detail.complete"]()
+                }
+                tone={measuredPercent(report.data.totals) < 100 ? "warn" : "ok"}
+              />
+            </div>
+
+            {/* The caveats collapse to one line; the component keeps the
+                API's wording verbatim and remembers the choice per page. */}
+            <Disclosures
+              notes={report.data.disclosures}
+              storageKey="llmp.console.disclosures.adminReports"
+            />
+          </>
+        )}
+      </Card>
+
+      <Card>
         <div className={FILTERS}>
           <Select
             label={m["admin_reports.filter.period"]()}
@@ -149,61 +202,11 @@ export function AdminReports() {
         </div>
       </Card>
 
-      <Card>
-        {report.isPending && <Spinner label={m["admin_reports.running"]()} />}
-        {report.error ? (
-          <Notice tone="danger" title={m["admin_reports.error.title"]()}>
-            {/* i18n: server text — the API's own error message. */}
-            {report.error instanceof Error ? report.error.message : m["admin_reports.error.unknown"]()}
-          </Notice>
-        ) : null}
-        {report.data && (
-          <>
-            <div className={STATS}>
-              <Stat
-                label={m["admin_reports.stat.spend"]({ period: report.data.period.label })}
-                value={<Money amount={report.data.totals.cost} currency={currency} />}
-                detail={report.data.period.days_cut ?? m["admin_reports.stat.period_detail"]({ timezone: report.data.period.timezone })}
-              />
-              <Stat
-                label={m["admin_reports.stat.requests"]()}
-                value={formatNumber(report.data.totals.requests)}
-                detail={
-                  report.data.totals.images
-                    ? m["admin_reports.stat.tokens_and_images_detail"]({
-                        tokens: report.data.totals.total_tokens,
-                        images: report.data.totals.images,
-                      })
-                    : m["admin_reports.stat.tokens_detail"]({ tokens: report.data.totals.total_tokens })
-                }
-              />
-              <Stat
-                label={m["admin_reports.stat.measured"]()}
-                value={m["admin_reports.stat.measured_value"]({
-                  percent: measuredPercent(report.data.totals),
-                })}
-                detail={
-                  report.data.totals.estimated_requests + report.data.totals.unavailable_requests >
-                  0
-                    ? m["admin_reports.stat.measured_detail.incomplete"]()
-                    : m["admin_reports.stat.measured_detail.complete"]()
-                }
-                tone={measuredPercent(report.data.totals) < 100 ? "warn" : "ok"}
-              />
-            </div>
-
-            {/* The caveats collapse to one line; the component keeps the
-                API's wording verbatim and remembers the choice per page. */}
-            <Disclosures
-              notes={report.data.disclosures}
-              storageKey="llmp.console.disclosures.adminReports"
-            />
-          </>
-        )}
-      </Card>
-
       <UsagePlots
         splits={["group", "user", "model", "provider"]}
+        followSplit={
+          (["group", "user", "model", "provider"] as const).find((value) => value === groupBy)
+        }
         useChartReport={(splitBy) =>
           useAdminReport({
             period,

@@ -45,11 +45,16 @@ export interface UsagePlotsProps {
   /** Fetches the daily report for a breakdown (period and filters are the
    * page's). A hook, called unconditionally on every render. */
   useChartReport: (split: PlotSplit) => UseQueryResult<UsageReport, unknown>;
+  /** When the page already has a breakdown control that names one of the
+   * splits, the chart follows it and shows no second selector, so the two can
+   * never disagree. */
+  followSplit?: PlotSplit;
 }
 
-export function UsagePlots({ splits, useChartReport }: UsagePlotsProps) {
+export function UsagePlots({ splits, useChartReport, followSplit }: UsagePlotsProps) {
   const [metric, setMetric] = useState<Metric>("cost");
-  const [split, setSplit] = useState<PlotSplit>(splits[0] ?? "model");
+  const [ownSplit, setSplit] = useState<PlotSplit>(splits[0] ?? "model");
+  const split = followSplit ?? ownSplit;
   const report = useChartReport(split);
 
   return (
@@ -66,6 +71,7 @@ export function UsagePlots({ splits, useChartReport }: UsagePlotsProps) {
             </option>
           ))}
         </Select>
+        {followSplit ? null : (
         <Select
           label={m["plots.filter.split"]()}
           value={split}
@@ -77,6 +83,7 @@ export function UsagePlots({ splits, useChartReport }: UsagePlotsProps) {
             </option>
           ))}
         </Select>
+        )}
       </div>
 
       <div className="mt-5">
