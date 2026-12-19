@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.43.0 — 2026-12-19
+
+Paired with Cerea 0.91.1.
+
 - **Console: users set quotas on themselves and on their own API keys (ADR 0148, backlog P54).** On the Overview page, the Quotas card has "Add a quota"; a user's own quotas are marked "Yours" and can have their limit changed or be deleted. Each active API key has a "Quotas" action that lists the quotas on that key (marking which an administrator set) and adds one. Fields: what to limit, period (rolling or calendar), limit, optional model by name. `POST /api/me/limits` also accepts `model_name`, for clients that hold no model id. No new setting.
 
 - **Settings is four tabs, and Web search starts with its backends (console).** Settings: *Sign-in*, *Capabilities*, *Email*, *About this server*; the tab is in the address (`?tab=`). The capability defaults and the Groups screen now link to each other, the Groups screen folds its identity-provider paragraph under *How groups from your identity provider arrive*, and the Email card says it is set by the server's environment. Web search shows only the backend list and *Add backend* until a backend exists; prices, who may search and the per-group backend appear after the first one.
