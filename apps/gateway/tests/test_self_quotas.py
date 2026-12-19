@@ -156,6 +156,23 @@ class TestCreate:
         assert data["applies_to"] == "aggregate"
         assert data["overrides_each_user"] is False
 
+    async def test_a_model_can_be_named(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded
+    ) -> None:
+        r = await client.post(
+            "/api/me/limits",
+            json=body(model_name=seeded.model.name),
+            headers=cookie(seeded.user.id, app),
+        )
+        assert r.status_code == 201, r.text
+        assert r.json()["model_name"] == seeded.model.name
+        missing = await client.post(
+            "/api/me/limits",
+            json=body(model_name="no-such-model"),
+            headers=cookie(seeded.user.id, app),
+        )
+        assert missing.status_code == 404
+
     async def test_a_duplicate_is_a_conflict(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded
     ) -> None:
