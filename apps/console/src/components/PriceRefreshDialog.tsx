@@ -11,6 +11,7 @@ import { Button, Dialog, Notice, Spinner, Table, formatMoney } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 
 import { useApplyPriceRefresh, usePriceRefreshPreview } from "../lib/admin";
+import { MUTED } from "../lib/layout";
 import { useOptionalToast } from "../lib/toast";
 import type { PriceRefreshItem } from "../lib/types";
 import { m } from "../paraglide/messages.js";
@@ -109,7 +110,7 @@ export function PriceRefreshDialog({
         </>
       }
     >
-      <p className="mb-3 text-sm text-ink-muted">{m["price_refresh.intro"]()}</p>
+      <p className={`${MUTED} mb-3`}>{m["price_refresh.intro"]()}</p>
       {preview.isPending ? (
         <Spinner />
       ) : preview.error ? (
@@ -136,7 +137,7 @@ export function PriceRefreshDialog({
             </Notice>
           )}
           {left > 0 && changed.length > 0 && (
-            <p className="mt-3 text-sm text-ink-muted">
+            <p className={`${MUTED} mt-3`}>
               {m["price_refresh.left_alone"]({ count: left })}
             </p>
           )}
