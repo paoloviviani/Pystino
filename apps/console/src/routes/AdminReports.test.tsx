@@ -194,17 +194,16 @@ describe("AdminReports", () => {
     );
   });
 
-  it("charts the same report endpoint, daily and split by the chosen breakdown", async () => {
+  it("charts the same report endpoint, daily and split by the page's breakdown", async () => {
     const user = userEvent.setup({ delay: null });
     const seen: string[] = [];
     vi.stubGlobal("fetch", routes(report(), seen));
     renderScreen(<AdminReports />);
 
-    const chart = await screen.findByLabelText("Chart breakdown");
-    const options = Array.from(chart.querySelectorAll("option")).map((o) => o.value);
-    // Admin views may break the chart down by all four.
-    expect(options).toEqual(["group", "user", "model", "provider"]);
-    await user.selectOptions(chart, "provider");
+    // One breakdown control for the table and the chart: no second selector.
+    await screen.findByLabelText("Breakdown");
+    expect(screen.queryByLabelText("Chart breakdown")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Breakdown"), "provider");
     await waitFor(() =>
       expect(
         seen.some(
@@ -215,6 +214,12 @@ describe("AdminReports", () => {
         ),
       ).toBe(true),
     );
+
+    // A breakdown the chart cannot follow (by day) gives it its own selector back.
+    await user.selectOptions(screen.getByLabelText("Breakdown"), "day");
+    const chart = await screen.findByLabelText("Chart breakdown");
+    const options = Array.from(chart.querySelectorAll("option")).map((o) => o.value);
+    expect(options).toEqual(["group", "user", "model", "provider"]);
   });
 
   it("adds a provider breakdown to the table", async () => {
