@@ -50,10 +50,15 @@ Findings that drive the code:
   provider}`` (observed live 2026-12-03 on ``clef-flash``). The
   list is ``GET /v3/alpha/decisions/models``, shaped like the chat list. Source:
   ``/v3/llms/decisions.md`` (marked **alpha** by Eden AI), read 2026-12-03.
-* **Cost is not read.** A non-streamed chat response carries a top-level ``cost``
-  (USD; observed 2026-12-03), and OCR polls and decisions carry one too, but it is
-  Eden AI's figure including its own rounding and it is not in a chat ``usage``
-  block, so the gateway bills from the configured prices, as for Melious.
+* **Cost is read, and is billed only when a provider is set to pass it through.** A
+  non-streamed chat response carries a top-level ``cost`` (USD; observed
+  2026-12-03), and so does the last stream chunk, the one with ``usage`` (observed
+  2026-12-19 with a sandbox key, whose mock model answered ``0``: the field is
+  proven, the amounts, rounding and any Eden AI fee in it are not). It sits beside
+  ``usage``, not in it, so the recorder hands it to ``read_reported_cost`` under
+  ``cost_beside_usage``. The default stays the configured prices; a provider whose
+  billing mode is ``provider_reported`` is charged this figure, converted from USD.
+  OCR polls and decisions carry a cost too and are not read here.
 """
 
 from __future__ import annotations
@@ -66,7 +71,7 @@ from typing import TYPE_CHECKING, Any
 
 import anyio
 
-from gateway.plugins.base import DIALECT_SYSTEMONE, DecisionSupport
+from gateway.plugins.base import DIALECT_SYSTEMONE, DecisionSupport, ReportedCost
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.upstream import UpstreamError, UpstreamResponse
 
@@ -369,9 +374,16 @@ class EdenAIPlugin(GenericOpenAIPlugin):
     label = "Eden AI"
     description = (
         "Eden AI, a gateway to many model vendors, OpenAI-compatible. Billed from the "
-        "configured prices, which discovery reads from its public model lists (USD)."
+        "configured prices, which discovery reads from its public model lists (USD), or "
+        "from the cost it reports (USD) when the provider is set to pass it through."
     )
     default_base_url: str | None = "https://api.edenai.run/v3"
+    #: Its charge is a bare number beside ``usage`` (``cost``, USD), in the body
+    #: and on the last stream chunk; the recorder collects it for
+    #: ``read_reported_cost``. A provider is billed from it only in
+    #: ``provider_reported`` mode.
+    reports_authoritative_cost = True
+    cost_beside_usage = True
     #: The two hosts Eden AI documents; the EU one serves EU-cleared providers only.
     base_url_options: tuple[tuple[str, str], ...] = (
         ("https://api.edenai.run/v3", "api.edenai.run: global (default)"),
@@ -504,6 +516,20 @@ class EdenAIPlugin(GenericOpenAIPlugin):
                     "upstream_timeout",
                 )
             await anyio.sleep(self.ocr_poll_seconds)
+
+    def read_reported_cost(self, usage: dict[str, Any] | None) -> ReportedCost | None:
+        """Eden AI's ``cost`` in USD, or nothing when it is absent or unreadable."""
+        raw = usage.get("cost_beside_usage") if usage else None
+        if raw is None or isinstance(raw, bool):
+            return None
+        try:
+            # Via `str`, so a float's binary rounding never reaches a money column.
+            amount = Decimal(str(raw))
+        except (ArithmeticError, TypeError, ValueError):
+            return None
+        if not amount.is_finite() or amount < 0:
+            return None
+        return ReportedCost(amount=amount, currency="USD", authoritative=True)
 
     async def fetch_catalogue(
         self, http: httpx.AsyncClient, url: str, api_key: str | None

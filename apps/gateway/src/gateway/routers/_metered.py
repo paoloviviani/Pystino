@@ -766,6 +766,9 @@ _PROVIDER_COST_KEYS = ("cost", "cost_details", "cost_currency", "credits")
 def scrub_provider_cost(body: dict[str, Any], *, usage_key: str = "usage") -> None:
     """Remove what the counterparty says it charged from a response body."""
     body.pop("billing_cost", None)
+    # Eden AI's charge is a bare number beside `usage`. No client schema has a
+    # top-level `cost`, so removing it never takes away anything they asked for.
+    body.pop("cost", None)
     usage = body.get(usage_key)
     if isinstance(usage, dict):
         for key in _PROVIDER_COST_KEYS:

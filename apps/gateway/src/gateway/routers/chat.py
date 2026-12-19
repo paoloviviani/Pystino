@@ -224,7 +224,7 @@ def charge_stage(
                     if isinstance(payload.get("usage"), dict):
                         await metered.report_charge(payload)
                         event.replace_json(payload)
-                    elif "billing_cost" in payload:
+                    elif "billing_cost" in payload or "cost" in payload:
                         _metered.scrub_provider_cost(payload)
                         event.replace_json(payload)
             yield event
