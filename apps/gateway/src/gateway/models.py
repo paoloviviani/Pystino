@@ -1959,6 +1959,9 @@ class LimitRule(Base):
             # filter", which the sentinel makes distinct from every real id.
             text("coalesce(provider_id, '00000000-0000-0000-0000-000000000000')"),
             text("coalesce(model_id, '00000000-0000-0000-0000-000000000000')"),
+            # A user's own rule and an administrator's of the same shape coexist
+            # (ADR 0148).
+            text("self_imposed"),
             unique=True,
         ),
         CheckConstraint(
@@ -2051,6 +2054,11 @@ class LimitRule(Base):
     overrides_each_user: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+
+    # Set by the person it limits, on themselves or on one of their own keys
+    # (ADR 0148). Only the flag differs: the engine counts it like any rule. The
+    # self-service routes may change only rules that carry it.
+    self_imposed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
     # Exactly one of these. A rolling window is bucket-approximated and right for
     # rate limiting; a calendar period is exact, resets at the boundary, and is what
