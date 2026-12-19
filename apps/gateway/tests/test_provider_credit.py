@@ -16,13 +16,13 @@ from conftest import FakeUpstream, Seeded
 from gateway import provider_credit
 from gateway.config import Settings
 from gateway.models import (
-    UsageRecord,
-    UsageStatus,
     GroupModelAccess,
     ModelDef,
     ModelPrice,
     ModelRouteTarget,
     Provider,
+    UsageRecord,
+    UsageStatus,
     User,
 )
 from gateway.provider_credit import CreditNotifier, is_billing_refusal

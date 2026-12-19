@@ -15,6 +15,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import IntegrityError
 
+from gateway import provider_credit
 from gateway.admin_audit import (
     headers_snapshot,
     provider_view,
@@ -47,7 +48,6 @@ from gateway.models import (
     ProviderKind,
     UserModelAccess,
 )
-from gateway import provider_credit
 from gateway.pagination import Page, PageDep, count_of
 from gateway.plugins import registry as plugin_registry
 from gateway.providers import ProviderConfigurationError
