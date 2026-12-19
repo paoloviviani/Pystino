@@ -44,7 +44,12 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from gateway.plugins.base import DIALECT_SYSTEMONE, DecisionSupport, ReportedCost
+from gateway.plugins.base import (
+    DIALECT_SYSTEMONE,
+    DecisionSupport,
+    ProviderKind,
+    ReportedCost,
+)
 from gateway.plugins.generic import GenericOpenAIPlugin
 
 if TYPE_CHECKING:
@@ -112,15 +117,17 @@ def _catalogue_entry(model: dict[str, Any]) -> dict[str, Any] | None:
 
 
 class MeliousPlugin(GenericOpenAIPlugin):
-    """Melious: OpenAI-compatible, EU-only, priced from the configured prices."""
+    """Melious: OpenAI-compatible router, priced from the configured prices."""
 
     name = "melious"
     label = "Melious"
     description = (
-        "Melious, an EU-only inference network, OpenAI-compatible. Billed from the "
+        "Melious, a router over a network of inference providers, OpenAI-compatible. "
+        "Billed from the "
         "configured prices (which discovery reads from its catalogue) or, if chosen, "
         "from the EUR cost it reports."
     )
+    kind = ProviderKind.ROUTER
     default_base_url: str | None = "https://api.melious.ai/v1"
     #: ``billing_cost.credits`` is the cost it settled, in EUR, so a deployment
     #: may choose pass-through billing (``billing_mode: provider_reported``).

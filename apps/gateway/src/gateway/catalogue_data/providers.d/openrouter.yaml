@@ -6,12 +6,6 @@ providers:
     name: OpenRouter
     plugin: openrouter
     base_url: https://openrouter.ai/api/v1
-    region: various
-    region_note: >-
-      A router: location depends on the upstream provider. On the Business and
-      Enterprise plans, requests sent to eu.openrouter.ai or us.openrouter.ai
-      are processed within that region and do not leave it (for the models that
-      support regional routing).
     retention:
       status: various
       zero_data_retention_available: true

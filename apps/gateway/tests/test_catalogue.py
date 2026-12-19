@@ -84,7 +84,7 @@ class TestShippedCatalogue:
 
 
 #: Router entries: their location and retention are the routed upstream's.
-ROUTERS = {"cortecs", "openrouter", "edenai"}
+ROUTERS = {"cortecs", "openrouter", "edenai", "melious"}
 
 
 class TestBuiltInFacts:
@@ -92,8 +92,13 @@ class TestBuiltInFacts:
 
     def test_every_built_in_says_where_it_runs_and_what_it_keeps(self) -> None:
         for entry in load_catalogue(override_dir=None).ordered():
-            assert entry.region, f"{entry.id}: region is blank (use not-published if unknown)"
-            assert entry.region_note, f"{entry.id}: region_note is blank"
+            if entry.id in ROUTERS:
+                # A router's location is its upstream's and varies per setting.
+                assert entry.region is None, f"{entry.id}: a router names no region"
+                assert entry.region_note is None, f"{entry.id}: a router has no region note"
+            else:
+                assert entry.region, f"{entry.id}: region is blank (use not-published if unknown)"
+                assert entry.region_note, f"{entry.id}: region_note is blank"
             assert entry.retention.status, f"{entry.id}: retention.status is blank"
             assert entry.retention.note, f"{entry.id}: retention.note is blank"
             assert entry.sources, f"{entry.id}: no sources"
@@ -121,11 +126,14 @@ class TestBuiltInFacts:
             "studio.nebius.com" in (e.base_url or "") for e in catalogue.entries.values()
         )
 
-    def test_routers_say_various_for_both(self) -> None:
+    def test_routers_name_no_region_and_say_various_for_retention(self) -> None:
         catalogue = load_catalogue(override_dir=None)
         for entry_id in ROUTERS:
             entry = catalogue.entries[entry_id]
-            assert entry.region == "various", entry_id
+            assert entry.region is None, entry_id
+            assert entry.facts().region is None, entry_id
+            if entry_id == "melious":
+                continue  # publishes one retention policy for its whole network
             assert entry.retention.status == "various", entry_id
             assert entry.retention.retention_days is None, entry_id
             facts = entry.facts()
