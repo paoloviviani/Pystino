@@ -693,6 +693,15 @@ function AliasDialog({
               </option>
             ))}
           </Select>
+        </div>
+
+        {/* Most aliases never touch session stickiness, so it sits under More;
+            opened when the alias already has a non-default value. */}
+        <details open={minutes !== "60"}>
+          <summary className="cursor-pointer text-sm font-medium">
+            {m["admin_routing.form.more"]()}
+          </summary>
+          <div className="mt-3">
           <Input
             label={m["admin_routing.form.sticky"]()}
             type="number"
@@ -702,7 +711,8 @@ function AliasDialog({
             onChange={(event) => setMinutes(event.target.value)}
             hint={m["admin_routing.form.sticky_hint"]()}
           />
-        </div>
+          </div>
+        </details>
 
         {/* Only the cheapest rule reads them; hidden otherwise rather than
             shown disabled, because they mean nothing to the other rules. */}
@@ -733,13 +743,15 @@ function AliasDialog({
             disabled control with the reason next to it is what turns "why can't
             I pick the embedding model?" from a support ticket into a sentence
             on the screen. */}
-        <Input
-          label={m["admin_routing.form.kind"]()}
-          value={chosenKind ?? ""}
-          readOnly
-          disabled
-          hint={m["admin_routing.form.kind_hint"]()}
-        />
+        {chosenKind ? (
+          <Input
+            label={m["admin_routing.form.kind"]()}
+            value={chosenKind}
+            readOnly
+            disabled
+            hint={m["admin_routing.form.kind_hint"]()}
+          />
+        ) : null}
 
         <label className="flex items-center gap-2">
           <input
