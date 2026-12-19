@@ -1284,7 +1284,7 @@ class TestDailySplit:
         await record(session, user_id=other.id, model_id=seeded.model.id, cost="99", at=at)
         await record(session, user_id=seeded.user.id, model_id=seeded.model.id, cost="1", at=at)
 
-        for split in ("provider", "model", "group"):
+        for split in ("provider", "model", "group", "api_key"):
             body = (await client.get(f"/api/me/reports/usage?group_by=day&split_by={split}")).json()
             assert Decimal(body["totals"]["cost"]) == Decimal(1)
         body = (await client.get("/api/me/reports/usage?group_by=provider")).json()

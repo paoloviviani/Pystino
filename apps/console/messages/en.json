@@ -165,14 +165,18 @@
       }
     }
   ],
+  "reports.column.share": "Share",
+  "reports.filter.group_by": "Group by",
+  "reports.breakdown.group": "By group",
+  "reports.heading.group": "Group",
+  "reports.heading_lower.group": "group",
+  "plots.split.api_key": "By API key",
+  "overview.usage_link": "Spend, tokens and the breakdown are on Your usage.",
   "reports.title": "Your usage",
   "reports.subtitle": "What you spent, and what the figures rest on.",
   "reports.filter.period": "Period",
-  "reports.filter.breakdown": "Breakdown",
   "reports.breakdown.model": "By model",
   "reports.breakdown.api_key": "By API key",
-  "reports.breakdown.day": "By day",
-  "reports.breakdown.total": "Total only",
   "reports.column.requests": "Requests",
   "reports.column.tokens": "Tokens",
   "reports.column.images": "Images",
@@ -243,13 +247,9 @@
   "reports.caption_period_fallback": "the period",
   "reports.heading.model": "Model",
   "reports.heading.api_key": "API key",
-  "reports.heading.day": "Day",
-  "reports.heading.total": "All",
   "reports.heading.other": "Label",
   "reports.heading_lower.model": "model",
   "reports.heading_lower.api_key": "API key",
-  "reports.heading_lower.day": "day",
-  "reports.heading_lower.total": "all",
   "reports.heading_lower.other": "label",
   "rule_summary.empty": "Does nothing yet. Every kind of data is left as written.",
   "rule_summary.and": " and ",
@@ -1435,70 +1435,14 @@
   "admin_settings.unknown_error": "Unknown error.",
   "overview.title": "Overview",
   "overview.subtitle": "Where you stand this period, and the keys you spend with.",
-  "overview.filter.period": "Period",
   "overview.build": "Console build {sha}",
   "about_server.title": "About this server",
   "admin_settings.about_body": "Mail and sign-in provider settings are read from the server's {#code}.env{/code} file. Change them with {#code}./configure{/code}, then restart.",
   "admin_search.how_title": "How it works",
   "admin_search.how_body": "A search backend answers {#code}POST /v1/search/\\{backend\\}{/code}: the server counts the request, attaches the backend's own credential, forwards the caller's body to the vendor unchanged and returns the vendor's answer unchanged. Backends are absent from {#code}/v1/models{/code} unless a client asks for them by name, so no client mistakes one for a chat model.",
-  "overview.loading": "Loading your usage",
-  "overview.load_error.title": "Could not load your usage",
-  "overview.stat.spend": "Spend · {period}",
-  "overview.stat.period_detail": "{timezone} calendar period",
-  "overview.stat.requests": "Requests",
-  "overview.stat.tokens_detail": [
-    {
-      "declarations": [
-        "input tokens"
-      ],
-      "match": {
-        "*": "{tokens: number} tokens"
-      }
-    }
-  ],
   "overview.stat.groups": "Groups",
   "overview.stat.billing_to": "Billing to {group}",
   "overview.stat.no_billing_group": "No default billing group",
-  "overview.breakdown_card": "Breakdown",
-  "overview.filter.breakdown": "Breakdown",
-  "overview.breakdown.model": "By model",
-  "overview.breakdown.day": "By day",
-  "overview.breakdown.group": "By group",
-  "overview.breakdown.api_key": "By API key",
-  "overview.column.requests": "Requests",
-  "overview.column.tokens": "Tokens",
-  "overview.column.cost": "Spend",
-  "overview.row_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural",
-        "local n = count: number"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{n} row",
-        "countPlural=other": "{n} rows"
-      }
-    }
-  ],
-  "overview.summary_detail": "{period} · {breakdown}",
-  "overview.export_csv": "Export CSV",
-  "overview.empty": "No usage in this period.",
-  "overview.caption": "Your spend for {period}, {breakdown}.",
-  "overview.caption_period_fallback": "the period",
-  "overview.heading.model": "Model",
-  "overview.heading.day": "Day",
-  "overview.heading.group": "Group",
-  "overview.heading.api_key": "API key",
-  "overview.heading.other": "Item",
-  "overview.heading_lower.model": "model",
-  "overview.heading_lower.day": "day",
-  "overview.heading_lower.group": "group",
-  "overview.heading_lower.api_key": "API key",
-  "overview.heading_lower.other": "item",
   "overview.keys_card": "API keys",
   "overview.keys_description": "The secret is shown once, at creation.",
   "overview.keys.denied_title": "Your account may not use API keys on this deployment",

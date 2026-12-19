@@ -23,7 +23,7 @@ import type { Metric, PlotData, Series } from "../lib/plots";
 import type { UsageReport } from "../lib/types";
 import { m } from "../paraglide/messages.js";
 
-export type PlotSplit = "group" | "user" | "model" | "provider";
+export type PlotSplit = "group" | "user" | "model" | "provider" | "api_key";
 
 const METRICS: { value: Metric; label: () => string }[] = [
   { value: "cost", label: m["plots.metric.cost"] },
@@ -36,6 +36,7 @@ const SPLIT_LABELS: Record<PlotSplit, () => string> = {
   user: m["plots.split.user"],
   model: m["plots.split.model"],
   provider: m["plots.split.provider"],
+  api_key: m["plots.split.api_key"],
 };
 
 export interface UsagePlotsProps {
