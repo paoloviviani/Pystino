@@ -120,6 +120,7 @@ from gateway.schemas import (
     UserUpdateRequest,
 )
 from gateway.secrets import SecretBox
+from gateway.self_quotas import delete_self_imposed_rules
 from gateway.types import utcnow
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
@@ -1529,6 +1530,7 @@ async def delete_user(
     # Their private (BYOK) models and providers, and the keys on them, go with
     # them: explicitly and in this order (see `byok.delete_owned_catalogue`).
     await delete_owned_catalogue(session, user.id)
+    await delete_self_imposed_rules(session, user_id=user.id)
     await session.delete(user)
     erasure = await queue_erasure(session, gateway_user_id=user.id, identities=identities)
     await session.commit()

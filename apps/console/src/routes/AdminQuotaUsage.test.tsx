@@ -119,6 +119,7 @@ function limit(overrides: Record<string, unknown>) {
     period: "month",
     is_active: true,
     overrides_each_user: false,
+    self_imposed: false,
     last_reset_at: null,
     ...overrides,
   };
