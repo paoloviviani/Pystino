@@ -227,6 +227,18 @@ Known providers (endpoint, plugin, region, data retention, dated price hints)
 are described in YAML, shipped with the image and overridable from a mounted
 directory. See [Provider catalogue](provider-catalogue.md).
 
+### Refreshing prices from the provider
+
+Prices imported at discovery are a snapshot. *Refresh prices* (a provider's row menu
+on Providers, or *Refresh price from provider* on a model's page) reads the
+provider's catalogue again, shows the models whose published price differs, and on
+confirm appends a new price effective now (`source: catalogue`). Prices are
+append-only, so requests already recorded keep the rate they were charged at. Only
+the provider's own figures are used (no community file or hint); a model whose price
+is unchanged, that the provider dropped, or that it lists unpriced is left alone.
+`GET /api/admin/providers/{id}/price-refresh` previews and writes nothing; `POST`
+applies, to the models in `model_ids` or to every changed one.
+
 ### Importing models from a provider's catalogue
 
 ![The Models page, grouped by kind, with prices and who may use each model.](screenshots/models.webp)

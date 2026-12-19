@@ -29,6 +29,7 @@ import type {
   ProviderTestResult,
 } from "../lib/types";
 import { PageHeader } from "../components/PageHeader";
+import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import {
   CHIPS,
   CHECK_ITEM,
@@ -65,6 +66,7 @@ export function AdminProviders() {
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AdminProvider | null>(null);
+  const [refreshing, setRefreshing] = useState<AdminProvider | null>(null);
   const [results, setResults] = useState<Record<string, ProviderTestResult>>(
     {},
   );
@@ -282,6 +284,18 @@ export function AdminProviders() {
                 onSelect: () => runTest(provider),
                 disabled: test.isPending && test.variables === provider.id,
               },
+              // Prices come from the provider's own catalogue; a user's private
+              // provider has no administrator action to take.
+              ...(mine
+                ? []
+                : [
+                    {
+                      key: "refresh_prices",
+                      label: m["price_refresh.action"](),
+                      onSelect: () => setRefreshing(provider),
+                      disabled: provider.model_count === 0,
+                    },
+                  ]),
               ...(provider.out_of_credit_at
                 ? [
                     {
@@ -435,6 +449,13 @@ export function AdminProviders() {
         )}
       </Card>
 
+      {refreshing && (
+        <PriceRefreshDialog
+          providerId={refreshing.id}
+          providerName={refreshing.name}
+          onClose={() => setRefreshing(null)}
+        />
+      )}
       <ProviderDialog
         open={creating}
         provider={null}
