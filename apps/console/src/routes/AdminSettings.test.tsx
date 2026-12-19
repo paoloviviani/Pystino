@@ -256,7 +256,7 @@ describe("AdminSettings providers card", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Off \(default\) — people appear at their first sign-in/,
+        /Off \(default\) — users appear at their first sign-in/,
       ),
     ).toBeInTheDocument();
   });

@@ -16,15 +16,21 @@ export interface SummaryStripProps {
    * the chat's `STRIP_ACTIVE` / `STRIP_IDLE` pair. Defaults to true.
    */
   active?: boolean;
+  /**
+   * Whether something in the summary needs the reader. The strip is a plain
+   * neutral line by default, because a tinted block that every screen wears all
+   * the time stops meaning anything and reads as an alert; it takes the warning
+   * tint only when this is true ("2 over budget", "3 models without a price").
+   */
+  attention?: boolean;
   /** Override for the tile glyph. As with `EmptyState`, screens share the
    * default rows mark rather than each drawing their own. */
   icon?: ReactNode;
 }
 
 /*
- * The tinted summary strip under a header (`overlay/styles.ts`'s `STRIP`): a
- * `size-10 rounded-xl` accent-wash icon tile, a count, a state, actions on the
- * right. It answers the question a table's header row cannot — "how many, and
+ * The summary strip under a header: a `size-10 rounded-xl` icon tile, a count,
+ * a state, actions on the right. Neutral unless `attention` is set. It answers the question a table's header row cannot — "how many, and
  * are they well" — before the reader starts scanning rows.
  *
  * The tile keeps the translucent accent wash (`bg-accent/15`) rather than the
@@ -38,20 +44,28 @@ export interface SummaryStripProps {
  * Added as a primitive because seven screens want this exact block. A strip
  * with one caller would have stayed inline.
  */
-export function SummaryStrip({ headline, detail, actions, active = true, icon }: SummaryStripProps) {
+export function SummaryStrip({
+  headline,
+  detail,
+  actions,
+  active = true,
+  attention = false,
+  icon,
+}: SummaryStripProps) {
   return (
     <div
       className={cx(
         "flex justify-between gap-4 rounded-lg p-4",
         "max-sm:flex-col max-sm:gap-4 sm:items-center",
-        active ? "bg-accent-subtle" : "bg-sunken",
+        attention ? "bg-warn-subtle" : "bg-sunken",
       )}
     >
       <div className="flex items-center gap-3">
         <div
           aria-hidden="true"
           className={cx(
-            "flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent",
+            "flex size-10 shrink-0 items-center justify-center rounded-xl",
+            attention ? "bg-warn/15 text-warn" : "bg-ink/5 text-ink-muted",
             !active && "grayscale",
           )}
         >

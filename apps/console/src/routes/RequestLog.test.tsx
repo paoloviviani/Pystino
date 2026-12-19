@@ -122,7 +122,7 @@ describe("request log", () => {
     renderScreen(<AdminRequests />);
     await waitFor(() => expect(screen.getByText("ada@example.org")).toBeInTheDocument());
     expect(seen.some((url) => url.startsWith("/api/admin/requests?"))).toBe(true);
-    expect(screen.getByLabelText("Person")).toBeInTheDocument();
+    expect(screen.getByLabelText("User")).toBeInTheDocument();
   });
 
   it("the personal view uses the personal endpoint and offers no person filter", async () => {
@@ -132,7 +132,7 @@ describe("request log", () => {
     await waitFor(() => expect(screen.getByText("fast")).toBeInTheDocument());
     expect(seen.some((url) => url.startsWith("/api/me/requests?"))).toBe(true);
     expect(seen.some((url) => url.includes("/api/admin/requests"))).toBe(false);
-    expect(screen.queryByLabelText("Person")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("User")).not.toBeInTheDocument();
     expect(seen.every((url) => !url.includes("user_id"))).toBe(true);
   });
 

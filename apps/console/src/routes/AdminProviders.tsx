@@ -392,6 +392,9 @@ export function AdminProviders() {
                 headline={m["admin_providers.count"]({ count: items.length })}
                 detail={providerState(items)}
                 active={items.length > 0}
+                attention={items.some(
+                  (provider) => !provider.is_active || provider.unpriced_model_count > 0,
+                )}
               />
             </div>
             <Table
@@ -845,6 +848,9 @@ export function ProviderDialog({
         </>
       }
     >
+      {/* One column with a gap, so a field's hint is not run into the next
+          field's label (the dialog's body adds none of its own). */}
+      <div className="flex flex-col gap-4">
       {error ? (
         <Notice tone="danger">
           {/* i18n: server text — the API's own error message. */}
@@ -861,29 +867,6 @@ export function ProviderDialog({
           editing
             ? m["admin_providers.field.name_hint.edit"]()
             : m["admin_providers.field.name_hint.new"]()
-        }
-      />
-
-      <Input
-        label={m["admin_providers.field.prefix"]()}
-        value={prefix}
-        onChange={(event) => setPrefix(event.target.value)}
-        placeholder={m["admin_providers.field.prefix_placeholder"]()}
-        hint={
-          <>
-            {/* The prefix is joined with no separator and the owner asked for
-                that to stay true (P42): the preview is what makes "none" safe,
-                since "whisper" + "faster-whisper-small" reads as one word. */}
-            <span data-testid="prefix-preview" aria-live="polite">
-              {m["admin_providers.field.prefix_preview"]({
-                sample: PREFIX_SAMPLE,
-                name: `${prefix}${PREFIX_SAMPLE}`,
-              })}
-            </span>
-            <br />
-            {m["admin_providers.field.prefix_hint"]()}{" "}
-            {m["admin_providers.field.prefix_rename"]()}
-          </>
         }
       />
 
@@ -1020,13 +1003,6 @@ export function ProviderDialog({
       )}
 
       <Input
-        label={m["admin_providers.field.description"]()}
-        value={description}
-        onChange={(event) => setDescription(event.target.value)}
-        placeholder={m["admin_providers.field.description_placeholder"]()}
-      />
-
-      <Input
         label={m["admin_providers.field.api_key"]()}
         type="password"
         value={apiKey}
@@ -1058,6 +1034,37 @@ export function ProviderDialog({
           <span>{m["admin_providers.field.remove_key"]()}</span>
         </label>
       )}
+
+      <Input
+        label={m["admin_providers.field.prefix"]()}
+        value={prefix}
+        onChange={(event) => setPrefix(event.target.value)}
+        placeholder={m["admin_providers.field.prefix_placeholder"]()}
+        hint={
+          <>
+            {/* The prefix is joined with no separator and the owner asked for
+                that to stay true (P42): the preview is what makes "none" safe,
+                since "whisper" + "faster-whisper-small" reads as one word. */}
+            <span data-testid="prefix-preview" aria-live="polite">
+              {m["admin_providers.field.prefix_preview"]({
+                sample: PREFIX_SAMPLE,
+                name: `${prefix}${PREFIX_SAMPLE}`,
+              })}
+            </span>
+            <br />
+            {m["admin_providers.field.prefix_hint"]()}{" "}
+            {m["admin_providers.field.prefix_rename"]()}
+          </>
+        }
+      />
+
+      <Input
+        label={m["admin_providers.field.description"]()}
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+        placeholder={m["admin_providers.field.description_placeholder"]()}
+      />
+      </div>
     </Dialog>
   );
 }

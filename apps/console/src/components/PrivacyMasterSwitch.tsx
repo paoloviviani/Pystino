@@ -66,7 +66,10 @@ export function PrivacyMasterSwitch() {
     );
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line p-4" data-testid="master-switch">
+    <div
+      className={`flex flex-col gap-3 rounded-md border p-4 ${on ? "border-line" : "border-danger bg-danger-subtle"}`}
+      data-testid="master-switch"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="font-semibold">
