@@ -15277,7 +15277,7 @@ export interface operations {
                 start?: string | null;
                 end?: string | null;
                 group_by?: "model" | "provider" | "day" | "group" | "api_key" | "total";
-                split_by?: ("group" | "model" | "provider") | null;
+                split_by?: ("group" | "model" | "provider" | "api_key") | null;
                 own_keys?: boolean;
             };
             header?: never;
@@ -15313,7 +15313,7 @@ export interface operations {
                 start?: string | null;
                 end?: string | null;
                 group_by?: "model" | "provider" | "day" | "group" | "api_key" | "total";
-                split_by?: ("group" | "model" | "provider") | null;
+                split_by?: ("group" | "model" | "provider" | "api_key") | null;
             };
             header?: never;
             path?: never;

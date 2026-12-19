@@ -65,7 +65,7 @@ router = APIRouter(prefix="/api", tags=["self-service"])
 # Deliberately narrower than the admin surface: see my_usage_report.
 MyGroupBy = Literal["model", "provider", "day", "group", "api_key", "total"]
 # No "user": pinned to the caller it could only ever be one series.
-MySplitBy = Literal["group", "model", "provider"]
+MySplitBy = Literal["group", "model", "provider", "api_key"]
 
 
 def _group_summary(group: Group | None) -> GroupSummary | None:

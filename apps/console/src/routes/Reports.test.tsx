@@ -261,17 +261,15 @@ describe("Reports", () => {
     expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("own_keys"))).toBe(false);
   });
 
-  it("offers no breakdown by user or group", async () => {
-    // Every row would be the reader. A control whose every answer is your own
-    // name looks broken.
+  it("offers no breakdown by user, day or total", async () => {
+    // Every row would be the reader for "user". "Day" is the chart and
+    // "total" is the tiles.
     vi.stubGlobal("fetch", respondWith(report()));
     renderScreen();
 
-    const breakdown = await screen.findByLabelText("Breakdown");
+    const breakdown = await screen.findByLabelText("Group by");
     const options = Array.from(breakdown.querySelectorAll("option")).map((o) => o.value);
-    expect(options).not.toContain("user");
-    expect(options).not.toContain("group");
-    expect(options).toContain("model");
+    expect(options).toEqual(["model", "provider", "group", "api_key"]);
   });
 
   it("says plainly when there is no usage", async () => {
@@ -290,29 +288,27 @@ describe("Reports", () => {
     expect(screen.getByText("Total")).toBeInTheDocument();
   });
 
-  it("can change the breakdown", async () => {
+  it("drives the table and the chart from one control", async () => {
     const user = userEvent.setup({ delay: null });
     const fetchMock = respondWith(report());
     vi.stubGlobal("fetch", fetchMock);
     renderScreen();
 
-    await screen.findByLabelText("Breakdown");
-    await user.selectOptions(screen.getByLabelText("Breakdown"), "day");
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some((call) => String(call[0]).includes("group_by=day")),
-      ).toBe(true),
-    );
+    await screen.findByLabelText("Group by");
+    expect(screen.queryByLabelText("Chart breakdown")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Group by"), "provider");
+    const urls = () => fetchMock.mock.calls.map((call) => String(call[0]));
+    await waitFor(() => {
+      expect(urls().some((url) => url.includes("group_by=provider"))).toBe(true);
+      expect(urls().some((url) => url.includes("group_by=day") && url.includes("split_by=provider"))).toBe(true);
+    });
   });
 
-  it("charts only its own usage, with no breakdown by user", async () => {
+  it("charts only its own usage, with no split by user", async () => {
     const fetchMock = respondWith(report());
     vi.stubGlobal("fetch", fetchMock);
     renderScreen();
 
-    const chart = await screen.findByLabelText("Chart breakdown");
-    const options = Array.from(chart.querySelectorAll("option")).map((o) => o.value);
-    expect(options).toEqual(["model", "provider", "group"]);
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some((call) => String(call[0]).includes("split_by=model")),
@@ -324,11 +320,24 @@ describe("Reports", () => {
     expect(urls.some((url) => url.includes("split_by=user"))).toBe(false);
   });
 
-  it("offers a provider breakdown in the table", async () => {
+  it("shows each row's share of the spend, and only the columns the period uses", async () => {
     vi.stubGlobal("fetch", respondWith(report()));
     renderScreen();
-    const breakdown = await screen.findByLabelText("Breakdown");
-    const options = Array.from(breakdown.querySelectorAll("option")).map((o) => o.value);
-    expect(options).toContain("provider");
+
+    await screen.findByText("gpt-4o");
+    expect(screen.getByRole("columnheader", { name: "Share" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Images" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Searches" })).not.toBeInTheDocument();
+  });
+
+  it("shows the image column once the period has images", async () => {
+    const base = report();
+    vi.stubGlobal(
+      "fetch",
+      respondWith(report({ rows: [{ ...base.rows[0]!, images: 4 }] })),
+    );
+    renderScreen();
+
+    expect(await screen.findByRole("columnheader", { name: "Images" })).toBeInTheDocument();
   });
 });

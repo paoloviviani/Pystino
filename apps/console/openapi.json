@@ -24490,7 +24490,8 @@
                   "enum": [
                     "group",
                     "model",
-                    "provider"
+                    "provider",
+                    "api_key"
                   ],
                   "type": "string"
                 },
@@ -24616,7 +24617,8 @@
                   "enum": [
                     "group",
                     "model",
-                    "provider"
+                    "provider",
+                    "api_key"
                   ],
                   "type": "string"
                 },

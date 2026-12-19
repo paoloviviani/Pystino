@@ -16,11 +16,11 @@ import {
 import type { Column } from "@llmp/ui";
 import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
+import { Link } from "react-router";
 import { AboutServer } from "../components/AboutServer";
 import { OpencodeSetup } from "../components/OpencodeSetup";
 import { AddQuotaDialog, KeyLimitsDialog, OwnQuotaActions } from "../components/SelfQuotas";
 import { PageHeader } from "../components/PageHeader";
-import { downloadCsv } from "../lib/api";
 import {
   CODE,
   PAGE,
@@ -51,97 +51,28 @@ import {
   useRevokeKey,
   useSetNotificationThresholds,
 } from "../lib/queries";
-import type { ApiKey, Me, MintedApiKey, MyLimit, UsageReportRow } from "../lib/types";
+import type { ApiKey, Me, MintedApiKey, MyLimit } from "../lib/types";
 import { useOptionalToast } from "../lib/toast";
 
 export interface OverviewProps {
   me: Me;
 }
 
-/**
- * Milli-EUR on this screen.
- *
- * This is the page a person opens to see what they spent, and the ledger's
- * twelve decimal places are noise there — `€0.001497172` is harder to read than
- * `€0.001` and answers a question nobody asked. Full precision belongs on the
- * admin screens, where it is being reconciled against a provider's invoice.
- *
- * The formatter says `< €0.001` rather than `€0.000` for a real amount below
- * that, so capping the decimals cannot tell somebody they spent nothing.
- */
-const SPEND_DECIMALS = 3;
-
-/** Message functions, not strings: this list is built once, at import. */
-const BREAKDOWNS = [
-  { value: "model", label: m["overview.breakdown.model"] },
-  { value: "day", label: m["overview.breakdown.day"] },
-  { value: "group", label: m["overview.breakdown.group"] },
-  { value: "api_key", label: m["overview.breakdown.api_key"] },
-];
-
 export function Overview({ me }: OverviewProps) {
-  const periods = recentPeriods();
-  const [period, setPeriod] = useState(periods[0]?.value ?? "");
-  const [groupBy, setGroupBy] = useState("model");
-
-  const report = useMyReport(period, groupBy);
+  // Only the billing currency, for the quota meters. The figures themselves
+  // are on "Your usage".
+  const currency = useMyReport(recentPeriods()[0]?.value ?? "", "total").data?.currency ?? "EUR";
   const keys = useMyKeys();
   const [minting, setMinting] = useState(false);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [deleting, setDeleting] = useState<ApiKey | null>(null);
   const [limiting, setLimiting] = useState<ApiKey | null>(null);
 
-  const columns: Column<UsageReportRow>[] = [
-    { key: "label", header: breakdownNoun(groupBy), render: (row) => row.label },
-    {
-      key: "requests",
-      header: m["overview.column.requests"](),
-      numeric: true,
-      render: (row) => formatNumber(row.requests),
-    },
-    {
-      key: "tokens",
-      header: m["overview.column.tokens"](),
-      numeric: true,
-      render: (row) => formatNumber(row.total_tokens),
-    },
-    {
-      key: "cost",
-      header: m["overview.column.cost"](),
-      numeric: true,
-      render: (row) => (
-        <Money
-          amount={row.cost}
-          currency={report.data?.currency ?? "EUR"}
-          maxDecimals={SPEND_DECIMALS}
-        />
-      ),
-    },
-  ];
-
   return (
     <div className={PAGE}>
       <PageHeader
         title={m["overview.title"]()}
         subtitle={m["overview.subtitle"]()}
-        /* "Overview", not "Your usage" — that name now belongs to the reports
-            page next to it in the header, and two screens wearing it is worse
-            than either name being imperfect. */
-        actions={
-          <Select
-            label={m["overview.filter.period"]()}
-            hideLabel
-            value={period}
-            onChange={(event) => setPeriod(event.target.value)}
-          >
-            {/* i18n: server text — the period labels are built by lib/periods.ts. */}
-            {periods.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        }
       />
       {/* Which source tree this UI was built from, muted under the header so a
           stale deploy is visible where administrators look. Baked at build
@@ -159,113 +90,28 @@ export function Overview({ me }: OverviewProps) {
       </div>
 
       <Card>
-        {report.isPending && <Spinner label={m["overview.loading"]()} />}
-        {report.error ? (
-          <Notice tone="danger" title={m["overview.load_error.title"]()}>
-            {/* i18n: server text — the API's own error message. */}
-            {report.error instanceof Error ? report.error.message : m["overview.unknown_error"]()}
-          </Notice>
-        ) : null}
-        {report.data && (
-          <>
-            <div className={STATS}>
-              <Stat
-                label={m["overview.stat.spend"]({ period: report.data.period.label })}
-                value={
-                  <Money
-                    amount={report.data.totals.cost}
-                    currency={report.data.currency}
-                    maxDecimals={SPEND_DECIMALS}
-                  />
-                }
-                detail={report.data.period.days_cut ?? m["overview.stat.period_detail"]({ timezone: report.data.period.timezone })}
-              />
-              <Stat
-                label={m["overview.stat.requests"]()}
-                value={formatNumber(report.data.totals.requests)}
-                detail={m["overview.stat.tokens_detail"]({ tokens: report.data.totals.total_tokens })}
-              />
-              <Stat
-                label={m["overview.stat.groups"]()}
-                value={formatNumber(me.groups.length)}
-                detail={
-                  me.default_billing_group
-                    ? m["overview.stat.billing_to"]({ group: me.default_billing_group.name })
-                    : m["overview.stat.no_billing_group"]()
-                }
-              />
-            </div>
-
-          </>
-        )}
+        <div className={STATS}>
+          <Stat
+            label={m["overview.stat.groups"]()}
+            value={formatNumber(me.groups.length)}
+            detail={
+              me.default_billing_group
+                ? m["overview.stat.billing_to"]({ group: me.default_billing_group.name })
+                : m["overview.stat.no_billing_group"]()
+            }
+          />
+        </div>
+        {/* Spend, tokens and the breakdown live on one page, "Your usage".
+            They were here as well, with their own period picker and the same
+            table, which is two answers to one question. */}
+        <p className="mt-4 text-body text-ink-muted">
+          <Link to="/reports" className="text-accent underline underline-offset-2">
+            {m["overview.usage_link"]()}
+          </Link>
+        </p>
       </Card>
 
-      <QuotaCard currency={report.data?.currency ?? "EUR"} />
-
-      <Card
-        title={m["overview.breakdown_card"]()}
-        flush
-        actions={
-          <Select
-            label={m["overview.filter.breakdown"]()}
-            hideLabel
-            value={groupBy}
-            onChange={(event) => setGroupBy(event.target.value)}
-          >
-            {BREAKDOWNS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label()}
-              </option>
-            ))}
-          </Select>
-        }
-      >
-        {report.isPending ? (
-          <Spinner />
-        ) : (
-          <>
-            {/* The strip summarises the rows before they start — a count, the
-                period, and the export that used to sit in the header. Moving
-                it here rather than duplicating it: two "Export CSV" buttons is
-                how one of them ends up working while the table loads. */}
-            {report.data && (
-              <div className="p-5">
-                <SummaryStrip
-                  headline={m["overview.row_count"]({ count: report.data.rows.length })}
-                  detail={m["overview.summary_detail"]({
-                    period: report.data.period.label,
-                    breakdown: labelFor(groupBy),
-                  })}
-                  active={report.data.rows.length > 0}
-                  actions={
-                    <Button
-                      onClick={() =>
-                        downloadCsv(
-                          `/api/me/reports/usage.csv?period=${encodeURIComponent(period)}` +
-                            `&group_by=${encodeURIComponent(groupBy)}`,
-                        )
-                      }
-                    >
-                      {m["overview.export_csv"]()}
-                    </Button>
-                  }
-                />
-              </div>
-            )}
-            <Table
-              columns={columns}
-              rows={report.data?.rows ?? []}
-              rowKey={(row, index) => row.key ?? `row-${index}`}
-              footer={report.data?.totals}
-              empty={m["overview.empty"]()}
-              caption={m["overview.caption"]({
-                period: report.data?.period.label ?? m["overview.caption_period_fallback"](),
-                breakdown: labelFor(groupBy),
-              })}
-            />
-          </>
-        )}
-      </Card>
+      <QuotaCard currency={currency} />
 
       <Card
         title={m["overview.keys_card"]()}
@@ -901,27 +747,4 @@ const keyColumns = (
 
 function isExpired(key: ApiKey): boolean {
   return key.expires_at !== null && new Date(key.expires_at) < new Date();
-}
-
-function breakdownNoun(groupBy: string): string {
-  return (
-    {
-      model: m["overview.heading.model"](),
-      day: m["overview.heading.day"](),
-      group: m["overview.heading.group"](),
-      api_key: m["overview.heading.api_key"](),
-    }[groupBy] ?? m["overview.heading.other"]()
-  );
-}
-
-/** The same nouns in the case the sentences need; see AdminReports.tsx. */
-function labelFor(groupBy: string): string {
-  return (
-    {
-      model: m["overview.heading_lower.model"](),
-      day: m["overview.heading_lower.day"](),
-      group: m["overview.heading_lower.group"](),
-      api_key: m["overview.heading_lower.api_key"](),
-    }[groupBy] ?? m["overview.heading_lower.other"]()
-  );
 }

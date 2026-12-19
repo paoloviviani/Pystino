@@ -165,14 +165,18 @@
       }
     }
   ],
+  "reports.column.share": "[Śȟáŕé]",
+  "reports.filter.group_by": "[Ǧŕóúþ ƀý]",
+  "reports.breakdown.group": "[Ɓý ǧŕóúþ]",
+  "reports.heading.group": "[Ǧŕóúþ]",
+  "reports.heading_lower.group": "[ǧŕóúþ]",
+  "plots.split.api_key": "[Ɓý ÁÞÍ ķéý]",
+  "overview.usage_link": "[Śþéńď, ťóķéńś áńď ťȟé ƀŕéáķďóŵń áŕé óń Ýóúŕ úśáǧé.]",
   "reports.title": "[Ýóúŕ úśáǧé]",
   "reports.subtitle": "[Ŵȟáť ýóú śþéńť, áńď ŵȟáť ťȟé ƒíǧúŕéś ŕéśť óń.]",
   "reports.filter.period": "[Þéŕíóď]",
-  "reports.filter.breakdown": "[Ɓŕéáķďóŵń]",
   "reports.breakdown.model": "[Ɓý ḿóďéľ]",
   "reports.breakdown.api_key": "[Ɓý ÁÞÍ ķéý]",
-  "reports.breakdown.day": "[Ɓý ďáý]",
-  "reports.breakdown.total": "[Ťóťáľ óńľý]",
   "reports.column.requests": "[Ŕéǫúéśťś]",
   "reports.column.tokens": "[Ťóķéńś]",
   "reports.column.images": "[Íḿáǧéś]",
@@ -243,13 +247,9 @@
   "reports.caption_period_fallback": "[ťȟé þéŕíóď]",
   "reports.heading.model": "[Ḿóďéľ]",
   "reports.heading.api_key": "[ÁÞÍ ķéý]",
-  "reports.heading.day": "[Ďáý]",
-  "reports.heading.total": "[Áľľ]",
   "reports.heading.other": "[Ĺáƀéľ]",
   "reports.heading_lower.model": "[ḿóďéľ]",
   "reports.heading_lower.api_key": "[ÁÞÍ ķéý]",
-  "reports.heading_lower.day": "[ďáý]",
-  "reports.heading_lower.total": "[áľľ]",
   "reports.heading_lower.other": "[ľáƀéľ]",
   "rule_summary.empty": "[Ďóéś ńóťȟíńǧ ýéť. Éǚéŕý ķíńď óƒ ďáťá íś ľéƒť áś ŵŕíťťéń.]",
   "rule_summary.and": "[ áńď ]",
@@ -1437,70 +1437,14 @@
   "admin_settings.unknown_error": "[Úńķńóŵń éŕŕóŕ.]",
   "overview.title": "[Óǚéŕǚíéŵ]",
   "overview.subtitle": "[Ŵȟéŕé ýóú śťáńď ťȟíś þéŕíóď, áńď ťȟé ķéýś ýóú śþéńď ŵíťȟ.]",
-  "overview.filter.period": "[Þéŕíóď]",
   "overview.build": "[Ćóńśóľé ƀúíľď {sha}]",
   "about_server.title": "[Áƀóúť ťȟíś śéŕǚéŕ]",
   "admin_settings.about_body": "[Ḿáíľ áńď śíǧń-íń þŕóǚíďéŕ śéťťíńǧś áŕé ŕéáď ƒŕóḿ ťȟé śéŕǚéŕ'ś {#code}.éńǚ{/code} ƒíľé. Ćȟáńǧé ťȟéḿ ŵíťȟ {#code}./ćóńƒíǧúŕé{/code}, ťȟéń ŕéśťáŕť.]",
   "admin_search.how_title": "[Ȟóŵ íť ŵóŕķś]",
   "admin_search.how_body": "[Á śéáŕćȟ ƀáćķéńď áńśŵéŕś {#code}ÞÓŚŤ /ǚ1/śéáŕćȟ/\\{backend\\}{/code}: ťȟé śéŕǚéŕ ćóúńťś ťȟé ŕéǫúéśť, áťťáćȟéś ťȟé ƀáćķéńď'ś óŵń ćŕéďéńťíáľ, ƒóŕŵáŕďś ťȟé ćáľľéŕ'ś ƀóďý ťó ťȟé ǚéńďóŕ úńćȟáńǧéď áńď ŕéťúŕńś ťȟé ǚéńďóŕ'ś áńśŵéŕ úńćȟáńǧéď. Ɓáćķéńďś áŕé áƀśéńť ƒŕóḿ {#code}/ǚ1/ḿóďéľś{/code} úńľéśś á ćľíéńť áśķś ƒóŕ ťȟéḿ ƀý ńáḿé, śó ńó ćľíéńť ḿíśťáķéś óńé ƒóŕ á ćȟáť ḿóďéľ.]",
-  "overview.loading": "[Ĺóáďíńǧ ýóúŕ úśáǧé]",
-  "overview.load_error.title": "[Ćóúľď ńóť ľóáď ýóúŕ úśáǧé]",
-  "overview.stat.spend": "[Śþéńď · {period}]",
-  "overview.stat.period_detail": "[{timezone} ćáľéńďáŕ þéŕíóď]",
-  "overview.stat.requests": "[Ŕéǫúéśťś]",
-  "overview.stat.tokens_detail": [
-    {
-      "declarations": [
-        "input tokens"
-      ],
-      "match": {
-        "*": "[{tokens: number} ťóķéńś]"
-      }
-    }
-  ],
   "overview.stat.groups": "[Ǧŕóúþś]",
   "overview.stat.billing_to": "[Ɓíľľíńǧ ťó {group}]",
   "overview.stat.no_billing_group": "[Ńó ďéƒáúľť ƀíľľíńǧ ǧŕóúþ]",
-  "overview.breakdown_card": "[Ɓŕéáķďóŵń]",
-  "overview.filter.breakdown": "[Ɓŕéáķďóŵń]",
-  "overview.breakdown.model": "[Ɓý ḿóďéľ]",
-  "overview.breakdown.day": "[Ɓý ďáý]",
-  "overview.breakdown.group": "[Ɓý ǧŕóúþ]",
-  "overview.breakdown.api_key": "[Ɓý ÁÞÍ ķéý]",
-  "overview.column.requests": "[Ŕéǫúéśťś]",
-  "overview.column.tokens": "[Ťóķéńś]",
-  "overview.column.cost": "[Śþéńď]",
-  "overview.row_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural",
-        "local n = count: number"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "[{n} ŕóŵ]",
-        "countPlural=other": "[{n} ŕóŵś]"
-      }
-    }
-  ],
-  "overview.summary_detail": "[{period} · {breakdown}]",
-  "overview.export_csv": "[Éẋþóŕť ĆŚǙ]",
-  "overview.empty": "[Ńó úśáǧé íń ťȟíś þéŕíóď.]",
-  "overview.caption": "[Ýóúŕ śþéńď ƒóŕ {period}, {breakdown}.]",
-  "overview.caption_period_fallback": "[ťȟé þéŕíóď]",
-  "overview.heading.model": "[Ḿóďéľ]",
-  "overview.heading.day": "[Ďáý]",
-  "overview.heading.group": "[Ǧŕóúþ]",
-  "overview.heading.api_key": "[ÁÞÍ ķéý]",
-  "overview.heading.other": "[Íťéḿ]",
-  "overview.heading_lower.model": "[ḿóďéľ]",
-  "overview.heading_lower.day": "[ďáý]",
-  "overview.heading_lower.group": "[ǧŕóúþ]",
-  "overview.heading_lower.api_key": "[ÁÞÍ ķéý]",
-  "overview.heading_lower.other": "[íťéḿ]",
   "overview.keys_card": "[ÁÞÍ ķéýś]",
   "overview.keys_description": "[Ťȟé śéćŕéť íś śȟóŵń óńćé, áť ćŕéáťíóń.]",
   "overview.keys.denied_title": "[Ýóúŕ áććóúńť ḿáý ńóť úśé ÁÞÍ ķéýś óń ťȟíś ďéþľóýḿéńť]",

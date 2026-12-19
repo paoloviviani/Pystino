@@ -34,23 +34,25 @@ import { formatNumber } from "../lib/format";
 import { m } from "../paraglide/messages.js";
 
 /**
- * No "by user" and no "by group".
+ * No "by user": every row would be the reader, and a breakdown whose every
+ * answer is your own name is a control that looks broken. No "by day" or
+ * "total" either: the chart is the by-day view and the tiles are the total.
  *
- * The admin report has both. Here every row would be the reader, and a
- * breakdown whose every answer is your own name is a control that looks broken.
+ * One control drives the chart and the table, so the two cannot disagree.
  */
 const BREAKDOWNS = [
   { value: "model", label: m["reports.breakdown.model"] },
   { value: "provider", label: m["reports.breakdown.provider"] },
+  { value: "group", label: m["reports.breakdown.group"] },
   { value: "api_key", label: m["reports.breakdown.api_key"] },
-  { value: "day", label: m["reports.breakdown.day"] },
-  { value: "total", label: m["reports.breakdown.total"] },
-];
+] as const;
+
+type Breakdown = (typeof BREAKDOWNS)[number]["value"];
 
 export function Reports() {
   const periods = recentPeriods();
   const [period, setPeriod] = useState(periods[0]?.value ?? "");
-  const [groupBy, setGroupBy] = useState("model");
+  const [groupBy, setGroupBy] = useState<Breakdown>("model");
 
   const report = useMyReport(period, groupBy);
   // Usage on the user's own providers (bring your own key) is a separate
@@ -60,8 +62,18 @@ export function Reports() {
   const canOwnKeys = me.data?.capabilities?.byok === true;
   const ownKeys = useMyReport(period, "model", "", true, canOwnKeys);
   const currency = report.data?.currency ?? "EUR";
+  // Image, audio and search columns appear only when the period has such
+  // usage: a column of dashes is noise on most accounts.
+  const rows = report.data?.rows ?? [];
+  const uses = {
+    images: rows.some((row) => row.images > 0),
+    audio: rows.some((row) => Number(row.audio_seconds) > 0),
+    searches: rows.some((row) => row.searches > 0),
+    own_searches: rows.some((row) => row.own_searches > 0),
+  };
+  const totalCost = Number(report.data?.totals.cost ?? 0);
 
-  const columns: Column<UsageReportRow>[] = [
+  const allColumns: Column<UsageReportRow>[] = [
     { key: "label", header: headingFor(groupBy), render: (row) => row.label },
     {
       key: "requests",
@@ -140,6 +152,19 @@ export function Reports() {
         ),
     },
     {
+      key: "share",
+      header: m["reports.column.share"](),
+      numeric: true,
+      hideBelow: "md",
+      render: (row) => {
+        // Of the spend in the period. A dash when nothing was spent, rather
+        // than a share of zero.
+        if (!(totalCost > 0)) return <span className={MUTED}>—</span>;
+        const percent = Math.round((Number(row.cost) / totalCost) * 100);
+        return <span>{percent < 1 ? "<1%" : `${percent}%`}</span>;
+      },
+    },
+    {
       key: "cost",
       header: m["reports.column.cost"](),
       numeric: true,
@@ -154,6 +179,10 @@ export function Reports() {
         ),
     },
   ];
+
+  const columns = allColumns.filter(
+    (column) => !(column.key in uses) || uses[column.key as keyof typeof uses],
+  );
 
   return (
     <div className={PAGE}>
@@ -175,9 +204,9 @@ export function Reports() {
             ))}
           </Select>
           <Select
-            label={m["reports.filter.breakdown"]()}
+            label={m["reports.filter.group_by"]()}
             value={groupBy}
-            onChange={(event) => setGroupBy(event.target.value)}
+            onChange={(event) => setGroupBy(event.target.value as Breakdown)}
           >
             {BREAKDOWNS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -220,18 +249,15 @@ export function Reports() {
                 tone={measuredPercent(report.data.totals) < 100 ? "warn" : "ok"}
               />
             </div>
-
-            {/* The caveats collapse to one line; the component keeps the
-                API's wording verbatim and remembers the choice per page. */}
-            <Disclosures notes={report.data.disclosures} storageKey="llmp.console.disclosures.reports" />
           </>
         )}
       </Card>
 
-      {/* Pinned to the caller server-side (/api/me), like the tables. No
-          "user" breakdown: it could only ever be one series. */}
+      {/* Pinned to the caller server-side (/api/me), like the table, and
+          following the breakdown control above so the two cannot disagree. */}
       <UsagePlots
-        splits={["model", "provider", "group"]}
+        splits={["model", "provider", "group", "api_key"]}
+        followSplit={groupBy}
         useChartReport={(splitBy) => useMyReport(period, "day", splitBy)}
       />
 
@@ -276,6 +302,16 @@ export function Reports() {
                 breakdown: headingLowerFor(groupBy),
               })}
             />
+            {report.data && (
+              <div className="p-5">
+                {/* The caveats collapse to one line; the component keeps the
+                    API's wording verbatim and remembers the choice per page. */}
+                <Disclosures
+                  notes={report.data.disclosures}
+                  storageKey="llmp.console.disclosures.reports"
+                />
+              </div>
+            )}
           </>
         )}
       </Card>
@@ -343,9 +379,8 @@ function headingFor(groupBy: string): string {
     {
       model: m["reports.heading.model"](),
       provider: m["reports.heading.provider"](),
+      group: m["reports.heading.group"](),
       api_key: m["reports.heading.api_key"](),
-      day: m["reports.heading.day"](),
-      total: m["reports.heading.total"](),
     }[groupBy] ?? m["reports.heading.other"]()
   );
 }
@@ -356,9 +391,8 @@ function headingLowerFor(groupBy: string): string {
     {
       model: m["reports.heading_lower.model"](),
       provider: m["reports.heading_lower.provider"](),
+      group: m["reports.heading_lower.group"](),
       api_key: m["reports.heading_lower.api_key"](),
-      day: m["reports.heading_lower.day"](),
-      total: m["reports.heading_lower.total"](),
     }[groupBy] ?? m["reports.heading_lower.other"]()
   );
 }
