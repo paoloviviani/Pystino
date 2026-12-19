@@ -200,9 +200,10 @@ The built-in entries record only what each provider states on its own pages
 (documentation, privacy policy, DPA, trust centre), with the URL and the day it
 was read under `sources`. Where a provider does not say, the value is left
 empty or marked `not-published` / `not_published`; nothing is inferred. Routers
-(Cortecs, OpenRouter, Eden AI) say `various` for both location and retention, because
-the answer is the routed upstream's, and keep the router's own policy in the
-notes. Facts change: re-read the sources before relying on one for compliance,
+(Cortecs, OpenRouter, Eden AI, Melious) name no region, because the location is the
+routed upstream's and varies with each setting; Cortecs, OpenRouter and Eden AI also
+say `various` for retention, for the same reason, and keep the router's own policy
+in the notes. Facts change: re-read the sources before relying on one for compliance,
 and correct a value with an override file until a release carries the fix.
 
 ## When a built-in endpoint changes
@@ -411,8 +412,8 @@ plugin carries what is particular to it.
   *provider reported* bills from it (`cost_source` `provider_reported`); a
   response without it (a stream cut mid-way, decision models, the Responses and
   Messages surfaces) is billed from the configured prices and says so.
-- **Region.** `eu`: Melious says every request is processed inside the EU, with
-  no fallback outside it, and that it does not log prompt or response content or
+- **Router.** Melious is a router: it picks which provider serves a request, so
+  the entry names no region. It says it does not log prompt or response content or
   train on traffic. `scripts/check_melious_live.py` re-checks each kind, and the
   translation, against a real key.
 
@@ -460,11 +461,10 @@ transcription, rerank and images, the `/v3/upload` route, a failed OCR job; and
   response carries a top-level `cost` (USD; observed 2026-12-03), but it is not read:
   it is Eden AI's own figure and not in the `usage` block the gateway reads. Eden AI's checkout fee is billed by Eden AI and is not modelled by
   the gateway.
-- **Region.** `various`: a router. Its own infrastructure is in the EU (AWS Paris)
-  and the company is French, but the upstream decides where a request runs. Choose
-  the **EU endpoint** (`https://api.eu.edenai.run/v3`, offered in the endpoint
-  list) to restrict to providers Eden AI has cleared for EU residency; there is no
-  fallback to the global host. Which upstream served a request is not recorded.
+- **Router.** Eden AI is a router, so the entry names no region. The
+  **EU endpoint** (`https://api.eu.edenai.run/v3`, offered in the endpoint list)
+  restricts it to providers Eden AI has cleared for EU residency, with no fallback
+  to the global host. Which upstream served a request is not recorded.
 - **Retention.** Eden AI stores no content by default; each upstream's policy applies,
   and zero data retention is an opt-in (organization setting or
   `routing.zero_data_retention`) that the gateway does not set.

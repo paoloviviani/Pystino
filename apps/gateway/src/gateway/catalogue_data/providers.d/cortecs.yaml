@@ -6,12 +6,6 @@ providers:
     name: Cortecs
     plugin: cortecs
     base_url: https://api.cortecs.ai/v1
-    region: various
-    region_note: >-
-      A router: location depends on the upstream that serves the request. By
-      default Cortecs says requests remain within Europe; the Sovereign Cloud
-      setting (eu_native) restricts routing to EU-based providers. Without it,
-      endpoints of non-EU companies (Microsoft, Google, AWS) may be used.
     retention:
       status: various
       zero_data_retention_available: true

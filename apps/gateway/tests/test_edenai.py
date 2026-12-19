@@ -162,8 +162,8 @@ class TestEntry:
         assert entry.plugin == "edenai"
         assert entry.effective_base_url == "https://api.edenai.run/v3"
         assert resolve("edenai").default_base_url == entry.base_url
-        # A router: where it is processed is the upstream's, not a place.
-        assert entry.region == "various"
+        # A router: where it is processed is the upstream's, so no region.
+        assert entry.region is None
         assert entry.retention.status == "various"
         assert entry.retention.zero_data_retention_available is True
         assert entry.sources and all(s.retrieved for s in entry.sources)
@@ -173,9 +173,9 @@ class TestEntry:
         # Eden AI lists some upstreams as able to train on data: it cannot say "no".
         assert retention.trains_on_customer_data is None
 
-    def test_it_is_a_provider_on_the_openai_protocol_that_reports_its_cost(self) -> None:
+    def test_it_is_a_router_on_the_openai_protocol_that_reports_its_cost(self) -> None:
         plugin = resolve("edenai")
-        assert plugin.kind is ProviderKind.PROVIDER
+        assert plugin.kind is ProviderKind.ROUTER
         assert plugin.protocol == "openai"  # type: ignore[attr-defined]
         assert plugin.reports_authoritative_cost is True
 

@@ -9,17 +9,6 @@ providers:
       model name lets Eden AI pick the provider; provider/model pins one.
     plugin: edenai
     base_url: https://api.edenai.run/v3
-    region: various
-    region_note: >-
-      A router: where a request is processed depends on the upstream provider
-      that serves it, and Eden AI publishes no single location for that. Eden
-      AI's own infrastructure is hosted in the EU (AWS Paris), and the company
-      is Eden AI SAS, Villeurbanne, France. The EU host https://api.eu.edenai.run/v3
-      (same key and API, choose it as the provider's endpoint) routes only to
-      providers cleared for EU data residency, rejects anything else with
-      HTTP 451 and never falls back to the global host. Without it, any
-      provider, including non-EU ones, may serve. An organization can also
-      restrict regions in its Eden AI compliance settings.
     retention:
       status: various
       zero_data_retention_available: true

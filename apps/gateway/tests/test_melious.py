@@ -92,13 +92,13 @@ class TestEntry:
         entry = load_catalogue(override_dir=None).entries["melious"]
         assert entry.plugin == "melious"
         assert entry.effective_base_url == "https://api.melious.ai/v1"
-        assert entry.region == "eu"
+        assert entry.region is None  # a router: the region is the upstream's
         assert entry.retention.trains_on_customer_data is False
         assert resolve("melious").default_base_url == entry.base_url
 
-    def test_it_is_a_provider_on_the_openai_protocol_with_authoritative_cost(self) -> None:
+    def test_it_is_a_router_on_the_openai_protocol_with_authoritative_cost(self) -> None:
         plugin = resolve("melious")
-        assert plugin.kind is ProviderKind.PROVIDER
+        assert plugin.kind is ProviderKind.ROUTER
         assert plugin.protocol == "openai"  # type: ignore[attr-defined]
         assert plugin.reports_authoritative_cost is True
 

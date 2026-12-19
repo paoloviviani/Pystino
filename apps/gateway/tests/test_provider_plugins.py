@@ -61,6 +61,10 @@ class TestRegistry:
     def test_cortecs_is_a_router(self) -> None:
         assert resolve("cortecs").kind is ProviderKind.ROUTER
 
+    def test_every_router_plugin_says_so(self) -> None:
+        for name in ("cortecs", "openrouter", "edenai", "melious"):
+            assert resolve(name).kind is ProviderKind.ROUTER, name
+
     def test_an_unknown_name_is_refused_and_lists_what_exists(self) -> None:
         """Never silently downgraded to generic.
 
@@ -354,7 +358,7 @@ class TestNewBuiltins:
     def test_known_endpoints_are_pre_filled(self, name: str, base_url: str) -> None:
         plugin = resolve(name)
         assert plugin.default_base_url == base_url
-        assert plugin.kind == ProviderKind.PROVIDER
+        assert plugin.kind == (ProviderKind.ROUTER if name == "melious" else ProviderKind.PROVIDER)
         # Most report tokens, not charges: pass-through billing stays
         # unselectable, which the console reads from billing_modes. Melious
         # reports the cost it settled (`billing_cost.credits`, EUR).

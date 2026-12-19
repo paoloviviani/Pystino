@@ -71,7 +71,12 @@ from typing import TYPE_CHECKING, Any
 
 import anyio
 
-from gateway.plugins.base import DIALECT_SYSTEMONE, DecisionSupport, ReportedCost
+from gateway.plugins.base import (
+    DIALECT_SYSTEMONE,
+    DecisionSupport,
+    ProviderKind,
+    ReportedCost,
+)
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.upstream import UpstreamError, UpstreamResponse
 
@@ -377,6 +382,7 @@ class EdenAIPlugin(GenericOpenAIPlugin):
         "configured prices, which discovery reads from its public model lists (USD), or "
         "from the cost it reports (USD) when the provider is set to pass it through."
     )
+    kind = ProviderKind.ROUTER
     default_base_url: str | None = "https://api.edenai.run/v3"
     #: Its charge is a bare number beside ``usage`` (``cost``, USD), in the body
     #: and on the last stream chunk; the recorder collects it for
