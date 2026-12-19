@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Settings is four tabs, and Web search starts with its backends (console).** Settings: *Sign-in*, *Capabilities*, *Email*, *About this server*; the tab is in the address (`?tab=`). The capability defaults and the Groups screen now link to each other, the Groups screen folds its identity-provider paragraph under *How groups from your identity provider arrive*, and the Email card says it is set by the server's environment. Web search shows only the backend list and *Add backend* until a backend exists; prices, who may search and the per-group backend appear after the first one.
+
 - **Usage shows the totals first and has one breakdown control (console).** The spend, request and measured figures come before the filters, and the chart follows the breakdown chosen for the table, so the two cannot disagree. For a breakdown the chart cannot show (by day, by API key, total) it keeps its own selector.
 
 - **Alias and quota-rule forms read in order (console).** The alias form shows *Kind* only once a target is chosen, and keeps session stickiness under *More options*. The quota-rule form asks who it is for, then what is limited and how much, then how long, and keeps the provider and model filter under *Only for one provider or model*. The fields are the same.

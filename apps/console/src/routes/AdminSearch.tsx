@@ -151,26 +151,6 @@ export function AdminSearch() {
     <div className={PAGE}>
       <PageHeader title={m["admin_search.title"]()} />
 
-      <Notice tone="info">
-        {m["admin_search.intro"]()}
-        <div className="mt-2">
-          <AboutServer title={m["admin_search.how_title"]()}>
-            <p>
-              <Message
-                message={m["admin_search.how_body"]}
-                markup={{ code: (children) => <code>{children}</code> }}
-              />
-            </p>
-            <p>
-              <Message
-                message={m["admin_search.policy_how"]}
-                markup={{ code: (children) => <code>{children}</code> }}
-              />
-            </p>
-          </AboutServer>
-        </div>
-      </Notice>
-
       {/* -- backends ------------------------------------------------ */}
       <Card title={m["admin_search.backends_card"]()} flush>
         {providers.isPending ? (
@@ -208,6 +188,30 @@ export function AdminSearch() {
         )}
       </Card>
 
+      <Notice tone="info">
+        {m["admin_search.intro"]()}
+        <div className="mt-2">
+          <AboutServer title={m["admin_search.how_title"]()}>
+            <p>
+              <Message
+                message={m["admin_search.how_body"]}
+                markup={{ code: (children) => <code>{children}</code> }}
+              />
+            </p>
+            <p>
+              <Message
+                message={m["admin_search.policy_how"]}
+                markup={{ code: (children) => <code>{children}</code> }}
+              />
+            </p>
+          </AboutServer>
+        </div>
+      </Notice>
+
+      {/* Nothing to price, grant or set as a policy until a backend exists, so
+          the page ends at the list and its Add button until then. */}
+      {backends.length > 0 ? (
+        <>
       {/* -- what a request costs --------------------------------------- */}
       <SearchPricesCard backends={backends} />
 
@@ -346,6 +350,8 @@ export function AdminSearch() {
           />
         )}
       </Card>
+        </>
+      ) : null}
 
       <BackendDialog
         open={creating || editing !== null}
