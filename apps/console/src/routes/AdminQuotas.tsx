@@ -643,40 +643,6 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
 
       <div className={FORM_ROW}>
         <Select
-          label={m["admin_quotas.create.provider"]()}
-          value={providerId}
-          disabled={!filterable}
-          onChange={(e) => {
-            setProviderId(e.target.value);
-            // A model of another provider would be refused; start again.
-            setModelId("");
-          }}
-        >
-          <option value="">{m["admin_quotas.create.provider_any"]()}</option>
-          {providerOptions.map((provider) => (
-            <option key={provider.id} value={provider.id}>
-              {provider.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          label={m["admin_quotas.create.model"]()}
-          value={modelId}
-          disabled={!filterable || providerId === ""}
-          onChange={(e) => setModelId(e.target.value)}
-        >
-          <option value="">{m["admin_quotas.create.model_any"]()}</option>
-          {modelOptions.map((model) => (
-            <option key={model.id} value={model.id}>
-              {model.name}
-            </option>
-          ))}
-        </Select>
-      </div>
-      <div className={MUTED}>{m["admin_quotas.create.filter_help"]()}</div>
-
-      <div className={FORM_ROW}>
-        <Select
           label={m["admin_quotas.create.metric"]()}
           value={metric}
           onChange={(e) => {
@@ -694,7 +660,26 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
             {m["admin_quotas.create.metric.own_search"]()}
           </option>
         </Select>
+      </div>
+      <Input
+        label={
+          metric === "cost"
+            ? m["admin_quotas.create.limit_eur"]()
+            : m["admin_quotas.create.limit_unit"]({ unit: unitFor(metric) })
+        }
+        type="number"
+        min="0"
+        step="0.01"
+        value={limitValue}
+        onChange={(e) => setLimitValue(e.target.value)}
+        hint={
+          kind === "period"
+            ? m["admin_quotas.create.limit_hint.period"]()
+            : m["admin_quotas.create.limit_hint.rolling"]()
+        }
+      />
 
+      <div className={FORM_ROW}>
         <Select
           label={m["admin_quotas.create.window"]()}
           value={kind}
@@ -729,23 +714,48 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
         )}
       </div>
 
-      <Input
-        label={
-          metric === "cost"
-            ? m["admin_quotas.create.limit_eur"]()
-            : m["admin_quotas.create.limit_unit"]({ unit: unitFor(metric) })
-        }
-        type="number"
-        min="0"
-        step="0.01"
-        value={limitValue}
-        onChange={(e) => setLimitValue(e.target.value)}
-        hint={
-          kind === "period"
-            ? m["admin_quotas.create.limit_hint.period"]()
-            : m["admin_quotas.create.limit_hint.rolling"]()
-        }
-      />
+      {/* Rarely used, so it sits last: opened when a filter is already set. */}
+      <details open={providerId !== "" || modelId !== ""}>
+        <summary className="cursor-pointer text-body font-medium">
+          {m["admin_quotas.create.only_for"]()}
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+      <div className={FORM_ROW}>
+        <Select
+          label={m["admin_quotas.create.provider"]()}
+          value={providerId}
+          disabled={!filterable}
+          onChange={(e) => {
+            setProviderId(e.target.value);
+            // A model of another provider would be refused; start again.
+            setModelId("");
+          }}
+        >
+          <option value="">{m["admin_quotas.create.provider_any"]()}</option>
+          {providerOptions.map((provider) => (
+            <option key={provider.id} value={provider.id}>
+              {provider.name}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label={m["admin_quotas.create.model"]()}
+          value={modelId}
+          disabled={!filterable || providerId === ""}
+          onChange={(e) => setModelId(e.target.value)}
+        >
+          <option value="">{m["admin_quotas.create.model_any"]()}</option>
+          {modelOptions.map((model) => (
+            <option key={model.id} value={model.id}>
+              {model.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className={MUTED}>{m["admin_quotas.create.filter_help"]()}</div>
+
+        </div>
+      </details>
 
       {/* Said here rather than left to be discovered from an invoice. Our
           search backends charge per request at rates that differ by more than

@@ -304,6 +304,19 @@ describe("the Routing tab", () => {
     expect(captured.bodies.filter((b) => b.method === "PATCH")).toHaveLength(0);
   });
 
+  it("shows the kind only once a target is chosen, and folds stickiness under More options", async () => {
+    const { user } = await open([alias()]);
+
+    await user.click(screen.getByRole("button", { name: /Add alias/ }));
+    const dialog = await screen.findByRole("dialog");
+
+    expect(within(dialog).queryByLabelText("Kind")).toBeNull();
+    await user.selectOptions(within(dialog).getByLabelText("Target 1"), "m1");
+    expect(within(dialog).getByLabelText("Kind")).toBeInTheDocument();
+    const more = within(dialog).getByText("More options").closest("details");
+    expect(more).not.toHaveAttribute("open");
+  });
+
   it("shows the kind read-only, taken from the target", async () => {
     const { user } = await open([alias()]);
 
