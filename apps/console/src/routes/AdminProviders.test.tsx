@@ -228,7 +228,32 @@ function routes(
     }
 
     let payload: unknown = [];
-    if (url.endsWith("/test") && method === "POST") {
+    if (url.endsWith("/price-refresh")) {
+      payload =
+        method === "GET"
+          ? {
+              applied: 0,
+              items: [
+                {
+                  model_id: "m1",
+                  name: "deep-chat",
+                  upstream_model: "vendor/deep",
+                  status: "changed",
+                  current: { input_per_mtok: "1", output_per_mtok: "2", currency: "EUR" },
+                  new: { input_per_mtok: "1.5", output_per_mtok: "2", currency: "EUR" },
+                },
+                {
+                  model_id: "m2",
+                  name: "same-chat",
+                  upstream_model: "vendor/same",
+                  status: "unchanged",
+                  current: { input_per_mtok: "3", output_per_mtok: "3", currency: "EUR" },
+                  new: { input_per_mtok: "3", output_per_mtok: "3", currency: "EUR" },
+                },
+              ],
+            }
+          : { applied: 1, items: [] };
+    } else if (url.endsWith("/test") && method === "POST") {
       payload = test ?? {
         ok: true,
         status_code: 200,
@@ -333,6 +358,32 @@ describe("AdminProviders", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it("previews a price refresh and applies only the changed models", async () => {
+    const user = userEvent.setup();
+    const fetchMock = routes([provider()]);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScreen(<AdminProviders />);
+    await screen.findByText("acme");
+
+    await chooseRowAction(user, "Refresh prices");
+
+    // Only the model whose published price differs is listed.
+    await screen.findByText("deep-chat");
+    expect(screen.queryByText("same-chat")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Refresh 1 price" }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          String(url).endsWith("/price-refresh") && init?.method === "POST",
+      );
+      expect(call).toBeDefined();
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+        model_ids: ["m1"],
+      });
+    });
   });
 
   it("shows how many models a provider serves", async () => {

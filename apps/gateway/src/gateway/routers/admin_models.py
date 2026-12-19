@@ -127,6 +127,10 @@ from gateway.schemas import (
     ModelProbeResponse,
     ModelUpdateRequest,
     PriceCreateRequest,
+    PriceRefreshItem,
+    PriceRefreshRates,
+    PriceRefreshRequest,
+    PriceRefreshResponse,
     PriceResponse,
     SearchPriceCreateRequest,
     SearchPriceResponse,
@@ -2120,6 +2124,196 @@ async def create_price(
     result = _price_response(price)
     assert result is not None
     return result
+
+
+# -- refreshing prices from the provider ------------------------------------
+
+_RATE_FIELDS = (
+    "input_per_mtok",
+    "output_per_mtok",
+    "cache_read_per_mtok",
+    "cache_write_per_mtok",
+    "per_image",
+    "per_extra_megapixel",
+    "per_page",
+    "per_minute",
+)
+
+
+def _rates(price: Any) -> PriceRefreshRates:
+    return PriceRefreshRates(
+        **{field: getattr(price, field) for field in _RATE_FIELDS}, currency=price.currency
+    )
+
+
+def _same_rates(a: Any, b: Any) -> bool:
+    """Equal rates, comparing amounts as numbers (``2`` and ``2.00`` are one price)."""
+    return a.currency == b.currency and all(
+        getattr(a, field) == getattr(b, field) for field in _RATE_FIELDS
+    )
+
+
+async def _price_refresh_plan(
+    session: AsyncSession,
+    *,
+    provider_id: uuid.UUID,
+    scope: CatalogueScope,
+    settings: Settings,
+    secrets: SecretBox,
+    control_http: Any,
+    byok_http: Any,
+    providers: Any,
+) -> list[tuple[ModelDef, ModelPrice | None, Any, str]]:
+    """Compare each served model's price in force with what the provider publishes now.
+
+    Reads only what the provider itself publishes: no community file, no
+    catalogue hint, so a refreshed price is always the provider's own figure.
+    Aliases and search tiers are not part of it.
+    """
+    provider, catalogue_url, api_key = await _catalogue_source(
+        session, secrets, provider_id, None, scope
+    )
+    http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
+    by_upstream, unpriced_ids, _filled, *_ = await _catalogue_with_prices(
+        http,
+        provider,
+        catalogue_url,
+        api_key,
+        fill_missing=False,
+        currency=settings.billing_currency.upper(),
+    )
+    models = (
+        (
+            await session.execute(
+                select(ModelDef)
+                .where(
+                    ModelDef.provider_id == provider.id,
+                    ModelDef.is_alias.is_(False),
+                    ModelDef.kind != ModelKind.SEARCH,
+                )
+                .options(selectinload(ModelDef.prices))
+                .order_by(ModelDef.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    plan: list[tuple[ModelDef, ModelPrice | None, Any, str]] = []
+    for model in models:
+        current = select_price(list(model.prices))
+        published = by_upstream.get(model.upstream_model or "")
+        if published is None:
+            plan.append((model, current, None, "not_listed"))
+        elif current is None:
+            plan.append((model, None, published, "changed"))
+        elif _same_rates(current, published):
+            plan.append((model, current, published, "unchanged"))
+        else:
+            plan.append((model, current, published, "changed"))
+    # Models the provider lists but leaves unpriced come back as not in
+    # `by_upstream`; tell them apart from ones it dropped.
+    unpriced = set(unpriced_ids)
+    return [
+        (m, c, p, "unpriced" if st == "not_listed" and m.upstream_model in unpriced else st)
+        for m, c, p, st in plan
+    ]
+
+
+def _refresh_items(
+    plan: list[tuple[ModelDef, ModelPrice | None, Any, str]],
+) -> list[PriceRefreshItem]:
+    return [
+        PriceRefreshItem(
+            model_id=model.id,
+            name=model.name,
+            upstream_model=model.upstream_model or "",
+            status=status_,
+            current=_rates(current) if current is not None else None,
+            new=_rates(published) if published is not None else None,
+        )
+        for model, current, published, status_ in plan
+    ]
+
+
+@router.get("/providers/{provider_id}/price-refresh", response_model=PriceRefreshResponse)
+async def preview_price_refresh(
+    provider_id: uuid.UUID,
+    scope: CatalogueScopeDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    secrets: SecretsDep,
+    control_http: ControlHttpDep,
+    byok_http: ByokHttpDep,
+    providers: ProvidersDep,
+) -> PriceRefreshResponse:
+    """What refreshing this provider's prices would change. Writes nothing."""
+    plan = await _price_refresh_plan(
+        session,
+        provider_id=provider_id,
+        scope=scope,
+        settings=settings,
+        secrets=secrets,
+        control_http=control_http,
+        byok_http=byok_http,
+        providers=providers,
+    )
+    return PriceRefreshResponse(items=_refresh_items(plan))
+
+
+@router.post("/providers/{provider_id}/price-refresh", response_model=PriceRefreshResponse)
+async def apply_price_refresh(
+    provider_id: uuid.UUID,
+    payload: PriceRefreshRequest,
+    scope: CatalogueScopeDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    secrets: SecretsDep,
+    control_http: ControlHttpDep,
+    byok_http: ByokHttpDep,
+    providers: ProvidersDep,
+) -> PriceRefreshResponse:
+    """Append the provider's current price for the chosen models, effective now.
+
+    Prices are append-only and dated, so what was already recorded keeps the
+    rate it was charged at. A model whose rate is unchanged, that the provider
+    no longer lists, or that it lists without a price is left alone. Without
+    ``model_ids`` every changed model is refreshed.
+    """
+    plan = await _price_refresh_plan(
+        session,
+        provider_id=provider_id,
+        scope=scope,
+        settings=settings,
+        secrets=secrets,
+        control_http=control_http,
+        byok_http=byok_http,
+        providers=providers,
+    )
+    wanted = set(payload.model_ids) if payload.model_ids is not None else None
+    applied = 0
+    for model, _current, published, status_ in plan:
+        if status_ != "changed" or (wanted is not None and model.id not in wanted):
+            continue
+        new_price = ModelPrice(
+            id=uuid.uuid4(),
+            model_id=model.id,
+            **{field: getattr(published, field) for field in _RATE_FIELDS},
+            currency=published.currency,
+            effective_from=utcnow(),
+            source=PriceSource.CATALOGUE,
+        )
+        session.add(new_price)
+        scope.audit(
+            session, "price.create", "price", new_price.id, model.name, after=price_view(new_price)
+        )
+        applied += 1
+    await session.commit()
+    items = _refresh_items(plan)
+    for item in items:
+        if item.status == "changed" and (wanted is None or item.model_id in wanted):
+            item.status = "unchanged"
+            item.current = item.new
+    return PriceRefreshResponse(items=items, applied=applied)
 
 
 # -- search prices ----------------------------------------------------------

@@ -1540,6 +1540,48 @@ class PriceResponse(ResponseModel):
     source: str
 
 
+class PriceRefreshRates(ResponseModel):
+    """The rates a price row carries, for the refresh preview (no id, no date)."""
+
+    input_per_mtok: Money
+    output_per_mtok: Money
+    cache_read_per_mtok: Money | None = None
+    cache_write_per_mtok: Money | None = None
+    per_image: Money | None = None
+    per_extra_megapixel: Money | None = None
+    per_page: Money | None = None
+    per_minute: Money | None = None
+    currency: str
+
+
+class PriceRefreshItem(ResponseModel):
+    """One model in a price refresh.
+
+    ``changed``: the provider publishes a different rate than the one in force.
+    ``unchanged``: the same. ``not_listed``: the provider no longer lists the
+    model (nothing is touched). ``unpriced``: it lists the model with no price.
+    """
+
+    model_id: uuid.UUID
+    name: str
+    upstream_model: str
+    status: Literal["changed", "unchanged", "not_listed", "unpriced"]
+    current: PriceRefreshRates | None = None
+    new: PriceRefreshRates | None = None
+
+
+class PriceRefreshResponse(ResponseModel):
+    items: list[PriceRefreshItem]
+    #: How many new price rows were written; always 0 for a preview.
+    applied: int = 0
+
+
+class PriceRefreshRequest(BaseModel):
+    """Which models to refresh: those named, or every changed one when omitted."""
+
+    model_ids: list[uuid.UUID] | None = None
+
+
 class PriceCreateRequest(BaseModel):
     """A new price. Prices are append-only, so this never edits an existing row."""
 

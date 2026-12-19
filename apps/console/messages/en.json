@@ -4004,5 +4004,53 @@
   "selfquota.badge_admin": "Set by an administrator",
   "overview.quotas.add": "Add a quota",
   "overview.quotas.own_badge": "Yours",
-  "overview.key_action.limits": "Quotas"
+  "overview.key_action.limits": "Quotas",
+  "price_refresh.title": "Refresh prices from {provider}",
+  "price_refresh.title_model": "Refresh the price of {model}",
+  "price_refresh.intro": "Reads what the provider publishes now. Confirming adds a new price from this moment; requests already recorded keep the rate they were charged at.",
+  "price_refresh.caption": "Prices that differ from what the provider publishes",
+  "price_refresh.column.model": "Model",
+  "price_refresh.column.current": "Now",
+  "price_refresh.column.new": "Provider publishes",
+  "price_refresh.nothing": "Every price already matches what the provider publishes.",
+  "price_refresh.not_listed": "The provider no longer lists this model, so its price is left as it is.",
+  "price_refresh.unpriced": "The provider lists this model without a price, so its price is left as it is.",
+  "price_refresh.left_alone": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} other model is left as it is: the price is the same, or the provider no longer lists it or publishes no price.",
+        "countPlural=other": "{n} other models are left as they are: the price is the same, or the provider no longer lists them or publishes no price."
+      }
+    }
+  ],
+  "price_refresh.apply": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Refresh {n} price",
+        "countPlural=other": "Refresh {n} prices"
+      }
+    }
+  ],
+  "price_refresh.close": "Close",
+  "price_refresh.load_error": "Could not read the provider's prices",
+  "price_refresh.toast.done": "Prices refreshed",
+  "price_refresh.toast.failed": "Could not refresh the prices",
+  "price_refresh.action": "Refresh prices",
+  "model_detail.action.refresh_price": "Refresh price from provider"
 }

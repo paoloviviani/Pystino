@@ -10248,6 +10248,204 @@
         "title": "PriceCreateRequest",
         "type": "object"
       },
+      "PriceRefreshItem": {
+        "description": "One model in a price refresh.\n\n``changed``: the provider publishes a different rate than the one in force.\n``unchanged``: the same. ``not_listed``: the provider no longer lists the\nmodel (nothing is touched). ``unpriced``: it lists the model with no price.",
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceRefreshRates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceRefreshRates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "changed",
+              "unchanged",
+              "not_listed",
+              "unpriced"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "upstream_model": {
+            "title": "Upstream Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "name",
+          "upstream_model",
+          "status",
+          "current",
+          "new"
+        ],
+        "title": "PriceRefreshItem",
+        "type": "object"
+      },
+      "PriceRefreshRates": {
+        "description": "The rates a price row carries, for the refresh preview (no id, no date).",
+        "properties": {
+          "cache_read_per_mtok": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read Per Mtok"
+          },
+          "cache_write_per_mtok": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Per Mtok"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "input_per_mtok": {
+            "title": "Input Per Mtok",
+            "type": "string"
+          },
+          "output_per_mtok": {
+            "title": "Output Per Mtok",
+            "type": "string"
+          },
+          "per_extra_megapixel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Extra Megapixel"
+          },
+          "per_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Image"
+          },
+          "per_minute": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Minute"
+          },
+          "per_page": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Page"
+          }
+        },
+        "required": [
+          "input_per_mtok",
+          "output_per_mtok",
+          "cache_read_per_mtok",
+          "cache_write_per_mtok",
+          "per_image",
+          "per_extra_megapixel",
+          "per_page",
+          "per_minute",
+          "currency"
+        ],
+        "title": "PriceRefreshRates",
+        "type": "object"
+      },
+      "PriceRefreshRequest": {
+        "description": "Which models to refresh: those named, or every changed one when omitted.",
+        "properties": {
+          "model_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Ids"
+          }
+        },
+        "title": "PriceRefreshRequest",
+        "type": "object"
+      },
+      "PriceRefreshResponse": {
+        "properties": {
+          "applied": {
+            "default": 0,
+            "title": "Applied",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PriceRefreshItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "applied"
+        ],
+        "title": "PriceRefreshResponse",
+        "type": "object"
+      },
       "PriceResponse": {
         "properties": {
           "cache_read_per_mtok": {
@@ -20077,6 +20275,102 @@
           }
         },
         "summary": "Mark Provider Healthy",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/admin/providers/{provider_id}/price-refresh": {
+      "get": {
+        "description": "What refreshing this provider's prices would change. Writes nothing.",
+        "operationId": "preview_price_refresh_api_admin_providers__provider_id__price_refresh_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceRefreshResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Price Refresh",
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "description": "Append the provider's current price for the chosen models, effective now.\n\nPrices are append-only and dated, so what was already recorded keeps the\nrate it was charged at. A model whose rate is unchanged, that the provider\nno longer lists, or that it lists without a price is left alone. Without\n``model_ids`` every changed model is refreshed.",
+        "operationId": "apply_price_refresh_api_admin_providers__provider_id__price_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceRefreshResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Price Refresh",
         "tags": [
           "administration"
         ]
