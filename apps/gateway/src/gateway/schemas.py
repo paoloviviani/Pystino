@@ -928,6 +928,8 @@ class LimitRuleResponse(ResponseModel):
     applies_to: str = "aggregate"
     #: A user rule that replaces the global each-user ceiling for that person.
     overrides_each_user: bool = False
+    #: Set by the user on themselves or on one of their keys (ADR 0148).
+    self_imposed: bool = False
     #: Optional filter: the rule counts only requests served by this provider
     #: and/or this model (the model that *served*, so an alias's target). Null
     #: for a rule on all usage. The names are for display.
@@ -1025,6 +1027,8 @@ class MyLimitResponse(ResponseModel):
     #: True on a rule that stands in for the global each-user ceiling for this
     #: caller (the ceiling shown here is then their real one).
     overrides_each_user: bool = False
+    #: Set by the user on themselves (ADR 0148): the rules this user may change.
+    self_imposed: bool = False
     #: Set when the rule limits one provider or model only; it then counts, and
     #: refuses, only requests that provider or model serves.
     provider_name: str | None = None
@@ -2524,6 +2528,33 @@ class LimitRuleCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def _exactly_one_window(self) -> LimitRuleCreateRequest:
+        if (self.window_seconds is None) == (self.period is None):
+            raise ValueError(
+                "give either window_seconds (a rolling window) or period (a calendar "
+                "budget), not both and not neither"
+            )
+        return self
+
+
+class MyLimitCreateRequest(BaseModel):
+    """A quota a user sets on themselves or on one of their own keys (ADR 0148).
+
+    The same options as an administrator's rule, minus the scope: the caller, or
+    the key named by ``api_key_id``. Per-member, per-user and override rules are
+    not offered, and nothing here can loosen an administrator's ceiling.
+    """
+
+    name: str = Field(default="", max_length=255)
+    api_key_id: uuid.UUID | None = None
+    provider_id: uuid.UUID | None = None
+    model_id: uuid.UUID | None = None
+    metric: Literal["requests", "tokens", "cost", "own_search_requests"]
+    window_seconds: int | None = Field(default=None, ge=1, le=366 * 86_400)
+    period: Literal["day", "week", "month", "quarter", "year"] | None = None
+    limit_value: Money = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _exactly_one_window(self) -> MyLimitCreateRequest:
         if (self.window_seconds is None) == (self.period is None):
             raise ValueError(
                 "give either window_seconds (a rolling window) or period (a calendar "

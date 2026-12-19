@@ -608,6 +608,26 @@ and model names come in the rule query; the match is made in memory, and a
 counter read is one batched read as before). Only the database fallback and
 seeding add a `model_id IN (...)` condition, served by `ix_usage_model_created` and `ix_usage_provider_created`, which migration 0090 builds `CONCURRENTLY` on PostgreSQL (no write lock while they build). Migration 0089 adds the columns and backfills `usage_records.provider_id` with one UPDATE; its ADD FOREIGN KEY and that UPDATE block inserts into the ledger until it commits, so run it in a quiet moment on a large ledger.
 
+### Quotas users set on themselves
+
+A user can limit themselves, and any one of their own API keys, from the
+self-service API (`POST /api/me/limits`; the console's Quotas page). The options
+are the administrators': metric, rolling window or calendar period, and an
+optional provider or model. The scope is the caller, or the key named by
+`api_key_id` (a key the caller owns); a rule cannot be made per member, per
+user, a global rule or an override.
+
+Such a rule is an ordinary rule marked `self_imposed`. Rules add up and every
+matching rule must pass, so a self-imposed quota can only **tighten**: one set
+above an administrator's ceiling never binds. A user can change, switch off or
+delete only their own self-imposed rules (`PATCH` and `DELETE
+/api/me/limits/{id}`; anything else answers 404), and cannot change a rule's
+window, filter or scope afterwards: delete it and add the one wanted. At most 20
+per user. `GET /api/me/limits` lists them with the rules that constrain the user,
+and `GET /api/me/keys/{id}/limits` lists a key's. Administrators see them in the
+rule listing (`self_imposed`) and can delete or switch them off. Deleting a key
+permanently, or a user, deletes their self-imposed rules.
+
 ### Rebuilds replace; they never add
 
 Every path that fills a counter from the ledger (the start-up rebuild, seeding
