@@ -1724,6 +1724,32 @@ export interface paths {
         patch: operations["update_provider_api_admin_providers__provider_id__patch"];
         trace?: never;
     };
+    "/api/admin/providers/{provider_id}/mark-healthy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Provider Healthy
+         * @description Clear a provider's "out of credit" mark by hand.
+         *
+         *     The mark clears itself with the next successful request, but aliases only
+         *     let one request through every few minutes, and a refusal the provider gave
+         *     for one route (a model that needs its own subscription, say) can mark a
+         *     provider whose account has credit. This puts it back in rotation at once.
+         *     If it really is empty, the next refusal marks it again.
+         */
+        post: operations["mark_provider_healthy_api_admin_providers__provider_id__mark_healthy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/providers/{provider_id}/test": {
         parameters: {
             query?: never;
@@ -12704,6 +12730,37 @@ export interface operations {
                 "application/json": components["schemas"]["ProviderUpdateRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_provider_healthy_api_admin_providers__provider_id__mark_healthy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

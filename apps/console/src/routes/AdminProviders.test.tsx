@@ -310,7 +310,28 @@ describe("AdminProviders", () => {
     const badge = await screen.findByText("Out of credit");
     expect(screen.getAllByText("Out of credit")).toHaveLength(1);
     expect(badge.closest("[title]")?.getAttribute("title")).toMatch(
-      /refused requests for lack of credit since/,
+      /refused requests for a billing reason since/,
+    );
+  });
+
+  it("marks a provider healthy by hand, and only offers it while marked", async () => {
+    const user = userEvent.setup();
+    const fetchMock = routes([
+      provider({ out_of_credit_at: "2026-12-14T09:30:00Z" }),
+    ]);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScreen(<AdminProviders />);
+    await screen.findByText("Out of credit");
+
+    await chooseRowAction(user, "Mark healthy");
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url).endsWith("/mark-healthy") && init?.method === "POST",
+        ),
+      ).toBe(true),
     );
   });
 
