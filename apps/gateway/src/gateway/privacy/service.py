@@ -76,14 +76,6 @@ from gateway.privacy.schemas import (
 from gateway.privacy.state import PrivacyState
 from gateway.redaction.http import EngineUnavailableError
 
-LEVEL_LABELS = {
-    "default": "Default reader",
-    "extract_with": "Read with…",
-    "block": "Block",
-    "pass": "Pass",
-}
-
-
 # -- rows --------------------------------------------------------------------------
 
 

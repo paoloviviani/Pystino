@@ -1014,12 +1014,3 @@ def report_to_csv(report: UsageReport) -> str:
                     ]
                 )
     return buffer.getvalue()
-
-
-async def known_model_names(session: AsyncSession) -> list[str]:
-    """Deployment catalogue names, for validating a ``model`` filter."""
-    return list(
-        (await session.execute(select(ModelDef.name).where(ModelDef.owner_id.is_(None))))
-        .scalars()
-        .all()
-    )

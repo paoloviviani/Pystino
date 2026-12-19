@@ -148,10 +148,6 @@ def get_oidc_policy(request: Request) -> OIDCPolicy:
 OidcPolicyDep = Annotated[OIDCPolicy, Depends(get_oidc_policy)]
 
 
-def get_session_factory(request: Request) -> object:
-    return request.app.state.session_factory
-
-
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """A session for the lifetime of one request.
 

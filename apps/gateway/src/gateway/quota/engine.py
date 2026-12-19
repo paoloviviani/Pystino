@@ -107,16 +107,6 @@ class QuotaSubject:
     group_id: uuid.UUID | None
     api_key_id: uuid.UUID | None = None
 
-    def scope_refs(self) -> list[ScopeRef]:
-        refs = [ScopeRef(LimitScope.GLOBAL)]
-        if self.group_id is not None:
-            refs.append(ScopeRef(LimitScope.GROUP, self.group_id))
-        if self.user_id is not None:
-            refs.append(ScopeRef(LimitScope.USER, self.user_id))
-        if self.api_key_id is not None:
-            refs.append(ScopeRef(LimitScope.API_KEY, self.api_key_id))
-        return refs
-
 
 @dataclass(frozen=True, slots=True)
 class QuotaTarget:
