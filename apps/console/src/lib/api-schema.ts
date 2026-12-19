@@ -1750,6 +1750,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/providers/{provider_id}/price-refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Price Refresh
+         * @description What refreshing this provider's prices would change. Writes nothing.
+         */
+        get: operations["preview_price_refresh_api_admin_providers__provider_id__price_refresh_get"];
+        put?: never;
+        /**
+         * Apply Price Refresh
+         * @description Append the provider's current price for the chosen models, effective now.
+         *
+         *     Prices are append-only and dated, so what was already recorded keeps the
+         *     rate it was charged at. A model whose rate is unchanged, that the provider
+         *     no longer lists, or that it lists without a price is left alone. Without
+         *     ``model_ids`` every changed model is refreshed.
+         */
+        post: operations["apply_price_refresh_api_admin_providers__provider_id__price_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/providers/{provider_id}/test": {
         parameters: {
             query?: never;
@@ -7899,6 +7928,74 @@ export interface components {
             /** Per Search */
             per_search?: number | string | null;
         };
+        /**
+         * PriceRefreshItem
+         * @description One model in a price refresh.
+         *
+         *     ``changed``: the provider publishes a different rate than the one in force.
+         *     ``unchanged``: the same. ``not_listed``: the provider no longer lists the
+         *     model (nothing is touched). ``unpriced``: it lists the model with no price.
+         */
+        PriceRefreshItem: {
+            current: components["schemas"]["PriceRefreshRates"] | null;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Name */
+            name: string;
+            new: components["schemas"]["PriceRefreshRates"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "changed" | "unchanged" | "not_listed" | "unpriced";
+            /** Upstream Model */
+            upstream_model: string;
+        };
+        /**
+         * PriceRefreshRates
+         * @description The rates a price row carries, for the refresh preview (no id, no date).
+         */
+        PriceRefreshRates: {
+            /** Cache Read Per Mtok */
+            cache_read_per_mtok: string | null;
+            /** Cache Write Per Mtok */
+            cache_write_per_mtok: string | null;
+            /** Currency */
+            currency: string;
+            /** Input Per Mtok */
+            input_per_mtok: string;
+            /** Output Per Mtok */
+            output_per_mtok: string;
+            /** Per Extra Megapixel */
+            per_extra_megapixel: string | null;
+            /** Per Image */
+            per_image: string | null;
+            /** Per Minute */
+            per_minute: string | null;
+            /** Per Page */
+            per_page: string | null;
+        };
+        /**
+         * PriceRefreshRequest
+         * @description Which models to refresh: those named, or every changed one when omitted.
+         */
+        PriceRefreshRequest: {
+            /** Model Ids */
+            model_ids?: string[] | null;
+        };
+        /** PriceRefreshResponse */
+        PriceRefreshResponse: {
+            /**
+             * Applied
+             * @default 0
+             */
+            applied: number;
+            /** Items */
+            items: components["schemas"]["PriceRefreshItem"][];
+        };
         /** PriceResponse */
         PriceResponse: {
             /** Cache Read Per Mtok */
@@ -12769,6 +12866,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_price_refresh_api_admin_providers__provider_id__price_refresh_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceRefreshResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_price_refresh_api_admin_providers__provider_id__price_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceRefreshResponse"];
                 };
             };
             /** @description Validation Error */

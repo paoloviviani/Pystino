@@ -25,6 +25,7 @@ import {
 import { ApiName } from "../components/ApiName";
 import { ModelAccess } from "../components/ModelAccess";
 import { PageHeader } from "../components/PageHeader";
+import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import { formatDateTime, formatNumber } from "../lib/format";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -108,6 +109,8 @@ function ModelPage({ model }: { model: AdminModel }) {
   const navigate = useNavigate();
   const toast = useOptionalToast();
   const [confirming, setConfirming] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const adminScope = useScopeName() === "admin";
   // Always an array: the gateway sends `[]` on the listing as well as the
   // detail, so this cannot be undefined on a deployment whose gateway is behind
   // and a `.length` here would crash the page rather than hide a section.
@@ -158,6 +161,11 @@ function ModelPage({ model }: { model: AdminModel }) {
                 ? m["model_detail.action.deactivate"]()
                 : m["model_detail.action.activate"]()}
             </Button>
+            {adminScope && model.kind !== "search" && (
+              <Button onClick={() => setRefreshing(true)}>
+                {m["model_detail.action.refresh_price"]()}
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => setConfirming(true)}>
               {m["model_detail.action.delete"]()}
             </Button>
@@ -174,6 +182,15 @@ function ModelPage({ model }: { model: AdminModel }) {
         </Notice>
       ) : null}
 
+      {refreshing && (
+        <PriceRefreshDialog
+          providerId={model.provider_id}
+          providerName={model.provider_name}
+          modelId={model.id}
+          modelName={model.name}
+          onClose={() => setRefreshing(false)}
+        />
+      )}
       <Dialog
         open={confirming}
         title={m["model_detail.delete.title"]({ name: model.name })}

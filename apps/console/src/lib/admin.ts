@@ -8,6 +8,7 @@ import { ApiError, request } from "./api";
 import { type Scope, useScopeName } from "./scope";
 import { MAX_LIMIT, type Page, type PageQuery, pageParams } from "./paging";
 import type {
+  PriceRefresh,
   ByokModel,
   ByokProvider,
   AdminAlias,
@@ -395,6 +396,47 @@ export function useTestProvider() {
       request<ProviderTestResult>(`${base}/providers/${id}/test`, {
         method: "POST",
       }),
+  });
+}
+
+/**
+ * What refreshing a provider's prices from what it publishes now would change.
+ * Fetched on demand (the dialog opens it) and never cached: it asks the provider.
+ */
+export function usePriceRefreshPreview(providerId: string | null) {
+  const { base } = useScope();
+  return useQuery({
+    queryKey: ["price-refresh", base, providerId] as const,
+    queryFn: () =>
+      request<PriceRefresh>(`${base}/providers/${providerId}/price-refresh`),
+    enabled: providerId !== null,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+  });
+}
+
+/** Append the provider's current price for the named models (all changed ones if none). */
+export function useApplyPriceRefresh() {
+  const { base, keys } = useScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      providerId,
+      modelIds,
+    }: {
+      providerId: string;
+      modelIds?: string[];
+    }) =>
+      request<PriceRefresh>(`${base}/providers/${providerId}/price-refresh`, {
+        method: "POST",
+        body: modelIds ? { model_ids: modelIds } : {},
+      }),
+    onSuccess: () => {
+      // Prefixed by `models`, so an open model page's price list refreshes too.
+      client.invalidateQueries({ queryKey: keys.models });
+      client.invalidateQueries({ queryKey: ["price-refresh"] });
+    },
   });
 }
 

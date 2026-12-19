@@ -79,6 +79,9 @@ export type ModelKind =
 
 export type Price = Schemas["PriceResponse"];
 
+export type PriceRefresh = Schemas["PriceRefreshResponse"];
+export type PriceRefreshItem = Schemas["PriceRefreshItem"];
+
 /** Another user's private provider, as an administrator sees it: never a key. */
 export type ByokProvider = Schemas["ByokProviderResponse"];
 

@@ -3948,5 +3948,53 @@
   "selfquota.badge_admin": "[Śéť ƀý áń áďḿíńíśťŕáťóŕ]",
   "overview.quotas.add": "[Áďď á ǫúóťá]",
   "overview.quotas.own_badge": "[Ýóúŕś]",
-  "overview.key_action.limits": "[Ǫúóťáś]"
+  "overview.key_action.limits": "[Ǫúóťáś]",
+  "price_refresh.title": "[Ŕéƒŕéśȟ þŕíćéś ƒŕóḿ {provider}]",
+  "price_refresh.title_model": "[Ŕéƒŕéśȟ ťȟé þŕíćé óƒ {model}]",
+  "price_refresh.intro": "[Ŕéáďś ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś ńóŵ. Ćóńƒíŕḿíńǧ áďďś á ńéŵ þŕíćé ƒŕóḿ ťȟíś ḿóḿéńť; ŕéǫúéśťś áľŕéáďý ŕéćóŕďéď ķééþ ťȟé ŕáťé ťȟéý ŵéŕé ćȟáŕǧéď áť.]",
+  "price_refresh.caption": "[Þŕíćéś ťȟáť ďíƒƒéŕ ƒŕóḿ ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś]",
+  "price_refresh.column.model": "[Ḿóďéľ]",
+  "price_refresh.column.current": "[Ńóŵ]",
+  "price_refresh.column.new": "[Þŕóǚíďéŕ þúƀľíśȟéś]",
+  "price_refresh.nothing": "[Éǚéŕý þŕíćé áľŕéáďý ḿáťćȟéś ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś.]",
+  "price_refresh.not_listed": "[Ťȟé þŕóǚíďéŕ ńó ľóńǧéŕ ľíśťś ťȟíś ḿóďéľ, śó íťś þŕíćé íś ľéƒť áś íť íś.]",
+  "price_refresh.unpriced": "[Ťȟé þŕóǚíďéŕ ľíśťś ťȟíś ḿóďéľ ŵíťȟóúť á þŕíćé, śó íťś þŕíćé íś ľéƒť áś íť íś.]",
+  "price_refresh.left_alone": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} óťȟéŕ ḿóďéľ íś ľéƒť áś íť íś: ťȟé þŕíćé íś ťȟé śáḿé, óŕ ťȟé þŕóǚíďéŕ ńó ľóńǧéŕ ľíśťś íť óŕ þúƀľíśȟéś ńó þŕíćé.]",
+        "countPlural=other": "[{n} óťȟéŕ ḿóďéľś áŕé ľéƒť áś ťȟéý áŕé: ťȟé þŕíćé íś ťȟé śáḿé, óŕ ťȟé þŕóǚíďéŕ ńó ľóńǧéŕ ľíśťś ťȟéḿ óŕ þúƀľíśȟéś ńó þŕíćé.]"
+      }
+    }
+  ],
+  "price_refresh.apply": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[Ŕéƒŕéśȟ {n} þŕíćé]",
+        "countPlural=other": "[Ŕéƒŕéśȟ {n} þŕíćéś]"
+      }
+    }
+  ],
+  "price_refresh.close": "[Ćľóśé]",
+  "price_refresh.load_error": "[Ćóúľď ńóť ŕéáď ťȟé þŕóǚíďéŕ'ś þŕíćéś]",
+  "price_refresh.toast.done": "[Þŕíćéś ŕéƒŕéśȟéď]",
+  "price_refresh.toast.failed": "[Ćóúľď ńóť ŕéƒŕéśȟ ťȟé þŕíćéś]",
+  "price_refresh.action": "[Ŕéƒŕéśȟ þŕíćéś]",
+  "model_detail.action.refresh_price": "[Ŕéƒŕéśȟ þŕíćé ƒŕóḿ þŕóǚíďéŕ]"
 }
