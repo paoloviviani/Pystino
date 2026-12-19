@@ -263,6 +263,10 @@ class RequestAccounting:
         #: (Melious's `billing_cost`). Kept apart because a stream can send it
         #: on a different frame, and handed to the plugin merged under that key.
         self._upstream_billing_cost: dict[str, Any] | None = None
+        #: A counterparty's charge as a bare number beside `usage` (Eden AI's
+        #: top-level `cost`), for a plugin that says it does that. It can arrive
+        #: on the last stream chunk or the whole body; the latest figure wins.
+        self._upstream_cost_beside_usage: Any = None
         # llama.cpp's own count of prompt tokens it did not re-evaluate, from the
         # `timings` object it sends beside `usage` (see `_with_timings`).
         self._timings_cache_n = 0
@@ -460,6 +464,11 @@ class RequestAccounting:
             # First wins, as for the model: a stream repeats the id on every chunk.
             if self._provider_request_id is None:
                 self._provider_request_id = _clean_id(frame.get("id"))
+
+            if getattr(self._plugin, "cost_beside_usage", False):
+                beside = frame.get("cost")
+                if isinstance(beside, int | float | str) and not isinstance(beside, bool):
+                    self._upstream_cost_beside_usage = beside
 
             if isinstance(billing_cost := frame.get("billing_cost"), dict):
                 self._upstream_billing_cost = dict(billing_cost)
@@ -899,6 +908,11 @@ class RequestAccounting:
             reported_source = {
                 **(reported_source or {}),
                 "billing_cost": self._upstream_billing_cost,
+            }
+        if self._upstream_cost_beside_usage is not None:
+            reported_source = {
+                **(reported_source or {}),
+                "cost_beside_usage": self._upstream_cost_beside_usage,
             }
         reported = self._plugin.read_reported_cost(reported_source)
 
