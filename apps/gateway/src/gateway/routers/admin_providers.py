@@ -47,6 +47,7 @@ from gateway.models import (
     ProviderKind,
     UserModelAccess,
 )
+from gateway import provider_credit
 from gateway.pagination import Page, PageDep, count_of
 from gateway.plugins import registry as plugin_registry
 from gateway.providers import ProviderConfigurationError
@@ -406,6 +407,44 @@ async def update_provider(
     # any traffic.
     await providers.forget(provider.id)
 
+    counts = await _model_counts(session)
+    return _provider_response(
+        provider,
+        counts.get(provider.id, 0),
+        await _unpriced_count(session, provider.id),
+        catalogue,
+    )
+
+
+@router.post("/providers/{provider_id}/mark-healthy", response_model=ProviderResponse)
+async def mark_provider_healthy(
+    provider_id: uuid.UUID,
+    scope: CatalogueScopeDep,
+    session: SessionDep,
+    catalogue: CatalogueDep,
+) -> ProviderResponse:
+    """Clear a provider's "out of credit" mark by hand.
+
+    The mark clears itself with the next successful request, but aliases only
+    let one request through every few minutes, and a refusal the provider gave
+    for one route (a model that needs its own subscription, say) can mark a
+    provider whose account has credit. This puts it back in rotation at once.
+    If it really is empty, the next refusal marks it again.
+    """
+    provider = await _load_provider(session, provider_id, scope)
+    if provider.out_of_credit_at is not None:
+        scope.audit(
+            session,
+            "provider.mark_healthy",
+            "provider",
+            provider.id,
+            provider.name,
+            before={"out_of_credit_at": provider.out_of_credit_at.isoformat()},
+            after={"out_of_credit_at": None},
+        )
+        # Commits, and the audit row with it.
+        await provider_credit.clear(session, provider.id)
+        await session.refresh(provider)
     counts = await _model_counts(session)
     return _provider_response(
         provider,

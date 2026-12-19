@@ -398,6 +398,25 @@ export function useTestProvider() {
   });
 }
 
+/**
+ * Clear a provider's "out of credit" mark by hand. The provider row, its models
+ * and the Overview's attention list all show the mark, so all three refresh.
+ */
+export function useMarkProviderHealthy() {
+  const { base, keys } = useScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      request<AdminProvider>(`${base}/providers/${id}/mark-healthy`, {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.providers });
+      client.invalidateQueries({ queryKey: keys.models });
+    },
+  });
+}
+
 // -- catalogue ---------------------------------------------------------------
 
 /** The server-side narrowing the Models screen asks for (all optional). */

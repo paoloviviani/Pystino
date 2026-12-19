@@ -210,6 +210,7 @@ While a provider is marked:
   available target". Direct calls to a model are never blocked.
 - **the console** shows an *Out of credit* badge on the provider and on its
   models, with the time it began (Providers, Models, and a model's page).
+- **an administrator can mark the provider healthy** (*Providers*, row menu) when the refusal was not about the whole account, for example one model that needs its own subscription at the provider. The mark clears at once; a later refusal marks it again.
 - **administrators are mailed once** per incident (a new incident starts after
   the mark has cleared), through the mail configuration used for every other
   message from the gateway. Without mail configured, the console badge is the

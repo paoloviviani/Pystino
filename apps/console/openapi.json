@@ -20038,6 +20038,50 @@
         ]
       }
     },
+    "/api/admin/providers/{provider_id}/mark-healthy": {
+      "post": {
+        "description": "Clear a provider's \"out of credit\" mark by hand.\n\nThe mark clears itself with the next successful request, but aliases only\nlet one request through every few minutes, and a refusal the provider gave\nfor one route (a model that needs its own subscription, say) can mark a\nprovider whose account has credit. This puts it back in rotation at once.\nIf it really is empty, the next refusal marks it again.",
+        "operationId": "mark_provider_healthy_api_admin_providers__provider_id__mark_healthy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Provider Healthy",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
     "/api/admin/providers/{provider_id}/test": {
       "post": {
         "description": "Ask the provider's own plugin to check the row, and report what it found.\n\nRun against the row **as stored**, credential included, so it exercises\nexactly what a real request would send. A wrong base URL or a stale key\nshould be found when it is entered, not by a user's request failing an hour\nlater.\n\nWhat \"check the row\" means is the plugin's to decide (``ProviderPlugin.probe``,\n``plugins/base.py``): ``GET /models`` for an OpenAI-compatible counterparty,\nbut not for one that never serves such a route — the local extractor and a\nsearch backend both answer that with a 404 that reads as \"the provider is\ndown\" for one working exactly as documented.\n\nNever raises for a provider-side failure: \"it did not work, and here is why\"\nis the useful answer, and an exception would make the console show a generic\nerror instead of the detail.",
