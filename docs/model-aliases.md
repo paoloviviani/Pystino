@@ -219,7 +219,7 @@ that keeps failing. There is nothing to configure.
 
 What counts as the target failing: a connection error, reset or timeout, an
 upstream `5xx`, and, for a streamed request, **no first byte within the built-in
-limit**. A `4xx`, a `429` and the credential and balance refusals listed above do
+limit of 300 seconds**. A `4xx`, a `429` and the credential and balance refusals listed above do
 not count: they are the request's, or ours, not a sign the target is unwell.
 
 | State | What happens |

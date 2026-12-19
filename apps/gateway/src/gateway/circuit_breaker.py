@@ -61,13 +61,20 @@ COOLDOWN_SECONDS = 30.0
 #: How long a streamed request may wait for its first byte before the target
 #: counts as hung and the next one is tried.
 #:
-#: PLACEHOLDER, NOT MEASURED. The value is meant to come from the measured
-#: time-to-first-token of the self-hosted Qwen4 (the production model), with
-#: headroom, and that measurement needs the live machine. Until it is taken
-#: this is a deliberately generous guess: too low fails over a model that is
-#: merely slow, which is the failure this limit must not cause.
-#: Replace it with the measured figure before a release.
-FIRST_BYTE_TIMEOUT_SECONDS = 120.0
+#: MEASURED 2026-12-19 on the self-hosted Qwen4 (RedHatAI NVFP4, vLLM, one GB10),
+#: streamed, cold prefix (no cache hit), time to the first byte:
+#:
+#: * ~2k tokens: 2-3 s; ~20k: 5-11 s; ~80k: 21 s; ~300k: 84-94 s (the context is 409,600);
+#: * under load, 8 x 20k at once: median 29 s, worst 46 s; 4 x 80k at once: median 54 s,
+#:   worst 75 s.
+#:
+#: The cost of prefill is more than linear, so a prompt at the context limit alone takes
+#: about 2 minutes, and one that arrives behind three large prompts about 3. 300 s is
+#: about twice that: a slow answer must never read as a hung one (failing over a model
+#: that is merely busy is the failure this limit must not cause), while a target that
+#: accepts the connection and never answers still costs a request five minutes at most,
+#: and only the first three.
+FIRST_BYTE_TIMEOUT_SECONDS = 300.0
 
 
 class BreakerState(enum.StrEnum):
