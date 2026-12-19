@@ -59,6 +59,7 @@ MODEL_FIELDS = (
     "max_output_tokens",
     "max_input_tokens",
     "default_reasoning_effort",
+    "route_error_mode",
     "reasoning_efforts",
     "input_modalities",
     "output_modalities",
@@ -76,6 +77,11 @@ ALIAS_FIELDS = (
     "route_sticky_ttl_seconds",
     "route_price_input_weight",
     "route_price_output_weight",
+    "route_error_mode",
+    "route_max_attempts",
+    "route_breaker_failures",
+    "route_breaker_cooldown_seconds",
+    "route_breaker_first_byte_seconds",
 )
 PRICE_FIELDS = (
     "input_per_mtok",

@@ -738,6 +738,14 @@ def reset_circuit_breaker() -> None:
 
     circuit_breaker.BREAKER.reset()
 
+    from gateway import route_policy
+
+    route_policy.DEFAULTS = route_policy.RouteDefaults()
+
+    from gateway import failover_notice
+
+    failover_notice.TALLY.reset()
+
 
 @pytest.fixture(autouse=True)
 def forget_extractor_engines() -> None:

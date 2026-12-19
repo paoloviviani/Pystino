@@ -41,7 +41,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.background import BackgroundTask
 
-from gateway import circuit_breaker, metrics, provider_credit
+from gateway import circuit_breaker, failover_notice, metrics, provider_credit, route_policy
 from gateway.access import accessible_model_by_name, alias_targets, alias_unavailable_reason
 from gateway.accounting import RequestAccounting, RequestContext, TokenCounts
 from gateway.accounting.cost import CostBreakdown, compute_cost, select_price
@@ -94,7 +94,6 @@ from gateway.redaction.http import RedactionUnavailableError, screened_texts
 from gateway.redaction.report import build_detail, build_summary
 from gateway.redaction.resolver import RedactionResolver
 from gateway.routing import (
-    MAX_ATTEMPTS,
     Candidate,
     SelectionContext,
     StickyHit,
@@ -169,6 +168,10 @@ class ResolvedModel:
     #: Whether this came through an alias with several targets, i.e. whether the
     #: ledger should number the attempt.
     routed: bool = False
+    #: The error-handling, attempt and breaker settings this attempt runs under
+    #: (`route_policy`): the alias's, over the target's, over the deployment's.
+    #: Only read when ``routed``; a direct call relays every error.
+    policy: route_policy.RoutePolicy = route_policy.DEFAULT
 
     @property
     def via_alias(self) -> bool:
@@ -232,9 +235,13 @@ class AttemptFailed(Exception):
         *,
         response: Response | None = None,
         error: Exception | None = None,
+        billing: bool = False,
     ) -> None:
         super().__init__(reason)
         self.reason = reason
+        #: The upstream said our account there has no credit; the credit
+        #: notifier announces that, so the hidden-error mail skips it.
+        self.billing = billing
         self.response = response
         self.error = error
 
@@ -420,8 +427,9 @@ async def resolve_plan(
             if pinned:
                 ordered = pinned + [c for c in ordered if c is not pinned[0]]
 
-    chosen = [c.target for c in ordered[:MAX_ATTEMPTS]]
     routed = len(rows) > 1
+    attempt_limit = route_policy.policy_for(model, ordered[0].target).max_attempts
+    chosen = [c.target for c in ordered[:attempt_limit]]
     return RoutePlan(
         attempts=tuple(
             ResolvedModel(
@@ -430,6 +438,7 @@ async def resolve_plan(
                 attempt=index + 1,
                 last=index == len(chosen) - 1,
                 routed=routed,
+                policy=route_policy.policy_for(model, target),
             )
             for index, target in enumerate(chosen)
         ),
@@ -510,13 +519,17 @@ def _counts_against_target(reason: str) -> bool:
 def _breaker_failure(resolved: ResolvedModel) -> None:
     if not resolved.routed or resolved.model.is_private:
         return
-    changed = circuit_breaker.BREAKER.failure(resolved.model.id)
+    changed = circuit_breaker.BREAKER.failure(
+        resolved.model.id,
+        threshold=resolved.policy.breaker_failures,
+        cooldown=resolved.policy.breaker_cooldown_seconds,
+    )
     if changed is not None:
         logger.warning(
             "target %r of alias %r is marked down for %.0fs after repeated failures",
             resolved.model.name,
             resolved.requested_name,
-            circuit_breaker.BREAKER.cooldown,
+            resolved.policy.breaker_cooldown_seconds,
         )
         metrics.route_breaker(resolved.model.name, changed.value)
 
@@ -603,6 +616,14 @@ async def serve_with_failover[ResponseT: Response](
                 failed.reason,
             )
             failure = failed
+            if resolved.routed and not resolved.model.is_private:
+                failover_notice.TALLY.record(
+                    resolved.model.id,
+                    resolved.model.name,
+                    resolved.requested_name,
+                    failed.reason,
+                    billing=failed.billing,
+                )
             if _counts_against_target(failed.reason):
                 _breaker_failure(resolved)
             metrics.route_failover(_alias_label(resolved), "failover")
@@ -767,6 +788,9 @@ class Metered:
     #: target's, not the request's, ends *this attempt* (row finalised, quota
     #: settled, as ever) and raises `AttemptFailed` instead of answering.
     may_fall_back: bool = False
+    #: The error mode of this attempt (`route_policy`): which upstream error
+    #: statuses move a non-last attempt on to the next target.
+    error_mode: str = route_policy.STANDARD
     #: For the warning a credential or balance failure logs.
     provider_name: str = ""
     #: Seconds a *streamed* request on a routed alias may wait for the first
@@ -893,7 +917,7 @@ class Metered:
         response = JSONResponse(
             status_code=status_code, content=content if content is not None else {}
         )
-        if self.may_fall_back and status_falls_back(status_code, content, message):
+        if self.may_fall_back and status_falls_back(status_code, content, message, self.error_mode):
             if status_code in (401, 402, 403):
                 logger.warning(
                     "provider %r answered %d (our credential, balance or quota, not the "
@@ -901,7 +925,13 @@ class Metered:
                     self.provider_name,
                     status_code,
                 )
-            raise AttemptFailed(f"upstream_{status_code}", response=response)
+            raise AttemptFailed(
+                f"upstream_{status_code}",
+                response=response,
+                billing=provider_credit.is_billing_refusal(
+                    status_code, content, message, plugin=self.accounting.plugin.name
+                ),
+            )
         return response
 
     async def completed(self, *, upstream_status: int | None = None) -> QuotaAmounts:
@@ -1317,7 +1347,8 @@ async def begin(
         quota=quota,
         may_fall_back=not resolved.last,
         provider_name=resolved.provider.name,
-        first_byte_limit=(circuit_breaker.FIRST_BYTE_TIMEOUT_SECONDS if resolved.routed else None),
+        first_byte_limit=(resolved.policy.breaker_first_byte_seconds if resolved.routed else None),
+        error_mode=resolved.policy.error_mode if resolved.routed else route_policy.STANDARD,
     )
 
 

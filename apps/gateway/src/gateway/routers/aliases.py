@@ -39,7 +39,7 @@ from sqlalchemy import Row, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from gateway import circuit_breaker
+from gateway import circuit_breaker, route_policy
 from gateway.access import AliasUnavailable, alias_unavailable_reason
 from gateway.admin_audit import alias_view, record_audit
 from gateway.deps import AdminUserDep, SessionDep
@@ -54,6 +54,7 @@ from gateway.models import (
     ModelKind,
     ModelRouteTarget,
     RouteSession,
+    RoutingSettings,
     User,
     UserModelAccess,
 )
@@ -65,6 +66,8 @@ from gateway.schemas import (
     AliasTargetInput,
     AliasTargetResponse,
     AliasUpdateRequest,
+    RoutingSettingsResponse,
+    RoutingSettingsUpdate,
 )
 
 logger = logging.getLogger(__name__)
@@ -189,6 +192,11 @@ def _response(
         route_sticky_ttl_seconds=alias.route_sticky_ttl_seconds,
         route_price_input_weight=alias.route_price_input_weight,
         route_price_output_weight=alias.route_price_output_weight,
+        route_error_mode=alias.route_error_mode,
+        route_max_attempts=alias.route_max_attempts,
+        route_breaker_failures=alias.route_breaker_failures,
+        route_breaker_cooldown_seconds=alias.route_breaker_cooldown_seconds,
+        route_breaker_first_byte_seconds=alias.route_breaker_first_byte_seconds,
         status="unavailable" if status_reason is not None else "available",
         unavailable_reason=status_reason,
         granted_to=sorted(grants.get(alias.id, [])),
@@ -430,6 +438,11 @@ async def create_alias(
         route_sticky_ttl_seconds=payload.route_sticky_ttl_seconds,
         route_price_input_weight=payload.route_price_input_weight,
         route_price_output_weight=payload.route_price_output_weight,
+        route_error_mode=payload.route_error_mode,
+        route_max_attempts=payload.route_max_attempts,
+        route_breaker_failures=payload.route_breaker_failures,
+        route_breaker_cooldown_seconds=payload.route_breaker_cooldown_seconds,
+        route_breaker_first_byte_seconds=payload.route_breaker_first_byte_seconds,
     )
     session.add(alias)
     try:
@@ -608,3 +621,70 @@ async def delete_alias(alias_id: uuid.UUID, admin: AdminUserDep, session: Sessio
     await session.execute(delete(UserModelAccess).where(UserModelAccess.model_id == alias.id))
     await session.execute(delete(ModelDef).where(ModelDef.id == alias.id))
     await session.commit()
+
+
+# -- deployment-wide defaults ---------------------------------------------------
+
+_SETTING_FIELDS = (
+    "error_mode",
+    "max_attempts",
+    "breaker_failures",
+    "breaker_cooldown_seconds",
+    "breaker_first_byte_seconds",
+)
+
+
+def _settings_response(row: RoutingSettings | None) -> RoutingSettingsResponse:
+    default = route_policy.DEFAULT
+    return RoutingSettingsResponse(
+        error_mode=row.error_mode if row else default.error_mode,
+        max_attempts=row.max_attempts if row else default.max_attempts,
+        breaker_failures=row.breaker_failures if row else default.breaker_failures,
+        breaker_cooldown_seconds=(
+            row.breaker_cooldown_seconds if row else int(default.breaker_cooldown_seconds)
+        ),
+        breaker_first_byte_seconds=(
+            row.breaker_first_byte_seconds if row else int(default.breaker_first_byte_seconds)
+        ),
+        updated_at=row.updated_at if row else None,
+    )
+
+
+@router.get("/routing/settings", response_model=RoutingSettingsResponse)
+async def get_routing_settings(admin: AdminUserDep, session: SessionDep) -> RoutingSettingsResponse:
+    """The defaults every routed alias inherits (see `route_policy`)."""
+    return _settings_response(await session.get(RoutingSettings, 1))
+
+
+@router.patch("/routing/settings", response_model=RoutingSettingsResponse)
+async def update_routing_settings(
+    payload: RoutingSettingsUpdate, admin: AdminUserDep, session: SessionDep
+) -> RoutingSettingsResponse:
+    """Change the deployment-wide defaults; only what is sent changes.
+
+    Takes effect on this worker at once and on the others within ten seconds. A
+    direct call and an alias with one target are unaffected: they relay every error.
+    """
+    row = await session.get(RoutingSettings, 1)
+    if row is None:
+        row = RoutingSettings(id=1)
+        session.add(row)
+        await session.flush()
+    before = {name: getattr(row, name) for name in _SETTING_FIELDS}
+    for name, value in payload.model_dump(exclude_unset=True).items():
+        if value is not None:
+            setattr(row, name, value)
+    after = {name: getattr(row, name) for name in _SETTING_FIELDS}
+    record_audit(
+        session,
+        admin,
+        "routing_settings.update",
+        "routing_settings",
+        "1",
+        "routing",
+        before=before,
+        after=after,
+    )
+    await session.commit()
+    route_policy.DEFAULTS.apply(row)
+    return _settings_response(row)

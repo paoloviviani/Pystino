@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import uuid
 from collections.abc import AsyncIterator
 from decimal import Decimal
 from pathlib import Path
@@ -647,7 +648,8 @@ class TestFailoverAccounting:
                 attempt=attempt,
                 last=attempt == 2,
                 requested_name="routed-raises",
-                model=SimpleNamespace(is_private=False, name=f"t{attempt}"),
+                routed=True,
+                model=SimpleNamespace(is_private=False, name=f"t{attempt}", id=uuid.uuid4()),
             )
 
         async def serve(resolved: Any) -> Any:

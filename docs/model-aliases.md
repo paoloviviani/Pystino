@@ -215,11 +215,12 @@ same form as for a direct call.
 
 Fallback alone makes every request pay for a dead target before reaching a live
 one. The gateway therefore remembers failures, per target, and skips a target
-that keeps failing. There is nothing to configure.
+that keeps failing. The numbers below are defaults you can change (see
+[Configuring failover](#configuring-failover-and-the-breaker)).
 
 What counts as the target failing: a connection error, reset or timeout, an
 upstream `5xx`, and, for a streamed request, **no first byte within the built-in
-limit of 300 seconds**. A `4xx`, a `429` and the credential and balance refusals listed above do
+limit of 300 seconds** by default. A `4xx`, a `429` and the credential and balance refusals listed above do
 not count: they are the request's, or ours, not a sign the target is unwell.
 
 | State | What happens |
@@ -243,6 +244,47 @@ screen marks a skipped target (*Failing, skipped* or *Failing, being tested*),
 the alias API returns `breaker_state` on each target (`closed`, `open` or
 `probing`; the answering worker's view), and `/metrics` has
 `pystino_route_target_down` and `pystino_route_breaker_transitions_total`.
+
+### Configuring failover and the breaker
+
+Everything above is the **default**. Three things can be changed, at three
+levels. **The deployment default** is on the Routing screen under *Failover
+defaults* (and `GET`/`PATCH /api/admin/routing/settings`); every gateway worker
+picks a change up within ten seconds. **An alias** overrides any of them (the
+*Failover and circuit breaker* section of its form; empty inherits). **A model**
+overrides the error mode only, for when it is a target of an alias that sets none
+(the model's own page).
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| Upstream errors (`error_mode`) | `standard` | `standard`, `passthrough`, `all` | See below. |
+| Targets tried per request (`max_attempts`) | 3 | 1 to 8 | The most targets one request is tried on. |
+| Failures before a target is skipped (`breaker_failures`) | 3 | 1 to 100 | Consecutive failures that open the breaker. |
+| Seconds a target is skipped (`breaker_cooldown_seconds`) | 30 | 1 to 86,400 | The cool-down before one request tests it. |
+| Seconds to wait for the first byte of a stream (`breaker_first_byte_seconds`) | 300 | 1 to 3,600 | After this a streamed request counts the target as hung and moves on. |
+
+The three error modes decide what an upstream **error answer** does:
+
+| Mode | Behaviour |
+|---|---|
+| `standard` | The table in *Fallback*: connection errors, timeouts, `5xx`, `408`, `429` and credit or credential refusals (`401`, `402`, a billing `403`) move to the next target, so an upstream whose credit has run out is invisible to users while another target can serve; other `4xx` are shown to users. |
+| `passthrough` | Every answer the upstream gives is shown to users, whatever its status. Only a failure with no answer (the connection fails, a timeout, an unreadable credential) still moves on. |
+| `all` | Every error status moves to the next target, including the `4xx` that `standard` shows. A request the upstream calls invalid is asked of up to `max_attempts` targets before the user hears about it. |
+
+The first one set wins: the alias, then the target model, then the deployment
+default. **A model called directly, and an alias with one target, always show
+users every error**, whatever any of this says. The breaker still counts a `5xx`
+in `passthrough`, because the target is unwell whoever sees the error. A change to
+a number takes effect on the next request; a target that is already down keeps the
+cool-down it was given.
+
+**Administrators are told.** When routing hides an error (a request fell back to
+another target), the gateway mails the administrators, at most once an hour per
+model, saying which model failed, behind which aliases, how often and with what.
+A provider out of credit is announced by its own mail (see *Providers*) and not
+repeated here. The tally is in memory per gateway process, so with several
+workers an administrator may get one mail per worker. With mail not configured it
+is logged and nothing is sent; there is no setting for it.
 
 ### What the ledger and the request log say
 
@@ -303,7 +345,8 @@ All of it reads and writes the session cookie like the rest of `/api`.
 | Method | Path | What |
 |---|---|---|
 | `GET` | `/api/admin/aliases` | every alias, with its targets, rule, stickiness window, visibility and status |
-| `POST` | `/api/admin/aliases` | create one: `name`, `display_name?`, `description?`, **either** `target_model_id` **or** `targets` (`[{model_id, weight?}]`, in order), `route_rule?`, `route_sticky_ttl_seconds?`, `is_active?`, `is_public?` |
+| `POST` | `/api/admin/aliases` | create one: `name`, `display_name?`, `description?`, **either** `target_model_id` **or** `targets` (`[{model_id, weight?}]`, in order), `route_rule?`, `route_sticky_ttl_seconds?`, `route_error_mode?`, `route_max_attempts?`, `route_breaker_failures?`, `route_breaker_cooldown_seconds?`, `route_breaker_first_byte_seconds?`, `is_active?`, `is_public?` |
+| `GET` / `PATCH` | `/api/admin/routing/settings` | the deployment defaults for error handling, attempts and the breaker; `PATCH` changes only what is sent |
 | `PATCH` | `/api/admin/aliases/{id}` | rename, edit the text, replace the route (`targets`, or `target_model_id` for exactly one model), change `route_rule` or `route_sticky_ttl_seconds`, or toggle active/public |
 | `DELETE` | `/api/admin/aliases/{id}` | remove it, with its grants and its route |
 

@@ -2079,6 +2079,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/routing/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Routing Settings
+         * @description The defaults every routed alias inherits (see `route_policy`).
+         */
+        get: operations["get_routing_settings_api_admin_routing_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Routing Settings
+         * @description Change the deployment-wide defaults; only what is sent changes.
+         *
+         *     Takes effect on this worker at once and on the others within ten seconds. A
+         *     direct call and an alias with one target are unaffected: they relay every error.
+         */
+        patch: operations["update_routing_settings_api_admin_routing_settings_patch"];
+        trace?: never;
+    };
     "/api/admin/search-prices": {
         parameters: {
             query?: never;
@@ -4165,6 +4192,16 @@ export interface components {
             is_public?: boolean;
             /** Name */
             name: string;
+            /** Route Breaker Cooldown Seconds */
+            route_breaker_cooldown_seconds?: number | null;
+            /** Route Breaker Failures */
+            route_breaker_failures?: number | null;
+            /** Route Breaker First Byte Seconds */
+            route_breaker_first_byte_seconds?: number | null;
+            /** Route Error Mode */
+            route_error_mode?: ("standard" | "passthrough" | "all") | null;
+            /** Route Max Attempts */
+            route_max_attempts?: number | null;
             /**
              * Route Price Input Weight
              * @default 1
@@ -4242,6 +4279,16 @@ export interface components {
             kind: string;
             /** Name */
             name: string;
+            /** Route Breaker Cooldown Seconds */
+            route_breaker_cooldown_seconds: number | null;
+            /** Route Breaker Failures */
+            route_breaker_failures: number | null;
+            /** Route Breaker First Byte Seconds */
+            route_breaker_first_byte_seconds: number | null;
+            /** Route Error Mode */
+            route_error_mode: string | null;
+            /** Route Max Attempts */
+            route_max_attempts: number | null;
             /**
              * Route Price Input Weight
              * @default 1
@@ -4352,6 +4399,16 @@ export interface components {
             is_public?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Route Breaker Cooldown Seconds */
+            route_breaker_cooldown_seconds?: number | null;
+            /** Route Breaker Failures */
+            route_breaker_failures?: number | null;
+            /** Route Breaker First Byte Seconds */
+            route_breaker_first_byte_seconds?: number | null;
+            /** Route Error Mode */
+            route_error_mode?: ("standard" | "passthrough" | "all") | null;
+            /** Route Max Attempts */
+            route_max_attempts?: number | null;
             /** Route Price Input Weight */
             route_price_input_weight?: number | null;
             /** Route Price Output Weight */
@@ -6493,6 +6550,8 @@ export interface components {
             provider_syncs_metadata: boolean;
             /** Reasoning Efforts */
             reasoning_efforts: string[] | null;
+            /** Route Error Mode */
+            route_error_mode: string | null;
             /** Supported Features */
             supported_features: string[];
             /** Upstream Model */
@@ -6780,6 +6839,8 @@ export interface components {
             provider_id?: string | null;
             /** Reasoning Efforts */
             reasoning_efforts?: ("off" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | null;
+            /** Route Error Mode */
+            route_error_mode?: ("standard" | "passthrough" | "all") | null;
             /** Supported Features */
             supported_features?: string[] | null;
             /** Upstream Model */
@@ -8880,6 +8941,47 @@ export interface components {
             pipeline: string | null;
             /** Pipeline Id */
             pipeline_id: string | null;
+        };
+        /**
+         * RoutingSettingsResponse
+         * @description The deployment-wide defaults for routed aliases.
+         *
+         *     An alias (or, for `error_mode`, a served model) overrides any of these. They
+         *     never apply to a direct call or an alias with one target, which relay every
+         *     error.
+         */
+        RoutingSettingsResponse: {
+            /** Breaker Cooldown Seconds */
+            breaker_cooldown_seconds: number;
+            /** Breaker Failures */
+            breaker_failures: number;
+            /** Breaker First Byte Seconds */
+            breaker_first_byte_seconds: number;
+            /**
+             * Error Mode
+             * @enum {string}
+             */
+            error_mode: "standard" | "passthrough" | "all";
+            /** Max Attempts */
+            max_attempts: number;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * RoutingSettingsUpdate
+         * @description Every field optional; only what is sent changes.
+         */
+        RoutingSettingsUpdate: {
+            /** Breaker Cooldown Seconds */
+            breaker_cooldown_seconds?: number | null;
+            /** Breaker Failures */
+            breaker_failures?: number | null;
+            /** Breaker First Byte Seconds */
+            breaker_first_byte_seconds?: number | null;
+            /** Error Mode */
+            error_mode?: ("standard" | "passthrough" | "all") | null;
+            /** Max Attempts */
+            max_attempts?: number | null;
         };
         /** RoutingTarget */
         RoutingTarget: {
@@ -13036,6 +13138,59 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_routing_settings_api_admin_routing_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingSettingsResponse"];
+                };
+            };
+        };
+    };
+    update_routing_settings_api_admin_routing_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutingSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingSettingsResponse"];
                 };
             };
             /** @description Validation Error */

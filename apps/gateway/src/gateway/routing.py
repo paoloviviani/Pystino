@@ -52,7 +52,7 @@ from gateway.types import utcnow
 #: At most this many targets are tried for one request. Every failed attempt
 #: writes a ledger row and holds a reservation for the length of the call, so an
 #: alias with a dozen targets must not turn one outage into a dozen of each.
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 3  # the default; configurable (`route_policy`)
 
 #: The rule an alias gets unless told otherwise, and the one an unknown name
 #: (a row written by a newer build, then rolled back) is treated as.
@@ -110,8 +110,22 @@ def refusal_is_ours(content: Any, message: str | None = None) -> bool:
     return any(word in text for word in _OURS)
 
 
-def status_falls_back(status_code: int, content: Any = None, message: str | None = None) -> bool:
-    """Whether an upstream answer with this status moves on to the next target."""
+def status_falls_back(
+    status_code: int,
+    content: Any = None,
+    message: str | None = None,
+    mode: str = "standard",
+) -> bool:
+    """Whether an upstream answer with this status moves on to the next target.
+
+    ``mode`` is the attempt's error mode (``route_policy``): ``standard`` is the
+    table above, ``passthrough`` relays every answer, ``all`` moves on from every
+    error status.
+    """
+    if mode == "passthrough":
+        return False
+    if mode == "all":
+        return status_code >= 400
     if status_code in FALLBACK_STATUSES or 500 <= status_code <= 599:
         return True
     return status_code == 403 and refusal_is_ours(content, message)

@@ -565,6 +565,7 @@ export interface ModelUpdateInput {
   max_input_tokens?: number | null;
   /** The effort the gateway applies when a request names none; null clears it. */
   default_reasoning_effort?: string | null;
+  route_error_mode?: string | null;
   /** The efforts the upstream accepts, declared; null clears it. */
   reasoning_efforts?: string[] | null;
   input_modalities?: string[];
@@ -696,6 +697,11 @@ export interface AliasCreateInput {
   route_sticky_ttl_seconds?: number;
   route_price_input_weight?: number;
   route_price_output_weight?: number;
+  route_error_mode?: string | null;
+  route_max_attempts?: number | null;
+  route_breaker_failures?: number | null;
+  route_breaker_cooldown_seconds?: number | null;
+  route_breaker_first_byte_seconds?: number | null;
   is_active?: boolean;
   is_public?: boolean;
 }
@@ -718,8 +724,39 @@ export interface AliasUpdateInput {
   route_sticky_ttl_seconds?: number;
   route_price_input_weight?: number;
   route_price_output_weight?: number;
+  /** For these five, null clears the override (inherit the deployment default). */
+  route_error_mode?: string | null;
+  route_max_attempts?: number | null;
+  route_breaker_failures?: number | null;
+  route_breaker_cooldown_seconds?: number | null;
+  route_breaker_first_byte_seconds?: number | null;
   is_active?: boolean;
   is_public?: boolean;
+}
+
+/** The deployment-wide defaults for routed aliases. */
+export interface RoutingSettings {
+  error_mode: string;
+  max_attempts: number;
+  breaker_failures: number;
+  breaker_cooldown_seconds: number;
+  breaker_first_byte_seconds: number;
+}
+
+export function useRoutingSettings() {
+  return useQuery({
+    queryKey: [...adminKeys.aliases, "settings"] as const,
+    queryFn: () => request<RoutingSettings>("/api/admin/routing/settings"),
+  });
+}
+
+export function useUpdateRoutingSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<RoutingSettings>) =>
+      request<RoutingSettings>("/api/admin/routing/settings", { method: "PATCH", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: adminKeys.aliases }),
+  });
 }
 
 export function useUpdateAlias() {

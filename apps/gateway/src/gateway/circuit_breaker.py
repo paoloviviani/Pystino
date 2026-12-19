@@ -86,6 +86,9 @@ class BreakerState(enum.StrEnum):
 @dataclass(slots=True)
 class _Entry:
     failures: int = 0
+    #: The cool-down in force when it opened, so a later change of setting does
+    #: not move a target that is already down.
+    cooldown: float = COOLDOWN_SECONDS
     opened_at: float | None = None
     #: While set and in the future, a probe has been handed out.
     probe_until: float | None = None
@@ -121,7 +124,7 @@ class CircuitBreaker:
         now = self._clock()
         if entry.probe_until is not None and now < entry.probe_until:
             return BreakerState.PROBING
-        if now - entry.opened_at < self.cooldown:
+        if now - entry.opened_at < entry.cooldown:
             return BreakerState.OPEN
         return BreakerState.PROBING
 
@@ -135,11 +138,11 @@ class CircuitBreaker:
         if entry is None or entry.opened_at is None:
             return True
         now = self._clock()
-        if now - entry.opened_at < self.cooldown:
+        if now - entry.opened_at < entry.cooldown:
             return False
         if entry.probe_until is not None and now < entry.probe_until:
             return False
-        entry.probe_until = now + self.cooldown
+        entry.probe_until = now + entry.cooldown
         return True
 
     def success(self, target_id: uuid.UUID) -> BreakerState | None:
@@ -149,19 +152,33 @@ class CircuitBreaker:
             return BreakerState.CLOSED
         return None
 
-    def failure(self, target_id: uuid.UUID) -> BreakerState | None:
-        """The target failed in a way that counts. Returns the new state if it changed."""
+    def failure(
+        self,
+        target_id: uuid.UUID,
+        *,
+        threshold: int | None = None,
+        cooldown: float | None = None,
+    ) -> BreakerState | None:
+        """The target failed in a way that counts. Returns the new state if it changed.
+
+        ``threshold`` and ``cooldown`` are the settings of the alias that was
+        being served (``route_policy``); the defaults are this breaker's own.
+        """
         entry = self._entries.setdefault(target_id, _Entry())
         now = self._clock()
+        if cooldown is not None:
+            entry.cooldown = cooldown
+        elif entry.opened_at is None:
+            entry.cooldown = self.cooldown
         if entry.opened_at is not None:
             # A failed probe (or a straggler that was already in flight): another
             # cool-down, and the probe lease is released.
-            reopened = now - entry.opened_at >= self.cooldown
+            reopened = now - entry.opened_at >= entry.cooldown
             entry.opened_at = now
             entry.probe_until = None
             return BreakerState.OPEN if reopened else None
         entry.failures += 1
-        if entry.failures >= self.threshold:
+        if entry.failures >= (threshold if threshold is not None else self.threshold):
             entry.opened_at = now
             entry.probe_until = None
             return BreakerState.OPEN

@@ -1263,6 +1263,19 @@ class ModelDef(Base):
         Integer, default=1, server_default=text("1")
     )
 
+    # What happens to an upstream error on a routed alias (`gateway.route_policy`).
+    # Null inherits: the target model's own value, then the global setting. On an
+    # alias it governs every target of that alias; on a served model, that
+    # model's errors whichever alias it is reached through. Text rather than an
+    # enum, like `route_rule`, so a mode added later is not a migration.
+    route_error_mode: Mapped[str | None] = mapped_column(String(16), default=None)
+    # Overrides, per alias, of the global attempt limit and circuit-breaker
+    # settings. Null inherits the global value. Meaningless on a served model.
+    route_max_attempts: Mapped[int | None] = mapped_column(Integer, default=None)
+    route_breaker_failures: Mapped[int | None] = mapped_column(Integer, default=None)
+    route_breaker_cooldown_seconds: Mapped[int | None] = mapped_column(Integer, default=None)
+    route_breaker_first_byte_seconds: Mapped[int | None] = mapped_column(Integer, default=None)
+
     kind: Mapped[ModelKind] = mapped_column(
         _enum(ModelKind, "model_kind"), default=ModelKind.CHAT, server_default="chat"
     )
@@ -3029,6 +3042,32 @@ class PrivacyPipeline(Base):
         ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class RoutingSettings(Base):
+    """The deployment-wide defaults for routed aliases (one row; see `route_policy`).
+
+    ``error_mode`` is what an alias with no setting of its own does with an
+    upstream error. The rest are the attempt limit and the circuit breaker's
+    thresholds. Every column default is today's behaviour, so a deployment that
+    never opens this page behaves as before.
+    """
+
+    __tablename__ = "routing_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    error_mode: Mapped[str] = mapped_column(
+        String(16), default="standard", server_default="standard"
+    )
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, server_default=text("3"))
+    breaker_failures: Mapped[int] = mapped_column(Integer, default=3, server_default=text("3"))
+    breaker_cooldown_seconds: Mapped[int] = mapped_column(
+        Integer, default=30, server_default=text("30")
+    )
+    breaker_first_byte_seconds: Mapped[int] = mapped_column(
+        Integer, default=300, server_default=text("300")
+    )
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
 
