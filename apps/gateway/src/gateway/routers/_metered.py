@@ -766,9 +766,6 @@ _PROVIDER_COST_KEYS = ("cost", "cost_details", "cost_currency", "credits")
 def scrub_provider_cost(body: dict[str, Any], *, usage_key: str = "usage") -> None:
     """Remove what the counterparty says it charged from a response body."""
     body.pop("billing_cost", None)
-    # Eden AI's charge is a bare number beside `usage`. No client schema has a
-    # top-level `cost`, so removing it never takes away anything they asked for.
-    body.pop("cost", None)
     usage = body.get(usage_key)
     if isinstance(usage, dict):
         for key in _PROVIDER_COST_KEYS:
@@ -832,6 +829,16 @@ class Metered:
         if field and surface is ApiSurface.CHAT_COMPLETIONS:
             payload.setdefault(field, self.accounting.request_id)
         return plugin.prepare_payload(payload, surface=surface)
+
+    def scrub_cost_beside_usage(self, body: dict[str, Any]) -> None:
+        """Remove a counterparty's bare ``cost`` that sits beside ``usage``.
+
+        Only for a plugin that says it reports one (Eden AI's chat), and only on
+        the chat surface: another surface's top-level ``cost`` can be part of the
+        answer itself (an Eden AI decision carries one), and is not ours to drop.
+        """
+        if getattr(self.accounting.plugin, "cost_beside_usage", False):
+            body.pop("cost", None)
 
     async def report_charge(self, body: dict[str, Any], *, usage_key: str = "usage") -> None:
         """Put this gateway's charge for the request on the response body.

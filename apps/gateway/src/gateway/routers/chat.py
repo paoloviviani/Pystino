@@ -223,9 +223,11 @@ def charge_stage(
                 if isinstance(payload, dict):
                     if isinstance(payload.get("usage"), dict):
                         await metered.report_charge(payload)
+                        metered.scrub_cost_beside_usage(payload)
                         event.replace_json(payload)
                     elif "billing_cost" in payload or "cost" in payload:
                         _metered.scrub_provider_cost(payload)
+                        metered.scrub_cost_beside_usage(payload)
                         event.replace_json(payload)
             yield event
 
@@ -507,6 +509,7 @@ async def _buffered_response(
         body_payload[_metered.REDACTION_SUMMARY_FIELD] = summary
 
     await metered.report_charge(body_payload)
+    metered.scrub_cost_beside_usage(body_payload)
     # Finalised after the answer is sent, not before it (ADR 0060).
     return JSONResponse(
         status_code=200,
