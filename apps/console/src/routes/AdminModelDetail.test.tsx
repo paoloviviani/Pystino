@@ -166,7 +166,7 @@ async function ready() {
 }
 
 async function save(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Save capabilities" }));
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
 }
 
 describe("AdminModelDetail", () => {
@@ -364,14 +364,14 @@ describe("AdminModelDetail", () => {
     const field = screen.getByLabelText("Display name");
     await user.clear(field);
     await user.type(field, "Fast summariser");
-    await user.click(screen.getByRole("button", { name: "Save display name" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(captured.bodies.length).toBeGreaterThan(0));
     const body = captured.bodies[0] as Record<string, unknown>;
     expect(body.display_name).toBe("Fast summariser");
   });
 
-  it("clears a display name back to the name callers send", async () => {
+  it("clears a display name by emptying the box and saving", async () => {
     const user = userEvent.setup({ delay: null });
     const captured: Captured = { bodies: [], prices: [] };
     vi.stubGlobal(
@@ -381,13 +381,29 @@ describe("AdminModelDetail", () => {
     renderScreen();
     await ready();
 
-    await user.click(
-      screen.getByRole("button", { name: "Clear display name" }),
-    );
+    await user.clear(screen.getByLabelText("Display name"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(captured.bodies.length).toBeGreaterThan(0));
     const body = captured.bodies[0] as Record<string, unknown>;
     expect(body.display_name).toBeNull();
+  });
+
+  it("ticks audio in and text out when the kind becomes transcription", async () => {
+    const user = userEvent.setup({ delay: null });
+    const captured: Captured = { bodies: [], prices: [] };
+    vi.stubGlobal("fetch", routes(model(), [price()], captured));
+    renderScreen();
+    await ready();
+
+    await user.selectOptions(screen.getByLabelText("Kind"), "transcription");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(captured.bodies.length).toBeGreaterThan(0));
+    const body = captured.bodies[0] as Record<string, unknown>;
+    expect(body.kind).toBe("transcription");
+    expect(body.input_modalities).toEqual(["audio"]);
+    expect(body.output_modalities).toEqual(["text"]);
   });
 
   it("shows the display name callers are given, and which name they send", async () => {
