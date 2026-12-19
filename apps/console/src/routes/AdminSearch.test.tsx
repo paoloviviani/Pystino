@@ -342,6 +342,14 @@ describe("AdminSearch group policy", () => {
     for (const hit of hits) expect(hit.closest("details")).not.toBeNull();
   });
 
+  it("shows only the backend list and its Add button until a backend exists", async () => {
+    vi.stubGlobal("fetch", searchRoutes({ set: [] }, { providers: [] }));
+    renderScreen(<AdminSearch />);
+    expect(await screen.findByRole("button", { name: "Add backend" })).toBeInTheDocument();
+    expect(screen.queryByText("Who may search")).toBeNull();
+    expect(screen.queryByText("Which backend each group searches through")).toBeNull();
+  });
+
   it("sends the chosen backend id to the policy endpoint", async () => {
     const calls: PolicyCalls = { set: [] };
     vi.stubGlobal("fetch", searchRoutes(calls));

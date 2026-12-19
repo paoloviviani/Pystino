@@ -24,6 +24,7 @@ import {
 } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { useState } from "react";
+import { Link } from "react-router";
 import { useChatEnabled } from "../lib/queries";
 import {
   type SeenGroupPage,
@@ -47,6 +48,7 @@ import { FORM } from "../lib/layout";
 import { useOptionalToast } from "../lib/toast";
 import { formatNumber, formatDate } from "../lib/format";
 import { Message } from "../components/Message";
+import { AboutServer } from "../components/AboutServer";
 import { m } from "../paraglide/messages.js";
 
 export function AdminGroups() {
@@ -260,7 +262,12 @@ export function AdminGroups() {
     <div className={PAGE}>
       <PageHeader
         title={m["admin_groups.title"]()}
-        subtitle={m["admin_groups.subtitle"]()}
+        subtitle={
+          <Message
+            message={m["admin_groups.subtitle"]}
+            markup={{ link: (children) => <Link to="/admin/settings?tab=capabilities">{children}</Link> }}
+          />
+        }
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             {m["admin_groups.new_group"]()}
@@ -731,8 +738,14 @@ function SeenGroups() {
   return (
     <Card
       title={m["admin_groups.seen.card"]()}
-      description={page ? <ModeLine page={page} /> : null}
     >
+      {page ? (
+        <AboutServer title={m["admin_groups.seen.how_title"]()}>
+          <p>
+            <ModeLine page={page} />
+          </p>
+        </AboutServer>
+      ) : null}
       {seen.error ? (
         <Notice tone="danger" title={m["admin_groups.seen.load_error.title"]()}>
           {/* i18n: server text — the API's own error message. */}
