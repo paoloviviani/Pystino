@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.44.0 — 2026-12-19
+
+Paired with Cerea 0.92.0.
+
 - **Console: one place for a user's own usage (console).** *Your usage* is the only page with spend, tokens and the breakdown; Overview keeps the quotas, the groups and the API keys, and links there (it had its own period picker and a second copy of the table). One *Group by* control (model, provider, group, API key) drives both the daily chart and the table, so they cannot disagree; the chart's separate selector, and the table's *By day* and *Total only*, are gone (the chart is by day and the tiles are the total). The table gains a *Share* column, the image, audio and search columns show only when the period has such usage, and the caveats sit under the table instead of above the figures. `GET /api/me/reports/usage` accepts `split_by=api_key`, which the admin report already did. No new setting.
 
 - **Refresh prices from the provider (gateway, console).** On the Providers screen a provider's row menu has *Refresh prices*, and a model's page has *Refresh price from provider*. Each reads what the provider publishes now (its own figures only, no community file), lists the models whose price differs, and on confirm appends a new price from that moment, so requests already recorded keep their rate. Models whose price is unchanged, that the provider no longer lists, or that it lists without a price are left alone. API: `GET` (preview, writes nothing) and `POST /api/admin/providers/{id}/price-refresh` (optional `model_ids`). No new setting, no migration.
