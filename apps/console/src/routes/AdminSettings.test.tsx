@@ -534,7 +534,7 @@ describe("AdminSettings capabilities card", () => {
     });
     return render(
       <QueryClientProvider client={client}>
-        <MemoryRouter>{element}</MemoryRouter>
+        <MemoryRouter initialEntries={["/?tab=capabilities"]}>{element}</MemoryRouter>
       </QueryClientProvider>,
     );
   }
@@ -711,5 +711,25 @@ describe("AdminSettings capabilities card", () => {
       expect(posts()).toEqual([{ capability: "code_agents", value: true }]),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("AdminSettings tabs", () => {
+  it("opens on sign-in and offers the other three sections", async () => {
+    vi.stubGlobal("fetch", async () => new Response("[]", { headers: { "content-type": "application/json" } }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AdminSettings />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(within(nav).getByRole("link", { name: "Sign-in" })).toHaveAttribute("aria-current", "page");
+    for (const name of ["Capabilities", "Email", "About this server"]) {
+      expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByText("Capabilities", { selector: "h2, h3" })).toBeNull();
   });
 });

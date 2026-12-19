@@ -21,7 +21,7 @@ import {
 } from "@llmp/ui";
 import { useState } from "react";
 import { useChatEnabled } from "../lib/queries";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   useBulkGroupCapabilities,
   useEmailSettings,
@@ -46,33 +46,76 @@ import {
   PAGE,
   SECRET_ROW,
 } from "../lib/layout";
-import { AboutServer } from "../components/AboutServer";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
 
+type SettingsTab = "signin" | "capabilities" | "email" | "about";
+
+const SETTINGS_TABS: { tab: SettingsTab; label: () => string }[] = [
+  { tab: "signin", label: m["admin_settings.tab.signin"] },
+  { tab: "capabilities", label: m["admin_settings.tab.capabilities"] },
+  { tab: "email", label: m["admin_settings.tab.email"] },
+  { tab: "about", label: m["admin_settings.tab.about"] },
+];
+
+/**
+ * Four tabs instead of one long scroll: who may sign in, what new groups may
+ * do, mail, and the server itself. The tab is in the address (`?tab=`), so a
+ * link from the Groups screen can open the capability defaults directly.
+ */
 export function AdminSettings() {
+  const [params] = useSearchParams();
+  const asked = params.get("tab");
+  const tab: SettingsTab =
+    SETTINGS_TABS.find((entry) => entry.tab === asked)?.tab ?? "signin";
+
   return (
     <div className={PAGE}>
       <PageHeader
         title={m["admin_settings.title"]()}
         subtitle={m["admin_settings.subtitle"]()}
       />
-      <EmailCard />
-      <ProvidersCard />
-      <Card title={m["admin_settings.provisioning_policy_card"]()}>
-        <ProvisioningPolicySection />
-      </Card>
-      <CapabilityDefaultsCard />
-      <AboutServer>
-        <p>
-          <Message
-            message={m["admin_settings.about_body"]}
-            markup={{
-              code: (children) => <code className={CODE}>{children}</code>,
-            }}
-          />
-        </p>
-      </AboutServer>
+      <nav aria-label={m["admin_settings.tab.label"]()} className="border-b border-line">
+        <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
+          {SETTINGS_TABS.map((entry) => (
+            <li key={entry.tab}>
+              <Link
+                to={entry.tab === "signin" ? "?" : `?tab=${entry.tab}`}
+                aria-current={entry.tab === tab ? "page" : undefined}
+                className={`-mb-px inline-block border-b-2 px-3 py-2 text-body no-underline ${
+                  entry.tab === tab
+                    ? "border-accent font-semibold text-ink"
+                    : "border-transparent text-ink-muted hover:text-ink"
+                }`}
+              >
+                {entry.label()}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {tab === "signin" ? (
+        <>
+          <ProvidersCard />
+          <Card title={m["admin_settings.provisioning_policy_card"]()}>
+            <ProvisioningPolicySection />
+          </Card>
+        </>
+      ) : null}
+      {tab === "capabilities" ? <CapabilityDefaultsCard /> : null}
+      {tab === "email" ? <EmailCard /> : null}
+      {tab === "about" ? (
+        <Card title={m["admin_settings.tab.about"]()}>
+          <p>
+            <Message
+              message={m["admin_settings.about_body"]}
+              markup={{
+                code: (children) => <code className={CODE}>{children}</code>,
+              }}
+            />
+          </p>
+        </Card>
+      ) : null}
     </div>
   );
 }
@@ -595,7 +638,12 @@ function CapabilityDefaultsCard() {
   return (
     <Card
       title={m["admin_settings.capabilities.card"]()}
-      description={m["admin_settings.capabilities.description"]()}
+      description={
+        <Message
+          message={m["admin_settings.capabilities.description"]}
+          markup={{ link: (children) => <Link to="/admin/groups">{children}</Link> }}
+        />
+      }
     >
       <div className={FORM}>
         {capabilities.map((entry) => {
