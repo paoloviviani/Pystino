@@ -183,8 +183,8 @@ function renderAt(path: string) {
       <MoneyPrecisionProvider exact={false}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
-            <Route path="/admin/quota-usage" element={<AdminQuotaUsage />} />
-            <Route path="/admin/quota-usage/:userId" element={<AdminQuotaUsage />} />
+            <Route path="/admin/quotas/usage" element={<AdminQuotaUsage />} />
+            <Route path="/admin/quotas/usage/:userId" element={<AdminQuotaUsage />} />
           </Routes>
         </MemoryRouter>
       </MoneyPrecisionProvider>
@@ -197,14 +197,14 @@ afterEach(() => vi.unstubAllGlobals());
 describe("AdminQuotaUsage", () => {
   it("lists users with their most constrained quota and opens the detail", async () => {
     vi.stubGlobal("fetch", serve().fetch);
-    renderAt("/admin/quota-usage");
+    renderAt("/admin/quotas/usage");
 
     expect(await screen.findByText("per member")).toBeInTheDocument();
     expect(screen.getByText("3 of 4")).toBeInTheDocument();
     expect(screen.getByText("No quotas apply")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ada Lovelace" })).toHaveAttribute(
       "href",
-      "/admin/quota-usage/u1",
+      "/admin/quotas/usage/u1",
     );
   });
 
@@ -212,7 +212,7 @@ describe("AdminQuotaUsage", () => {
     const server = serve();
     vi.stubGlobal("fetch", server.fetch);
     const user = userEvent.setup();
-    renderAt("/admin/quota-usage/u1");
+    renderAt("/admin/quotas/usage/u1");
 
     expect(await screen.findByText("3 of 4")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset for this user" }));
@@ -228,7 +228,7 @@ describe("AdminQuotaUsage", () => {
 
   it("offers a reset on every row kind, with the right button and no button where it is refused", async () => {
     vi.stubGlobal("fetch", serve().fetch);
-    renderAt("/admin/quota-usage/u1");
+    renderAt("/admin/quotas/usage/u1");
 
     const row = async (name: string) => (await screen.findByText(name)).closest("tr")!;
     const perUser = await row("per member");
@@ -253,7 +253,7 @@ describe("AdminQuotaUsage", () => {
     const server = serve();
     vi.stubGlobal("fetch", server.fetch);
     const user = userEvent.setup();
-    renderAt("/admin/quota-usage/u1");
+    renderAt("/admin/quotas/usage/u1");
 
     const own = (await screen.findByText("my requests")).closest("tr")!;
     await user.click(within(own).getByRole("button", { name: "Reset this user's own quota" }));
@@ -267,7 +267,7 @@ describe("AdminQuotaUsage", () => {
     const server = serve();
     vi.stubGlobal("fetch", server.fetch);
     const user = userEvent.setup();
-    renderAt("/admin/quota-usage/u1");
+    renderAt("/admin/quotas/usage/u1");
 
     const shared = (await screen.findByText("group total")).closest("tr")!;
     await user.click(within(shared).getByRole("button", { name: "Reset whole quota…" }));
@@ -282,7 +282,7 @@ describe("AdminQuotaUsage", () => {
     const server = serve();
     vi.stubGlobal("fetch", server.fetch);
     const user = userEvent.setup();
-    renderAt("/admin/quota-usage");
+    renderAt("/admin/quotas/usage");
 
     const global = (await screen.findByText("everyone total")).closest("tr")!;
     expect(within(global).getByText("all users")).toBeInTheDocument();
@@ -298,7 +298,7 @@ describe("AdminQuotaUsage", () => {
 
   it("words a rolling window's time as an estimate and a calendar one as exact", async () => {
     vi.stubGlobal("fetch", serve().fetch);
-    renderAt("/admin/quota-usage/u1");
+    renderAt("/admin/quotas/usage/u1");
 
     const rolling = (await screen.findByText("tokens per day")).closest("tr")!;
     expect(within(rolling).getByText(/usage starts falling ~.*\(estimate\)/)).toBeInTheDocument();
@@ -334,7 +334,7 @@ describe("AdminQuotaUsage", () => {
 
     it("draws spent solid and reserved as a hatched segment after it, with its legend", async () => {
       vi.stubGlobal("fetch", serveReserved({}));
-      const { container } = renderAt("/admin/quota-usage/u1");
+      const { container } = renderAt("/admin/quotas/usage/u1");
 
       expect(await screen.findByText(/Reserved by requests still running/)).toBeInTheDocument();
       const spent = container.querySelector('[data-segment="spent"]') as HTMLElement;
@@ -351,7 +351,7 @@ describe("AdminQuotaUsage", () => {
 
     it("draws no hatching and no legend when nothing is reserved", async () => {
       vi.stubGlobal("fetch", serveReserved({ reserved: "0", current_value: "8.556" }));
-      const { container } = renderAt("/admin/quota-usage/u1");
+      const { container } = renderAt("/admin/quotas/usage/u1");
 
       await screen.findByText("monthly cost");
       expect(container.querySelector('[data-segment="reserved"]')).toBeNull();
@@ -361,7 +361,7 @@ describe("AdminQuotaUsage", () => {
 
     it("reads a reserved that cannot be told (null) as all spent", async () => {
       vi.stubGlobal("fetch", serveReserved({ reserved: null }));
-      const { container } = renderAt("/admin/quota-usage/u1");
+      const { container } = renderAt("/admin/quotas/usage/u1");
 
       await screen.findByText("monthly cost");
       expect(container.querySelector('[data-segment="reserved"]')).toBeNull();
@@ -373,7 +373,7 @@ describe("AdminQuotaUsage", () => {
         "fetch",
         serveReserved({ metric: "tokens", limit_value: "1000", current_value: "400", reserved: "300" }),
       );
-      renderAt("/admin/quota-usage/u1");
+      renderAt("/admin/quotas/usage/u1");
 
       expect(await screen.findByText("Reserved by requests still running: 300")).toBeInTheDocument();
       expect(screen.getByText("100 of 1,000")).toBeInTheDocument();

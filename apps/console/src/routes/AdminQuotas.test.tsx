@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LimitRule } from "../lib/types";
 import { MoneyPrecisionProvider } from "@llmp/ui";
 import { jsonResponse } from "../test-helpers";
-import { AdminQuotas } from "./AdminQuotas";
+import { AdminQuotaHealth, AdminQuotas } from "./AdminQuotas";
 
 /**
  * The quota screen is where a misleading number has consequences: someone reads
@@ -204,15 +204,21 @@ describe("AdminQuotas", () => {
     );
   });
 
-  it("has no Reset action, and points to Quota usage instead", async () => {
+  it("has no Reset action, and the tabs lead to usage and health", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     vi.stubGlobal("fetch", routes([rule()]));
     renderScreen(<AdminQuotas />);
 
     await waitFor(() => expect(screen.getByText("€31.40 of €50.00")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: "Usage and resets" })).toHaveAttribute(
+    const tabs = within(screen.getByRole("navigation", { name: "Quota sections" }));
+    expect(tabs.getByRole("link", { name: "Rules" })).toHaveAttribute("aria-current", "page");
+    expect(tabs.getByRole("link", { name: "Usage and resets" })).toHaveAttribute(
       "href",
-      "/admin/quota-usage",
+      "/admin/quotas/usage",
+    );
+    expect(tabs.getByRole("link", { name: "Health" })).toHaveAttribute(
+      "href",
+      "/admin/quotas/health",
     );
     await user.click((await screen.findAllByRole("button", { name: /^Actions for / }))[0]!);
     // The history stays here, read-only; the reset itself does not.
@@ -266,7 +272,7 @@ describe("AdminQuotas", () => {
         ],
       };
       vi.stubGlobal("fetch", routes([rule()], held));
-      renderScreen(<AdminQuotas />);
+      renderScreen(<AdminQuotaHealth />);
 
       expect(await screen.findByText("Reserved by running requests")).toBeInTheDocument();
       expect(screen.getByText("€6.556")).toBeInTheDocument();
@@ -278,7 +284,7 @@ describe("AdminQuotas", () => {
 
     it("shows counter, ledger and the difference between them", async () => {
       vi.stubGlobal("fetch", routes([rule()], drifted));
-      renderScreen(<AdminQuotas />);
+      renderScreen(<AdminQuotaHealth />);
 
       expect(await screen.findByText("€0.38")).toBeInTheDocument();
       expect(screen.getByText("€0.283")).toBeInTheDocument();
@@ -291,7 +297,7 @@ describe("AdminQuotas", () => {
         windows: [{ ...drifted.windows[0], counter_value: null, difference: null }],
       };
       vi.stubGlobal("fetch", routes([rule()], unreadable));
-      renderScreen(<AdminQuotas />);
+      renderScreen(<AdminQuotaHealth />);
 
       expect((await screen.findAllByText("counter unavailable")).length).toBeGreaterThan(0);
     });
@@ -300,7 +306,7 @@ describe("AdminQuotas", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const fetchMock = routes([rule()], drifted);
       vi.stubGlobal("fetch", fetchMock);
-      renderScreen(<AdminQuotas />);
+      renderScreen(<AdminQuotaHealth />);
 
       await user.click(await screen.findByRole("button", { name: "Reconcile" }));
 
@@ -526,7 +532,7 @@ describe("AdminQuotas", () => {
           [member],
         ),
       );
-      renderScreen(<AdminQuotas />);
+      renderScreen(<AdminQuotaHealth />);
 
       await waitFor(() => expect(screen.getByText("Quota health")).toBeInTheDocument());
       const tables = screen.getAllByRole("table");

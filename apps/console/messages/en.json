@@ -19,11 +19,11 @@
   "opencode_setup.clipboard_unavailable": "Could not reach the clipboard. Select the command and copy it by hand.",
   "opencode_setup.detail": "It asks for the key, shows what it will change and asks before writing. {#link}How it works{/link}",
   "admin.heading": "Summary",
-  "admin.subtitle": "Everything that applies to other users. Your own account is under Overview.",
+  "admin.subtitle": "What needs a look. Every screen is in the sidebar; your own account is under Overview.",
   "admin.sections.usage.title": "Usage",
   "admin.sections.usage.description": "What the whole deployment spent, by group, user, model or day.",
   "admin.sections.quotas.title": "Quotas",
-  "admin.sections.quotas.description": "The ceilings and what they have consumed. Resetting one is done from Quota usage.",
+  "admin.sections.quotas.description": "The ceilings, what each user has used, and where a quota is reset.",
   "admin.sections.providers.title": "Providers",
   "admin.sections.providers.description": "Where requests go, the credentials to get there, and what each reports.",
   "admin.sections.models.title": "Models",
@@ -2832,9 +2832,10 @@
   "plots.table.day": "Day",
   "plots.table.total": "Total",
   "table.row_actions": "Actions for {name}",
-  "admin.sections.quota_usage.title": "Quota usage",
-  "admin.sections.quota_usage.description": "Each user's quotas: what they have used, the limit, when it resets, and where every quota is reset, on the record.",
-  "quota_usage.title": "Quota usage",
+  "quotas.tab.label": "Quota sections",
+  "quotas.tab.rules": "Rules",
+  "quotas.tab.usage": "Usage and resets",
+  "quotas.tab.health": "Health",
   "quota_usage.subtitle": "Which quotas apply to each user and how much of each they have used. This is the one place quotas are reset: open a user to reset any quota that applies to them, or use Shared quotas for a total.",
   "quota_usage.search": "Search users",
   "quota_usage.search_placeholder": "Email, name or username",
@@ -2881,7 +2882,6 @@
   "quota_usage.last_reset.user": "{date} (this user)",
   "quota_usage.last_reset.by": "by {who}",
   "quota_usage.last_reset.never": "never",
-  "admin_quotas.usage_link": "Usage and resets",
   "quota_usage.action.reset_own": "Reset this user's own quota",
   "quota_usage.action.reset_shared": "Reset whole quota…",
   "quota_usage.reset.title_own": "Reset {rule}",
@@ -3776,5 +3776,159 @@
       }
     }
   ],
-  "admin_providers.field.billing_reported_upstream": "The other gateway reports what it charged, and that is billed. A price you type on a model is only used when a response reports none; without one, a cost ceiling cannot reserve ahead of the request."
+  "admin_providers.field.billing_reported_upstream": "The other gateway reports what it charged, and that is billed. A price you type on a model is only used when a response reports none; without one, a cost ceiling cannot reserve ahead of the request.",
+  "admin_summary.loading": "Checking the deployment",
+  "admin_summary.list_label": "Things that need a look",
+  "admin_summary.urgent": "Urgent:",
+  "admin_summary.clear.title": "Nothing needs a look",
+  "admin_summary.clear.detail": "No privacy, sign-in, provider, price, quota or approval problems were found.",
+  "admin_summary.unread.title": "Some checks could not run",
+  "admin_summary.unread.body": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} source of these checks could not be read, so its problems, if any, are not listed.",
+        "countPlural=other": "{n} sources of these checks could not be read, so their problems, if any, are not listed."
+      }
+    }
+  ],
+  "admin_summary.privacy_off.title": "Privacy is off",
+  "admin_summary.privacy_off.detail": "Prompts reach providers exactly as callers sent them.",
+  "admin_summary.privacy_off.link": "Open Privacy",
+  "admin_summary.no_sign_in.title": "No sign-in provider is configured",
+  "admin_summary.no_sign_in.detail": "Nobody can sign in yet.",
+  "admin_summary.no_sign_in.link": "Open Settings",
+  "admin_summary.quota_exhausted.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} quota is at its limit",
+        "countPlural=other": "{n} quotas are at their limit"
+      }
+    }
+  ],
+  "admin_summary.quota_exhausted.detail": "Requests it applies to are being refused.",
+  "admin_summary.quota_exhausted.link": "Open Quotas",
+  "admin_summary.providers_out_of_credit.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} provider is out of credit",
+        "countPlural=other": "{n} providers are out of credit"
+      }
+    }
+  ],
+  "admin_summary.providers_out_of_credit.detail": "Requests to it fail until it is topped up.",
+  "admin_summary.providers_out_of_credit.link": "Open Providers",
+  "admin_summary.providers_off.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} provider is switched off",
+        "countPlural=other": "{n} providers are switched off"
+      }
+    }
+  ],
+  "admin_summary.providers_off.detail": "Its models do not serve requests.",
+  "admin_summary.providers_off.link": "Open Providers",
+  "admin_summary.models_unpriced.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} model has no price",
+        "countPlural=other": "{n} models have no price"
+      }
+    }
+  ],
+  "admin_summary.models_unpriced.detail": "An unpriced model serves with a cost of zero until it has one.",
+  "admin_summary.models_unpriced.link": "Open Models",
+  "admin_summary.quota_near.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} quota is over 80% used",
+        "countPlural=other": "{n} quotas are over 80% used"
+      }
+    }
+  ],
+  "admin_summary.quota_near.detail": "Requests are still admitted.",
+  "admin_summary.quota_near.link": "Open Quotas",
+  "admin_summary.quota_drift.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} quota counter differs from the ledger",
+        "countPlural=other": "{n} quota counters differ from the ledger"
+      }
+    }
+  ],
+  "admin_summary.quota_drift.detail": "Reconcile recomputes the counters from the ledger.",
+  "admin_summary.quota_drift.link": "Open quota health",
+  "admin_summary.users_awaiting.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} user is waiting for approval",
+        "countPlural=other": "{n} users are waiting for approval"
+      }
+    }
+  ],
+  "admin_summary.users_awaiting.detail": "They cannot use the gateway until an administrator enables them.",
+  "admin_summary.users_awaiting.link": "Open Users"
 }

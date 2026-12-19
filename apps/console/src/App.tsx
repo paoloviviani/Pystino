@@ -12,7 +12,7 @@ import { AdminRouting } from "./routes/AdminRouting";
 import { AdminProviders } from "./routes/AdminProviders";
 import { AdminSearch } from "./routes/AdminSearch";
 import { AdminQuotaUsage } from "./routes/AdminQuotaUsage";
-import { AdminQuotas } from "./routes/AdminQuotas";
+import { AdminQuotaHealth, AdminQuotas } from "./routes/AdminQuotas";
 import { AdminPrivacy } from "./routes/AdminPrivacy";
 import { AdminPrivacyClassifiers } from "./routes/AdminPrivacyClassifiers";
 import { AdminPrivacyDetectors } from "./routes/AdminPrivacyDetectors";
@@ -43,6 +43,12 @@ import { Reports } from "./routes/Reports";
 function RedirectRedactionRule() {
   const { ruleId } = useParams();
   return <Navigate to={`/admin/privacy/policies/${ruleId ?? "new"}`} replace />;
+}
+
+/** `/admin/quota-usage/:userId`: one user's quotas, now under the Quotas page. */
+function LegacyQuotaUsageRedirect() {
+  const { userId } = useParams();
+  return <Navigate to={`/admin/quotas/usage/${userId ?? ""}`} replace />;
 }
 
 export function App() {
@@ -268,7 +274,7 @@ export function App() {
           }
         />
         <Route
-          path="/admin/quota-usage"
+          path="/admin/quotas/usage"
           element={
             <RequireAdmin me={me_}>
               <AdminQuotaUsage />
@@ -276,12 +282,27 @@ export function App() {
           }
         />
         <Route
-          path="/admin/quota-usage/:userId"
+          path="/admin/quotas/usage/:userId"
           element={
             <RequireAdmin me={me_}>
               <AdminQuotaUsage />
             </RequireAdmin>
           }
+        />
+        <Route
+          path="/admin/quotas/health"
+          element={
+            <RequireAdmin me={me_}>
+              <AdminQuotaHealth />
+            </RequireAdmin>
+          }
+        />
+        {/* Quota usage was its own screen; a bookmark or a link in an old
+            message still lands on the tab that replaced it. */}
+        <Route path="/admin/quota-usage" element={<Navigate to="/admin/quotas/usage" replace />} />
+        <Route
+          path="/admin/quota-usage/:userId"
+          element={<LegacyQuotaUsageRedirect />}
         />
         <Route
           path="/admin/reports"

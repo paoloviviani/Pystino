@@ -19,11 +19,11 @@
   "opencode_setup.clipboard_unavailable": "[Ćóúľď ńóť ŕéáćȟ ťȟé ćľíþƀóáŕď. Śéľéćť ťȟé ćóḿḿáńď áńď ćóþý íť ƀý ȟáńď.]",
   "opencode_setup.detail": "[Íť áśķś ƒóŕ ťȟé ķéý, śȟóŵś ŵȟáť íť ŵíľľ ćȟáńǧé áńď áśķś ƀéƒóŕé ŵŕíťíńǧ. {#link}Ȟóŵ íť ŵóŕķś{/link}]",
   "admin.heading": "[Śúḿḿáŕý]",
-  "admin.subtitle": "[Éǚéŕýťȟíńǧ ťȟáť áþþľíéś ťó óťȟéŕ úśéŕś. Ýóúŕ óŵń áććóúńť íś úńďéŕ Óǚéŕǚíéŵ.]",
+  "admin.subtitle": "[Ŵȟáť ńééďś á ľóóķ. Éǚéŕý śćŕééń íś íń ťȟé śíďéƀáŕ; ýóúŕ óŵń áććóúńť íś úńďéŕ Óǚéŕǚíéŵ.]",
   "admin.sections.usage.title": "[Úśáǧé]",
   "admin.sections.usage.description": "[Ŵȟáť ťȟé ŵȟóľé ďéþľóýḿéńť śþéńť, ƀý ǧŕóúþ, úśéŕ, ḿóďéľ óŕ ďáý.]",
   "admin.sections.quotas.title": "[Ǫúóťáś]",
-  "admin.sections.quotas.description": "[Ťȟé ćéíľíńǧś áńď ŵȟáť ťȟéý ȟáǚé ćóńśúḿéď. Ŕéśéťťíńǧ óńé íś ďóńé ƒŕóḿ Ǫúóťá úśáǧé.]",
+  "admin.sections.quotas.description": "[Ťȟé ćéíľíńǧś, ŵȟáť éáćȟ úśéŕ ȟáś úśéď, áńď ŵȟéŕé á ǫúóťá íś ŕéśéť.]",
   "admin.sections.providers.title": "[Þŕóǚíďéŕś]",
   "admin.sections.providers.description": "[Ŵȟéŕé ŕéǫúéśťś ǧó, ťȟé ćŕéďéńťíáľś ťó ǧéť ťȟéŕé, áńď ŵȟáť éáćȟ ŕéþóŕťś.]",
   "admin.sections.models.title": "[Ḿóďéľś]",
@@ -2832,9 +2832,10 @@
   "plots.table.day": "[Ďáý]",
   "plots.table.total": "[Ťóťáľ]",
   "table.row_actions": "[Áćťíóńś ƒóŕ {name}]",
-  "admin.sections.quota_usage.title": "[Ǫúóťá úśáǧé]",
-  "admin.sections.quota_usage.description": "[Éáćȟ úśéŕ'ś ǫúóťáś: ŵȟáť ťȟéý ȟáǚé úśéď, ťȟé ľíḿíť, ŵȟéń íť ŕéśéťś, áńď ŵȟéŕé éǚéŕý ǫúóťá íś ŕéśéť, óń ťȟé ŕéćóŕď.]",
-  "quota_usage.title": "[Ǫúóťá úśáǧé]",
+  "quotas.tab.label": "[Ǫúóťá śéćťíóńś]",
+  "quotas.tab.rules": "[Ŕúľéś]",
+  "quotas.tab.usage": "[Úśáǧé áńď ŕéśéťś]",
+  "quotas.tab.health": "[Ȟéáľťȟ]",
   "quota_usage.subtitle": "[Ŵȟíćȟ ǫúóťáś áþþľý ťó éáćȟ úśéŕ áńď ȟóŵ ḿúćȟ óƒ éáćȟ ťȟéý ȟáǚé úśéď. Ťȟíś íś ťȟé óńé þľáćé ǫúóťáś áŕé ŕéśéť: óþéń á úśéŕ ťó ŕéśéť áńý ǫúóťá ťȟáť áþþľíéś ťó ťȟéḿ, óŕ úśé Śȟáŕéď ǫúóťáś ƒóŕ á ťóťáľ.]",
   "quota_usage.search": "[Śéáŕćȟ úśéŕś]",
   "quota_usage.search_placeholder": "[Éḿáíľ, ńáḿé óŕ úśéŕńáḿé]",
@@ -2881,7 +2882,6 @@
   "quota_usage.last_reset.user": "[{date} (ťȟíś úśéŕ)]",
   "quota_usage.last_reset.by": "[ƀý {who}]",
   "quota_usage.last_reset.never": "[ńéǚéŕ]",
-  "admin_quotas.usage_link": "[Úśáǧé áńď ŕéśéťś]",
   "quota_usage.action.reset_own": "[Ŕéśéť ťȟíś úśéŕ'ś óŵń ǫúóťá]",
   "quota_usage.action.reset_shared": "[Ŕéśéť ŵȟóľé ǫúóťá…]",
   "quota_usage.reset.title_own": "[Ŕéśéť {rule}]",
@@ -3776,5 +3776,159 @@
       }
     }
   ],
-  "admin_providers.field.billing_reported_upstream": "[Ťȟé óťȟéŕ ǧáťéŵáý ŕéþóŕťś ŵȟáť íť ćȟáŕǧéď, áńď ťȟáť íś ƀíľľéď. Á þŕíćé ýóú ťýþé óń á ḿóďéľ íś óńľý úśéď ŵȟéń á ŕéśþóńśé ŕéþóŕťś ńóńé; ŵíťȟóúť óńé, á ćóśť ćéíľíńǧ ćáńńóť ŕéśéŕǚé áȟéáď óƒ ťȟé ŕéǫúéśť.]"
+  "admin_providers.field.billing_reported_upstream": "[Ťȟé óťȟéŕ ǧáťéŵáý ŕéþóŕťś ŵȟáť íť ćȟáŕǧéď, áńď ťȟáť íś ƀíľľéď. Á þŕíćé ýóú ťýþé óń á ḿóďéľ íś óńľý úśéď ŵȟéń á ŕéśþóńśé ŕéþóŕťś ńóńé; ŵíťȟóúť óńé, á ćóśť ćéíľíńǧ ćáńńóť ŕéśéŕǚé áȟéáď óƒ ťȟé ŕéǫúéśť.]",
+  "admin_summary.loading": "[Ćȟéćķíńǧ ťȟé ďéþľóýḿéńť]",
+  "admin_summary.list_label": "[Ťȟíńǧś ťȟáť ńééď á ľóóķ]",
+  "admin_summary.urgent": "[Úŕǧéńť:]",
+  "admin_summary.clear.title": "[Ńóťȟíńǧ ńééďś á ľóóķ]",
+  "admin_summary.clear.detail": "[Ńó þŕíǚáćý, śíǧń-íń, þŕóǚíďéŕ, þŕíćé, ǫúóťá óŕ áþþŕóǚáľ þŕóƀľéḿś ŵéŕé ƒóúńď.]",
+  "admin_summary.unread.title": "[Śóḿé ćȟéćķś ćóúľď ńóť ŕúń]",
+  "admin_summary.unread.body": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} śóúŕćé óƒ ťȟéśé ćȟéćķś ćóúľď ńóť ƀé ŕéáď, śó íťś þŕóƀľéḿś, íƒ áńý, áŕé ńóť ľíśťéď.]",
+        "countPlural=other": "[{n} śóúŕćéś óƒ ťȟéśé ćȟéćķś ćóúľď ńóť ƀé ŕéáď, śó ťȟéíŕ þŕóƀľéḿś, íƒ áńý, áŕé ńóť ľíśťéď.]"
+      }
+    }
+  ],
+  "admin_summary.privacy_off.title": "[Þŕíǚáćý íś óƒƒ]",
+  "admin_summary.privacy_off.detail": "[Þŕóḿþťś ŕéáćȟ þŕóǚíďéŕś éẋáćťľý áś ćáľľéŕś śéńť ťȟéḿ.]",
+  "admin_summary.privacy_off.link": "[Óþéń Þŕíǚáćý]",
+  "admin_summary.no_sign_in.title": "[Ńó śíǧń-íń þŕóǚíďéŕ íś ćóńƒíǧúŕéď]",
+  "admin_summary.no_sign_in.detail": "[Ńóƀóďý ćáń śíǧń íń ýéť.]",
+  "admin_summary.no_sign_in.link": "[Óþéń Śéťťíńǧś]",
+  "admin_summary.quota_exhausted.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ǫúóťá íś áť íťś ľíḿíť]",
+        "countPlural=other": "[{n} ǫúóťáś áŕé áť ťȟéíŕ ľíḿíť]"
+      }
+    }
+  ],
+  "admin_summary.quota_exhausted.detail": "[Ŕéǫúéśťś íť áþþľíéś ťó áŕé ƀéíńǧ ŕéƒúśéď.]",
+  "admin_summary.quota_exhausted.link": "[Óþéń Ǫúóťáś]",
+  "admin_summary.providers_out_of_credit.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} þŕóǚíďéŕ íś óúť óƒ ćŕéďíť]",
+        "countPlural=other": "[{n} þŕóǚíďéŕś áŕé óúť óƒ ćŕéďíť]"
+      }
+    }
+  ],
+  "admin_summary.providers_out_of_credit.detail": "[Ŕéǫúéśťś ťó íť ƒáíľ úńťíľ íť íś ťóþþéď úþ.]",
+  "admin_summary.providers_out_of_credit.link": "[Óþéń Þŕóǚíďéŕś]",
+  "admin_summary.providers_off.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} þŕóǚíďéŕ íś śŵíťćȟéď óƒƒ]",
+        "countPlural=other": "[{n} þŕóǚíďéŕś áŕé śŵíťćȟéď óƒƒ]"
+      }
+    }
+  ],
+  "admin_summary.providers_off.detail": "[Íťś ḿóďéľś ďó ńóť śéŕǚé ŕéǫúéśťś.]",
+  "admin_summary.providers_off.link": "[Óþéń Þŕóǚíďéŕś]",
+  "admin_summary.models_unpriced.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ḿóďéľ ȟáś ńó þŕíćé]",
+        "countPlural=other": "[{n} ḿóďéľś ȟáǚé ńó þŕíćé]"
+      }
+    }
+  ],
+  "admin_summary.models_unpriced.detail": "[Áń úńþŕíćéď ḿóďéľ śéŕǚéś ŵíťȟ á ćóśť óƒ źéŕó úńťíľ íť ȟáś óńé.]",
+  "admin_summary.models_unpriced.link": "[Óþéń Ḿóďéľś]",
+  "admin_summary.quota_near.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ǫúóťá íś óǚéŕ 80% úśéď]",
+        "countPlural=other": "[{n} ǫúóťáś áŕé óǚéŕ 80% úśéď]"
+      }
+    }
+  ],
+  "admin_summary.quota_near.detail": "[Ŕéǫúéśťś áŕé śťíľľ áďḿíťťéď.]",
+  "admin_summary.quota_near.link": "[Óþéń Ǫúóťáś]",
+  "admin_summary.quota_drift.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ǫúóťá ćóúńťéŕ ďíƒƒéŕś ƒŕóḿ ťȟé ľéďǧéŕ]",
+        "countPlural=other": "[{n} ǫúóťá ćóúńťéŕś ďíƒƒéŕ ƒŕóḿ ťȟé ľéďǧéŕ]"
+      }
+    }
+  ],
+  "admin_summary.quota_drift.detail": "[Ŕéćóńćíľé ŕéćóḿþúťéś ťȟé ćóúńťéŕś ƒŕóḿ ťȟé ľéďǧéŕ.]",
+  "admin_summary.quota_drift.link": "[Óþéń ǫúóťá ȟéáľťȟ]",
+  "admin_summary.users_awaiting.title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} úśéŕ íś ŵáíťíńǧ ƒóŕ áþþŕóǚáľ]",
+        "countPlural=other": "[{n} úśéŕś áŕé ŵáíťíńǧ ƒóŕ áþþŕóǚáľ]"
+      }
+    }
+  ],
+  "admin_summary.users_awaiting.detail": "[Ťȟéý ćáńńóť úśé ťȟé ǧáťéŵáý úńťíľ áń áďḿíńíśťŕáťóŕ éńáƀľéś ťȟéḿ.]",
+  "admin_summary.users_awaiting.link": "[Óþéń Úśéŕś]"
 }
