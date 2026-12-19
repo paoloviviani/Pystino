@@ -58,7 +58,11 @@ PROBE_SECONDS = 600
 #: its own; the rest need the words below.
 _STATUSES = frozenset({400, 401, 402, 403, 429})
 
-#: Phrases (lower case) that say "no credit", in any provider's words. Matched
+#: Phrases (lower case) that say "no credit", in any provider's words. "You
+#: exceeded your current quota" is deliberately absent: OpenAI sends it with the
+#: ``insufficient_quota`` code (matched below), but Gemini-backed routes send the
+#: same sentence for a plain per-minute rate limit, so the sentence alone would
+#: mark an account with credit as empty. Matched
 #: against the error's ``code``, ``type`` and ``message`` only, never the whole
 #: body, so a prompt echoed back in a message cannot trip it.
 _PHRASES = (
@@ -67,7 +71,6 @@ _PHRASES = (
     "insufficient quota",
     "insufficient credit",
     "insufficient funds",
-    "exceeded your current quota",
     "out of credits",
     "credit balance is too low",
     "billing_hard_limit_reached",

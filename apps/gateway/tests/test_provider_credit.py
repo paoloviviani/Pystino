@@ -49,7 +49,6 @@ class TestDetection:
             (401, {"error": {"message": "Insufficient Balance."}}, None),
             (402, BALANCE, None),
             (429, {"error": {"code": "insufficient_quota", "message": "You exceeded"}}, None),
-            (429, {"error": {"message": "You exceeded your current quota"}}, None),
             (
                 400,
                 {
@@ -71,6 +70,15 @@ class TestDetection:
         ("status", "content"),
         [
             (429, {"error": {"message": "Rate limit reached for requests"}}),
+            (
+                429,
+                {
+                    "error": {
+                        "status": "RESOURCE_EXHAUSTED",
+                        "message": "You exceeded your current quota, please check your plan and billing details.",
+                    }
+                },
+            ),
             (429, {"error": {"message": "Too many requests, slow down"}}),
             (401, {"error": {"message": "Incorrect API key provided"}}),
             (403, {"error": {"message": "Content policy violation"}}),
