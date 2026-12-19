@@ -7464,6 +7464,41 @@
         "title": "MyLimitResponse",
         "type": "object"
       },
+      "MyLimitUpdateRequest": {
+        "description": "Name and limit only: a user removes a quota of their own by deleting it.\n\nA rule that is switched off drops out of the list of rules that constrain\nthem (ADR 0148), so there would be no way back to it.",
+        "properties": {
+          "limit_value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Value"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "MyLimitUpdateRequest",
+        "type": "object"
+      },
       "MyNotificationThresholdsRequest": {
         "description": "Replace the caller's thresholds for one rule. Percentages 1-100.",
         "properties": {
@@ -22024,7 +22059,7 @@
         ]
       },
       "patch": {
-        "description": "Change the name or the limit of a quota of your own, or switch it off.\n\nNot its window, filter or scope (they decide the counter): delete it and add\nthe one you want.",
+        "description": "Change the name or the limit of a quota of your own.\n\nNot its window, filter or scope (they decide the counter): delete it and add\nthe one you want.",
         "operationId": "update_my_limit_api_me_limits__rule_id__patch",
         "parameters": [
           {
@@ -22042,7 +22077,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LimitRuleUpdateRequest"
+                "$ref": "#/components/schemas/MyLimitUpdateRequest"
               }
             }
           },

@@ -2624,7 +2624,7 @@ export interface paths {
         head?: never;
         /**
          * Update My Limit
-         * @description Change the name or the limit of a quota of your own, or switch it off.
+         * @description Change the name or the limit of a quota of your own.
          *
          *     Not its window, filter or scope (they decide the counter): delete it and add
          *     the one you want.
@@ -6872,6 +6872,19 @@ export interface components {
              * @default
              */
             window_label: string;
+        };
+        /**
+         * MyLimitUpdateRequest
+         * @description Name and limit only: a user removes a quota of their own by deleting it.
+         *
+         *     A rule that is switched off drops out of the list of rules that constrain
+         *     them (ADR 0148), so there would be no way back to it.
+         */
+        MyLimitUpdateRequest: {
+            /** Limit Value */
+            limit_value?: number | string | null;
+            /** Name */
+            name?: string | null;
         };
         /**
          * MyNotificationThresholdsRequest
@@ -13870,7 +13883,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LimitRuleUpdateRequest"];
+                "application/json": components["schemas"]["MyLimitUpdateRequest"];
             };
         };
         responses: {

@@ -2563,6 +2563,17 @@ class MyLimitCreateRequest(BaseModel):
         return self
 
 
+class MyLimitUpdateRequest(BaseModel):
+    """Name and limit only: a user removes a quota of their own by deleting it.
+
+    A rule that is switched off drops out of the list of rules that constrain
+    them (ADR 0148), so there would be no way back to it.
+    """
+
+    name: str | None = Field(default=None, max_length=255)
+    limit_value: Money | None = Field(default=None, ge=0)
+
+
 class LimitRuleUpdateRequest(BaseModel):
     """No window changes.
 

@@ -251,6 +251,11 @@ class TestChange:
         )
         assert patched.status_code == 200, patched.text
         assert Decimal(patched.json()["limit_value"]) == Decimal("7")
+        # A user cannot switch their own rule off (it would vanish from their list).
+        again = await client.patch(
+            f"/api/me/limits/{created['id']}", json={"is_active": False}, headers=headers
+        )
+        assert again.json()["is_active"] is True
         deleted = await client.delete(f"/api/me/limits/{created['id']}", headers=headers)
         assert deleted.status_code == 204
         again = await client.delete(f"/api/me/limits/{created['id']}", headers=headers)

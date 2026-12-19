@@ -619,8 +619,8 @@ user, a global rule or an override.
 
 Such a rule is an ordinary rule marked `self_imposed`. Rules add up and every
 matching rule must pass, so a self-imposed quota can only **tighten**: one set
-above an administrator's ceiling never binds. A user can change, switch off or
-delete only their own self-imposed rules (`PATCH` and `DELETE
+above an administrator's ceiling never binds. A user can change the name or limit of, or
+delete, only their own self-imposed rules (`PATCH` and `DELETE
 /api/me/limits/{id}`; anything else answers 404), and cannot change a rule's
 window, filter or scope afterwards: delete it and add the one wanted. At most 20
 per user. `GET /api/me/limits` lists them with the rules that constrain the user,

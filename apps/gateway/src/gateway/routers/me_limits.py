@@ -23,8 +23,8 @@ from gateway.routers.admin_common import ConflictError, NotFoundError, Unprocess
 from gateway.routers.admin_quotas import _check_limit_filter, _limit_response, _load_rule
 from gateway.schemas import (
     LimitRuleResponse,
-    LimitRuleUpdateRequest,
     MyLimitCreateRequest,
+    MyLimitUpdateRequest,
 )
 from gateway.self_quotas import MAX_SELF_RULES_PER_USER
 
@@ -149,24 +149,21 @@ async def create_my_limit(
 @router.patch("/me/limits/{rule_id}", response_model=LimitRuleResponse)
 async def update_my_limit(
     rule_id: uuid.UUID,
-    payload: LimitRuleUpdateRequest,
+    payload: MyLimitUpdateRequest,
     user: ManagementUserDep,
     session: SessionDep,
     quota: QuotaDep,
 ) -> LimitRuleResponse:
-    """Change the name or the limit of a quota of your own, or switch it off.
+    """Change the name or the limit of a quota of your own.
 
     Not its window, filter or scope (they decide the counter): delete it and add
     the one you want.
     """
     rule = await _own_self_rule(session, user.id, rule_id)
-    was_active = rule.is_active
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(rule, field, value)
     await session.commit()
     await session.refresh(rule, attribute_names=["resets"])
-    if rule.is_active and not was_active:
-        await quota.seed_rule(session, rule)
     measured = await quota.measure([rule])
     return _limit_response(rule, measured.get(rule.id))
 
