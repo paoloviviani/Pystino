@@ -638,7 +638,7 @@ function Describe({ model }: { model: AdminModel }) {
             )
           }
         >
-          <summary className="cursor-pointer text-sm font-medium">
+          <summary className="cursor-pointer text-body font-medium">
             {m["model_detail.describe.types_summary"]({
               accepts: inputs.join(", ") || "-",
               produces: outputs.join(", ") || "-",
