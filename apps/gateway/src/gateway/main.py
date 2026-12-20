@@ -297,7 +297,7 @@ async def init_app_state(
         logger.warning("could not read quota notification settings at startup", exc_info=True)
     notifier.start()
     # Batch directory sync (ADR 0088 draft): scheduled pulls for providers
-    # whose adapter has been confirmed. A Valkey lock per provider keeps the
+    # whose adapter has been confirmed. A Postgres advisory lock keeps the
     # workers from syncing the same directory twice.
     from gateway.directory.service import DirectoryScheduler
 
@@ -306,7 +306,6 @@ async def init_app_state(
         app.state.secrets,
         control_http,
         settings,
-        getattr(app.state, "valkey", None),
     )
     app.state.directory_scheduler.start()
     # The day's rate is fetched before serving, so the first USD-priced

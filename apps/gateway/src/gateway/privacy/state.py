@@ -14,11 +14,9 @@ because a pipeline names a policy.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from collections.abc import Sequence
-from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,6 +32,7 @@ from gateway.config import (
     PolicyDefinition,
     RedactionPolicy,
 )
+from gateway.loops import PeriodicService
 from gateway.models import (
     ModelDef,
     ModelKind,
@@ -136,7 +135,7 @@ def _modes_key(mode: str, overrides: dict[str, str]) -> tuple[str, tuple[tuple[s
     return mode, tuple(sorted(overrides.items()))
 
 
-class PrivacyState:
+class PrivacyState(PeriodicService):
     """Pipelines, policies, profiles and reader names for the request path."""
 
     def __init__(
@@ -145,9 +144,13 @@ class PrivacyState:
         *,
         refresh_seconds: float = DEFAULT_REFRESH_SECONDS,
     ) -> None:
+        super().__init__(
+            "privacy-poll",
+            refresh_seconds,
+            failure_message="the privacy poller raised; continuing",
+        )
         self._session_factory = session_factory
         self._refresh_seconds = refresh_seconds
-        self._task: asyncio.Task[None] | None = None
         self.pipelines: tuple[Pipeline, ...] = ()
         self.policies: dict[str, PolicyRef] = {}
         self.user_policies: dict[str, UserPolicyRef] = {}
@@ -445,25 +448,14 @@ class PrivacyState:
             )
 
     def start(self) -> None:
-        if self._task is None and self._session_factory is not None:
-            self._task = asyncio.create_task(self._poll())
+        if self._session_factory is not None:
+            super().start()
 
-    async def _poll(self) -> None:
-        while True:
-            try:
-                await asyncio.sleep(self._refresh_seconds)
-                await self.refresh()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.warning("the privacy poller raised; continuing", exc_info=True)
+    async def run_pass(self) -> None:
+        await self.refresh()
 
     async def aclose(self) -> None:
-        task, self._task = self._task, None
-        if task is not None:
-            task.cancel()
-            with suppress(asyncio.CancelledError, Exception):
-                await task
+        await self.stop()
 
 
 async def read_all(

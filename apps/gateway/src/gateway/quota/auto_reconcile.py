@@ -1,7 +1,6 @@
 """The timer behind :meth:`QuotaEngine.auto_reconcile`.
 
-Same shape as the other background loops (``retention.TranscriptRetentionLoop``):
-started in the lifespan, stopped between passes. The first pass comes one
+A `loops.PeriodicService`: started in the lifespan, stopped between passes. The first pass comes one
 interval after start, so a restart never runs one at once and the schedule
 survives restarts by simply starting over.
 
@@ -14,15 +13,13 @@ in flight and a swept row no longer does.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from gateway.loops import stop_between_passes
+from gateway.loops import PeriodicService
 from gateway.models import IdentityEventAction, IdentityEventActor
 from gateway.quota.engine import QuotaEngine
 
@@ -66,7 +63,16 @@ async def run_auto_reconcile(
         return checked, len(done)
 
 
-class AutoReconcileLoop:
+class AutoReconcileLoop(PeriodicService):
+    """One tick per sweep interval; the reconcile runs on the ticks that fall at
+    least one reconcile interval after the last one.
+
+    The tick writes the ledger and the counters (the sweep settles abandoned
+    rows, the reconcile corrects drift), so it runs on one worker at a time
+    (advisory lock, `exclusive_pass`). Each worker keeps its own reconcile clock
+    and advances it whether or not it won the lock, so the loser does not
+    reconcile again one tick after the winner."""
+
     def __init__(
         self,
         engine: QuotaEngine,
@@ -76,43 +82,43 @@ class AutoReconcileLoop:
         sweep: Callable[[], Awaitable[object]] | None = None,
         sweep_interval: float = SWEEP_INTERVAL_SECONDS,
     ) -> None:
+        self._sweep_interval = min(sweep_interval, interval)
+        super().__init__(
+            "quota-auto-reconcile",
+            self._sweep_interval,
+            failure_message="quota maintenance tick failed",
+        )
         self._engine = engine
         self._session_factory = session_factory
-        self._interval = interval
+        self._reconcile_interval = interval
         self._sweep = sweep
-        self._sweep_interval = min(sweep_interval, interval)
-        self._task: asyncio.Task[None] | None = None
-        self._stopping = asyncio.Event()
+        self._last_reconcile = time.monotonic()
 
     def start(self) -> None:
-        self._stopping.clear()
-        self._task = asyncio.create_task(self._run())
+        # The reconcile clock starts with the loop, not with the object.
+        self._last_reconcile = time.monotonic()
+        super().start()
 
-    async def stop(self) -> None:
-        if self._task is None:
-            return
-        await stop_between_passes(self._task, self._stopping)
-        self._task = None
-
-    async def _run(self) -> None:
-        # One tick per sweep interval; the reconcile runs on the ticks that fall
-        # at least one reconcile interval after the last one.
-        last_reconcile = time.monotonic()
-        while not self._stopping.is_set():
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._stopping.wait(), timeout=self._sweep_interval)
-            if self._stopping.is_set():
+    async def run_pass(self) -> None:
+        # Half a tick of slack, so timer jitter does not push the reconcile
+        # to the tick after the one it belongs to.
+        due = time.monotonic() - self._last_reconcile >= (
+            self._reconcile_interval - self._sweep_interval / 2
+        )
+        if due:
+            self._last_reconcile = time.monotonic()
+        # The lock is taken here, not by the base loop, so that the clock above
+        # advances on a worker that lost it too.
+        async with self.exclusive_pass(self._session_factory) as granted:
+            if not granted:
                 return
             if self._sweep is not None:
                 try:
                     await self._sweep()
                 except Exception:
                     logger.exception("quota sweep of stale requests failed")
-            # Half a tick of slack, so timer jitter does not push the reconcile
-            # to the tick after the one it belongs to.
-            if time.monotonic() - last_reconcile < self._interval - self._sweep_interval / 2:
-                continue
-            last_reconcile = time.monotonic()
+            if not due:
+                return
             try:
                 await run_auto_reconcile(self._engine, self._session_factory)
             except Exception:

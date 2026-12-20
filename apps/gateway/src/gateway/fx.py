@@ -21,7 +21,6 @@ no conversion, and the caller decides what that means (admission refuses a
 USD-priced model rather than bill it as if it were euros).
 """
 
-import asyncio
 import contextlib
 import logging
 import uuid
@@ -34,7 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import Settings
-from gateway.loops import stop_between_passes
+from gateway.loops import PeriodicService
 from gateway.models import FXRate as FXRateRow
 from gateway.types import utcnow
 
@@ -56,7 +55,7 @@ class FXQuote:
     source: str  # "api" | "cache"
 
 
-class FXService:
+class FXService(PeriodicService):
     """Daily USD/EUR (and any pair) rates: fetched, persisted, remembered."""
 
     def __init__(
@@ -68,6 +67,15 @@ class FXService:
         http: httpx.AsyncClient | None = None,
         refresh_seconds: float = _REFRESH_SECONDS,
     ) -> None:
+        # The pass writes the shared fx_rates rows (select-then-insert), so one
+        # worker at a time refreshes; the others read the rows it persisted.
+        super().__init__(
+            "fx-refresh",
+            refresh_seconds,
+            first_pass_first=True,
+            exclusive=session_factory,
+            failure_message="fx refresh failed",
+        )
         self._session_factory = session_factory
         self._settings = settings
         self._api_url = api_url
@@ -78,8 +86,6 @@ class FXService:
         # database is touched at most once per day per pair, and only by the
         # poller or the first request after a restart.
         self._memory: dict[tuple[str, str], tuple[Decimal, str]] = {}
-        self._task: asyncio.Task[None] | None = None
-        self._stopping = asyncio.Event()
 
     async def close(self) -> None:
         if self._own_http:
@@ -89,10 +95,6 @@ class FXService:
     @property
     def refresh_seconds(self) -> float:
         return self._refresh_seconds
-
-    def start(self) -> None:
-        self._stopping.clear()
-        self._task = asyncio.create_task(self._run())
 
     async def refresh_once(self) -> None:
         """Fetch every pair the catalogue needs, once. Exposed for startup."""
@@ -112,12 +114,6 @@ class FXService:
             search_rows = await session.execute(select(SearchPrice.currency).distinct())
             currencies |= {str(currency).upper() for currency in search_rows.scalars().all()}
         return [(c, billing) for c in sorted(currencies) if c != billing]
-
-    async def stop(self) -> None:
-        """Stop between passes; see `loops.stop_between_passes`."""
-        if self._task is not None:
-            await stop_between_passes(self._task, self._stopping)
-            self._task = None
 
     async def cached_rate(self, base: str, quote: str) -> FXQuote | None:
         """The rate from memory or the database — no network. Never fails.
@@ -197,13 +193,6 @@ class FXService:
             row.fetched_at = rate.as_of
             await session.commit()
 
-    async def _run(self) -> None:
+    async def run_pass(self) -> None:
         """Keep the day's rates warm, so no request ever waits on the API."""
-        while not self._stopping.is_set():
-            try:
-                for base, quote in await self._needed_pairs():
-                    await self.rate(base, quote)
-            except Exception:
-                logger.exception("fx refresh failed")
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._stopping.wait(), timeout=self._refresh_seconds)
+        await self.refresh_once()

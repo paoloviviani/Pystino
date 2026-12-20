@@ -20,7 +20,6 @@ holds the machinery that keeps the difference honest:
 """
 
 import asyncio
-import contextlib
 import logging
 import uuid
 
@@ -29,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import Settings
 from gateway.email_config import effective_smtp
+from gateway.loops import PeriodicService
 from gateway.mail import send_mail_async
 from gateway.models import (
     LimitAppliesTo,
@@ -44,8 +44,11 @@ logger = logging.getLogger(__name__)
 DEFAULT_REFRESH_SECONDS = 10.0
 
 
-class QuotaNotifier:
-    """Watches quota percentages against the thresholds users asked for."""
+class QuotaNotifier(PeriodicService):
+    """Watches quota percentages against the thresholds users asked for.
+
+    Per worker, not exclusive: the loop only refreshes this worker's in-memory
+    view of the subscriptions, which `observe` reads inside admission."""
 
     def __init__(
         self,
@@ -56,6 +59,11 @@ class QuotaNotifier:
         refresh_seconds: float = DEFAULT_REFRESH_SECONDS,
         background_tasks: set[asyncio.Task[None]] | None = None,
     ) -> None:
+        super().__init__(
+            "quota-notification-poll",
+            refresh_seconds,
+            failure_message="quota notification poll failed; keeping current view",
+        )
         self._session_factory = session_factory
         self._settings = settings
         self._secrets = secrets
@@ -67,29 +75,13 @@ class QuotaNotifier:
         self._subscriptions: dict[uuid.UUID, list[tuple[uuid.UUID, int]]] = {}
         # (rule_id, user_id) -> highest pct already announced.
         self._announced: dict[tuple[uuid.UUID, uuid.UUID], int] = {}
-        self._task: asyncio.Task[None] | None = None
 
     @property
     def refresh_seconds(self) -> float:
         return self._refresh_seconds
 
-    def start(self) -> None:
-        self._task = asyncio.create_task(self._run())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
-    async def _run(self) -> None:
-        while True:
-            await asyncio.sleep(self._refresh_seconds)
-            try:
-                await self.refresh_once()
-            except Exception:
-                logger.exception("quota notification poll failed; keeping current view")
+    async def run_pass(self) -> None:
+        await self.refresh_once()
 
     async def refresh_once(self) -> None:
         """Reload the subscriptions and the announcement memory."""
