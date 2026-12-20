@@ -626,7 +626,6 @@ export interface ModelUpdateInput {
   max_input_tokens?: number | null;
   /** The effort the gateway applies when a request names none; null clears it. */
   default_reasoning_effort?: string | null;
-  route_error_mode?: string | null;
   /** The efforts the upstream accepts, declared; null clears it. */
   reasoning_efforts?: string[] | null;
   input_modalities?: string[];

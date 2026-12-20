@@ -247,13 +247,12 @@ the alias API returns `breaker_state` on each target (`closed`, `open` or
 
 ### Configuring failover and the breaker
 
-Everything above is the **default**. Three things can be changed, at three
+Everything above is the **default**. Three things can be changed, at two
 levels. **The deployment default** is on the Routing screen under *Failover
 defaults* (and `GET`/`PATCH /api/admin/routing/settings`); every gateway worker
 picks a change up within ten seconds. **An alias** overrides any of them (the
-*Failover and circuit breaker* section of its form; empty inherits). **A model**
-overrides the error mode only, for when it is a target of an alias that sets none
-(the model's own page).
+*Failover and circuit breaker* section of its form; empty inherits). A served
+model has no setting of its own.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
@@ -271,9 +270,9 @@ The three error modes decide what an upstream **error answer** does:
 | `passthrough` | Every answer the upstream gives is shown to users, whatever its status. Only a failure with no answer (the connection fails, a timeout, an unreadable credential) still moves on. |
 | `all` | Every error status moves to the next target, including the `4xx` that `standard` shows. A request the upstream calls invalid is asked of up to `max_attempts` targets before the user hears about it. |
 
-The first one set wins: the alias, then the target model, then the deployment
-default. **A model called directly, and an alias with one target, always show
-users every error**, whatever any of this says. The breaker still counts a `5xx`
+The first one set wins: the alias, then the deployment default. **A model called
+directly, and an alias with one target, always show users every error**, whatever
+any of this says. The breaker still counts a `5xx`
 in `passthrough`, because the target is unwell whoever sees the error. A change to
 a number takes effect on the next request; a target that is already down keeps the
 cool-down it was given.

@@ -25,9 +25,9 @@ Three questions, each with a deployment-wide default that an alias can override:
     relays. A request the upstream calls invalid is therefore asked of up to
     the attempt limit's targets before the caller hears about it.
 
-**Precedence**, first that is set: the alias, then the target model, then the
-deployment default. The three breaker numbers and the attempt limit have no
-model level: the alias, then the deployment default.
+**Precedence**, first that is set: the alias, then the deployment default. The
+three breaker numbers and the attempt limit follow the same order. Nothing is set
+on a served model.
 
 **A direct call, or an alias with one target, always relays every error.** There
 is nothing to move on to, and none of these settings is consulted.
@@ -135,12 +135,11 @@ class RouteDefaults:
 DEFAULTS = RouteDefaults()
 
 
-def policy_for(alias: ModelDef, target: ModelDef, base: RoutePolicy | None = None) -> RoutePolicy:
-    """The policy for one attempt: the alias's settings over the target's over the default."""
+def policy_for(alias: ModelDef, base: RoutePolicy | None = None) -> RoutePolicy:
+    """The policy for a request to this alias: its settings over the deployment default."""
     policy = base or DEFAULTS.current
-    mode = alias.route_error_mode or target.route_error_mode
-    if mode in ERROR_MODES:
-        policy = replace(policy, error_mode=mode)
+    if alias.route_error_mode in ERROR_MODES:
+        policy = replace(policy, error_mode=alias.route_error_mode)
     if alias.route_max_attempts is not None:
         policy = replace(policy, max_attempts=alias.route_max_attempts)
     if alias.route_breaker_failures is not None:

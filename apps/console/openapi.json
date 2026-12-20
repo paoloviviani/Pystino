@@ -6378,17 +6378,6 @@
             ],
             "title": "Reasoning Efforts"
           },
-          "route_error_mode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Route Error Mode"
-          },
           "supported_features": {
             "items": {
               "type": "string"
@@ -6421,7 +6410,6 @@
           "max_output_tokens",
           "max_input_tokens",
           "default_reasoning_effort",
-          "route_error_mode",
           "reasoning_efforts",
           "input_modalities",
           "output_modalities",
@@ -7429,22 +7417,6 @@
               }
             ],
             "title": "Reasoning Efforts"
-          },
-          "route_error_mode": {
-            "anyOf": [
-              {
-                "enum": [
-                  "standard",
-                  "passthrough",
-                  "all"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Route Error Mode"
           },
           "supported_features": {
             "anyOf": [

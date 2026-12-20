@@ -18,7 +18,6 @@ import { AdminRouting } from "./AdminRouting";
  */
 
 const MODEL: AdminModel = {
-    route_error_mode: null,
   default_reasoning_effort: null,
   reasoning_efforts: null,
   provider_self_hosted: false,

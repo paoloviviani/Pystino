@@ -6605,8 +6605,6 @@ export interface components {
             provider_syncs_metadata: boolean;
             /** Reasoning Efforts */
             reasoning_efforts: string[] | null;
-            /** Route Error Mode */
-            route_error_mode: string | null;
             /** Supported Features */
             supported_features: string[];
             /** Upstream Model */
@@ -6894,8 +6892,6 @@ export interface components {
             provider_id?: string | null;
             /** Reasoning Efforts */
             reasoning_efforts?: ("off" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | null;
-            /** Route Error Mode */
-            route_error_mode?: ("standard" | "passthrough" | "all") | null;
             /** Supported Features */
             supported_features?: string[] | null;
             /** Upstream Model */

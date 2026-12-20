@@ -428,7 +428,7 @@ async def resolve_plan(
                 ordered = pinned + [c for c in ordered if c is not pinned[0]]
 
     routed = len(rows) > 1
-    attempt_limit = route_policy.policy_for(model, ordered[0].target).max_attempts
+    attempt_limit = route_policy.policy_for(model).max_attempts
     chosen = [c.target for c in ordered[:attempt_limit]]
     return RoutePlan(
         attempts=tuple(
@@ -438,7 +438,7 @@ async def resolve_plan(
                 attempt=index + 1,
                 last=index == len(chosen) - 1,
                 routed=routed,
-                policy=route_policy.policy_for(model, target),
+                policy=route_policy.policy_for(model),
             )
             for index, target in enumerate(chosen)
         ),
