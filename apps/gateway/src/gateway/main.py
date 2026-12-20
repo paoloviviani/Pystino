@@ -48,6 +48,7 @@ from gateway.quota.notifications import QuotaNotifier
 from gateway.rate_limit import SlidingWindowLimiter
 from gateway.redaction.base import Redactor
 from gateway.redaction.resolver import RedactionResolver
+from gateway.request_id import RequestIdMiddleware
 from gateway.retention import TranscriptRetentionLoop
 from gateway.routers import (
     admin,
@@ -541,6 +542,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Added last = outermost: the size limit runs before anything else sees the body.
     app.add_middleware(BodyLimitMiddleware, settings=resolved)
     app.add_middleware(SecurityHeadersMiddleware)
+    # Inside the metrics middleware, outside routing: it must see the response
+    # start of a streamed body, and read the id the metered route leaves in scope.
+    app.add_middleware(RequestIdMiddleware, settings=resolved)
     if resolved.metrics.enabled:
         # Outermost of the three: the in-flight gauge covers the whole response.
         app.add_middleware(metrics.MetricsMiddleware)

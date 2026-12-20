@@ -1787,8 +1787,13 @@ def request_id_for(request: Request, settings: Settings) -> str:
         and len(supplied) <= MAX_REQUEST_ID_LENGTH
         and all(" " <= c <= "~" for c in supplied)
     ):
-        return supplied
-    return uuid.uuid4().hex
+        request_id = supplied
+    else:
+        request_id = uuid.uuid4().hex
+    # For `request_id.RequestIdMiddleware`, which returns it as a response header
+    # and logs it beside the caller's own id.
+    request.state.ledger_request_id = request_id
+    return request_id
 
 
 def error_text(payload: Any) -> str | None:
