@@ -30,6 +30,7 @@ from gateway.identity_registry import (
 )
 from gateway.limits import BodyLimitMiddleware, SecurityHeadersMiddleware
 from gateway.logging_config import configure_logging
+from gateway.loops import PeriodicService
 from gateway.netguard import build_guarded_client
 from gateway.oidc import sweep_env_admin_email_rule
 from gateway.oidc_policy import OIDCPolicyResolver
@@ -449,8 +450,33 @@ async def shutdown_app_state(app: FastAPI) -> None:
         logger.info("waiting for %d accounting task(s)", len(pending))
         await asyncio.wait(pending, timeout=5.0)
 
-    if (sampler := getattr(app.state, "metrics_sampler", None)) is not None:
-        await sampler.stop()
+    # Stop every periodic service first, all at once, before anything a pass
+    # might still be using is closed: a pass mid-flight when the shared HTTP
+    # clients or the engine go away fails with a confusing "client closed" error
+    # instead of finishing. Concurrent, so the slowest pass sets the wait rather
+    # than the sum of them; each service's own grace bounds it (2 s for the
+    # in-memory pollers, 10 s for those doing real work).
+    services: list[PeriodicService] = [
+        service
+        for service in (
+            getattr(app.state, "metrics_sampler", None),
+            getattr(app.state, "redaction", None),
+            getattr(app.state, "privacy", None),
+            getattr(app.state, "oidc_policy", None),
+            route_policy.DEFAULTS,
+            getattr(app.state, "quota_notifier", None),
+            getattr(app.state, "directory_scheduler", None),
+            getattr(app.state, "fx", None),
+            getattr(app.state, "failover_notifier", None),
+            getattr(app.state, "credit_notifier", None),
+            getattr(app.state, "erasure_retry_loop", None),
+            getattr(app.state, "transcript_retention_loop", None),
+            getattr(app.state, "quota_auto_reconcile", None),
+        )
+        if service is not None
+    ]
+    await asyncio.gather(*(service.stop() for service in services))
+
     if getattr(app.state, "metrics_started", False):
         metrics.shutdown(app)
     await app.state.upstream_http.aclose()
@@ -459,34 +485,15 @@ async def shutdown_app_state(app: FastAPI) -> None:
         await app.state.byok_http.aclose()
     if (providers := getattr(app.state, "providers", None)) is not None:
         await providers.aclose()
-    # Stops the poller and releases the engine's own resources — a connection
-    # pool, for the HTTP one. The optional-aclose dance moved into the resolver,
-    # which is also the only thing that knows which engine is currently in force
-    # after a console change.
+    # The pollers are stopped above; these release the engine's own resources —
+    # a connection pool, for the HTTP one. The resolver is the only thing that
+    # knows which engine is currently in force after a console change.
     if (resolver := getattr(app.state, "redaction", None)) is not None:
         await resolver.aclose()
     if (privacy := getattr(app.state, "privacy", None)) is not None:
         await privacy.aclose()
-    if (policy := getattr(app.state, "oidc_policy", None)) is not None:
-        await policy.stop()
-    if (notifier := getattr(app.state, "quota_notifier", None)) is not None:
-        await route_policy.DEFAULTS.stop()
-        await notifier.stop()
-    if (scheduler := getattr(app.state, "directory_scheduler", None)) is not None:
-        await scheduler.stop()
     if (fx := getattr(app.state, "fx", None)) is not None:
-        await fx.stop()
         await fx.close()
-    if (failover_notifier := getattr(app.state, "failover_notifier", None)) is not None:
-        await failover_notifier.stop()
-    if (credit_notifier := getattr(app.state, "credit_notifier", None)) is not None:
-        await credit_notifier.stop()
-    if (erasure_loop := getattr(app.state, "erasure_retry_loop", None)) is not None:
-        await erasure_loop.stop()
-    if (retention_loop := getattr(app.state, "transcript_retention_loop", None)) is not None:
-        await retention_loop.stop()
-    if (auto := getattr(app.state, "quota_auto_reconcile", None)) is not None:
-        await auto.stop()
     if (valkey := getattr(app.state, "valkey", None)) is not None:
         await valkey.aclose()
     await app.state.engine.dispose()
@@ -539,14 +546,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if resolved.docs_enabled else None,
     )
     app.state.settings = resolved
-    # Added last = outermost: the size limit runs before anything else sees the body.
+    # Starlette wraps in the order added, so the middleware added LAST is the
+    # outermost. Outermost to innermost, then: metrics (when enabled), request
+    # id, security headers, body limit, routing. The size limit is the innermost
+    # of the four, next to routing, so it counts the bytes the route will read.
     app.add_middleware(BodyLimitMiddleware, settings=resolved)
     app.add_middleware(SecurityHeadersMiddleware)
-    # Inside the metrics middleware, outside routing: it must see the response
-    # start of a streamed body, and read the id the metered route leaves in scope.
+    # Inside the metrics middleware, outside security headers and routing: it
+    # must see the response start of a streamed body, and read the id the
+    # metered route leaves in scope.
     app.add_middleware(RequestIdMiddleware, settings=resolved)
     if resolved.metrics.enabled:
-        # Outermost of the three: the in-flight gauge covers the whole response.
+        # Outermost of all: the in-flight gauge covers the whole response.
         app.add_middleware(metrics.MetricsMiddleware)
 
     app.add_exception_handler(GatewayError, gateway_error_handler)
