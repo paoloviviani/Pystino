@@ -8,7 +8,7 @@ Two ids can meet on one request:
   and quotes in the console, the CSV export and the redaction summary;
 * the **client id**: the caller's own `x-request-id`, accepted only when well
   formed. It is for the caller's tracing, so it is logged beside the ledger id
-  and never stored: there is no column for it (ADR 0152).
+  and never stored: there is no column for it (ADR 0157).
 
 `RequestIdMiddleware` returns the ledger id as `x-pystino-request-id` on every
 /v1 response that has one, set on the response start so a streamed body carries
@@ -45,9 +45,13 @@ _CLIENT_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 def clean_client_request_id(raw: str | None) -> str | None:
     """The caller's id when well formed, else None (it is ignored, never refused).
 
-    A tracing header must never turn into an error, and an id with spaces,
-    control characters or log-injection material (newlines, quotes) must not
-    reach a log line.
+    A tracing header must never turn into an error, so a malformed id is
+    dropped. The accepted alphabet is strict (letters, digits and ``._:-``), so
+    spaces, control characters, newlines and quotes never get through this
+    function. What this does not cover: the ledger id, which follows
+    `request_id_for`'s rule (printable ASCII, at most 64 characters, so it can
+    hold spaces or quotes), and the structured formatter, which JSON-escapes
+    every field it writes; a text formatter prints the ledger id as given.
     """
     if raw is None or not _CLIENT_ID.fullmatch(raw):
         return None
@@ -84,13 +88,16 @@ class RequestIdMiddleware:
             ledger_id = scope.get("state", {}).get(STATE_KEY)
             if ledger_id:
                 supplied = dict(scope.get("headers", [])).get(self._header)
+                client_id = clean_client_request_id(
+                    supplied.decode("latin-1") if supplied is not None else None
+                )
                 logger.info(
-                    "request completed",
+                    "request completed request_id=%s client_request_id=%s",
+                    ledger_id,
+                    client_id or "-",
                     extra={
                         "request_id": ledger_id,
-                        "client_request_id": clean_client_request_id(
-                            supplied.decode("latin-1") if supplied is not None else None
-                        ),
+                        "client_request_id": client_id,
                         "method": scope.get("method"),
                         "path": scope.get("path"),
                         "status": status,
