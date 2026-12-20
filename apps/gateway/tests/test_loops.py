@@ -14,8 +14,10 @@ which the first test below pins so single-process tests keep working.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import uuid
+from collections.abc import Callable
 
 import pytest
 from gateway.config import Settings
@@ -45,9 +47,9 @@ class Counting(PeriodicService):
         self.finished += 1
 
 
-async def _until(predicate: object, timeout: float = 3.0) -> None:
-    async with asyncio.timeout(timeout):
-        while not predicate():  # type: ignore[operator]
+async def _until(predicate: Callable[[], bool], limit: float = 3.0) -> None:
+    async with asyncio.timeout(limit):
+        while not predicate():  # noqa: ASYNC110
             await asyncio.sleep(0.005)
 
 
@@ -93,6 +95,76 @@ async def test_a_failing_pass_is_logged_and_the_loop_survives(
         await service.stop()
     assert service.passes >= 4
     assert sum("my pass failed" in r.getMessage() for r in caplog.records) == 2
+
+
+async def test_a_failure_is_counted_in_a_row_and_logged_at_the_service_level(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    service = Counting(interval=0.01, first_pass_first=True, failure_message="my pass failed")
+    service.fail_first = 2
+    service.start()
+    try:
+        await _until(lambda: service.finished >= 1)
+    finally:
+        await service.stop()
+    # Reset by the pass that succeeded; the log lines carried the running count.
+    assert service.consecutive_failures == 0
+    failures = [r for r in caplog.records if "my pass failed" in r.getMessage()]
+    assert [r.levelno for r in failures] == [logging.ERROR, logging.ERROR]
+    assert "consecutive failures: 1" in failures[0].getMessage()
+    assert "consecutive failures: 2" in failures[1].getMessage()
+    assert failures[0].exc_info is not None, "the traceback is kept"
+
+
+async def test_a_poller_can_log_its_failures_as_warnings(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service = Counting(
+        interval=0.01,
+        first_pass_first=True,
+        failure_message="poll failed",
+        failure_level=logging.WARNING,
+    )
+    service.fail_first = 1
+    service.start()
+    try:
+        await _until(lambda: service.finished >= 1)
+    finally:
+        await service.stop()
+    [record] = [r for r in caplog.records if "poll failed" in r.getMessage()]
+    assert record.levelno == logging.WARNING
+
+
+async def test_each_sleep_is_the_interval_times_the_jitter_factor() -> None:
+    asked: list[tuple[float, float]] = []
+
+    def jitter(low: float, high: float) -> float:
+        asked.append((low, high))
+        return 1.1
+
+    service = Counting(interval=1.0, jitter=jitter)
+    delays: list[float] = []
+
+    async def fake_wait_for(awaitable: object, **kwargs: float) -> None:
+        delays.append(kwargs["timeout"])
+        awaitable.close()  # type: ignore[attr-defined]
+        raise TimeoutError
+
+    real = asyncio.wait_for
+    asyncio.wait_for = fake_wait_for  # type: ignore[assignment]
+    try:
+        await service._sleep()
+    finally:
+        asyncio.wait_for = real
+    assert asked == [(0.9, 1.1)]
+    assert delays == [pytest.approx(1.1)]
+
+
+async def test_the_default_jitter_stays_within_ten_percent() -> None:
+    service = Counting(interval=100.0)
+    factors = [service._interval * service._jitter(0.9, 1.1) / 100.0 for _ in range(200)]
+    assert all(0.9 <= f <= 1.1 for f in factors)
 
 
 async def test_stop_waits_for_a_running_pass_rather_than_cancelling_it() -> None:
@@ -194,7 +266,7 @@ async def test_two_exclusive_services_never_run_a_pass_at_the_same_time() -> Non
     try:
         for worker in workers:
             worker.start()
-        await _until(lambda: passes >= 4, timeout=10)
+        await _until(lambda: passes >= 4, limit=10)
     finally:
         for worker in workers:
             await worker.stop()

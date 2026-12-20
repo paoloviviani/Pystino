@@ -44,7 +44,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import RedactionPolicy, RedactionSettings
-from gateway.loops import PeriodicService
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.models import RedactionConfig
 from gateway.redaction.base import Redactor
 from gateway.redaction.registry import UnknownEngineError, resolve
@@ -122,6 +122,8 @@ class RedactionResolver(PeriodicService):
             "redaction-poll",
             refresh_seconds,
             failure_message="the redaction poller raised; continuing",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
+            failure_level=logging.WARNING,
         )
         self._settings = settings
         self._session_factory = session_factory

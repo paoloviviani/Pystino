@@ -32,7 +32,7 @@ from gateway.config import (
     PolicyDefinition,
     RedactionPolicy,
 )
-from gateway.loops import PeriodicService
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.models import (
     ModelDef,
     ModelKind,
@@ -148,6 +148,8 @@ class PrivacyState(PeriodicService):
             "privacy-poll",
             refresh_seconds,
             failure_message="the privacy poller raised; continuing",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
+            failure_level=logging.WARNING,
         )
         self._session_factory = session_factory
         self._refresh_seconds = refresh_seconds

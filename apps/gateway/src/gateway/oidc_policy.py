@@ -26,7 +26,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import AccessSettings, OIDCSettings
-from gateway.loops import PeriodicService
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.models import Group, OIDCPolicyConfig
 
 logger = logging.getLogger(__name__)
@@ -447,6 +447,7 @@ class OIDCPolicyResolver(PeriodicService):
             # poll means the previous policy stays in force until the next
             # one. Crash-looping the worker over it would be worse.
             failure_message="oidc policy poll failed; keeping current policy",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
         )
         self._settings = settings
         self._access = access

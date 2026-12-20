@@ -51,7 +51,7 @@ from prometheus_client import (
 from prometheus_client.multiprocess import MultiProcessCollector, mark_process_dead
 from prometheus_client.process_collector import ProcessCollector
 
-from gateway.loops import PeriodicService
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -630,6 +630,8 @@ class SamplerLoop(PeriodicService):
             interval,
             first_pass_first=True,
             failure_message="metrics sampling failed",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
+            failure_level=logging.WARNING,
         )
         self._app = app
 

@@ -99,8 +99,8 @@ async def run_pull(
 
 
 class DirectoryScheduler(PeriodicService):
-    """Runs due pulls. A Postgres advisory lock (`loops.advisory_lock`) lets one
-    worker run a tick at a time; it replaced a per-provider Valkey lock that was
+    """Runs due pulls. A Postgres advisory lock (`loops.advisory_lock`) keeps two
+    workers from running a tick concurrently; it replaced a per-provider Valkey lock that was
     a no-op without Valkey and could expire under a long sync."""
 
     def __init__(
@@ -117,6 +117,7 @@ class DirectoryScheduler(PeriodicService):
             tick_seconds,
             exclusive=session_factory,
             failure_message="directory scheduler tick failed",
+            failure_level=logging.WARNING,
         )
         self._session_factory = session_factory
         self._secrets = secrets

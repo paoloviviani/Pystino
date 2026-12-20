@@ -48,7 +48,7 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.circuit_breaker import COOLDOWN_SECONDS, FAILURE_THRESHOLD, FIRST_BYTE_TIMEOUT_SECONDS
-from gateway.loops import PeriodicService
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.models import ModelDef, RoutingSettings
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,9 @@ class RouteDefaults(PeriodicService):
     Per worker: each worker holds its own copy."""
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession] | None = None) -> None:
-        super().__init__("route-defaults-poll", REFRESH_SECONDS)
+        super().__init__(
+            "route-defaults-poll", REFRESH_SECONDS, stop_grace=POLLER_STOP_GRACE_SECONDS
+        )
         self._session_factory = session_factory
         self.current: RoutePolicy = DEFAULT
 
