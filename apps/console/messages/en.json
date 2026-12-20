@@ -2742,7 +2742,6 @@
   "admin_routing.breaker.first_byte": "Seconds to wait for the first byte of a stream",
   "admin_routing.override.inherit_hint": "Empty uses the default ({value}).",
   "admin_routing.form.failover": "Failover and circuit breaker",
-  "admin_routing.errmode.model_hint": "Applies when this model is a target of an alias that sets no mode of its own. Empty uses the default.",
   "admin_routing.row.breaker_open": "Failing, skipped",
   "admin_routing.row.breaker_probing": "Failing, being tested",
   "admin_routing.row.price_weights": "price weights {input}:{output}",

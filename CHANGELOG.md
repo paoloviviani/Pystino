@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **The error mode is set on aliases only (gateway, console).** New migration `0099`. A model's page no longer has *Upstream errors*, and a value previously set on a model is cleared by the migration (it is not restored on downgrade). The error mode is now the alias's, then the deployment default (`standard` unless changed on the Routing screen); the attempt limit and breaker settings were already alias-and-default only. A model called directly, and an alias with one target, still show users every error. API: the model `PATCH` no longer reads `route_error_mode` and the admin model response no longer returns it; a client that still sends it is not rejected, the field is ignored. Alias endpoints are unchanged.
+
 ## v0.45.0 — 2026-12-20
 
 Paired with Cerea 0.93.0.

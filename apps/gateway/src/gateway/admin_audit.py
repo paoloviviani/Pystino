@@ -59,7 +59,6 @@ MODEL_FIELDS = (
     "max_output_tokens",
     "max_input_tokens",
     "default_reasoning_effort",
-    "route_error_mode",
     "reasoning_efforts",
     "input_modalities",
     "output_modalities",

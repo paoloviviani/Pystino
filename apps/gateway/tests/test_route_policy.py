@@ -113,7 +113,7 @@ class TestErrorModes:
         upstreams.set("up-t-a", 429)
         assert (await post(client, seeded, chat())).status_code == 429
 
-    async def test_the_alias_beats_the_target_which_beats_the_default(
+    async def test_the_alias_beats_the_deployment_default(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
@@ -124,13 +124,27 @@ class TestErrorModes:
         await make_route(session_factory, seeded, ("t-a", 1), ("t-b", 1))
         default_mode(monkeypatch, "passthrough")
         upstreams.set("up-t-a", 503)
-        # The target's own setting overrides the default...
-        await set_model(session_factory, "t-a", route_error_mode="standard")
+        await set_alias(session_factory, route_error_mode="standard")
         assert (await post(client, seeded, chat())).status_code == 200
-        # ...and the alias's overrides the target's.
         upstreams.calls.clear()
         upstreams.set("up-t-a", 503)
         await set_alias(session_factory, route_error_mode="passthrough")
+        assert (await post(client, seeded, chat())).status_code == 503
+        assert upstreams.calls == ["up-t-a"]
+
+    async def test_a_value_left_on_a_served_model_is_ignored(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: Any,
+        upstreams: Upstreams,  # noqa: F811
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        await make_route(session_factory, seeded, ("t-a", 1), ("t-b", 1))
+        default_mode(monkeypatch, "passthrough")
+        # Set straight in the database: the API no longer accepts it.
+        await set_model(session_factory, "t-a", route_error_mode="standard")
+        upstreams.set("up-t-a", 503)
         assert (await post(client, seeded, chat())).status_code == 503
         assert upstreams.calls == ["up-t-a"]
 

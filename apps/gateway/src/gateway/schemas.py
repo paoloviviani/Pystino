@@ -1506,10 +1506,6 @@ class ModelUpdateRequest(BaseModel):
     max_output_tokens: int | None = Field(default=None, ge=1)
     max_input_tokens: int | None = Field(default=None, ge=1)
     default_reasoning_effort: ReasoningEffort | None = None
-    #: How an upstream error from this model is handled when it is a target of a
-    #: routed alias that sets no mode of its own (`gateway.route_policy`). An
-    #: explicit null clears it (inherit the deployment default).
-    route_error_mode: ErrorMode | None = None
     reasoning_efforts: Annotated[
         list[ReasoningEffortChoice] | None, AfterValidator(_declared_efforts)
     ] = None
@@ -1718,7 +1714,6 @@ class ModelAdminResponse(ResponseModel):
     max_output_tokens: int | None
     max_input_tokens: int | None
     default_reasoning_effort: str | None = None
-    route_error_mode: str | None = None
     reasoning_efforts: list[str] | None = None
     input_modalities: list[str]
     output_modalities: list[str]

@@ -1234,10 +1234,10 @@ class ModelDef(Base):
     )
 
     # What happens to an upstream error on a routed alias (`gateway.route_policy`).
-    # Null inherits: the target model's own value, then the global setting. On an
-    # alias it governs every target of that alias; on a served model, that
-    # model's errors whichever alias it is reached through. Text rather than an
-    # enum, like `route_rule`, so a mode added later is not a migration.
+    # Set on aliases only; null inherits the deployment default. Meaningless on a
+    # served model, like the other route_* overrides (migration 0099 cleared any
+    # value one had). Text rather than an enum, like `route_rule`, so a mode added
+    # later is not a migration.
     route_error_mode: Mapped[str | None] = mapped_column(String(16), default=None)
     # Overrides, per alias, of the global attempt limit and circuit-breaker
     # settings. Null inherits the global value. Meaningless on a served model.
