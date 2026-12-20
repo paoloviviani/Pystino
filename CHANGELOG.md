@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.45.0 — 2026-12-20
+
+Paired with Cerea 0.93.0.
+
 - **Eden AI and Melious are marked as routers; routers no longer show a region (gateway).** New migration `0098` sets `kind` to router on providers whose type is Eden AI or Melious and that are still marked provider. Their types now say router, so new providers are created as routers. The built-in catalogue no longer gives Eden AI, Melious, OpenRouter or Cortecs a region or region note, since the location is the upstream's and varies with each setting; a residency rule sees them as unknown, as before for Eden AI, OpenRouter and Cortecs.
 
 ## v0.44.0 — 2026-12-19
