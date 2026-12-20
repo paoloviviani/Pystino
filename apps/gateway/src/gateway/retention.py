@@ -72,8 +72,10 @@ async def sweep_assistant_text(
 
 class TranscriptRetentionLoop(PeriodicService):
     """Runs the sweep periodically; started in the lifespan, stopped at shutdown.
-    One worker at a time (advisory lock): the sweep is idempotent, but two
-    workers batching over the same rows is wasted work and lock contention."""
+    Never two workers at once (advisory lock): the sweep is idempotent, but two
+    workers batching over the same rows at the same moment contend for the same
+    row locks. The lock does not stop the other worker sweeping on its next
+    tick; that sweep finds little left."""
 
     def __init__(
         self, session_factory: async_sessionmaker[AsyncSession], settings: Settings

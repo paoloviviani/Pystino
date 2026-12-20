@@ -67,8 +67,8 @@ class FXService(PeriodicService):
         http: httpx.AsyncClient | None = None,
         refresh_seconds: float = _REFRESH_SECONDS,
     ) -> None:
-        # The pass writes the shared fx_rates rows (select-then-insert), so one
-        # worker at a time refreshes; the others read the rows it persisted.
+        # The pass writes the shared fx_rates rows (select-then-insert), so two
+        # workers never refresh concurrently; the others read the rows persisted.
         super().__init__(
             "fx-refresh",
             refresh_seconds,

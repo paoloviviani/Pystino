@@ -1,8 +1,14 @@
 """The timer behind :meth:`QuotaEngine.auto_reconcile`.
 
-A `loops.PeriodicService`: started in the lifespan, stopped between passes. The first pass comes one
-interval after start, so a restart never runs one at once and the schedule
-survives restarts by simply starting over.
+A `loops.PeriodicService`: started in the lifespan, stopped between passes.
+The first pass comes one interval after start, so a restart never runs one at
+once and the schedule survives restarts by simply starting over.
+
+Two mechanisms, with different jobs. The advisory lock only keeps two workers'
+ticks from overlapping; it does not make the reconcile once-per-window, because
+the worker that lost a tick still runs its own on a later one. That election is
+`claim_once` (`quota/engine.py`), inside `auto_reconcile`, and it stays the
+once-per-window guarantee.
 
 The loop also carries the sweep of stale ``in_progress`` rows
 (:mod:`gateway.quota.sweep`), which is the same housekeeping from the other
@@ -68,10 +74,11 @@ class AutoReconcileLoop(PeriodicService):
     least one reconcile interval after the last one.
 
     The tick writes the ledger and the counters (the sweep settles abandoned
-    rows, the reconcile corrects drift), so it runs on one worker at a time
-    (advisory lock, `exclusive_pass`). Each worker keeps its own reconcile clock
-    and advances it whether or not it won the lock, so the loser does not
-    reconcile again one tick after the winner."""
+    rows, the reconcile corrects drift), so two workers never run it
+    concurrently (advisory lock, `exclusive_pass`). Each worker keeps its own
+    reconcile clock and advances it whether or not it won the lock; the lock
+    does not stop the loser reconciling on a later tick, and `claim_once`, not
+    this lock, is what keeps a window from being reconciled twice."""
 
     def __init__(
         self,

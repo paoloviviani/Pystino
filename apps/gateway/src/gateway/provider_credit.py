@@ -202,8 +202,8 @@ def _marked(candidate: Candidate) -> bool:
 class CreditNotifier(PeriodicService):
     """Mails the administrators, once, when a provider runs out of credit.
 
-    One worker at a time (advisory lock): the per-incident claim already stops a
-    double mail, the lock stops the double work."""
+    Never two workers at once (advisory lock): the per-incident claim is what
+    stops a double mail; the lock only keeps two passes from overlapping."""
 
     def __init__(
         self,
