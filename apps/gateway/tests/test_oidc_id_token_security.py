@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import time
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -23,7 +24,7 @@ import pytest
 from gateway.config import OIDCSettings
 from gateway.oidc import OIDCClient, OIDCError, generate_pkce_pair
 from joserfc import jwt
-from joserfc.jwk import KeySet, RSAKey
+from joserfc.jwk import ECKey, KeySet, OctKey, RSAKey
 
 ISSUER = "https://idp.example.org/realm"
 CLIENT_ID = "pystino-console"
@@ -32,9 +33,10 @@ CLIENT_ID = "pystino-console"
 class _Idp:
     """Discovery, JWKS and token endpoints; the JWKS served can be swapped."""
 
-    def __init__(self, *keys: RSAKey) -> None:
+    def __init__(self, *keys: RSAKey | ECKey | OctKey) -> None:
         self.keys = list(keys)
         self.requests: list[httpx.Request] = []
+        self.private = False  # symmetric keys have no public half
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -50,7 +52,7 @@ class _Idp:
                 },
             )
         if path.endswith("/jwks"):
-            return httpx.Response(200, json=KeySet(self.keys).as_dict(private=False))
+            return httpx.Response(200, json=KeySet(self.keys).as_dict(private=self.private))
         if path.endswith("/token"):
             return httpx.Response(200, json={"access_token": "a", "id_token": "i"})
         return httpx.Response(404)
@@ -77,7 +79,7 @@ def key() -> RSAKey:
     return RSAKey.generate_key(2048, parameters={"kid": "k1"})
 
 
-def _token(key: RSAKey, *, alg: str = "RS256", **overrides: Any) -> str:
+def _token(key: RSAKey | ECKey | OctKey, *, alg: str = "RS256", **overrides: Any) -> str:
     now = int(time.time())
     claims: dict[str, Any] = {
         "iss": ISSUER,
@@ -88,7 +90,7 @@ def _token(key: RSAKey, *, alg: str = "RS256", **overrides: Any) -> str:
         "nonce": "n",
     }
     claims.update(overrides)
-    return jwt.encode({"alg": alg, "kid": key.kid}, claims, key)
+    return jwt.encode({"alg": alg, "kid": key.kid}, claims, key, algorithms=[alg])
 
 
 async def test_a_well_formed_token_is_accepted(key: RSAKey) -> None:
@@ -144,7 +146,12 @@ async def test_alg_none_is_refused(key: RSAKey) -> None:
 
 async def test_hs256_signed_with_the_public_key_is_refused(key: RSAKey) -> None:
     """The classic key-confusion forgery: the JWKS is public, so an attacker
-    can sign HS256 with its bytes as the secret."""
+    can sign HS256 with its bytes as the secret.
+
+    This pins the JOSE library's key-type check (an RSA key cannot verify an
+    HS256 signature), *not* the gateway's algorithm allowlist: it stays green if
+    HS256 is added to ``_ID_TOKEN_ALGORITHMS``. The allowlist is pinned by
+    ``test_hs256_is_refused_even_when_the_jwks_serves_an_oct_key`` below."""
 
     # Forged by hand: joserfc itself refuses to build an oct key from a public
     # key, which is the right default but not what an attacker uses.
@@ -164,6 +171,34 @@ async def test_hs256_signed_with_the_public_key_is_refused(key: RSAKey) -> None:
     forged = f"{signing_input}.{b64(mac)}"
     with pytest.raises(OIDCError, match="signature is not valid"):
         await _client(_Idp(key)).validate_id_token(forged, nonce="n")
+
+
+async def test_algorithms_beyond_the_library_defaults_are_accepted(key: RSAKey) -> None:
+    """joserfc's own default allowlist is only HS256/RS256/ES256. PS256 and ES384
+    are accepted only because the gateway passes its explicit list; passing
+    ``algorithms=None`` would silently drop them (and break such providers)."""
+    ec384 = ECKey.generate_key("P-384", parameters={"kid": "ec384"})
+    claims = await _client(_Idp(key)).validate_id_token(_token(key, alg="PS256"), nonce="n")
+    assert claims["sub"] == "subject-1"
+    claims = await _client(_Idp(ec384)).validate_id_token(_token(ec384, alg="ES384"), nonce="n")
+    assert claims["sub"] == "subject-1"
+
+
+async def test_an_algorithm_outside_the_allowlist_is_refused() -> None:
+    """ES512 is a valid JOSE algorithm that the gateway does not allow."""
+    ec521 = ECKey.generate_key("P-521", parameters={"kid": "ec521"})
+    with pytest.raises(OIDCError, match="signature is not valid"):
+        await _client(_Idp(ec521)).validate_id_token(_token(ec521, alg="ES512"), nonce="n")
+
+
+async def test_hs256_is_refused_even_when_the_jwks_serves_an_oct_key(key: RSAKey) -> None:
+    """The allowlist itself, not the library's key-type check: the JWKS hands
+    out a symmetric key under the kid, so only the algorithm list can say no."""
+    oct_key = OctKey.generate_key(256, parameters={"kid": "sym"})
+    idp = _Idp(key, oct_key)
+    idp.private = True  # serve the secret too, as a misconfigured provider could
+    with pytest.raises(OIDCError, match="signature is not valid"):
+        await _client(idp).validate_id_token(_token(oct_key, alg="HS256"), nonce="n")
 
 
 async def test_a_token_signed_by_another_key_is_refused(key: RSAKey) -> None:
@@ -211,6 +246,9 @@ async def test_the_pkce_verifier_is_sent_and_matches_the_challenge() -> None:
     assert query["nonce"] == "no"
     assert query["code_challenge_method"] == "S256"
     assert query["code_challenge"] == challenge
+    assert "openid" in query["scope"].split()
+    # RFC 7636 section 4.1: 43-128 characters of the unreserved set.
+    assert re.fullmatch(r"[A-Za-z0-9\-._~]{43,128}", verifier)
 
     await client.exchange_code("the-code", verifier)
     (post,) = [r for r in idp.requests if r.url.path.endswith("/token")]
