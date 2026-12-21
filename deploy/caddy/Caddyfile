@@ -1,23 +1,28 @@
+# generated from the Cerea kit; see compose.yaml for the tag; do not edit
+# (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
+#
 # Pystino's one reverse proxy, gateway-only: there is no chat here, so `/` is
 # always the gateway (API and console). Three TLS modes, one file, chosen by
-# the environment (deploy/.env.example writes all three variables):
+# the environment (.env.example holds all three variables):
 #
 #   acme       SITE_ADDRESS=https://llm.example.org   TLS_DIRECTIVE=
-#   internal   SITE_ADDRESS=https://10.0.0.5          TLS_DIRECTIVE="tls internal"   (dev only)
+#   internal   SITE_ADDRESS=https://10.0.0.5          TLS_DIRECTIVE="tls internal"   (dev only;
+#              on an IP also DEFAULT_SNI_DIRECTIVE="default_sni 10.0.0.5")
 #   upstream   SITE_ADDRESS=http://:80                TLS_DIRECTIVE=                 (TLS ends in front, e.g. NetBird)
 #
-# The routes are identical in every mode. /authelia answers 502 with the
-# profile off; Caddy resolves upstreams per request, so a missing service
-# never stops the proxy starting.
+# The routes are identical in every mode. A route whose upstream is not running
+# (/authelia with the profile off) answers 502; Caddy resolves upstreams per
+# request, so a missing service never stops the proxy starting.
 #
-# No server ever calls the public origin: the gateway reaches the bundled
-# Authelia on the compose network (GATEWAY_OIDC__INTERNAL_BASE_URL), so
-# Caddy's internal CA is never something a container has to trust.
-#
-# The full stack, with the chat, is the separate `cerea-deploy` repository
-# (private for now); its Caddyfile is this one plus the /chat routes.
+# No server ever calls the public origin: the gateway reaches the IdP on the
+# compose network (internal_base_url), so Caddy's internal CA is never
+# something a container has to trust.
 {
 	email {$ACME_EMAIL:admin@example.org}
+	# Browsers send no SNI to an IP address, and behind Docker's port mapping
+	# Caddy cannot guess the address from the connection. Set
+	# DEFAULT_SNI_DIRECTIVE='default_sni <ip>' when the host is an IP; leave it empty otherwise.
+	{$DEFAULT_SNI_DIRECTIVE}
 	servers {
 		trusted_proxies static {$TRUSTED_PROXIES:private_ranges}
 	}
@@ -38,14 +43,42 @@
 	# default; a glob that matches nothing is not an error.
 	import /etc/caddy.d/*.caddy
 
-	# The gateway's own /metrics (docs/metrics.md) is for a scraper on the
-	# compose network or the loopback port, never for the public origin: the
-	# bearer token is the second layer, this is the first.
+	# Internal-only paths are never public. Answered before any backend's own
+	# `handle` block gets a chance to proxy them, so a route the gateway does not
+	# expose yet is refused the same way as one that does.
+	handle /internal/* {
+		respond 404
+	}
+	# The gateway's /metrics (Pystino docs/metrics.md) is for a scraper on
+	# the compose network or the loopback port, never for the public origin:
+	# its bearer token is the second layer, this is the first.
 	@metrics path /metrics /metrics/*
 	handle @metrics {
 		respond 404
 	}
 
+	# Cerea's look for the bundled Authelia's sign-in page. Authelia lets an
+	# operator replace the logo, the favicon and the wording (authelia/assets)
+	# but not the stylesheet, so its stylesheet is served here with
+	# authelia-brand.css appended: sentence-case buttons, the app's colours.
+	# The template fetches the stock file through /authelia-src, a plain mirror
+	# of /authelia, and adds ours. With an external IdP nothing asks for any of
+	# this: the routes answer 502 like /authelia itself.
+	handle /authelia-src/* {
+		uri replace /authelia-src /authelia 1
+		reverse_proxy authelia:9091 {
+			import to_app
+		}
+	}
+	handle /authelia/static/css/* {
+		header Content-Type text/css
+		templates {
+			mime text/css
+			root /etc/caddy
+		}
+		respond `{{ httpInclude (printf "/authelia-src%s" (trimPrefix "/authelia" .OriginalReq.URL.Path)) }}
+{{ include "authelia-brand.css" }}`
+	}
 	handle /authelia/* {
 		reverse_proxy authelia:9091 {
 			import to_app

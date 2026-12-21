@@ -67,9 +67,11 @@ apps/console        React admin SPA, served by the gateway at /console
 packages/ui         design tokens and primitives, shared with the console
 packages/shared-py  detection contract and the deterministic placeholder scheme
 services/redaction  Presidio behind a swappable contract, out of process
-deploy/             the Pystino-only deployment: compose.yaml, caddy/ and
-                    authelia/ (mounted read-only into stock images),
-                    .env.example, pin.py, release.env
+deploy/             the Pystino-only deployment. GENERATED from the Cerea kit
+                    (ADR 0162): compose.yaml, caddy/ and authelia/ (mounted
+                    read-only into stock images), .env.example, tools/pin.
+                    Hand-kept: release.env (apart from its upstream image
+                    lines), ci/, dev/, providers.d/, proxy.d/, .gitignore
 deploy/dev/         development-only fixtures: fake upstream
 deploy/ci/          e2e_login.py, a browser-shaped sign-in check run by hand
 scripts/            live checks against a running stack, the fake upstream
@@ -140,7 +142,15 @@ Two repositories, released separately, shipped together by Cerea's deploy kit.
   follow its `stable` branch or a tag; `kit/get-kit.sh` fetches it). The
   separate `cerea-deploy` repository is archived: never send anyone there.
   This repository's `deploy/` is the Pystino-only deployment, with the same
-  variable names.
+  variable names, and **is written by the kit's generator**
+  (`kit/tools/gen-pystino-deploy`): a change to a service, a Caddy route, the
+  Authelia file, `.env.example` or an upstream image pin is made in Cerea's
+  `kit/`, then `deploy/` is regenerated here. Never edit a generated file
+  (each starts with "generated from Cerea kit vX.Y.Z — do not edit"). To
+  regenerate: check out the Cerea kit at the tag `CEREA_VERSION` names (or a
+  branch, while a change is unreleased) and run
+  `kit/tools/gen-pystino-deploy --kit-tag vX.Y.Z deploy`; CI's "generated
+  output is current" step runs the same with `--check`.
 - **`packages/ui/src/tokens.css` is mirrored byte for byte into Cerea's
   `src/styles/tokens.css`**, and `packages/ui/src/fonts/` into
   `src/styles/fonts/`. After changing either here, copy them into the Cerea
@@ -227,10 +237,12 @@ Two repositories, released separately, shipped together by Cerea's deploy kit.
    flock /tmp/heavy.lock uv run mkdocs build --strict
    ```
 
-   If you touched `deploy/caddy/` or `deploy/authelia/`: `deploy/pin.py`, then
-   `deploy/pin.py --check` (CI runs the check). Editing those directories, even
-   a comment, changes the service's `pystino.config-rev` label, which recreates
-   the container on every deployment's next `up`.
+   If you touched `deploy/` (a generated file changes only by regenerating it
+   from the Cerea kit, see "How Pystino and Cerea relate"): `deploy/tools/pin
+   --check` and the generator's `--check` (CI runs both). A change to
+   `caddy/` or `authelia/`, even a comment, changes the service's
+   `cerea.config-rev` label, which recreates the container on every
+   deployment's next `up`.
 6. **Run the live checks** if the change touches the request path, money or
    SQL (below). They are the only place PostgreSQL and Valkey are exercised.
 7. **Update the docs in the same branch.** The page that describes the
@@ -671,11 +683,12 @@ workflow's sparse checkout of Cerea's `kit/` on the tag.
   provider, so tokens are estimated and cost falls back to our prices, even on
   a pass-through provider, and the reconciliation excludes those rows.
 - **`deploy/caddy/` and `deploy/authelia/` are hashed into a label.**
-  `deploy/pin.py` writes a `pystino.config-rev` digest of each directory onto
-  its service in `compose.yaml`, so any edit there, a comment included,
-  recreates that container on the next `up` and needs `deploy/pin.py` run (CI
-  runs `--check`). A few comments there still name the archived
-  `cerea-deploy`; they are left until a real change touches those files.
+  `deploy/tools/pin` (the kit's tool, generated into the tree) writes a
+  `cerea.config-rev` digest of each directory onto its service in
+  `compose.yaml`, so any change there, a comment included, recreates that
+  container on the next `up`. The generator runs it for you; CI runs
+  `deploy/tools/pin --check`. The label was `pystino.config-rev` before the
+  files were generated.
 
 ## Known open items
 

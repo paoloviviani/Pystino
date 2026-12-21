@@ -94,7 +94,44 @@ jobs:
               -v "$PWD/deploy/caddy:/etc/caddy:ro" -v "$PWD/deploy/proxy.d:/etc/caddy.d:ro" \
               caddy:2.11-alpine caddy adapt --config /etc/caddy/Caddyfile >/dev/null
           done
-          deploy/pin.py --check
+          deploy/tools/pin --check
+      # ADR 0162: deploy/ is written by the Cerea kit's generator. This step
+      # fails when a generated file (or an upstream image line of release.env)
+      # differs from what the generator writes at the kit ref.
+      #
+      # The ref, first match wins: the repository variable KIT_REF (a branch or
+      # tag, for a run against another kit), the file deploy/ci/kit-ref (a
+      # temporary pointer, deleted once the Cerea release that carries the
+      # generator exists), then the tag v$CEREA_VERSION from deploy/release.env.
+      # The tag the files are stamped with is that ref when it is a version
+      # tag, otherwise the one already stamped in deploy/compose.yaml.
+      - name: deploy/ generated output is current (Cerea kit)
+        env:
+          KIT_REF_VAR: ${{ vars.KIT_REF }}
+        run: |
+          set -eu
+          if [ -n "$KIT_REF_VAR" ]; then ref=$KIT_REF_VAR
+          elif [ -s deploy/ci/kit-ref ]; then ref=$(tr -d ' \n' < deploy/ci/kit-ref)
+          else ref=v$(sed -n 's/^CEREA_VERSION=//p' deploy/release.env)
+          fi
+          case "$ref" in
+            v[0-9]*) tag=$ref ;;
+            *) tag=$(sed -n 's/^# generated from Cerea kit \(v[0-9][^ ]*\) .*/\1/p;T;q' deploy/compose.yaml) ;;
+          esac
+          [ -n "$tag" ] || { echo "no kit tag: deploy/compose.yaml has no generated-from header" >&2; exit 1; }
+          echo "kit ref: $ref (files stamped $tag)"
+          # A shallow, blob-less, sparse clone of kit/ only; Cerea is public.
+          # Retried: a network fetch must not decide the build.
+          for attempt in 1 2 3 4; do
+            rm -rf "$RUNNER_TEMP/cerea"
+            if git clone -q --depth 1 --filter=blob:none --sparse --branch "$ref" \
+                 https://github.com/paoloviviani/Cerea.git "$RUNNER_TEMP/cerea" \
+               && git -C "$RUNNER_TEMP/cerea" sparse-checkout set kit; then break; fi
+            [ "$attempt" = 4 ] && { echo "could not fetch the Cerea kit at $ref" >&2; exit 1; }
+            sleep $((attempt * 5))
+          done
+          git -C "$RUNNER_TEMP/cerea" log -1 --format='kit commit %h'
+          python3 "$RUNNER_TEMP/cerea/kit/tools/gen-pystino-deploy" --kit-tag "$tag" --check deploy
 
   console:
     needs: changes
