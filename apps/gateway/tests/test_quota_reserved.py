@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
+import pytest
 from conftest import Seeded
 from gateway.models import (
     IdentityEvent,
@@ -736,3 +737,41 @@ async def test_the_loop_sweeps_often_and_reconciles_rarely(
     assert calls.count("reconcile") == 1
     # A sweep runs before the reconcile on the tick they share.
     assert calls.index("sweep") < calls.index("reconcile")
+
+
+async def test_a_failing_maintenance_job_is_counted_by_the_loop_and_the_other_still_runs(
+    session_factory: async_sessionmaker[AsyncSession],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The pass used to swallow its own errors, so `consecutive_failures` stayed 0
+    however long the maintenance had been broken."""
+    import asyncio
+
+    from gateway.quota.auto_reconcile import AutoReconcileLoop
+
+    reconciled = 0
+
+    async def sweep() -> None:
+        raise RuntimeError("sweep broke")
+
+    quota = engine_for(fallback=DatabaseCounterStore(session_factory))
+
+    async def reconcile(*_: Any, **__: Any) -> tuple[int, list[Any]]:
+        nonlocal reconciled
+        reconciled += 1
+        return 0, []
+
+    quota.auto_reconcile = reconcile  # type: ignore[method-assign]
+    loop = AutoReconcileLoop(quota, session_factory, interval=0.0, sweep=sweep, sweep_interval=0.0)
+    with pytest.raises(RuntimeError, match="sweep broke"):
+        await loop.run_pass()
+    assert reconciled == 1, "a failing sweep must not skip the reconcile"
+
+    # Through the base loop the failure is counted (and logged once there).
+    loop.start()
+    try:
+        async with asyncio.timeout(3.0):
+            while loop.consecutive_failures < 2:  # noqa: ASYNC110
+                await asyncio.sleep(0.01)
+    finally:
+        await loop.stop()

@@ -119,14 +119,28 @@ class AutoReconcileLoop(PeriodicService):
         async with self.exclusive_pass(self._session_factory) as granted:
             if not granted:
                 return
+            # The two jobs are independent (a failing sweep must not skip the
+            # reconcile), but a failure of either must reach the base loop, which
+            # counts it in `consecutive_failures` and logs it with the traceback:
+            # swallowing it here left that counter at zero however long the
+            # maintenance had been broken. So each is attempted, and the first
+            # failure is re-raised at the end. If both fail, the first is logged
+            # here (the base only sees one exception) and the second is raised.
+            failures: list[Exception] = []
             if self._sweep is not None:
                 try:
                     await self._sweep()
-                except Exception:
-                    logger.exception("quota sweep of stale requests failed")
-            if not due:
-                return
-            try:
-                await run_auto_reconcile(self._engine, self._session_factory)
-            except Exception:
-                logger.exception("automatic quota reconcile failed")
+                except Exception as exc:
+                    failures.append(exc)
+            if due:
+                try:
+                    await run_auto_reconcile(self._engine, self._session_factory)
+                except Exception as exc:
+                    failures.append(exc)
+            if len(failures) == 2:
+                logger.error(
+                    "quota sweep of stale requests failed",
+                    exc_info=(type(failures[0]), failures[0], failures[0].__traceback__),
+                )
+            if failures:
+                raise failures[-1]
