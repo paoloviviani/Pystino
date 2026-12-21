@@ -203,3 +203,29 @@ async def test_passthrough_search_without_a_caller_id_reports_the_ledger_id_ever
     ledger = (await latest_record(session)).request_id
     assert response.headers[RESPONSE_HEADER] == ledger
     assert fake_upstream.headers[-1]["x-request-id"] == ledger
+
+
+async def test_an_unhandled_error_is_logged_with_status_500(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from gateway.config import Settings
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        scope["state"][STATE_KEY] = "ledger-1"
+        raise RuntimeError("boom")
+
+    middleware = RequestIdMiddleware(app, settings=Settings())  # type: ignore[arg-type]
+    scope = {"type": "http", "path": "/v1/chat/completions", "method": "POST", "headers": []}
+    scope["state"] = {}
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: dict[str, Any]) -> None:
+        raise AssertionError("nothing is sent")
+
+    caplog.set_level(logging.INFO, logger="gateway.request")
+    with pytest.raises(RuntimeError, match="boom"):
+        await middleware(scope, receive, send)  # type: ignore[arg-type]
+    [record] = [r for r in caplog.records if r.name == "gateway.request"]
+    assert record.status == 500  # type: ignore[attr-defined]

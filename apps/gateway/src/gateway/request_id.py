@@ -84,6 +84,11 @@ class RequestIdMiddleware:
 
         try:
             await self.app(scope, receive, send_with_id)
+        except BaseException:
+            # An unhandled error: the server answers 500 (or the response had
+            # already started), so the log line says so rather than null.
+            status = status or 500
+            raise
         finally:
             ledger_id = scope.get("state", {}).get(STATE_KEY)
             if ledger_id:

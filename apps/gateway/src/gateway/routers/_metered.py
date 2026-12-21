@@ -93,6 +93,7 @@ from gateway.redaction import RedactionOutcome, Redactor
 from gateway.redaction.http import RedactionUnavailableError, screened_texts
 from gateway.redaction.report import build_detail, build_summary
 from gateway.redaction.resolver import RedactionResolver
+from gateway.request_id import STATE_KEY as LEDGER_ID_STATE_KEY
 from gateway.routing import (
     Candidate,
     SelectionContext,
@@ -1788,7 +1789,7 @@ def request_id_for(request: Request, settings: Settings) -> str:
     sent none, and the header, the log and the upstream would name an id the
     ledger never stored.
     """
-    decided = getattr(request.state, "ledger_request_id", None)
+    decided = getattr(request.state, LEDGER_ID_STATE_KEY, None)
     if decided:
         return str(decided)
     supplied = request.headers.get(settings.request_id_header)
@@ -1802,7 +1803,7 @@ def request_id_for(request: Request, settings: Settings) -> str:
         request_id = uuid.uuid4().hex
     # For `request_id.RequestIdMiddleware`, which returns it as a response header
     # and logs it beside the caller's own id.
-    request.state.ledger_request_id = request_id
+    setattr(request.state, LEDGER_ID_STATE_KEY, request_id)
     return request_id
 
 
