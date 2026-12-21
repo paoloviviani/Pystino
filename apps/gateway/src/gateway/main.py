@@ -460,8 +460,6 @@ async def shutdown_app_state(app: FastAPI) -> None:
         service
         for service in (
             getattr(app.state, "metrics_sampler", None),
-            getattr(app.state, "redaction", None),
-            getattr(app.state, "privacy", None),
             getattr(app.state, "oidc_policy", None),
             route_policy.DEFAULTS,
             getattr(app.state, "quota_notifier", None),
@@ -475,7 +473,15 @@ async def shutdown_app_state(app: FastAPI) -> None:
         )
         if service is not None
     ]
-    await asyncio.gather(*(service.stop() for service in services))
+    # The redaction resolver and the privacy state stop their poller in
+    # `aclose`, which also releases the engine each holds; theirs are in the same
+    # gather so they too are down before the shared clients close.
+    closers = [
+        owner.aclose()
+        for owner in (getattr(app.state, "redaction", None), getattr(app.state, "privacy", None))
+        if owner is not None
+    ]
+    await asyncio.gather(*(service.stop() for service in services), *closers)
 
     if getattr(app.state, "metrics_started", False):
         metrics.shutdown(app)
@@ -485,13 +491,6 @@ async def shutdown_app_state(app: FastAPI) -> None:
         await app.state.byok_http.aclose()
     if (providers := getattr(app.state, "providers", None)) is not None:
         await providers.aclose()
-    # The pollers are stopped above; these release the engine's own resources —
-    # a connection pool, for the HTTP one. The resolver is the only thing that
-    # knows which engine is currently in force after a console change.
-    if (resolver := getattr(app.state, "redaction", None)) is not None:
-        await resolver.aclose()
-    if (privacy := getattr(app.state, "privacy", None)) is not None:
-        await privacy.aclose()
     if (fx := getattr(app.state, "fx", None)) is not None:
         await fx.close()
     if (valkey := getattr(app.state, "valkey", None)) is not None:
