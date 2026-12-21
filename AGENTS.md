@@ -147,8 +147,9 @@ Two repositories, released separately, shipped together by Cerea's deploy kit.
   Authelia file, `.env.example` or an upstream image pin is made in Cerea's
   `kit/`, then `deploy/` is regenerated here. Never edit a generated file
   (each starts with "generated from Cerea kit vX.Y.Z — do not edit"). To
-  regenerate: check out the Cerea kit at the tag `CEREA_VERSION` names (or a
-  branch, while a change is unreleased) and run
+  regenerate: check out the Cerea kit at a released tag that carries the generator
+  (the one stamped in `deploy/compose.yaml`'s header, or a newer one), or
+  the branch in `deploy/ci/kit-ref` while a change is unreleased, and run
   `kit/tools/gen-pystino-deploy --kit-tag vX.Y.Z deploy`; CI's "generated
   output is current" step runs the same with `--check`. CI takes the kit ref
   in this order: the repository variable `KIT_REF`, then the file
@@ -383,7 +384,8 @@ and report it with its output. Derived from `.github/workflows/images.yml`,
    - If `deploy/ci/kit-ref` exists, delete it, and regenerate `deploy/` at the
      released Cerea kit tag that carries the generator
      (`kit/tools/gen-pystino-deploy --kit-tag vX.Y.Z deploy`), so the stamped
-     tag is a real release.
+     tag is a real release. That tag must already exist on Cerea before
+     `kit-ref` is removed, or CI's kit checkout fails.
 
    Then:
 
