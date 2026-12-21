@@ -32,7 +32,6 @@ close to the truth when the proxy spreads callers evenly.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import logging
 import os
@@ -51,6 +50,8 @@ from prometheus_client import (
 )
 from prometheus_client.multiprocess import MultiProcessCollector, mark_process_dead
 from prometheus_client.process_collector import ProcessCollector
+
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -618,33 +619,24 @@ async def sample(app: FastAPI) -> None:
             _set_up("pystino_redaction_service_up", 0)
 
 
-class SamplerLoop:
+class SamplerLoop(PeriodicService):
     """Refreshes the sampled gauges every few seconds, so a scrape that lands on
-    another worker still reads figures that are at most one interval old."""
+    another worker still reads figures that are at most one interval old.
+    Per worker by design: each worker samples its own gauges."""
 
     def __init__(self, app: FastAPI, interval: float) -> None:
+        super().__init__(
+            "metrics-sampler",
+            interval,
+            first_pass_first=True,
+            failure_message="metrics sampling failed",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
+            failure_level=logging.WARNING,
+        )
         self._app = app
-        self._interval = interval
-        self._stopping = asyncio.Event()
-        self._task: asyncio.Task[None] | None = None
 
-    def start(self) -> None:
-        self._task = asyncio.create_task(self._run(), name="metrics-sampler")
-
-    async def _run(self) -> None:
-        while not self._stopping.is_set():
-            try:
-                await sample(self._app)
-            except Exception:
-                logger.warning("metrics sampling failed", exc_info=True)
-            with suppress(TimeoutError):
-                await asyncio.wait_for(self._stopping.wait(), timeout=self._interval)
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            from gateway.loops import stop_between_passes
-
-            await stop_between_passes(self._task, self._stopping)
+    async def run_pass(self) -> None:
+        await sample(self._app)
 
 
 async def render(app: FastAPI) -> bytes:

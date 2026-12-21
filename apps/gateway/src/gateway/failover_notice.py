@@ -21,8 +21,6 @@ the incident is logged and nothing is sent.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 import time
 import uuid
@@ -33,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import Settings
 from gateway.email_config import effective_smtp
+from gateway.loops import PeriodicService
 from gateway.mail import send_mail_async
 from gateway.models import User
 from gateway.secrets import SecretBox
@@ -112,8 +111,12 @@ def describe(reason: str) -> str:
     return reason
 
 
-class FailoverNotifier:
-    """Mails the administrators about failures that routing hid from users."""
+class FailoverNotifier(PeriodicService):
+    """Mails the administrators about failures that routing hid from users.
+
+    Per worker, not exclusive: the tally it drains is this process's memory, so
+    a pass on one worker cannot see (or mail) what another worker's requests
+    hid. Locking it would silently drop every other worker's failures."""
 
     def __init__(
         self,
@@ -124,30 +127,18 @@ class FailoverNotifier:
         tally: FailoverTally | None = None,
         check_seconds: float = CHECK_SECONDS,
     ) -> None:
+        super().__init__(
+            "failover-notice",
+            check_seconds,
+            failure_message="hidden-upstream-error notification pass failed",
+        )
         self._session_factory = session_factory
         self._settings = settings
         self._secrets = secrets
         self._tally = tally or TALLY
-        self._check_seconds = check_seconds
-        self._task: asyncio.Task[None] | None = None
 
-    def start(self) -> None:
-        self._task = asyncio.create_task(self._run())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
-    async def _run(self) -> None:
-        while True:
-            await asyncio.sleep(self._check_seconds)
-            try:
-                await self.notify_once()
-            except Exception:
-                logger.exception("hidden-upstream-error notification pass failed")
+    async def run_pass(self) -> None:
+        await self.notify_once()
 
     async def notify_once(self) -> int:
         """Mail what is due. Returns how many mails were sent."""

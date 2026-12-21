@@ -1,9 +1,7 @@
-"""Running a provider's sync: on demand, on a schedule, never twice at once."""
+"""Running a provider's sync: on demand, and on a schedule; never two workers' ticks at once."""
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import json
 import logging
 import uuid
@@ -20,6 +18,7 @@ from gateway.directory.adapters import AdapterError, build_adapter
 from gateway.directory.authelia_users import UsersFile
 from gateway.directory.engine import SyncReport, apply_entries, record_run
 from gateway.identity_registry import record_from_row
+from gateway.loops import PeriodicService
 from gateway.models import DirectorySyncRun, IdentityProvider
 from gateway.secrets import SecretBox
 from gateway.types import utcnow
@@ -27,7 +26,6 @@ from gateway.types import utcnow
 logger = logging.getLogger(__name__)
 
 PULL_ADAPTERS = ("authelia_file",)
-LOCK_SECONDS = 600
 
 
 def decrypt_config(row: IdentityProvider, secrets: SecretBox) -> str | None:
@@ -100,8 +98,10 @@ async def run_pull(
     return report, run
 
 
-class DirectoryScheduler:
-    """Runs due pulls. A Valkey lock per provider keeps two workers from racing."""
+class DirectoryScheduler(PeriodicService):
+    """Runs due pulls. A Postgres advisory lock (`loops.advisory_lock`) keeps two
+    workers from running a tick concurrently; it replaced a per-provider Valkey lock that was
+    a no-op without Valkey and could expire under a long sync."""
 
     def __init__(
         self,
@@ -109,53 +109,23 @@ class DirectoryScheduler:
         secrets: SecretBox,
         http: Any,
         settings: Settings,
-        valkey: Any | None,
         *,
         tick_seconds: float = 60.0,
     ) -> None:
+        super().__init__(
+            "directory-sync",
+            tick_seconds,
+            exclusive=session_factory,
+            failure_message="directory scheduler tick failed",
+            failure_level=logging.WARNING,
+        )
         self._session_factory = session_factory
         self._secrets = secrets
         self._http = http
         self._settings = settings
-        self._valkey = valkey
-        self._tick = tick_seconds
-        self._task: asyncio.Task[None] | None = None
-        self._local_locks: set[uuid.UUID] = set()
 
-    def start(self) -> None:
-        self._task = asyncio.create_task(self._loop())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
-    async def _loop(self) -> None:
-        while True:
-            await asyncio.sleep(self._tick)
-            try:
-                await self.run_due()
-            except Exception:
-                logger.warning("directory scheduler tick failed", exc_info=True)
-
-    async def _acquire(self, provider_id: uuid.UUID) -> bool:
-        if self._valkey is not None:
-            return bool(
-                await self._valkey.set(
-                    f"pystino:dirsync:{provider_id}", "1", nx=True, ex=LOCK_SECONDS
-                )
-            )
-        if provider_id in self._local_locks:
-            return False
-        self._local_locks.add(provider_id)
-        return True
-
-    async def _release(self, provider_id: uuid.UUID) -> None:
-        if self._valkey is not None:
-            await self._valkey.delete(f"pystino:dirsync:{provider_id}")
-        self._local_locks.discard(provider_id)
+    async def run_pass(self) -> None:
+        await self.run_due()
 
     async def run_due(self) -> list[uuid.UUID]:
         now = utcnow()
@@ -190,19 +160,14 @@ class DirectoryScheduler:
                     due.append(row.id)
         ran = []
         for provider_id in due:
-            if not await self._acquire(provider_id):
-                continue
-            try:
-                await run_pull(
-                    self._session_factory,
-                    self._secrets,
-                    self._http,
-                    self._settings,
-                    provider_id,
-                    trigger="schedule",
-                    dry_run=False,
-                )
-                ran.append(provider_id)
-            finally:
-                await self._release(provider_id)
+            await run_pull(
+                self._session_factory,
+                self._secrets,
+                self._http,
+                self._settings,
+                provider_id,
+                trigger="schedule",
+                dry_run=False,
+            )
+            ran.append(provider_id)
         return ran

@@ -450,6 +450,6 @@ class TestRunsAndApi:
             await session.commit()
             ready_id = ready.id
         settings = type("S", (), {"oidc": OIDCSettings(**LEGACY_GROUPS)})()
-        scheduler = DirectoryScheduler(session_factory, BOX, httpx.AsyncClient(), settings, None)  # type: ignore[arg-type]
+        scheduler = DirectoryScheduler(session_factory, BOX, httpx.AsyncClient(), settings)  # type: ignore[arg-type]
         assert await scheduler.run_due() == [ready_id]
         assert await scheduler.run_due() == [], "not due again within the interval"

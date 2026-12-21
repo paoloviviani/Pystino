@@ -16,8 +16,6 @@ never touched.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 from datetime import timedelta
 
@@ -25,7 +23,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import Settings
-from gateway.loops import stop_between_passes
+from gateway.loops import PeriodicService
 from gateway.models import UsageRecord
 from gateway.types import utcnow
 
@@ -72,45 +70,27 @@ async def sweep_assistant_text(
         cleared += len(ids)
 
 
-class TranscriptRetentionLoop:
-    """Runs the sweep periodically; started in the lifespan, stopped at shutdown,
-    the same shape as `erasure.ErasureRetryLoop`."""
+class TranscriptRetentionLoop(PeriodicService):
+    """Runs the sweep periodically; started in the lifespan, stopped at shutdown.
+    Never two workers at once (advisory lock): the sweep is idempotent, but two
+    workers batching over the same rows at the same moment contend for the same
+    row locks. The lock does not stop the other worker sweeping on its next
+    tick; that sweep finds little left."""
 
     def __init__(
         self, session_factory: async_sessionmaker[AsyncSession], settings: Settings
     ) -> None:
+        super().__init__(
+            "transcript-retention",
+            settings.transcript_sweep_seconds,
+            first_pass_first=True,
+            exclusive=session_factory,
+            failure_message="transcript retention sweep failed",
+        )
         self._session_factory = session_factory
         self._retention = timedelta(hours=settings.transcript_retention_hours)
-        self._interval = settings.transcript_sweep_seconds
-        self._task: asyncio.Task[None] | None = None
-        self._stopping = asyncio.Event()
 
-    def start(self) -> None:
-        self._stopping.clear()
-        self._task = asyncio.create_task(self._run())
-
-    async def stop(self) -> None:
-        """Stop between sweeps, never in the middle of one.
-
-        Cancelling the task while a sweep's query was in flight left that
-        asyncpg connection checked out of the pool, so the engine's dispose at
-        shutdown never closed it: a leaked socket on every shutdown that caught
-        a sweep, which the Postgres test leg reported as an unclosed transport.
-        The running sweep (a few batched updates) is let finish; only a sweep
-        that overruns the grace period is cancelled.
-        """
-        if self._task is None:
-            return
-        await stop_between_passes(self._task, self._stopping)
-        self._task = None
-
-    async def _run(self) -> None:
-        while not self._stopping.is_set():
-            try:
-                cleared = await sweep_assistant_text(self._session_factory, self._retention)
-                if cleared:
-                    logger.info("cleared reply text from %d usage rows past retention", cleared)
-            except Exception:
-                logger.exception("transcript retention sweep failed")
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._stopping.wait(), timeout=self._interval)
+    async def run_pass(self) -> None:
+        cleared = await sweep_assistant_text(self._session_factory, self._retention)
+        if cleared:
+            logger.info("cleared reply text from %d usage rows past retention", cleared)

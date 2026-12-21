@@ -28,8 +28,6 @@ The error the caller receives is untouched: this only observes it.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 from collections.abc import Sequence
 from datetime import timedelta
@@ -40,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import Settings
 from gateway.email_config import effective_smtp
+from gateway.loops import PeriodicService
 from gateway.mail import send_mail_async
 from gateway.models import Provider, UsageRecord, UsageStatus, User
 from gateway.secrets import SecretBox
@@ -200,8 +199,11 @@ def _marked(candidate: Candidate) -> bool:
     return provider is not None and provider.out_of_credit_at is not None
 
 
-class CreditNotifier:
-    """Mails the administrators, once, when a provider runs out of credit."""
+class CreditNotifier(PeriodicService):
+    """Mails the administrators, once, when a provider runs out of credit.
+
+    Never two workers at once (advisory lock): the per-incident claim is what
+    stops a double mail; the lock only keeps two passes from overlapping."""
 
     def __init__(
         self,
@@ -211,29 +213,18 @@ class CreditNotifier:
         *,
         refresh_seconds: float = 30.0,
     ) -> None:
+        super().__init__(
+            "provider-credit-notice",
+            refresh_seconds,
+            exclusive=session_factory,
+            failure_message="out-of-credit notification pass failed",
+        )
         self._session_factory = session_factory
         self._settings = settings
         self._secrets = secrets
-        self._refresh_seconds = refresh_seconds
-        self._task: asyncio.Task[None] | None = None
 
-    def start(self) -> None:
-        self._task = asyncio.create_task(self._run())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
-    async def _run(self) -> None:
-        while True:
-            await asyncio.sleep(self._refresh_seconds)
-            try:
-                await self.notify_once()
-            except Exception:
-                logger.exception("out-of-credit notification pass failed")
+    async def run_pass(self) -> None:
+        await self.notify_once()
 
     async def notify_once(self) -> int:
         """Announce every marked provider not yet announced. Returns how many."""

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import types
 from typing import Any
 
 import httpx
@@ -161,6 +162,7 @@ def test_an_unusable_request_id_is_replaced_not_refused() -> None:
     class _Req:
         def __init__(self, value: str | None) -> None:
             self.headers = {} if value is None else {"x-request-id": value}
+            self.state = types.SimpleNamespace()
 
     s = Settings(environment="dev")
     assert request_id_for(_Req("abc-123"), s) == "abc-123"  # type: ignore[arg-type]
