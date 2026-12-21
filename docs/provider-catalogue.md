@@ -525,6 +525,10 @@ so it maps directly: `DecisionSupport(paths={"systemone": "/alpha/decisions"})`,
 the gateway translates a `decisions`-form request to it (and the answer back). The
 endpoint is **alpha** and Eden AI says its shapes and prices can change without notice.
 `routing` and `fallbacks` are the provider row's settings and are refused with a 400.
+Eden AI refuses a `state` containing `s3://` or `gs://` (400, read as a file reference, measured
+2026-12-21) unless it is an object whose only key is `text`, so the gateway always sends
+`state` as `{"text": <string>}` (`DecisionSupport.state_as_text`; an object or array state is
+sent as its JSON text).
 Billing is the configured input price on `usage.input_tokens` (Eden AI bills input only);
 its own `cost` (USD) is not read. Discovery lists `GET /v3/alpha/decisions/models` as kind
 Decision with a USD-per-token price (`ovhcloud/clef-flash` at $0.04 per million input

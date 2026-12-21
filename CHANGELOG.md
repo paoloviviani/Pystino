@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Eden AI decision models accept `s3://` and `gs://` in the text (gateway).** Eden AI's decisions endpoint refused any System One `state` that contained `s3://` or `gs://` (HTTP 400, "Files must be given as an http(s) URL, a data: URI or a file id from /v3/upload."), because it read the text as a file reference; Cerea's command reviewer hit it on any `aws s3 ...` command. For Eden AI the gateway now sends `state` as `{"text": <string>}` (an object or array state is serialised to JSON text first), which Eden AI reads as plain text; the content is not altered. Other providers are unchanged. Plugins can opt in with the new `DecisionSupport.state_as_text`; the default is the old behaviour. No new setting.
+
 ## v0.45.1 — 2026-12-20
 
 Paired with Cerea 0.94.0.

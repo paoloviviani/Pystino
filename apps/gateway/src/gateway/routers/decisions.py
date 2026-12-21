@@ -68,7 +68,7 @@ from gateway.routers import _metered
 from gateway.routing import affinity_key
 from gateway.schemas import DecisionsRequest
 from gateway.translate import judge
-from gateway.translate.decisions import translate_request, translate_response
+from gateway.translate.decisions import state_text, translate_request, translate_response
 from gateway.upstream import UpstreamError
 
 logger = logging.getLogger(__name__)
@@ -297,6 +297,10 @@ async def _decide(
 
         wire["model"] = resolved.upstream_model
         wire = metered.shape_payload(wire, surface=SURFACE)
+        if support.state_as_text and target == DIALECT_SYSTEMONE and "state" in wire:
+            # The provider's own wire quirk (see DecisionSupport), applied last so
+            # redaction, translation and the reservation saw the caller's state.
+            wire["state"] = {"text": state_text(wire["state"])}
 
         try:
             response = await upstream.decisions(wire, path=path, request_id=request_id)
