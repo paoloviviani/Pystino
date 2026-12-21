@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import Settings
 from gateway.email_config import effective_smtp
-from gateway.loops import PeriodicService
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.mail import send_mail_async
 from gateway.models import (
     LimitAppliesTo,
@@ -63,6 +63,7 @@ class QuotaNotifier(PeriodicService):
             "quota-notification-poll",
             refresh_seconds,
             failure_message="quota notification poll failed; keeping current view",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
         )
         self._session_factory = session_factory
         self._settings = settings
