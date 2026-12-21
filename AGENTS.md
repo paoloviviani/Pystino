@@ -150,7 +150,17 @@ Two repositories, released separately, shipped together by Cerea's deploy kit.
   regenerate: check out the Cerea kit at the tag `CEREA_VERSION` names (or a
   branch, while a change is unreleased) and run
   `kit/tools/gen-pystino-deploy --kit-tag vX.Y.Z deploy`; CI's "generated
-  output is current" step runs the same with `--check`.
+  output is current" step runs the same with `--check`. CI takes the kit ref
+  in this order: the repository variable `KIT_REF`, then the file
+  `deploy/ci/kit-ref`, then the tag stamped in `deploy/compose.yaml`'s
+  "generated from Cerea kit" header (never `v$CEREA_VERSION`, which may
+  predate the generator).
+- **`deploy/ci/kit-ref` is temporary.** While a kit change is unreleased it
+  names the Cerea branch (or `main`) that carries the generator, and CI
+  checks `deploy/` against that ref. Cerea's `main` moves, so a change there
+  can turn Pystino's pull requests red until the file is deleted at the
+  release that moves `deploy/` to a released kit tag. Do not release with the
+  file present; the stamped tag then decides.
 - **`packages/ui/src/tokens.css` is mirrored byte for byte into Cerea's
   `src/styles/tokens.css`**, and `packages/ui/src/fonts/` into
   `src/styles/fonts/`. After changing either here, copy them into the Cerea
@@ -366,15 +376,22 @@ and report it with its output. Derived from `.github/workflows/images.yml`,
      keeps whatever tag `CEREA_IMAGE` already has and only refreshes its
      digest, and `--check` does not compare it with `CEREA_VERSION`, so a
      forgotten tag pins the old chat silently. Either edit the tag, or delete
-     the `CEREA_IMAGE` line and let `release-pin` derive it.
+     the `CEREA_IMAGE` line and let `release-pin` derive it. Not the upstream
+     image lines (`POSTGRES_IMAGE`, `VALKEY_IMAGE`, `CADDY_IMAGE`,
+     `AUTHELIA_IMAGE`, `MONGO_IMAGE`): the Cerea kit pins them and the
+     generator writes them, so they move only by regenerating `deploy/`.
+   - If `deploy/ci/kit-ref` exists, delete it, and regenerate `deploy/` at the
+     released Cerea kit tag that carries the generator
+     (`kit/tools/gen-pystino-deploy --kit-tag vX.Y.Z deploy`), so the stamped
+     tag is a real release.
 
    Then:
 
    ```bash
-   uv run --package gateway pystino release-pin          # rewrites release.env digests; needs docker buildx
+   uv run --package gateway pystino release-pin          # pins CEREA_IMAGE and PLAYWRIGHT_IMAGE by digest; needs docker buildx
    uv run --package gateway pystino release-pin --check  # prints nothing, exits 0
    uv run pytest apps/gateway/tests/test_deploy_pystino_only.py apps/gateway/tests/test_deploy_release.py -q
-   git diff                                              # only the five files above
+   git diff                                              # only the files above
    ```
 
    The first test fails if `release.env` and `compose.yaml` disagree on the

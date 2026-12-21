@@ -6,8 +6,7 @@
     tools/pin                         refresh the cerea.config-rev labels
     tools/pin --check                 exit 1 if a label or pin is stale (CI)
     tools/pin --pystino sha-e251ba7   pin the gateway and redaction images
-    tools/pin --cerea 0.2.0           pin the chat image
-    tools/pin --show                  print the current pins
+    tools/pin --show                  print the current pins and the computed config-rev digests
 
 The labels: compose never notices that a mounted file changed, so the proxy
 and Authelia each carry a digest of their configuration directory. A changed
@@ -15,15 +14,10 @@ Caddyfile changes the label, the label changes the service definition, and
 `docker compose up -d` recreates the container. Run this after editing
 caddy/ or authelia/; CI runs it with --check.
 
-The pins: the default after `:-` in PYSTINO_VERSION and CEREA_VERSION. A
-release of this repository names one tested pair: it pins a Pystino
-release, and takes the Cerea version that Pystino release was tested with.
+The pin: the default after `:-` in PYSTINO_VERSION, which a Pystino release sets;
+the commented example in .env.example follows it.
 
-A tree without a chat (the gateway-only deployment tools/gen-pystino-deploy writes)
-has no CEREA_VERSION pin, no sandbox/compose.yaml and no example of the cerea
-pin: those steps are skipped when the thing they update is absent.
-
-Standard library only, like ./configure.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -91,7 +85,7 @@ def pins(text: str) -> dict[str, set[str]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tools/pin", description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true", help="change nothing; exit 1 if stale")
-    parser.add_argument("--show", action="store_true", help="print the pins and labels")
+    parser.add_argument("--show", action="store_true", help="print the pins and the computed config-rev digests")
     parser.add_argument("--pystino", metavar="TAG", help="pin pystino-gateway/-redaction")
     parser.add_argument("--cerea", metavar="TAG", help="pin the cerea image")
     args = parser.parse_args(argv)
@@ -109,9 +103,10 @@ def main(argv: list[str] | None = None) -> int:
         for name, found in current.items():
             if found:
                 print(f"{name}={next(iter(found))}")
-        for service in CONFIG_DIRS:
-            match = label_pattern(service).search(text)
-            print(f"{service}.config-rev={match.group(2) if match else '?'}")
+        # The digest of the directory as it is now, which is what the label should say; a stale
+        # label is `--check`'s to report, not this listing's.
+        for service, directory in CONFIG_DIRS.items():
+            print(f"{service}.config-rev={config_rev(ROOT / directory)}")
         return 0
 
     new, changes = refreshed(text)

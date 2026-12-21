@@ -102,21 +102,25 @@ jobs:
       # The ref, first match wins: the repository variable KIT_REF (a branch or
       # tag, for a run against another kit), the file deploy/ci/kit-ref (a
       # temporary pointer, deleted once the Cerea release that carries the
-      # generator exists), then the tag v$CEREA_VERSION from deploy/release.env.
-      # The tag the files are stamped with is that ref when it is a version
-      # tag, otherwise the one already stamped in deploy/compose.yaml.
+      # generator exists), then the tag stamped in deploy/compose.yaml's
+      # "generated from Cerea kit vX.Y.Z" header. (Not v$CEREA_VERSION: that is
+      # the Cerea release Pystino was tested with, and may predate the
+      # generator.) The tag the files are stamped with is that ref when it is a
+      # version tag, otherwise the one already stamped in compose.yaml.
       - name: deploy/ generated output is current (Cerea kit)
         env:
           KIT_REF_VAR: ${{ vars.KIT_REF }}
         run: |
           set -eu
+          header_tag=$(sed -n 's/^# generated from Cerea kit \(v[0-9][^ ]*\) .*/\1/p;T;q' deploy/compose.yaml)
           if [ -n "$KIT_REF_VAR" ]; then ref=$KIT_REF_VAR
           elif [ -s deploy/ci/kit-ref ]; then ref=$(tr -d ' \n' < deploy/ci/kit-ref)
-          else ref=v$(sed -n 's/^CEREA_VERSION=//p' deploy/release.env)
+          else ref=$header_tag
           fi
+          [ -n "$ref" ] || { echo "no kit ref: no KIT_REF, no deploy/ci/kit-ref, and deploy/compose.yaml has no generated-from header" >&2; exit 1; }
           case "$ref" in
             v[0-9]*) tag=$ref ;;
-            *) tag=$(sed -n 's/^# generated from Cerea kit \(v[0-9][^ ]*\) .*/\1/p;T;q' deploy/compose.yaml) ;;
+            *) tag=$header_tag ;;
           esac
           [ -n "$tag" ] || { echo "no kit tag: deploy/compose.yaml has no generated-from header" >&2; exit 1; }
           echo "kit ref: $ref (files stamped $tag)"

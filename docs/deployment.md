@@ -159,7 +159,9 @@ generator writes:
 
 - `compose.yaml`, `.env.example`, `caddy/`, `authelia/`, `tools/pin`;
 - the upstream image lines of `release.env` (`POSTGRES_IMAGE`, `VALKEY_IMAGE`,
-  `CADDY_IMAGE`, `AUTHELIA_IMAGE`, `MONGO_IMAGE`).
+  `CADDY_IMAGE`, `AUTHELIA_IMAGE`, `MONGO_IMAGE`), as the kit pins them (the
+  kit pins Postgres, Valkey and Mongo by digest). A release's `pystino
+  release-pin` pins only `CEREA_IMAGE` and `PLAYWRIGHT_IMAGE`.
 
 These are hand-kept in this repository, and the generator never touches them:
 `release.env` (its other lines: `PYSTINO_VERSION`, `CEREA_VERSION` and the
@@ -177,28 +179,37 @@ pull`, `docker compose up -d` is still the upgrade. What you will notice:
 
 - **The proxy and Authelia are recreated once.** The label that triggers a
   recreation is renamed `pystino.config-rev` → `cerea.config-rev`, and their
-  mounted files change too. Expect a brief restart of both; sessions survive
-  (Authelia's state is in PostgreSQL).
-- **Authelia gains** the kit's additions: static assets and a theme, rate
-  limits on the token endpoint, a self-service password-reset and SMTP template,
-  TOTP and WebAuthn switched off explicitly, and a longer lifespan for the
-  chat's background token. They are inert for an `.env` with no SMTP settings:
-  password reset by email switches on only when both `SMTP_HOST` and the new
-  `AUTHELIA_RESET_PASSWORD_JWT_SECRET` are set.
-- **Access modes are spelled `on`/`off`/`groups`.** `.env.example` now says
+  mounted files change too. Expect a brief restart of both. Authelia keeps
+  its accounts and its signing key (its database is sqlite in the
+  `authelia-data` volume), but it holds its sessions in memory: recreating it
+  signs everyone out of Authelia, so the next sign-in asks for the password
+  again. Do the upgrade at a quiet moment.
+- **Authelia gains** the kit's additions: rate limits on the token endpoint, a
+  self-service password-reset and SMTP template, and TOTP and WebAuthn switched
+  off explicitly. They are inert for an `.env` with no SMTP settings: password
+  reset by email switches on only when both `SMTP_HOST` and the new
+  `AUTHELIA_RESET_PASSWORD_JWT_SECRET` are set. The sign-in page keeps
+  Authelia's own look.
+- **The proxy answers 404 on `/internal/*`**, and a browser that opens an
+  address the gateway does not know gets an HTML "Page not found" page (with
+  Pystino's mark and a link to the console) instead of the gateway's JSON. API
+  paths (`/v1`, `/api`, `/auth`, `/scim`) never get the HTML page.
+- **Access modes are spelled `on`/`off`.** `.env.example` now says
   `ACCESS_CODE_AGENTS='on'` and `ACCESS_API_KEYS='on'`, and the defaults in
-  `compose.yaml` follow. The old spelling `everyone` in an existing `.env` still
-  works (the gateway reads it as `on` and logs a deprecation); change it when
-  convenient.
+  `compose.yaml` follow. The old spellings still work for now: `everyone` is
+  read as `on` and `groups` as `off`, each with a deprecation warning in the
+  gateway's log; change them when convenient.
 - **New optional variables**, none required: `DEFAULT_SNI_DIRECTIVE`,
   `OIDC_SCOPES_JSON`, `GATEWAY_TRANSCRIPT_RETENTION_HOURS` (default 24), the
   `EXTRACTOR_*` settings, `AUTHELIA_RESET_PASSWORD_JWT_SECRET`.
   `OIDC_LOGOUT_URL` and `GATEWAY_REDACTION__ENGINE` have new example values only;
   an `.env` that sets them is unaffected.
 - **`MONGO_IMAGE` in `release.env`** is now the kit's default for new installs
-  (`mongo:8.0.38`), written by the generator, with a comment saying that
-  MongoDB 4.4 stays supported. The gateway-only deployment runs no MongoDB, so
-  nothing here reads it.
+  (`mongo:8.0.38`, pinned by digest like the other upstream images), written by
+  the generator, with a comment saying that MongoDB 4.4 stays supported. The
+  gateway-only deployment runs no MongoDB, so its `compose.yaml` and
+  `.env.example` do not read it: the line is the manifest's record of the pair
+  Pystino and the kit were tested with.
 - **`deploy/pin.py` is gone**: run `deploy/tools/pin` (the kit's tool, same
   `--check` and `--show`) after editing `caddy/` or `authelia/`.
 

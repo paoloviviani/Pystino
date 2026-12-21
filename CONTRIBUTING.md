@@ -260,8 +260,12 @@ are tagged separately; the kit that pins them is Cerea's `kit/`, versioned with 
    (`PYSTINO_VERSION`, and `CEREA_VERSION` for the Cerea release this one was
    tested with). A unit test fails if `release.env` and `compose.yaml` disagree.
    Run `uv run --package gateway pystino release-pin` to pin the manifest's
-   upstream images by digest (it needs `docker buildx` and registry access);
-   `pystino release-pin --check` fails if any image is unpinned. Pystino's own
+   `CEREA_IMAGE` and `PLAYWRIGHT_IMAGE` by digest (it needs `docker buildx` and
+   registry access); `pystino release-pin --check` fails if either is unpinned.
+   The upstream image lines (Postgres, Valkey, Mongo, Caddy, Authelia) are the
+   Cerea kit's: it pins them and `tools/gen-pystino-deploy` writes them, so
+   `release-pin` leaves them alone. If `deploy/ci/kit-ref` exists, delete it
+   and regenerate `deploy/` at the released kit tag. Pystino's own
    images are pinned by version tag, not digest: the gateway image carries this
    manifest, so it cannot contain its own digest.
    `release-pin` keeps the tag already written in `CEREA_IMAGE` and only

@@ -41,6 +41,22 @@ def test_compose_pins_the_same_pystino_version_as_release_env() -> None:
     )
 
 
+def test_upstream_images_are_pinned_by_the_kit_and_agree_with_release_env() -> None:
+    # The Cerea kit pins Postgres, Valkey and Mongo by digest and the generator writes the
+    # same references into release.env (so `pystino release-pin` leaves them alone). The
+    # generated compose.yaml's defaults for the images it runs must be those lines.
+    compose = (DEPLOY / "compose.yaml").read_text()
+    release = _release_env()
+    for key in ("POSTGRES_IMAGE", "VALKEY_IMAGE", "MONGO_IMAGE"):
+        assert re.search(r"@sha256:[0-9a-f]{64}$", release[key]), (
+            f"{key} in release.env is not pinned"
+        )
+    for key in ("POSTGRES_IMAGE", "VALKEY_IMAGE"):
+        match = re.search(rf"\$\{{{key}:-([^}}]*)\}}", compose)
+        assert match, f"deploy/compose.yaml has no {key} default"
+        assert match.group(1) == release[key]
+
+
 def test_config_rev_labels_match_their_directories() -> None:
     # deploy/tools/pin is generated from the Cerea kit (ADR 0162); it is run as a
     # program, the way CI and an operator run it, not imported.

@@ -24,10 +24,6 @@
 
 server:
   address: 'tcp://:9091/authelia'
-  # Cerea's logo, favicon and sign-in wording (assets/). Read at start.
-  # The stylesheet cannot be replaced this way: caddy/Caddyfile appends
-  # caddy/authelia-brand.css to it.
-  asset_path: '/etc/authelia/assets'
   endpoints:
     rate_limits:
       # The token endpoint serves every code exchange, every refresh and every
@@ -45,9 +41,6 @@ server:
             requests: 600
           - period: '1 hour'
             requests: 2000
-
-# Light or dark by the browser's own setting.
-theme: 'auto'
 
 log:
   level: 'info'
