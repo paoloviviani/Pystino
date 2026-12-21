@@ -417,6 +417,20 @@ class TestTheFourCombinations:
         assert fake_upstream.last_body["questions"] == STATE_QUESTIONS
         assert response.json()["answers"] == STATE_ANSWER["answers"]
 
+    async def test_systemone_to_melious_keeps_the_state_as_sent(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        melious_decider: ModelDef,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        # Only Eden AI wraps `state` (DecisionSupport.state_as_text); others get it as is.
+        fake_upstream.set_json(copy.deepcopy(STATE_ANSWER))
+        body = {**state_body(), "state": {"command": "aws s3 cp x s3://b/k"}}
+        response = await client.post("/v1/systemone", json=body, headers=seeded.auth)
+        assert response.status_code == 200, response.text
+        assert fake_upstream.last_body["state"] == {"command": "aws s3 cp x s3://b/k"}
+
     async def test_systemone_to_cortecs_is_a_passthrough_to_its_systemone_path(
         self,
         client: httpx.AsyncClient,

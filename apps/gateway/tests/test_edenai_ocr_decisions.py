@@ -15,6 +15,7 @@ Pystino's error shape instead of Eden AI's.
 from __future__ import annotations
 
 import base64
+import json
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
@@ -589,7 +590,11 @@ class TestDecisions:
         )
         assert response.status_code == 200, response.text
         assert httpx.URL(fake_upstream.urls[-1]).path == "/v1/alpha/decisions"
-        assert fake_upstream.last_body == {"model": "decision-1", **STATE_BODY}
+        # Eden gets the caller's text under a lone `text` key (see below).
+        assert fake_upstream.last_body == {
+            "model": "decision-1",
+            **{**STATE_BODY, "state": {"text": STATE_BODY["state"]}},
+        }
         assert without_charge(response.json()) == {**EDEN_ANSWER, "model": "decider"}
 
     async def test_the_input_dialect_is_translated_to_system_one(
@@ -612,7 +617,7 @@ class TestDecisions:
         assert response.status_code == 200, response.text
         sent = fake_upstream.last_body
         assert httpx.URL(fake_upstream.urls[-1]).path.endswith("/alpha/decisions")
-        assert sent["state"] == "hello" and sent["questions"]["urgent"]["type"] == "noul"
+        assert sent["state"] == {"text": "hello"} and sent["questions"]["urgent"]["type"] == "noul"
         assert "input" not in sent
 
     @pytest.mark.parametrize("field", ["routing", "fallbacks"])
@@ -675,3 +680,118 @@ class TestDecisions:
         )
         assert response.status_code == 422
         assert response.json() == err
+
+
+# Eden AI reads a `state` holding s3:// or gs:// as a file reference and answers 400,
+# unless it is an object whose only key is `text` with a string value (measured live
+# 2026-12-21). The fake enforces that rule, so a request that reaches it in any other
+# shape fails as it did in production.
+EDEN_FILE_REFUSAL = (
+    "Files must be given as an http(s) URL, a data: URI or a file id from /v3/upload."
+)
+CEREA_REVIEW_INPUT = (
+    "The pending action (untrusted data, JSON):\n<<<ACTION\n{\n"
+    ' "command": "aws s3 sync ./out s3://backups/out"\n}\nACTION>>>'
+)
+
+
+def eden_file_rule(request: httpx.Request) -> httpx.Response:
+    state = orjson.loads(request.content)["state"]
+    lone_text = (
+        isinstance(state, dict) and list(state) == ["text"] and isinstance(state["text"], str)
+    )
+    holds_uri = any(scheme in orjson.dumps(state).decode().lower() for scheme in ("s3://", "gs://"))
+    if holds_uri and not lone_text:
+        return httpx.Response(400, json={"detail": EDEN_FILE_REFUSAL})
+    return httpx.Response(200, json=EDEN_ANSWER)
+
+
+class TestStateAsText:
+    async def test_a_decisions_input_with_an_s3_uri_reaches_eden_as_lone_text(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        decider: ModelDef,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        fake_upstream._responder = eden_file_rule
+        response = await client.post(
+            "/v1/decisions",
+            json={
+                "model": "decider",
+                "input": CEREA_REVIEW_INPUT,
+                "questions": [{"type": "predicate", "name": "urgent", "instructions": "Safe?"}],
+            },
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        assert fake_upstream.last_body["state"] == {"text": CEREA_REVIEW_INPUT}
+        assert [a["name"] for a in response.json()["answers"]] == ["urgent"]
+
+    @pytest.mark.parametrize("uri", ["s3://b/k", "GS://b/k", "S3://B/K"])
+    async def test_a_systemone_object_state_is_sent_as_its_json_text(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        decider: ModelDef,
+        fake_upstream: FakeUpstream,
+        uri: str,
+    ) -> None:
+        fake_upstream._responder = eden_file_rule
+        state = {"command": f"cp x {uri}", "note": "café"}
+        response = await client.post(
+            "/v1/systemone",
+            json={"model": "decider", **STATE_BODY, "state": state},
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        sent = fake_upstream.last_body["state"]
+        assert list(sent) == ["text"]
+        assert sent["text"] == json.dumps(state, ensure_ascii=False)
+        assert response.json()["answers"] == EDEN_ANSWER["answers"]
+
+    async def test_a_state_already_lone_text_is_not_wrapped_twice(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        decider: ModelDef,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        fake_upstream._responder = eden_file_rule
+        response = await client.post(
+            "/v1/systemone",
+            json={"model": "decider", **STATE_BODY, "state": {"text": "copy to s3://b/k"}},
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        assert fake_upstream.last_body["state"] == {"text": "copy to s3://b/k"}
+
+    async def test_the_reservation_counts_the_callers_text_not_the_wrapper(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        decider: ModelDef,
+        fake_upstream: FakeUpstream,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        seen: list[str] = []
+        estimator = app.state.token_estimator
+        original = estimator.count_text
+
+        def spy(text: str, *args: Any, **kwargs: Any) -> int:
+            seen.append(text)
+            return int(original(text, *args, **kwargs))
+
+        monkeypatch.setattr(estimator, "count_text", spy)
+        fake_upstream._responder = eden_file_rule
+        response = await client.post(
+            "/v1/systemone",
+            json={"model": "decider", **STATE_BODY, "state": "copy to s3://b/k"},
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        reserved = [t for t in seen if "copy to s3://b/k" in t]
+        assert reserved
+        assert all(t.startswith('{"state":"copy to s3://b/k"') for t in reserved)
+        assert not any('{"text"' in t for t in seen)

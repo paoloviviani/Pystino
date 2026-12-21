@@ -222,6 +222,16 @@ class DecisionSupport:
     #: EU-only deployment's first. A field whose value is ``null`` counts as
     #: absent and is dropped.
     routing_fields: tuple[str, ...] = ()
+    #: Send a System One request's ``state`` as ``{"text": <string>}``: a string
+    #: wrapped as is, an object or array serialised to JSON text first. For a
+    #: provider whose ``state`` handling reads a bare string, or an object with
+    #: other keys, as something to interpret (Eden AI refuses ``s3://`` and
+    #: ``gs://`` anywhere in it as a file reference, measured 2026-12-21) but
+    #: leaves a lone ``text`` key alone as the free text it is. Applied to the
+    #: outgoing wire only, after translation and redaction, so what is counted
+    #: and reserved is still the caller's own text. The default sends ``state``
+    #: as it is, which is what a plugin written before this field gets.
+    state_as_text: bool = False
 
 
 def bearer_headers(credential: str) -> dict[str, str]:

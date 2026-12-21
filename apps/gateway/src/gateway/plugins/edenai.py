@@ -50,6 +50,17 @@ Findings that drive the code:
   provider}`` (observed live 2026-12-03 on ``clef-flash``). The
   list is ``GET /v3/alpha/decisions/models``, shaped like the chat list. Source:
   ``/v3/llms/decisions.md`` (marked **alpha** by Eden AI), read 2026-12-03.
+  **Observed live 2026-12-21: a ``state`` containing ``s3://`` or ``gs://`` (any
+  case) is refused with HTTP 400 "Files must be given as an http(s) URL, a data:
+  URI or a file id from /v3/upload."**, whether ``state`` is a string, an array
+  or an object with any key but ``text``, nested or not (Eden reads it as a file
+  reference). Cerea's command reviewer sends ``aws s3 sync ./out s3://backups/out``
+  inside its text, so it hit this. An object whose **only** key is ``text`` with a
+  string value is accepted (200) and the model reads it (input tokens rise with
+  the text); other schemes (http(s), ftp, file, az, hf) are never refused, and
+  Melious accepts all of it. So the plugin sets ``state_as_text``: the gateway sends
+  ``state`` as ``{"text": <string>}`` (an object or array serialised to JSON
+  text), the content unchanged.
 * **Cost is read, and is billed only when a provider is set to pass it through.** A
   non-streamed chat response carries a top-level ``cost`` (USD; observed
   2026-12-03), and so does the last stream chunk, the one with ``usage`` (observed
@@ -403,6 +414,7 @@ class EdenAIPlugin(GenericOpenAIPlugin):
     decisions = DecisionSupport(
         paths={DIALECT_SYSTEMONE: "/alpha/decisions"},
         routing_fields=("routing", "fallbacks"),
+        state_as_text=True,
     )
 
     #: Eden AI's OCR has no page selection, so ``pages`` is refused; the model card

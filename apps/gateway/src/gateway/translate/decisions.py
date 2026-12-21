@@ -205,7 +205,7 @@ def _systemone_answers_to_decisions(payload: dict[str, Any], plan: Plan) -> dict
 # -- request: systemone -> decisions -------------------------------------------
 
 
-def _input_of(state: Any) -> str:
+def state_text(state: Any) -> str:
     """System One's ``state`` (a string, object or array) as the ``input`` text."""
     if isinstance(state, str):
         return state
@@ -264,7 +264,7 @@ def _systemone_to_decisions(body: dict[str, Any]) -> tuple[dict[str, Any], Plan]
         plan.items.append(item)
     out: dict[str, Any] = {
         "model": body["model"],
-        "input": _input_of(body["state"]),
+        "input": state_text(body["state"]),
         "questions": wire,
     }
     if body.get("images") is not None:

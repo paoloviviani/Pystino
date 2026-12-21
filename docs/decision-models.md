@@ -93,14 +93,14 @@ and a `questions` object). A provider speaks one or both natively, declared by
 its plugin as data with a path for each (`DecisionSupport.paths`): Cortecs both,
 Melious and Eden AI `systemone` only. The translation lives in `gateway/translate/decisions.py`, outside
 every vendor plugin. A request in a dialect the provider speaks is forwarded
-untouched to that dialect's path, so a question type new to the provider works at once; any other is
+to that dialect's path as it is (bar a provider's declared wire quirk, below), so a question type new to the provider works at once; any other is
 translated, and the answer is translated back into the form you sent. The
 `model` in the answer is always the name you sent, and usage and cost are read
 from the provider's own answer, so metering is per provider whatever the form.
 
 | `decisions` form | `systemone` form |
 |---|---|
-| `input`: a string | `state`: the string |
+| `input`: a string | `state`: the string (for Eden AI, `{"text": <string>}`) |
 | `input`: messages | `state`: one message's text, or `role: text` lines |
 | `predicate` | `noul`; answer `probability` is `noul` |
 | `choice` with `choices` (`value`, optional `description`) | `choice` with `criteria`: `{value: description}`; the answer's `probabilities` list is an object keyed by value |
@@ -218,7 +218,11 @@ surface `decisions` for both routes.
 
 A provider plugin declares decision support (`DecisionSupport` in
 `gateway/plugins/base.py`): the dialects it speaks, the upstream path for each and the
-names of its routing fields. A plugin that does not declare it cannot serve a
+names of its routing fields, and whether `state` goes out as `{"text": ...}`
+(`state_as_text`). Eden AI sets it: it refuses `s3://` and `gs://` anywhere else in
+`state` as a file reference (HTTP 400; measured 2026-12-21), so the gateway sends the text
+as `{"text": <string>}` and serialises an object or array state to JSON text first;
+a state already exactly `{"text": <string>}` is left as it is. A plugin that does not declare it cannot serve a
 `decision` model. The Cortecs plugin declares both dialects (`/decisions` and
 `/systemone`), and reads
 `usage.cost`, an integer in **micro-EUR rounded up per request**: 143 input
