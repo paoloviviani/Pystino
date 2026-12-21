@@ -750,14 +750,40 @@ class TestStateAsText:
         assert sent["text"] == json.dumps(state, ensure_ascii=False)
         assert response.json()["answers"] == EDEN_ANSWER["answers"]
 
-    async def test_the_reservation_counts_the_callers_text_not_the_wrapper(
+    async def test_a_state_already_lone_text_is_not_wrapped_twice(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
-        session: AsyncSession,
         decider: ModelDef,
         fake_upstream: FakeUpstream,
     ) -> None:
+        fake_upstream._responder = eden_file_rule
+        response = await client.post(
+            "/v1/systemone",
+            json={"model": "decider", **STATE_BODY, "state": {"text": "copy to s3://b/k"}},
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        assert fake_upstream.last_body["state"] == {"text": "copy to s3://b/k"}
+
+    async def test_the_reservation_counts_the_callers_text_not_the_wrapper(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        decider: ModelDef,
+        fake_upstream: FakeUpstream,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        seen: list[str] = []
+        estimator = app.state.token_estimator
+        original = estimator.count_text
+
+        def spy(text: str, *args: Any, **kwargs: Any) -> int:
+            seen.append(text)
+            return int(original(text, *args, **kwargs))
+
+        monkeypatch.setattr(estimator, "count_text", spy)
         fake_upstream._responder = eden_file_rule
         response = await client.post(
             "/v1/systemone",
@@ -765,5 +791,7 @@ class TestStateAsText:
             headers=seeded.auth,
         )
         assert response.status_code == 200, response.text
-        record = await latest_record(session)
-        assert (record.prompt_tokens, record.completion_tokens) == (500_000, 73)
+        reserved = [t for t in seen if "copy to s3://b/k" in t]
+        assert reserved
+        assert all(t.startswith('{"state":"copy to s3://b/k"') for t in reserved)
+        assert not any('{"text"' in t for t in seen)

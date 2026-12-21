@@ -300,7 +300,15 @@ async def _decide(
         if support.state_as_text and target == DIALECT_SYSTEMONE and "state" in wire:
             # The provider's own wire quirk (see DecisionSupport), applied last so
             # redaction, translation and the reservation saw the caller's state.
-            wire["state"] = {"text": state_text(wire["state"])}
+            # A state already exactly {"text": <str>} is left alone, not wrapped twice.
+            state = wire["state"]
+            already = (
+                isinstance(state, dict)
+                and list(state) == ["text"]
+                and isinstance(state["text"], str)
+            )
+            if not already:
+                wire["state"] = {"text": state_text(state)}
 
         try:
             response = await upstream.decisions(wire, path=path, request_id=request_id)
