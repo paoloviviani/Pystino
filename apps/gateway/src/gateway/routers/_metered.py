@@ -93,6 +93,7 @@ from gateway.redaction import RedactionOutcome, Redactor
 from gateway.redaction.http import RedactionUnavailableError, screened_texts
 from gateway.redaction.report import build_detail, build_summary
 from gateway.redaction.resolver import RedactionResolver
+from gateway.request_id import STATE_KEY as LEDGER_ID_STATE_KEY
 from gateway.routing import (
     Candidate,
     SelectionContext,
@@ -1780,15 +1781,30 @@ def request_id_for(request: Request, settings: Settings) -> str:
     An id the column cannot hold, or one with control characters, is replaced
     rather than refused: a caller's tracing header must never turn into a 500
     before the upstream call (audit 2026-11, L8), and the id is forwarded.
+
+    Idempotent per request: the first call decides and leaves the id on
+    ``request.state``; later calls return it. Without that, a route that asks
+    twice (the vendor passthrough search asks for the ledger row and again for
+    the upstream header) would get two different fresh ids whenever the caller
+    sent none, and the header, the log and the upstream would name an id the
+    ledger never stored.
     """
+    decided = getattr(request.state, LEDGER_ID_STATE_KEY, None)
+    if decided:
+        return str(decided)
     supplied = request.headers.get(settings.request_id_header)
     if (
         supplied
         and len(supplied) <= MAX_REQUEST_ID_LENGTH
         and all(" " <= c <= "~" for c in supplied)
     ):
-        return supplied
-    return uuid.uuid4().hex
+        request_id = supplied
+    else:
+        request_id = uuid.uuid4().hex
+    # For `request_id.RequestIdMiddleware`, which returns it as a response header
+    # and logs it beside the caller's own id.
+    setattr(request.state, LEDGER_ID_STATE_KEY, request_id)
+    return request_id
 
 
 def error_text(payload: Any) -> str | None:

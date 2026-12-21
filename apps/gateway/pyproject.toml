@@ -30,10 +30,13 @@ dependencies = [
     # binding, not an engine: the index and the distance operators are
     # PostgreSQL's (ADR 0018).
     "pgvector>=0.4",
-    # What FastAPI needs to parse a multipart body, and the only reason there is
-    # a multipart body is `POST /v1/files`. Apache-2.0, no dependencies of its
-    # own (verified at source, 0.0.32). Without it FastAPI refuses to *build*
-    # the route, at import time — so this is not an optional extra.
+    # What Starlette needs to parse a multipart body (`request.form()`). The
+    # one multipart body the gateway accepts is the upload of
+    # `POST /v1/audio/transcriptions` (routers/transcription.py), OpenAI's form
+    # shape. (An earlier `POST /v1/files` route was the original reason; it no
+    # longer exists.) Apache-2.0, no dependencies of its own (verified at
+    # source, 0.0.32). Without it Starlette refuses to read the form, so this
+    # is not an optional extra.
     "python-multipart>=0.0.20",
     # MIT. Already present at runtime through uvicorn[standard]; declared
     # because the console reads and writes Authelia's users file (bundled IdP

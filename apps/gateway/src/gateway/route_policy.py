@@ -41,8 +41,6 @@ exactly as before: the defaults below are the old constants.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 from dataclasses import dataclass, replace
 from typing import Final
@@ -50,6 +48,7 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.circuit_breaker import COOLDOWN_SECONDS, FAILURE_THRESHOLD, FIRST_BYTE_TIMEOUT_SECONDS
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.models import ModelDef, RoutingSettings
 
 logger = logging.getLogger(__name__)
@@ -77,13 +76,16 @@ class RoutePolicy:
 DEFAULT = RoutePolicy()
 
 
-class RouteDefaults:
-    """The deployment defaults on this worker, and how they are kept fresh."""
+class RouteDefaults(PeriodicService):
+    """The deployment defaults on this worker, and how they are kept fresh.
+    Per worker: each worker holds its own copy."""
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession] | None = None) -> None:
+        super().__init__(
+            "route-defaults-poll", REFRESH_SECONDS, stop_grace=POLLER_STOP_GRACE_SECONDS
+        )
         self._session_factory = session_factory
         self.current: RoutePolicy = DEFAULT
-        self._task: asyncio.Task[None] | None = None
 
     def reset(self) -> None:
         self.current = DEFAULT
@@ -113,20 +115,11 @@ class RouteDefaults:
             logger.warning("could not refresh the routing defaults", exc_info=True)
 
     def start(self) -> None:
-        if self._session_factory is not None and self._task is None:
-            self._task = asyncio.create_task(self._poll())
+        if self._session_factory is not None:
+            super().start()
 
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
-    async def _poll(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_SECONDS)
-            await self.refresh()
+    async def run_pass(self) -> None:
+        await self.refresh()
 
 
 #: The process's defaults. Module-level for the reason `circuit_breaker.BREAKER`

@@ -18,8 +18,6 @@ defers to the environment for that one field. Effective policy is therefore a
 per-field fold of the newest row over the environment's values.
 """
 
-import asyncio
-import contextlib
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -28,6 +26,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import AccessSettings, OIDCSettings
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.models import Group, OIDCPolicyConfig
 
 logger = logging.getLogger(__name__)
@@ -423,7 +422,7 @@ def pending_policy_row(
     return row
 
 
-class OIDCPolicyResolver:
+class OIDCPolicyResolver(PeriodicService):
     """Holds the policy in force for this worker, and polls for changes.
 
     Deliberately the shape of ``RedactionResolver`` (ADR 0033) with the parts
@@ -440,6 +439,16 @@ class OIDCPolicyResolver:
         access: AccessSettings | None = None,
         refresh_seconds: float = DEFAULT_REFRESH_SECONDS,
     ) -> None:
+        super().__init__(
+            "oidc-policy-poll",
+            refresh_seconds,
+            # The poll is a convenience, not a correctness mechanism: the
+            # change lands within ten seconds of being made, and a failed
+            # poll means the previous policy stays in force until the next
+            # one. Crash-looping the worker over it would be worse.
+            failure_message="oidc policy poll failed; keeping current policy",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
+        )
         self._settings = settings
         self._access = access
         self._session_factory = session_factory
@@ -447,7 +456,6 @@ class OIDCPolicyResolver:
         self._policy = environment_policy(settings, access)
         self._warned_missing_groups: frozenset[str] = frozenset()
         self._warned_machine_mismatch: tuple[str, tuple[str, ...], bool] | None = None
-        self._task: asyncio.Task[None] | None = None
 
     @property
     def policy(self) -> OIDCPolicy:
@@ -528,24 +536,5 @@ class OIDCPolicyResolver:
             )
         self._warned_machine_mismatch = mismatch
 
-    def start(self) -> None:
-        self._task = asyncio.create_task(self._poll_forever())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
-    async def _poll_forever(self) -> None:
-        while True:
-            await asyncio.sleep(self._refresh_seconds)
-            try:
-                await self.refresh_once()
-            except Exception:
-                # The poll is a convenience, not a correctness mechanism: the
-                # change lands within ten seconds of being made, and a failed
-                # poll means the previous policy stays in force until the next
-                # one. Crash-looping the worker over it would be worse.
-                logger.exception("oidc policy poll failed; keeping current policy")
+    async def run_pass(self) -> None:
+        await self.refresh_once()

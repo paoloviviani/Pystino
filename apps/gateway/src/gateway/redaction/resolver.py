@@ -36,16 +36,15 @@ Two properties worth stating because they are easy to lose:
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
-from contextlib import suppress
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.config import RedactionPolicy, RedactionSettings
+from gateway.loops import POLLER_STOP_GRACE_SECONDS, PeriodicService
 from gateway.models import RedactionConfig
 from gateway.redaction.base import Redactor
 from gateway.redaction.registry import UnknownEngineError, resolve
@@ -108,7 +107,7 @@ def build_for(
     return resolve(engine)(settings.model_copy(update=update))
 
 
-class RedactionResolver:
+class RedactionResolver(PeriodicService):
     """Holds the engine in force for this worker, and polls for changes."""
 
     def __init__(
@@ -119,6 +118,13 @@ class RedactionResolver:
         on_change: Callable[[Redactor], None] | None = None,
         refresh_seconds: float = DEFAULT_REFRESH_SECONDS,
     ) -> None:
+        super().__init__(
+            "redaction-poll",
+            refresh_seconds,
+            failure_message="the redaction poller raised; continuing",
+            stop_grace=POLLER_STOP_GRACE_SECONDS,
+            failure_level=logging.WARNING,
+        )
         self._settings = settings
         self._session_factory = session_factory
         # Called with the new redactor whenever it changes, so `app.state.redactor`
@@ -139,7 +145,6 @@ class RedactionResolver:
         #: see the second change take effect.
         self._config_id: Any = None
         self._source = "environment"
-        self._task: asyncio.Task[None] | None = None
 
     # -- what the request path reads ---------------------------------------
 
@@ -240,32 +245,16 @@ class RedactionResolver:
         await _close_quietly(previous)
         return True
 
-    def start(self) -> None:
-        """Begin polling. Idempotent."""
-        if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._poll())
-
-    async def _poll(self) -> None:
-        while True:
-            try:
-                await asyncio.sleep(self._refresh_seconds)
-                await self.refresh()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                # `refresh` swallows its own failures, so anything here is a bug
-                # in the loop rather than in the read. Logged and retried: a dead
-                # poller means an engine change that never lands, silently.
-                logger.warning("the redaction poller raised; continuing", exc_info=True)
+    async def run_pass(self) -> None:
+        # `refresh` swallows its own failures, so anything raised here is a bug
+        # in the loop rather than in the read. The base logs it and carries on:
+        # a dead poller means an engine change that never lands, silently.
+        await self.refresh()
 
     async def aclose(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            # Awaiting the cancellation rather than abandoning it, so shutdown
-            # cannot race a poll that is mid-rebuild and leave a client pool open.
-            with suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        # Stopping waits for a poll that is mid-rebuild, so shutdown cannot race
+        # it and leave a client pool open.
+        await self.stop()
         await _close_quietly(self._redactor)
 
 
