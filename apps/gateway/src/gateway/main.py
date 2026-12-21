@@ -299,8 +299,9 @@ async def init_app_state(
         logger.warning("could not read quota notification settings at startup", exc_info=True)
     notifier.start()
     # Batch directory sync (ADR 0088 draft): scheduled pulls for providers
-    # whose adapter has been confirmed. A Postgres advisory lock keeps the
-    # workers from syncing the same directory twice.
+    # whose adapter has been confirmed. A Postgres advisory lock keeps two
+    # workers' ticks from overlapping; the due check inside it keeps a
+    # directory from syncing twice.
     from gateway.directory.service import DirectoryScheduler
 
     app.state.directory_scheduler = DirectoryScheduler(
@@ -476,12 +477,26 @@ async def shutdown_app_state(app: FastAPI) -> None:
     # The redaction resolver and the privacy state stop their poller in
     # `aclose`, which also releases the engine each holds; theirs are in the same
     # gather so they too are down before the shared clients close.
-    closers = [
-        owner.aclose()
+    closing = [
+        owner
         for owner in (getattr(app.state, "redaction", None), getattr(app.state, "privacy", None))
         if owner is not None
     ]
-    await asyncio.gather(*(service.stop() for service in services), *closers)
+    # return_exceptions: one service that fails to stop must not skip the closes
+    # below (the HTTP clients, Valkey, the engine), which would leak them.
+    results = await asyncio.gather(
+        *(service.stop() for service in services),
+        *(owner.aclose() for owner in closing),
+        return_exceptions=True,
+    )
+    for owner, result in zip([*services, *closing], results, strict=True):
+        if isinstance(result, BaseException):
+            name = getattr(owner, "name", type(owner).__name__)
+            logger.error(
+                "stopping %s failed; carrying on with shutdown",
+                name,
+                exc_info=(type(result), result, result.__traceback__),
+            )
 
     if getattr(app.state, "metrics_started", False):
         metrics.shutdown(app)

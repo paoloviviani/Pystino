@@ -197,10 +197,20 @@ class PeriodicService:
             await asyncio.wait_for(self._stopping.wait(), timeout=delay)
 
     async def _run(self) -> None:
-        if not self._first_pass_first:
-            await self._sleep()
-        while not self._stopping.is_set():
+        # The sleep is inside the try, like the pass: a failure in it (a jitter
+        # source that raises) is logged and counted instead of killing the task
+        # with nobody awaiting it until `stop`.
+        sleeping = not self._first_pass_first
+        in_sleep = False
+        while True:
             try:
+                if sleeping:
+                    in_sleep = True
+                    await self._sleep()
+                    in_sleep = False
+                sleeping = True
+                if self._stopping.is_set():
+                    break
                 if self._exclusive is None:
                     await self.run_pass()
                     self.consecutive_failures = 0
@@ -216,11 +226,18 @@ class PeriodicService:
                 logger.log(
                     self._failure_level,
                     "%s (consecutive failures: %d)",
-                    self._failure_message,
+                    f"{self.name}: sleep between passes failed"
+                    if in_sleep
+                    else self._failure_message,
                     self.consecutive_failures,
                     exc_info=True,
                 )
-            await self._sleep()
+                if in_sleep:
+                    # Do not spin on a sleep that keeps failing: wait the plain
+                    # interval on the stop flag instead.
+                    in_sleep = False
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(self._stopping.wait(), timeout=self._interval)
 
 
 @contextlib.asynccontextmanager

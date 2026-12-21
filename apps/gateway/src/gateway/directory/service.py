@@ -1,4 +1,4 @@
-"""Running a provider's sync: on demand, and on a schedule that one worker runs."""
+"""Running a provider's sync: on demand, and on a schedule; never two workers' ticks at once."""
 
 from __future__ import annotations
 

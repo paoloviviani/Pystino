@@ -272,3 +272,27 @@ async def test_two_exclusive_services_never_run_a_pass_at_the_same_time() -> Non
             await worker.stop()
         await engine.dispose()
     assert overlaps == 0
+
+
+async def test_a_sleep_that_fails_is_counted_and_the_loop_survives_and_stops(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A jitter source that raises once must not kill the task silently."""
+    calls = 0
+
+    def flaky(low: float, high: float) -> float:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("no entropy")
+        return 1.0
+
+    service = Counting(interval=0.01, jitter=flaky)
+    service.start()
+    try:
+        await _until(lambda: service.passes >= 2)
+    finally:
+        async with asyncio.timeout(1.0):
+            await service.stop()
+    failures = [r for r in caplog.records if "sleep between passes failed" in r.getMessage()]
+    assert len(failures) == 1 and failures[0].exc_info is not None
