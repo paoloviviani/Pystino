@@ -43,6 +43,7 @@ from starlette.datastructures import UploadFile
 from gateway import audio
 from gateway.accounting import TokenCounts, select_price
 from gateway.config import EffectivePolicy, RedactionPolicy, Settings
+from gateway.db import release_connection
 from gateway.deps import (
     EstimatorDep,
     PrincipalDep,
@@ -224,6 +225,10 @@ async def _serve(
         return message
 
     counted = Request(request.scope, counting_receive)
+    # An upload takes as long as the client's line does: no connection is held
+    # through it.
+    await release_connection(session)
+
     # The form is closed as soon as the bytes are copied out of it: starlette
     # spools an upload to a temporary file, and leaving it to the garbage
     # collector is a descriptor held for as long as the provider takes.

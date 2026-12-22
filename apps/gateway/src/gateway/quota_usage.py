@@ -23,6 +23,7 @@ from sqlalchemy import and_, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from gateway.db import release_connection
 from gateway.models import (
     Group,
     LimitAppliesTo,
@@ -137,6 +138,8 @@ async def user_quota_entries(
             or (rule.scope is LimitScope.GROUP and rule.scope_id in memberships[user.id])
         ]
     enforced_by_user = {uid: QuotaEngine.drop_overridden(mine) for uid, mine in applicable.items()}
+    # The counters may be read from the database, on a session of their own.
+    await release_connection(session)
     batch = await quota.measure_many(
         [
             (QuotaSubject(user_id=user.id, group_id=None), enforced_by_user[user.id])

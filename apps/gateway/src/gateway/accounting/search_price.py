@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 
+from gateway.db import release_connection
 from gateway.models import SearchPrice
 from gateway.types import utcnow
 
@@ -116,6 +117,8 @@ async def quote_search(
         return SearchQuote(
             price=price, native=native, native_currency=currency, billed=native, fx_rate=None
         )
+    # The rate is read on a session of its own.
+    await release_connection(session)
     quote = await fx.rate(currency, billing_currency) if fx is not None else None
     if quote is None:
         logger.error(
