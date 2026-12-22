@@ -6,6 +6,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 - With `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION=false`, the refusal of audio now follows the engine switched on or off in the console, for file uploads and live transcription.
 
+- The privacy screens now ask the redaction service for its engines and detectors when it was switched on in the console, instead of saying no redaction service is configured.
+
 ## v0.46.1 — 2026-12-22
 
 Paired with Cerea 0.95.1.

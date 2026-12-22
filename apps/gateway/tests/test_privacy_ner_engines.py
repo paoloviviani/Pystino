@@ -531,6 +531,17 @@ class TestAdminApi:
         again = (await client.get("/api/admin/privacy/engines")).json()
         assert [e["available"] for e in again["engines"]] == [True, False]
 
+    async def test_the_service_is_asked_when_the_console_switched_it_on(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, session_factory: Any
+    ) -> None:
+        """The environment says ``noop``; the running engine is the service."""
+        as_user(app, await make_admin(session_factory, seeded))
+        await self.install(app, FakeService())
+        app.state.settings.redaction.engine = "noop"
+        body = (await client.get("/api/admin/privacy/engines")).json()
+        assert body["reachable"] is True
+        assert [e["name"] for e in body["engines"]] == ["spacy", "gliner"]
+
     async def test_only_an_available_engine_that_fits_the_items_can_be_chosen(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, session_factory: Any
     ) -> None:

@@ -31,7 +31,7 @@ from fastapi import APIRouter, Request, status
 from sqlalchemy import func, or_, select
 
 from gateway.access import accessible_models
-from gateway.deps import ControlHttpDep, ManagementUserDep, SessionDep, SettingsDep
+from gateway.deps import ControlHttpDep, ManagementUserDep, RedactorDep, SessionDep, SettingsDep
 from gateway.errors import BadRequestError, GatewayError, NotFoundError, TooManyRequestsError
 from gateway.models import (
     ApiKey,
@@ -177,6 +177,7 @@ async def options(
     session: SessionDep,
     settings: SettingsDep,
     control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> OptionsResponse:
     """What this user may pick: their readers, policies, targets and types."""
     group = service.request_group_id(user)
@@ -206,7 +207,7 @@ async def options(
     ]
     mine = await service.user_policy_rows(session, user.id)
     settings_row = await service.settings_row(session)
-    report = usable(await effective_engines(session, control_http, settings))
+    report = usable(await effective_engines(session, control_http, settings, redactor.name))
     ner = has_ner(report)
     entity_types = settings_row.user_entity_types
     if ner is False and entity_types is not None:
@@ -495,6 +496,7 @@ async def create_my_policy(
     request: Request,
     settings: SettingsDep,
     control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> UserPolicyResponse:
     count = (
         await session.execute(
@@ -508,7 +510,7 @@ async def create_my_policy(
         user,
         payload,
         None,
-        usable(await effective_engines(session, control_http, settings)),
+        usable(await effective_engines(session, control_http, settings, redactor.name)),
     )
     row = UserPolicy(id=uuid.uuid4(), user_id=user.id, name=name, rules=entries)
     session.add(row)
@@ -526,6 +528,7 @@ async def update_my_policy(
     request: Request,
     settings: SettingsDep,
     control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> UserPolicyResponse:
     row = await _own_policy(session, user, policy_id)
     name, entries = await _policy_fields(
@@ -533,7 +536,7 @@ async def update_my_policy(
         user,
         payload,
         row.id,
-        usable(await effective_engines(session, control_http, settings)),
+        usable(await effective_engines(session, control_http, settings, redactor.name)),
     )
     row.name = name
     row.rules = entries
