@@ -1234,7 +1234,7 @@ class QuotaEngine:
         an estimated completion is a guess about a guess.
 
         Used to reserve a realistic amount instead of the worst case
-        (``max_tokens``): see ``docs/accounting-and-quotas.md`` for what this
+        (``max_tokens``): see ``docs/quotas.md`` for what this
         trades and the resulting bound on overshoot.
         """
         moment = now if now is not None else utcnow().timestamp()

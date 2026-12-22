@@ -20,10 +20,6 @@ copyright: Copyright &copy; Paolo Viviani — <a href="https://github.com/paolov
 
 strict: true
 
-# Draft ADRs live in docs/dev for review; they are not part of the site.
-exclude_docs: |
-  dev/
-
 theme:
   name: material
   # Self-contained: Inter is served from docs/stylesheets/fonts (see brand.css),
@@ -62,6 +58,10 @@ theme:
 extra_css:
   - stylesheets/brand.css
 
+# Old section addresses are sent on to where the text is now.
+extra_javascript:
+  - assets/moved-sections.js
+
 markdown_extensions:
   - admonition
   - attr_list
@@ -97,31 +97,57 @@ exclude_docs: |
   dev/**
 
 nav:
-  - Home: index.md
-  - Getting started: getting-started.md
-  - Gateway: gateway.md
-  - Web search: search.md
-  - Accounting and quotas: accounting-and-quotas.md
-  - Billing groups: billing-groups.md
-  - Model aliases: model-aliases.md
-  - Bring your own key: byok.md
-  - Decision models: decision-models.md
-  - Provider catalogue: provider-catalogue.md
-  - Privacy:
-      - Overview: privacy.md
-      - Redaction: redaction.md
-      - Privacy pipelines: privacy-routing.md
-  - Document extractor engines: extractor-engines.md
-  - Deployment: deployment.md
-  - Coding agents: coding-agents.md
-  - Console: console.md
+  - Start:
+      - Home: index.md
+      - Getting started: getting-started.md
+      - Deployment: deployment.md
+  - Using the API:
+      - Overview: gateway.md
+      - Chat, responses and messages: chat.md
+      - Embeddings and reranking: embeddings.md
+      - Images: images.md
+      - Speech to text: speech.md
+      - Documents (OCR): documents.md
+      - Document extractor engines: extractor-engines.md
+      - Web search: search.md
+      - Decision models: decision-models.md
+      - Coding agents: coding-agents.md
+  - Your account:
+      - Your usage: your-usage.md
+      - Your quotas: your-quotas.md
+      - Your keys and providers: byok.md
+      - Your privacy: your-privacy.md
+  - Administration:
+      - Console map: console.md
+      - Users and identity:
+          - Identity: identity.md
+          - Accounts and recovery: accounts-recovery.md
+          - Bundled accounts: bundled-accounts.md
+          - OIDC provider: oidc-generic-provider.md
+      - Groups and billing:
+          - Groups: groups.md
+          - Billing groups: billing-groups.md
+          - Accounting: accounting-and-quotas.md
+      - Models and providers:
+          - Models: models.md
+          - Providers: providers.md
+          - Self-hosted servers: self-hosted.md
+          - Routers and other gateways: routers.md
+          - Provider catalogue: provider-catalogue.md
+          - Model aliases: model-aliases.md
+          - Failover and circuit breaker: failover.md
+          - Bring your own key (administrators): byok-admin.md
+      - Prices: prices.md
+      - Quotas: quotas.md
+      - Privacy:
+          - Overview: privacy.md
+          - Redaction: redaction.md
+          - Privacy pipelines: privacy-routing.md
+          - Redaction service: redaction-service.md
+          - Redaction log: redaction-log.md
   - Operations:
-      - operations.md
+      - Operations: operations.md
       - Metrics: metrics.md
-      - "Measured performance": performance.md
+      - Performance: performance.md
   - Development: development.md
   - Changelog: changelog.md
-  - Identity:
-      - identity.md
-      - "Bundled accounts": bundled-accounts.md
-      - "The OIDC provider": oidc-generic-provider.md

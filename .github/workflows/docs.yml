@@ -1,7 +1,8 @@
-# Publish the documentation site to GitHub Pages.
+# Check the documentation site on pull requests; publish it to GitHub Pages.
 #
-# Runs on pushes to main that touch the docs or the site config, and on
-# demand. The build is `--strict`: a broken link fails the publish rather
+# Pull requests that touch the docs build and check the site and publish
+# nothing. Publishing runs on pushes to main that touch the docs or the site
+# config, and on demand. The build is `--strict`: a broken link fails the publish rather
 # than shipping a lying page (the site's own rule, mkdocs.yml's header).
 #
 # Sized for the GitHub free plan (see ci.yml's header): one job, no matrix,
@@ -11,26 +12,47 @@
 name: docs
 
 on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "scripts/docs-check-moved.py"
+      - "mkdocs.yml"
+      - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - ".github/workflows/docs.yml"
   push:
     branches: [main]
     paths:
       - "docs/**"
+      - "scripts/docs-check-moved.py"
       - "mkdocs.yml"
       - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: docs-pages
+  group: docs-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: {enable-cache: true, python-version: "3.13"}
+      - run: uv run mkdocs build --strict --site-dir public
+      - run: python3 scripts/docs-check-moved.py public
+
   publish:
     runs-on: ubuntu-latest
     # GitHub Pages deploys from the default branch only.
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     # A job-level block replaces the workflow's, so contents: read is repeated
     # here: without it the token cannot read this (private) repository and
     # checkout answers "repository not found".
@@ -49,6 +71,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true, python-version: "3.13"}
       - run: uv run mkdocs build --strict --site-dir public
+      - run: python3 scripts/docs-check-moved.py public
 
       - uses: actions/upload-pages-artifact@v3
         with:

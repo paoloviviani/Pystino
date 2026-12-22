@@ -28,6 +28,6 @@ providers:
       - "Tools, streaming, reasoning, images, embeddings, rerank, OCR, search, transcription and decisions pass through to the routes the other gateway serves them on."
       - "Use a key from a user of the other gateway who is allowed the models you import; it needs no console access."
     sources:
-      - url: https://github.com/paoloviviani/Pystino/blob/main/docs/provider-catalogue.md
+      - url: https://github.com/paoloviviani/Pystino/blob/main/docs/routers.md
         retrieved: 2026-12-17
         covers: how a Pystino upstream is read and accounted

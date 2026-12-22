@@ -18,7 +18,7 @@ against quotas, redacted, metered and written to a ledger you can report on.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.webp" />
-    <img src="docs/screenshot.webp" alt="The Pystino console overview: spend, requests and quotas" />
+    <img src="docs/screenshot.webp" alt="The Pystino console" />
   </picture>
 </p>
 
@@ -31,16 +31,16 @@ runs on its own:
 - **Pystino** (this repository) serves the organisation paying for models:
   who may call which model, what it costs, who pays, and what leaves the
   building.
-- **[Cerea](https://github.com/paoloviviani/Cerea)** serves the people using
-  them: a self-hosted chat with knowledge bases, artifacts, Python in the
-  browser, and **galopin**, which pairs coding agents on a person's own
+- **[Cerea](https://github.com/paoloviviani/Cerea)** serves the users
+  behind them: a self-hosted chat with knowledge bases, artifacts, Python in the
+  browser, and **galopin**, which pairs coding agents on a user's own
   machine.
 
 Pystino alone serves any OpenAI or Anthropic client: scripts, IDEs, coding
 agents. Cerea alone runs against any OpenAI-compatible endpoint with one
 shared key. Together they are the intended setup: the chat calls Pystino's
-`/v1` with each person's own sign-in token, so spend, quotas, model access and
-redaction follow the person, and the chat gains Pystino's web search, document
+`/v1` with each user's own sign-in token, so spend, quotas, model access and
+redaction follow the user, and the chat gains Pystino's web search, document
 reader and metered coding agents. The full stack is deployed with Cerea's
 deploy kit (`kit/` in the Cerea repository); `deploy/` here runs Pystino alone.
 
@@ -48,7 +48,8 @@ deploy kit (`kit/` in the Cerea repository); `deploy/` here runs Pystino alone.
 
 - **One API for many providers.** OpenAI-compatible surfaces in front of any
   number of upstreams (OpenAI, Anthropic, Mistral, OpenRouter, Cortecs and
-  any OpenAI-compatible endpoint), with per-group model access.
+  any OpenAI-compatible endpoint), with per-group model access, aliases and
+  failover.
 - **Accounting you can bill from.** Every request lands in a PostgreSQL
   ledger: caller, billing group, tokens, and cost computed from your prices
   and recorded beside the provider's own figure. Usage is never silently
@@ -69,7 +70,7 @@ deploy kit (`kit/` in the Cerea repository); `deploy/` here runs Pystino alone.
   call.
 - **Coding agents on the same footing.** One script points opencode at the
   gateway ([docs/coding-agents.md](docs/coding-agents.md)), so an agent's
-  calls are billed and limited like a person's.
+  calls are billed and limited like a user's.
 - **An admin console** for spend, reports, quotas, providers, models and
   prices, users, groups and redaction rules.
 
@@ -86,14 +87,15 @@ cd deploy && docker compose up -d --wait
 ```
 
 The first sign-in with `PYSTINO_BOOTSTRAP_ADMIN_EMAIL` becomes the
-administrator. Upgrading is `git pull && docker compose pull && docker
-compose up -d --wait`. For the full stack with the Cerea chat, use the
+administrator. To upgrade, [back up the database](docs/deployment.md#backups),
+then `git pull && docker compose pull && docker compose up -d --wait`. For the full stack with the Cerea chat, use the
 **deploy kit** instead (`kit/` in the [Cerea repository](https://github.com/paoloviviani/Cerea)); it uses the same variable names, so a
 `deploy/.env` carries over. Details: [docs/deployment.md](docs/deployment.md).
 
 ## Configuration
 
-Settings come from the environment (`deploy/.env`). The groups that matter:
+Settings come from the environment (`deploy/.env`; a gateway setting that
+`deploy/compose.yaml` does not pass on goes in a `compose.override.yaml`). The groups that matter:
 
 | | |
 |---|---|
@@ -112,8 +114,8 @@ Served at `/console` and signed in through OIDC. Administrators manage
 providers and their credentials, models with prices and access, users and
 groups, quotas, redaction rules and the identity provider's settings, and
 read spend and usage reports. Everyone else sees their own usage, limits and API keys. The
-management API behind it is under `/api`, with a generated reference at
-`/docs`.
+management API behind it is under `/api`. A generated reference at `/docs`
+is off by default.
 
 ## The API
 
@@ -123,6 +125,9 @@ management API behind it is under `/api`, with a generated reference at
 | Responses | `POST /v1/responses` |
 | Anthropic Messages | `POST /v1/messages` |
 | Embeddings | `POST /v1/embeddings` |
+| Reranking | `POST /v1/rerank` |
+| Decisions | `POST /v1/decisions` |
+| Speech to text, file and live | `POST /v1/audio/transcriptions`, `GET /v1/realtime` |
 | Image generation | `POST /v1/images/generations` |
 | Document extraction (OCR) | `POST /v1/ocr` |
 | Web search, priced per search | `POST /v1/search` |
@@ -154,21 +159,19 @@ gateway image. Live checks against a running stack are in `scripts/*_live.py`.
 
 ## Documentation
 
-The documentation site is `docs/` (`uv run mkdocs build --strict`). Start at
-[docs/index.md](docs/index.md):
-[configure opencode](docs/coding-agents.md#point-opencode-at-the-gateway-with-a-script) ·
+The documentation site is <https://paoloviviani.github.io/Pystino/>, built from
+`docs/` (`uv run mkdocs build --strict`):
 [getting started](docs/getting-started.md) ·
-[gateway](docs/gateway.md) ·
-[accounting and quotas](docs/accounting-and-quotas.md) ·
-[redaction](docs/redaction.md) ·
 [deployment](docs/deployment.md) ·
+[using the API](docs/gateway.md) ·
+[configure opencode](docs/coding-agents.md#point-opencode-at-the-gateway-with-a-script) ·
+[your account](docs/your-usage.md) ·
+[console map](docs/console.md) ·
 [identity](docs/identity.md) ·
-[bundled accounts](docs/bundled-accounts.md) ·
-[the OIDC provider](docs/oidc-generic-provider.md) ·
-[coding agents](docs/coding-agents.md) ·
-[console](docs/console.md) ·
+[models and providers](docs/models.md) ·
+[quotas](docs/quotas.md) ·
+[privacy](docs/privacy.md) ·
 [operations](docs/operations.md) ·
-[performance](docs/performance.md) ·
 [development](docs/development.md). The gateway package has its own
 [README](apps/gateway/README.md).
 

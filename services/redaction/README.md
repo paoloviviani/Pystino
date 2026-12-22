@@ -143,7 +143,7 @@ with whoever owns that question.
 The service hosts spaCy and, when the image was built with it, GLiNER, and a request
 chooses one with `ner_engine` (`"spacy"`, `"gliner"` or null for the deployment
 default, `REDACTION_NER_DEFAULT`, spaCy unless set otherwise). Pattern recognisers
-run whatever the engine. See [docs/redaction.md](../../docs/redaction.md#ner-engines-spacy-and-gliner)
+run whatever the engine. See [docs/redaction-service.md](../../docs/redaction-service.md#ner-engines-spacy-and-gliner)
 for the contract, custom labels, memory and latency.
 
 * **Build**: `--build-arg GLINER_MODEL=urchade/gliner_multi_pii-v1 --build-arg GLINER_REVISION=<sha> --build-arg GLINER_TOKENIZER_REVISION=<sha>`.
