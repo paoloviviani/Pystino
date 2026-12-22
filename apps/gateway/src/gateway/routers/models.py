@@ -53,6 +53,7 @@ from gateway.access import (
     all_active_models,
 )
 from gateway.capabilities import holds_byok
+from gateway.db import release_connection
 from gateway.deps import ControlHttpDep, OptionalPrincipalDep, PrincipalDep, SessionDep, SettingsDep
 from gateway.errors import BadRequestError
 from gateway.models import ModelDef, ModelKind, ModelRouteTarget, Provider, ProviderKind
@@ -161,6 +162,8 @@ async def list_models(
         ModelDef.name, ModelRouteTarget.position
     )
     rows = (await session.execute(stmt)).all()
+    # The extractor may be asked below which engines it has.
+    await release_connection(session)
 
     cards = []
     listed: set[uuid.UUID] = set()

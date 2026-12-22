@@ -31,6 +31,7 @@ from gateway.identity_registry import record_from_row
 from gateway.introspection import (
     NEGATIVE_TTL_SECONDS,
     IntrospectionCache,
+    introspect,
 )
 from gateway.models import IdentityProvider, User
 from gateway.oidc import OIDCClient, OIDCMetadata
@@ -387,6 +388,37 @@ class TestV1WithAnOpaqueToken:
         for _ in range(3):
             assert (await client.get("/v1/me", headers=auth(token))).status_code == 200
         assert (gitlab.introspections, gitlab.userinfo_calls) == calls
+
+    async def test_no_database_connection_is_held_while_gitlab_answers(
+        self,
+        client: Any,
+        gitlab_app: FastAPI,
+        gitlab: FakeGitLab,
+        seeded: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A slow provider must not use up the pool: with one connection in all,
+        somebody else can still have it while the token is being checked."""
+        token = gitlab.mint(CHAT_ID)
+        await client.post("/v1/session/announce", headers=auth(token))
+        gitlab_app.state.introspection_cache = IntrospectionCache()
+        await gitlab_app.state.engine.dispose()
+        pool = gitlab_app.state.engine.sync_engine.pool
+        pool._timeout, pool._max_overflow = 5.0, 1 - pool.size()
+        asked = 0
+
+        async def slow(*args: Any) -> Any:
+            nonlocal asked
+            asked += 1
+            async with session_factory() as other:
+                await other.execute(select(User.id))
+            return await introspect(*args)
+
+        monkeypatch.setattr("gateway.deps.introspect", slow)
+
+        assert (await client.get("/v1/me", headers=auth(token))).status_code == 200
+        assert asked == 1
 
     async def test_the_cache_expires_and_a_revoked_token_then_fails(
         self, gitlab_app: FastAPI, client: Any, gitlab: FakeGitLab

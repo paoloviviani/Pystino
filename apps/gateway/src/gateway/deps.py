@@ -25,6 +25,7 @@ from gateway.capabilities import (
 )
 from gateway.catalogue import Catalogue
 from gateway.config import Settings
+from gateway.db import release_connection
 from gateway.errors import (
     AgentsNotAllowedError,
     ApiKeysNotAllowedError,
@@ -148,9 +149,9 @@ def get_oidc_policy(request: Request) -> OIDCPolicy:
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """A session for the lifetime of one request.
 
-    The streaming path deliberately does **not** use this: it opens its own short
-    sessions, because a request-scoped session would stay open for the whole
-    generation.
+    It is closed only once the response has been sent, a streamed one included.
+    A route that waits on anything but the database, or opens a second session,
+    calls `gateway.db.release_connection` first.
     """
     factory = request.app.state.session_factory
     async with factory() as session:
@@ -644,6 +645,9 @@ async def validate_bearer_token(
         client, record = await _bearer_client(request, session, token)
         if client is None or record is None:
             raise OIDCError("the token's issuer is not an enabled identity provider here")
+        # Validating may fetch the provider's keys, and a caller of this may
+        # fetch userinfo.
+        await release_connection(session)
         return BearerValidation(await client.validate_access_token(token), client, record)
 
     settings: Settings = request.app.state.settings
@@ -655,6 +659,8 @@ async def validate_bearer_token(
     if registry is None:
         raise OIDCError("not a JWT, and no identity provider is configured")
     records = await list_providers(session, settings, registry._secrets, enabled_only=True)
+    # The provider is asked over HTTP next, and may be slow to answer.
+    await release_connection(session)
     # The environment's provider first: it is where the chat signs in, so
     # the likeliest issuer, and the one whose introspection sees the token
     # first.

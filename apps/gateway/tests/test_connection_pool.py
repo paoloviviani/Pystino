@@ -7,8 +7,8 @@ thirty held one each, none could get the second, and they failed together
 thirty seconds later with a 500. The session was also held for the whole
 upstream call, so thirty long generations were enough to stop everything else.
 
-Each test sends twice as many requests as the pool has connections, to an
-upstream that answers none of them until all have arrived. That can only finish
+The burst tests send twice as many requests as the pool has connections, to an
+upstream that answers none of them until all have arrived, which can only finish
 if a request waiting on its provider holds no connection, and if none waits for
 a second one on the way there. A bigger pool passes neither: it moves the
 number.
@@ -24,14 +24,17 @@ from typing import Any
 import httpx
 import orjson
 import pytest
+import pytest_asyncio
 from conftest import FakeUpstream, Seeded
 from fastapi import FastAPI
+from gateway.accounting.search_price import quote_search
 from gateway.models import (
     FXRate,
     LimitMetric,
     LimitRule,
     LimitScope,
     ModelPrice,
+    SearchPrice,
     UsageRecord,
     UsageStatus,
 )
@@ -172,22 +175,88 @@ async def test_a_quota_read_from_the_database_needs_no_second_connection(
     assert statuses(await send(client, seeded, burst)) == {200}
 
 
-async def test_an_exchange_rate_needs_no_second_connection(
+# One connection in the whole pool: a request that needs two at a time can never
+# be served, so each place is caught on its own, with no race to win.
+
+
+@pytest_asyncio.fixture
+async def single_connection(app: FastAPI) -> None:
+    # Dispose first: connections the app's start left idle in the pool would
+    # otherwise still be handed out.
+    await app.state.engine.dispose()
+    pool = app.state.engine.sync_engine.pool
+    pool._timeout = POOL_TIMEOUT
+    pool._max_overflow = 1 - pool.size()
+
+
+@pytest_asyncio.fixture
+async def rate_in_the_database(
+    app: FastAPI, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """As on the first request of the day: a rate stored, none in memory."""
+    async with session_factory() as db:
+        db.add(FXRate(base="USD", quote="EUR", rate=Decimal("0.9"), fetched_at=utcnow()))
+        await db.commit()
+    app.state.fx._memory.clear()
+
+
+async def test_a_foreign_price_needs_no_second_connection(
     client: httpx.AsyncClient,
-    app: FastAPI,
     seeded: Seeded,
     fake_upstream: FakeUpstream,
     session_factory: async_sessionmaker[AsyncSession],
-    burst: int,
+    rate_in_the_database: None,
+    single_connection: None,
 ) -> None:
-    """The first burst of the day on a model priced in another currency."""
     async with session_factory() as db:
         await db.execute(
             update(ModelPrice).where(ModelPrice.model_id == seeded.model.id).values(currency="USD")
         )
-        db.add(FXRate(base="USD", quote="EUR", rate=Decimal("0.9"), fetched_at=utcnow()))
         await db.commit()
-    app.state.fx._memory.clear()
-    hold_until_all_arrive(fake_upstream, burst, [orjson.dumps(completion_body())])
+    fake_upstream.set_json(completion_body())
 
-    assert statuses(await send(client, seeded, burst)) == {200}
+    assert statuses(await send(client, seeded, 1)) == {200}
+
+
+async def test_a_foreign_search_price_needs_no_second_connection(
+    app: FastAPI,
+    session_factory: async_sessionmaker[AsyncSession],
+    rate_in_the_database: None,
+    single_connection: None,
+) -> None:
+    async with session_factory() as db:
+        db.add(SearchPrice(backend="tavily", per_request=Decimal("0.01"), currency="USD"))
+        await db.commit()
+        quote = await quote_search(
+            db, fx=app.state.fx, backend="tavily", tier=None, count=1, billing_currency="EUR"
+        )
+
+    assert quote.billed == Decimal("0.009")
+
+
+async def test_the_callers_usage_needs_no_second_connection(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: async_sessionmaker[AsyncSession],
+    single_connection: None,
+) -> None:
+    """What running requests reserved is read from the ledger, counters up or not."""
+    async with session_factory() as db:
+        db.add(
+            LimitRule(
+                name="monthly",
+                scope=LimitScope.USER,
+                scope_id=seeded.user.id,
+                metric=LimitMetric.REQUESTS,
+                window_seconds=3600,
+                limit_value=Decimal(100),
+            )
+        )
+        await db.commit()
+
+    response = await client.get("/v1/pystino/usage", headers=seeded.auth)
+
+    assert response.status_code == 200
+    (limit,) = response.json()["limits"]
+    # Null is how a read that failed on the pool's timeout is reported.
+    assert limit["reserved"] is not None

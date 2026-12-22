@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from gateway.access import accessible_models
+from gateway.db import release_connection
 from gateway.deps import ManagementUserDep, QuotaDep, SessionDep
 from gateway.errors import PermissionError_
 from gateway.models import (
@@ -261,5 +262,6 @@ async def list_key_limits(
     rules = list((await session.execute(page.apply(stmt))).scalars().all())
     for rule in rules:
         await session.refresh(rule, attribute_names=["resets"])
+    await release_connection(session)  # as in `caller_usage.caller_limits`
     measured = await quota.measure(rules)
     return page.page([_limit_response(r, measured.get(r.id)) for r in rules], total)

@@ -138,7 +138,7 @@ async def user_quota_entries(
             or (rule.scope is LimitScope.GROUP and rule.scope_id in memberships[user.id])
         ]
     enforced_by_user = {uid: QuotaEngine.drop_overridden(mine) for uid, mine in applicable.items()}
-    # The counters may be read from the database, on a session of their own.
+    # What running requests reserved is read from the ledger, on another session.
     await release_connection(session)
     batch = await quota.measure_many(
         [
