@@ -86,14 +86,15 @@ class MyLimitProvidersResponse(ResponseModel):
 async def _limitable_providers(session: SessionDep, user: User) -> list[NamedId]:
     """The providers this user may limit, by name.
 
-    Those of the deployment models they are granted through any of their groups,
-    not only the default one: a quota of their own covers usage billed to any of
-    them. Search backends and internal services are left out, as are their own
-    providers, none of which a quota can name. A provider reachable only through
+    Those of the deployment models they are granted through any of their active
+    groups, not only the default one: a quota of their own covers usage billed to
+    any of them, and a disabled group cannot be billed. Search backends and their
+    own providers are left out because a quota cannot name them, and internal
+    services because ``/v1/models`` hides them. A provider reachable only through
     an alias is left out too: ``/v1/models`` does not say which provider is
     behind an alias, and this list must not either.
     """
-    groups = user.group_ids()
+    groups = [m.group_id for m in user.memberships if m.group.is_active]
     statement = accessible_models(user_id=user.id, group_ids=groups, deployment=bool(groups))
     # Deduplicated here: a DISTINCT over the joined provider's JSON columns is
     # an error on PostgreSQL (see access.py).

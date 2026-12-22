@@ -374,6 +374,15 @@ class TestProviders:
                 )
             )
             second = await granted_provider(db, other_group.id, "Alpha")
+            disabled = Group(name="disabled", is_active=False)
+            db.add(disabled)
+            await db.flush()
+            db.add(
+                Membership(
+                    user_id=seeded.user.id, group_id=disabled.id, source=MembershipSource.OIDC
+                )
+            )
+            await granted_provider(db, disabled.id, "through-disabled-group")
             await granted_provider(db, seeded.group.id, "searcher", ProviderKind.SEARCH)
             await granted_provider(db, seeded.group.id, "extractor", ProviderKind.INTERNAL)
             ungranted = await make_provider(db, "ungranted")

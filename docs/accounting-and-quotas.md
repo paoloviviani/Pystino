@@ -625,7 +625,8 @@ above an administrator's ceiling never binds. The Overview page offers this: "Ad
 request that provider serves counts, whichever model is used. A user can name
 only the providers of the models granted to them (`GET
 /api/me/limits/providers`); a provider they reach only through an alias is not
-offered, since an alias does not say what is behind it. A user can change the name or limit of, or
+offered, since an alias does not say what is behind it. Any other provider id
+answers 404. A user can change the name or limit of, or
 delete, only their own self-imposed rules (`PATCH` and `DELETE
 /api/me/limits/{id}`; anything else answers 404), and cannot change a rule's
 window, filter or scope afterwards: delete it and add the one wanted. At most 20
