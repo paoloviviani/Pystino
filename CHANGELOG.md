@@ -4,6 +4,14 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.46.0 — 2026-12-22
+
+Paired with Cerea 0.94.1.
+
+- **Responses carry the ledger's request id (gateway).** Metered `/v1` HTTP responses carry `x-pystino-request-id`, the id of their row in the usage ledger, streamed responses included (the realtime WebSocket does not). A client's own `x-request-id` (up to 128 letters, digits and `._:-`) is written to the gateway's log next to it. No new setting.
+
+- **Five background jobs no longer run on two workers at the same time (gateway).** Exchange rates, transcript retention, provider credit notices, directory sync and quota reconciliation take a database lock for each periodic pass. A failing pass is logged with its traceback and the next one still runs. At shutdown a running pass gets up to 10 seconds to finish, within the container's own stop timeout (Docker's default is also 10 seconds). No migration.
+
 - **Eden AI decision models accept `s3://` and `gs://` in the text (gateway).** Eden AI's decisions endpoint refused any System One `state` that contained `s3://` or `gs://` (HTTP 400, "Files must be given as an http(s) URL, a data: URI or a file id from /v3/upload."), because it read the text as a file reference; Cerea's command reviewer hit it on any `aws s3 ...` command. For Eden AI the gateway now sends `state` as `{"text": <string>}` (an object or array state is serialised to JSON text first), which Eden AI reads as plain text; the content is not altered. Other providers are unchanged. Plugins can opt in with the new `DecisionSupport.state_as_text`; the default is the old behaviour. No new setting.
 
 ## v0.45.1 — 2026-12-20
