@@ -1347,9 +1347,10 @@ async def _user_identities_for_erasure(session: AsyncSession, user: User) -> lis
 
 
 def _has_chat(settings: Settings) -> bool:
-    """Whether there is a chat whose data a delete must reach. A URL counts even
-    without ``enabled``: it says a chat was connected."""
-    return settings.chat.enabled or bool(settings.chat.erasure_url)
+    """Whether there is a chat whose data a delete must reach. Either URL counts
+    even without ``enabled``: it says that users have a chat somewhere, and a
+    delete that skipped it would silently leave their chats behind."""
+    return settings.chat.enabled or bool(settings.chat.erasure_url or settings.chat.url)
 
 
 @router.get("/users/{user_id}/delete-preview", response_model=DeletePreviewResponse)

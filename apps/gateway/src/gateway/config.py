@@ -481,9 +481,9 @@ class ChatSettings(BaseModel):
     refuses it again itself if a proxy header is present regardless).
 
     Deleting a user depends on whether there is a chat at all. ``enabled`` false
-    and ``erasure_url`` empty means there is none (a Pystino-only install): the
-    gateway deletes its own data and queues nothing. ``enabled`` true or a URL
-    set means there is one, and then a missing URL or token makes delete refuse,
+    with ``erasure_url`` and ``url`` empty means there is none (a Pystino-only
+    install): the gateway deletes its own data and queues nothing. ``enabled``
+    true or either URL set means there is one, and then a missing URL or token makes delete refuse,
     since the user's chats would silently be left behind.
     """
 

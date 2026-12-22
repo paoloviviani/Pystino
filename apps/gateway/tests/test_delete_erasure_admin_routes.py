@@ -154,6 +154,7 @@ class TestNoChat:
         # The suite's deployment has a chat; this one has neither flag nor URL.
         app.state.settings.chat.enabled = False
         app.state.settings.chat.erasure_url = ""
+        app.state.settings.chat.url = ""
 
     async def test_the_preview_says_there_is_no_chat(
         self,
@@ -201,16 +202,20 @@ class TestNoChat:
 
 
 class TestDeleteRefusals:
-    async def test_a_chat_without_a_url_refuses(
+    @pytest.mark.parametrize(("enabled", "url"), [(True, ""), (False, "https://chat.example.org")])
+    async def test_a_chat_without_an_erasure_url_refuses(
         self,
         app: FastAPI,
         client: Any,
         seeded: Any,
         session_factory: async_sessionmaker[AsyncSession],
+        enabled: bool,
+        url: str,
     ) -> None:
         admin = await make_admin(session_factory, seeded)
         as_user(app, admin)
-        app.state.settings.chat.enabled = True
+        app.state.settings.chat.enabled = enabled
+        app.state.settings.chat.url = url
         app.state.settings.chat.erasure_url = ""
         victim_id = await _victim(session_factory)
 

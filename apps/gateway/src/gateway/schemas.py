@@ -2449,7 +2449,7 @@ class DeletePreviewResponse(ResponseModel):
     #: than blocking the preview on it.
     chat_counts: dict[str, int] | None
     chat_reachable: bool
-    #: `False` for a gateway with no chat (not enabled and no erasure URL):
+    #: `False` for a gateway with no chat (not enabled, no URL set):
     #: there is nothing to count or erase outside the gateway.
     has_chat: bool
     #: Named and audienced, per `ChatSharedResource`'s own doc comment.
