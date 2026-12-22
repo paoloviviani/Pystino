@@ -188,6 +188,15 @@ class SurfaceProtocol(Protocol):
         """
         ...
 
+    def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
+        """True when this frame shows that *slot*, reasoning or answer, is over.
+
+        The frame may still carry the last of that slot's own text. Only for a
+        surface that has no closing event; one that does flushes on
+        :meth:`is_terminal`, which is exact where this is inferred.
+        """
+        ...
+
     def synthesise(self, template: dict[str, Any] | None, slot: Slot, text: str) -> dict[str, Any]:
         """A frame carrying *text*, shaped like the ones the provider sends."""
         ...
@@ -356,6 +365,33 @@ class ChatCompletionsReader:
             isinstance(choice, dict) and choice.get("finish_reason")
             for choice in payload.get("choices") or []
         )
+
+    def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
+        """Reasoning, answer and tool calls take turns, and nothing marks the change.
+
+        A tool call counts from its first fragment, which often has a name and
+        no arguments yet. Empty strings do not count: several providers send
+        ``content: ""`` beside every piece of reasoning.
+        """
+        if is_arguments(slot):
+            return False
+        for choice in payload.get("choices") or []:
+            if not isinstance(choice, dict):
+                continue
+            index = choice.get("index")
+            if (index if isinstance(index, int) else 0) != slot[0]:
+                continue
+            delta = choice.get("delta")
+            if not isinstance(delta, dict):
+                continue
+            if delta.get("tool_calls"):
+                return True
+            answers = bool(delta.get("content"))
+            if not is_answer(slot):
+                return answers
+            # Beside more of the answer, reasoning does not end it.
+            return not answers and any(delta.get(field) for field in REASONING_FIELDS)
+        return False
 
     def synthesise(self, template: dict[str, Any] | None, slot: Slot, text: str) -> dict[str, Any]:
         index, field = slot
@@ -583,6 +619,10 @@ class ResponsesReader:
         # it would duplicate content the client already has.
         return payload.get("type") in self._CLOSERS
 
+    def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
+        """Never inferred: every part has its ``.done`` event."""
+        return False
+
     def synthesise(self, template: dict[str, Any] | None, slot: Slot, text: str) -> dict[str, Any]:
         base: dict[str, Any] = {
             "type": self._DELTA_TYPE[slot[1]],
@@ -744,6 +784,10 @@ class MessagesReader:
     def is_terminal(self, payload: dict[str, Any]) -> bool:
         return payload.get("type") in ("content_block_stop", "message_delta", "message_stop")
 
+    def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
+        """Never inferred: every block has its ``content_block_stop``."""
+        return False
+
     def synthesise(self, template: dict[str, Any] | None, slot: Slot, text: str) -> dict[str, Any]:
         index, field = slot
         delta = (
@@ -756,6 +800,9 @@ class MessagesReader:
 
 class _NoStreamedExtras:
     """The readers for surfaces that carry no reasoning and no tool calls."""
+
+    def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
+        return False
 
     def rewrite_reasoning(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
         return False

@@ -81,6 +81,28 @@ def joined(events: list[dict[str, Any]], key: str) -> str:
     )
 
 
+def in_order(events: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """What a client reading deltas as they come sees: runs of ``(field, text)``."""
+    runs: list[tuple[str, str]] = []
+    for event in events:
+        for choice in event.get("choices") or []:
+            delta = choice.get("delta") or {}
+            for key in ("reasoning_content", "reasoning", "content", "tool_calls"):
+                value = delta.get(key)
+                if not value:
+                    continue
+                text = (
+                    "".join(c["function"].get("arguments", "") for c in value)
+                    if key == "tool_calls"
+                    else value
+                )
+                if runs and runs[-1][0] == key:
+                    runs[-1] = (key, runs[-1][1] + text)
+                else:
+                    runs.append((key, text))
+    return runs
+
+
 class TestChatStream:
     async def test_content_is_restored_at_any_cut(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
@@ -125,6 +147,92 @@ class TestChatStream:
         events = await read_stream(client, seeded)
         assert joined(events, "content") == placeholder[half:]
         assert joined(events, "reasoning_content") == f"see {placeholder[:half]}"
+
+    async def test_the_end_of_the_reasoning_arrives_before_the_answer(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        """Its held-back tail used to wait for the finish frame.
+
+        A client that shows the parts in the order they arrive then ended the
+        reply with a second thinking block holding a few leftover characters.
+        """
+        install(app)
+        thought = "The user wants a greeting.\n\nNow respond."
+        answer = "Hello, and welcome. What can I do for you today?"
+        # The answer starts in its own frame, or beside the last of the reasoning.
+        for shared in (False, True):
+            for key in ("reasoning_content", "reasoning"):
+                parts = pieces(thought, 5)
+                chunks = [delta_chunk({key: p, "content": ""}) for p in parts[:-1]]
+                last: dict[str, Any] = {key: parts[-1]}
+                if shared:
+                    chunks.append(delta_chunk({**last, "content": answer[:5]}))
+                else:
+                    chunks.append(delta_chunk(last))
+                    chunks.append(delta_chunk({"content": answer[:5]}))
+                chunks += [delta_chunk({"content": p}) for p in pieces(answer[5:], 5)]
+                chunks.append(delta_chunk({}, "stop"))
+                fake_upstream.set_stream(frames(chunks))
+                events = await read_stream(client, seeded)
+                assert in_order(events) == [(key, thought), ("content", answer)], (key, shared)
+
+    async def test_text_before_a_tool_call_arrives_before_the_call(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        """A call often opens with its name alone, which is no text to restore."""
+        for restore_arguments in (True, False):
+            install(app, restore_tool_arguments=restore_arguments)
+            for key in ("content", "reasoning_content"):
+                text = "I will look that up for you."
+                opening = {"index": 0, "id": "c1", "function": {"name": "find", "arguments": ""}}
+                rest = {"index": 0, "function": {"arguments": '{"q": "weather"}'}}
+                chunks = [delta_chunk({key: p}) for p in pieces(text, 5)]
+                # Several providers send an empty answer beside the call.
+                chunks.append(delta_chunk({"content": "", "tool_calls": [opening]}))
+                chunks.append(delta_chunk({"tool_calls": [rest]}))
+                chunks.append(delta_chunk({}, "tool_calls"))
+                fake_upstream.set_stream(frames(chunks))
+                events = await read_stream(client, seeded)
+                assert in_order(events) == [(key, text), ("tool_calls", '{"q": "weather"}')], key
+                assert not any(
+                    choice["delta"].get("tool_calls") and choice["delta"].get("content")
+                    for event in events
+                    for choice in event["choices"]
+                )
+
+    async def test_one_frame_with_everything_keeps_the_reading_order(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        install(app)
+        placeholder = await issued(app)
+        call = {"index": 0, "id": "c1", "function": {"name": "find", "arguments": "{}"}}
+        together = {"content": f"Checking {placeholder}.", "tool_calls": [call]}
+        thought = f"They sent {placeholder}, so I search."
+        for chunks in (
+            [delta_chunk({"reasoning": thought, **together})],
+            [delta_chunk({"reasoning": thought}), delta_chunk(together)],
+        ):
+            fake_upstream.set_stream(frames([*chunks, delta_chunk({}, "tool_calls")]))
+            assert in_order(await read_stream(client, seeded)) == [
+                ("reasoning", f"They sent {CF}, so I search."),
+                ("content", f"Checking {CF}."),
+                ("tool_calls", "{}"),
+            ]
+
+    async def test_an_answer_interrupted_by_reasoning_keeps_its_order(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        install(app)
+        runs = [
+            ("reasoning_content", "First I think about the question."),
+            ("content", "Here is the first half of it."),
+            ("reasoning_content", "Then I think about it some more."),
+            ("content", "And here is the second half of it."),
+        ]
+        chunks = [delta_chunk({key: p}) for key, text in runs for p in pieces(text, 4)]
+        chunks.append(delta_chunk({}, "stop"))
+        fake_upstream.set_stream(frames(chunks))
+        assert in_order(await read_stream(client, seeded)) == runs
 
     async def test_text_held_back_arrives_before_the_finish_frame(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any

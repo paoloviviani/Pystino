@@ -278,6 +278,11 @@ class TextRewriteStage(ABC):
                 for slot, text in self._proto.stream_texts(payload)
                 if self._arguments or not is_arguments(slot)
             ]
+            # Reasoning, or an answer, that this frame shows to be over. What is
+            # held of it goes out now: kept until the finish frame it would
+            # arrive after the text that follows it, and a client showing the
+            # parts in order would end the reply with a scrap of reasoning.
+            over = {slot for slot in self._pending if self._proto.moved_past(payload, slot)}
             if not texts:
                 # A frame with no incremental text: a role preamble, a
                 # lifecycle marker, or a terminal frame repeating the finished
@@ -286,6 +291,9 @@ class TextRewriteStage(ABC):
                 # and rewrite any complete text the frame itself carries.
                 if self._proto.is_terminal(payload):
                     for extra in self._flush_all():
+                        yield extra
+                else:
+                    for extra in self._flush_all(only=over):
                         yield extra
                 moved = self._rewrite_complete(payload)
                 # Citations usually arrive on exactly this kind of frame: no
@@ -301,6 +309,8 @@ class TextRewriteStage(ABC):
             mutated = False
             here: set[Slot] = set()
             before: list[SSEEvent] = []
+            # Reasoning before the answer, as a client reads a frame that has both.
+            texts.sort(key=lambda found: is_answer(found[0]))
             for wire, text in texts:
                 # `wire` is where the reader found the text in this frame; `slot`
                 # is the buffer it belongs to, which differs only for a tool
@@ -310,6 +320,13 @@ class TextRewriteStage(ABC):
                 if is_answer(slot):
                     self._remember(slot[0], text)
                 rewritten = self._advance(slot, text)
+                if self._proto.moved_past(payload, slot):
+                    # The last of this slot beside the first of the next. In a
+                    # frame of its own: a client may stop showing text at the
+                    # frame that opens a tool call.
+                    if rewritten := rewritten + self._drain(slot):
+                        before.append(self._synthesise(slot, rewritten))
+                    rewritten = ""
                 if terminal:
                     # The frame that says "finished" must also be the one that
                     # carries the last of the text: a client is entitled to
@@ -319,6 +336,8 @@ class TextRewriteStage(ABC):
                 if rewritten != text:
                     mutated = True
                 self._proto.set_stream_text(payload, wire, rewritten)
+            for extra in self._flush_all(skip=here, only=over):
+                yield extra
             for extra in before:
                 yield extra
 
@@ -414,10 +433,12 @@ class TextRewriteStage(ABC):
         self._pending[slot] = ""
         return self._apply(slot, held, final=True)
 
-    def _flush_all(self, skip: set[Slot] | None = None) -> list[SSEEvent]:
+    def _flush_all(
+        self, skip: set[Slot] | None = None, only: set[Slot] | None = None
+    ) -> list[SSEEvent]:
         """Emit synthesised chunks carrying whatever is still held back."""
         events: list[SSEEvent] = []
-        for slot in sorted(self._pending):
+        for slot in sorted(self._pending if only is None else only):
             if skip and slot in skip:
                 continue
             text = self._drain(slot)
