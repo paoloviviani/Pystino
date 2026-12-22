@@ -177,9 +177,11 @@ The first release with generated `deploy/` files keeps your `.env` and your
 volumes (the compose project name stays `pystino`); `git pull`, `docker compose
 pull`, `docker compose up -d` is still the upgrade. What you will notice:
 
-- **The proxy and Authelia are recreated once.** The label that triggers a
-  recreation is renamed `pystino.config-rev` → `cerea.config-rev`, and their
-  mounted files change too. Expect a brief restart of both. Authelia keeps
+- **Every container is recreated once**, Postgres and Valkey included: their
+  images are now named by digest too, and other settings in `compose.yaml`
+  changed. The gateway is down for a moment. The label that recreates the proxy
+  and Authelia when their files change is now `cerea.config-rev` (it was
+  `pystino.config-rev`). Authelia keeps
   its accounts and its signing key (its database is sqlite in the
   `authelia-data` volume), but it holds its sessions in memory: recreating it
   signs everyone out of Authelia, so the next sign-in asks for the password
