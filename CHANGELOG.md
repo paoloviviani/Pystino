@@ -10,6 +10,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 - A Pystino with no chat can now delete users who have signed in, and reject those waiting for approval (before: "this deployment's chat is not reachable from the gateway"). Where there is a chat that the gateway cannot call, delete still refuses. The delete dialog no longer mentions a chat that does not exist, and deleting an invitation now closes it. In the API, `erasure_id` and `chat_erasure_done` are `null` when there is no chat, and the delete preview has `has_chat`.
 
+- Trying Pystino with the fake upstream (`deploy/dev/smoke.yml`) no longer needs `PYSTINO_*` in `.env`: the fake upstream now defaults to the same published gateway image as `compose.yaml`, instead of a `local/pystino-gateway:dev` image that did not exist.
+
 ## v0.46.1 — 2026-12-22
 
 Paired with Cerea 0.95.1.
