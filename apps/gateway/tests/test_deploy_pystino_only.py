@@ -41,6 +41,18 @@ def test_compose_pins_the_same_pystino_version_as_release_env() -> None:
     )
 
 
+def test_the_smoke_fixture_defaults_to_the_same_gateway_image_as_compose() -> None:
+    # The fake upstream runs from the gateway image. Its default must be the one
+    # compose.yaml runs, so it works with no PYSTINO_* in .env; a release that
+    # moves compose.yaml's version and not this one fails here.
+    compose = (DEPLOY / "compose.yaml").read_text()
+    smoke = (DEPLOY / "dev" / "smoke.yml").read_text()
+    wanted = re.search(r"^x-gateway-image: &gateway-image (\S+)$", compose, re.MULTILINE)
+    found = re.search(r"^  fake-upstream:\n    image: (\S+)$", smoke, re.MULTILINE)
+    assert wanted and found
+    assert found.group(1) == wanted.group(1)
+
+
 def test_upstream_images_are_pinned_by_the_kit_and_agree_with_release_env() -> None:
     # The Cerea kit pins Postgres, Valkey and Mongo by digest and the generator writes the
     # same references into release.env (so `pystino release-pin` leaves them alone). The

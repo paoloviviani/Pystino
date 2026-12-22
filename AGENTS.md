@@ -372,6 +372,8 @@ and report it with its output. Derived from `.github/workflows/images.yml`,
    - `uv.lock`: run `uv lock`, which moves the `gateway` package's version;
    - `deploy/compose.yaml`: both `${PYSTINO_VERSION:-…}` defaults (the gateway
      and redaction image lines);
+   - `deploy/dev/smoke.yml`: the `${PYSTINO_VERSION:-…}` default of the fake
+     upstream, which is the gateway image (a test fails if it differs);
    - `deploy/release.env`: `PYSTINO_VERSION=X.Y.Z`, `CEREA_VERSION=A.B.C`, and
      the tag inside `CEREA_IMAGE` (`…/cerea:A.B.C@sha256:…`). `release-pin`
      keeps whatever tag `CEREA_IMAGE` already has and only refreshes its

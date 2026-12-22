@@ -32,6 +32,7 @@ from gateway.config import EntityMode, PolicyDefinition
 from gateway.deps import (
     AdminUserDep,
     ControlHttpDep,
+    RedactorDep,
     SessionDep,
     SettingsDep,
 )
@@ -144,6 +145,7 @@ async def options(
     request: Request,
     control_http: ControlHttpDep,
     settings: SettingsDep,
+    redactor: RedactorDep,
 ) -> OptionsResponse:
     """What the editors may pick: scope subjects, targets, readers, policies, classifiers."""
     users = (
@@ -178,7 +180,7 @@ async def options(
     policies = [p for p in await service.policy_rows(session) if p.is_active]
     classifiers = await service.classifier_rows(session)
     settings_row = await service.settings_row(session)
-    report = await effective_engines(session, control_http, settings)
+    report = await effective_engines(session, control_http, settings, redactor.name)
     return OptionsResponse(
         users=[NamedId(id=i, name=n or "") for i, n in users],
         groups=[NamedId(id=i, name=n) for i, n in groups],
@@ -453,6 +455,7 @@ async def check_pipeline(
     request: Request,
     settings: SettingsDep,
     control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> PipelineCheckResponse:
     """The warnings a draft would get if saved now, for the editor to show as it is written."""
     try:
@@ -470,7 +473,7 @@ async def check_pipeline(
     found = service.issues_of(
         draft,
         state_of(request),
-        usable(await effective_engines(session, control_http, settings)),
+        usable(await effective_engines(session, control_http, settings, redactor.name)),
         await service.unavailable_readers(session, control_http, settings),
     )
     issues: list[IssueView] = []
@@ -729,18 +732,26 @@ def _policy_audit(row: RedactionPolicyRecord) -> dict[str, Any]:
 
 @router.get("/engines", response_model=EnginesResponse)
 async def engines(
-    admin: AdminUserDep, session: SessionDep, settings: SettingsDep, control_http: ControlHttpDep
+    admin: AdminUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> EnginesResponse:
     """What the redaction service offers: pattern formats and the NER engines (spaCy, GLiNER)."""
-    return await effective_engines(session, control_http, settings)
+    return await effective_engines(session, control_http, settings, redactor.name)
 
 
 @router.get("/policies", response_model=Page[PolicyResponse])
 async def list_policies(
-    admin: AdminUserDep, session: SessionDep, settings: SettingsDep, control_http: ControlHttpDep
+    admin: AdminUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> Page[PolicyResponse]:
     items = await _policy_page(
-        session, usable(await effective_engines(session, control_http, settings))
+        session, usable(await effective_engines(session, control_http, settings, redactor.name))
     )
     return Page(items=items, total=len(items), limit=max(1, min(MAX_LIMIT, len(items))), offset=0)
 
@@ -753,12 +764,13 @@ async def create_policy(
     request: Request,
     settings: SettingsDep,
     control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> PolicyResponse:
     name = payload.name.strip()
     if not name:
         raise UnprocessableError("Give the policy a name.")
     await _name_free(session, name)
-    report = usable(await effective_engines(session, control_http, settings))
+    report = usable(await effective_engines(session, control_http, settings, redactor.name))
     _check_engine(payload.policy, report)
     if payload.is_active:
         await _check_label_budget(session, payload.policy, report)
@@ -796,10 +808,11 @@ async def update_policy(
     request: Request,
     settings: SettingsDep,
     control_http: ControlHttpDep,
+    redactor: RedactorDep,
 ) -> PolicyResponse:
     row = await _load_policy(session, policy_id)
     before = _policy_audit(row)
-    report = usable(await effective_engines(session, control_http, settings))
+    report = usable(await effective_engines(session, control_http, settings, redactor.name))
     if payload.name is not None:
         name = payload.name.strip()
         if not name:
@@ -1134,12 +1147,13 @@ async def get_settings(
     session: SessionDep,
     control_http: ControlHttpDep,
     settings: SettingsDep,
+    redactor: RedactorDep,
 ) -> SettingsResponse:
     row = await service.settings_row(session)
     await session.commit()
     stored = row.user_entity_types
     supported = (
-        supported_types(await effective_engines(session, control_http, settings))
+        supported_types(await effective_engines(session, control_http, settings, redactor.name))
         if stored
         else None
     )
@@ -1161,6 +1175,7 @@ async def put_settings(
     request: Request,
     control_http: ControlHttpDep,
     settings: SettingsDep,
+    redactor: RedactorDep,
 ) -> SettingsResponse:
     """The entity types users' own policies may name (null: any the detector offers).
 
@@ -1176,7 +1191,9 @@ async def put_settings(
         if payload.user_entity_types is None
         else sorted({t.strip().upper() for t in payload.user_entity_types if t.strip()})
     )
-    supported = supported_types(await effective_engines(session, control_http, settings))
+    supported = supported_types(
+        await effective_engines(session, control_http, settings, redactor.name)
+    )
     if types and supported is not None:
         unknown = [t for t in types if t not in supported]
         if unknown:

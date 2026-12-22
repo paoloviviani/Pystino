@@ -570,10 +570,14 @@ function DeleteUserDialog({ user, onClose }: { user: AdminUser | null; onClose: 
                   onSuccess: (result) => {
                     toast?.add({
                       title: m["admin_users.delete.toast_done"](),
-                      // i18n: server text — the erasure result is the API's.
-                      description: result.chat_erasure_done
-                        ? m["admin_users.delete.toast_chat_done"]()
-                        : m["admin_users.delete.toast_chat_queued"](),
+                      // Nothing to say about a chat for an invitation (204, no body)
+                      // or a gateway with no chat (`null`).
+                      description:
+                        result?.chat_erasure_done === true
+                          ? m["admin_users.delete.toast_chat_done"]()
+                          : result?.chat_erasure_done === false
+                            ? m["admin_users.delete.toast_chat_queued"]()
+                            : undefined,
                       type: "success",
                     });
                     close();
@@ -617,7 +621,7 @@ function DeleteUserDialog({ user, onClose }: { user: AdminUser | null; onClose: 
               {m["admin_users.delete.bundled_login_line"]({ login: preview.data.bundled_login })}
             </p>
           )}
-          {!preview.data.chat_reachable ? (
+          {!preview.data.has_chat ? null : !preview.data.chat_reachable ? (
             <Notice tone="warn" title={m["admin_users.delete.chat_unavailable_title"]()}>
               {m["admin_users.delete.chat_unavailable_body"]()}
             </Notice>

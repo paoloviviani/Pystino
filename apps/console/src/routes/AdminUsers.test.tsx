@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ToastProvider } from "@llmp/ui";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
@@ -872,6 +873,7 @@ function deletePreview(overrides: Partial<DeletePreview> = {}): DeletePreview {
     bundled_login: null,
     chat_counts: { conversations: 2 },
     chat_reachable: true,
+    has_chat: true,
     shared: [],
     shared_with_others: false,
     chat_unattributed_legacy_shares: 0,
@@ -887,7 +889,11 @@ function deletePreview(overrides: Partial<DeletePreview> = {}): DeletePreview {
  * something shared.
  */
 describe("AdminUsers delete dialog", () => {
-  function deleteRoutes(preview: DeletePreview, seen: { deletes: Record<string, unknown>[] }) {
+  function deleteRoutes(
+    preview: DeletePreview,
+    seen: { deletes: Record<string, unknown>[] },
+    deleted: () => Response = () => jsonResponse({ erasure_id: "e1", chat_erasure_done: true }),
+  ) {
     return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://console.test");
       const method = init?.method ?? "GET";
@@ -900,7 +906,7 @@ describe("AdminUsers delete dialog", () => {
       if (url.pathname === "/api/admin/users/u0/delete-preview") return jsonResponse(preview);
       if (url.pathname === "/api/admin/users/u0" && method === "DELETE") {
         seen.deletes.push(JSON.parse(String(init?.body ?? "{}")));
-        return jsonResponse({ erasure_id: "e1", chat_erasure_done: true });
+        return deleted();
       }
       return jsonResponse([]);
     });
@@ -942,6 +948,61 @@ describe("AdminUsers delete dialog", () => {
     await user_.click(confirmButton);
     await waitFor(() => expect(seen.deletes).toHaveLength(1));
     expect(seen.deletes[0]).toEqual({ confirm_shared_loss: true });
+  });
+
+  it("says nothing about a chat on a gateway that has none", async () => {
+    const user_ = userEvent.setup({ delay: null });
+    const seen = { deletes: [] as Record<string, unknown>[] };
+    vi.stubGlobal(
+      "fetch",
+      deleteRoutes(
+        deletePreview({ has_chat: false, chat_reachable: false, chat_counts: null }),
+        seen,
+        () => jsonResponse({ erasure_id: null, chat_erasure_done: null }),
+      ),
+    );
+    renderScreen(
+      <ToastProvider>
+        <AdminUsers />
+      </ToastProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText("person-0@example.org")).toBeInTheDocument());
+    await chooseRowAction(user_, "Delete");
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByText("1 api keys")).toBeInTheDocument());
+    expect(within(dialog).queryByText(/Chat counts unavailable/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/queued/)).not.toBeInTheDocument();
+
+    await user_.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+    await waitFor(() => expect(screen.getByText("Account deleted")).toBeInTheDocument());
+    expect(screen.queryByText(/chat could not be reached/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/chat confirmed/i)).not.toBeInTheDocument();
+  });
+
+  it("closes cleanly after deleting an invitation, which answers with no body", async () => {
+    const user_ = userEvent.setup({ delay: null });
+    const seen = { deletes: [] as Record<string, unknown>[] };
+    vi.stubGlobal(
+      "fetch",
+      deleteRoutes(deletePreview(), seen, () => new Response(null, { status: 204 })),
+    );
+    // With a toast host, as in the app: without one the toast is never built.
+    renderScreen(
+      <ToastProvider>
+        <AdminUsers />
+      </ToastProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText("person-0@example.org")).toBeInTheDocument());
+    await chooseRowAction(user_, "Delete");
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByText("1 api keys")).toBeInTheDocument());
+    await user_.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+    await waitFor(() => expect(screen.getByText("Account deleted")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Delete permanently" })).not.toBeInTheDocument(),
+    );
   });
 
   it("leaves Delete permanently enabled, with no tick box, when nothing is shared", async () => {

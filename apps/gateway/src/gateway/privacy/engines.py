@@ -48,10 +48,16 @@ def parse_engines(body: dict[str, Any]) -> tuple[list[str], list[NerEngineView]]
     return patterns, engines
 
 
-async def fetch_engines(http: httpx.AsyncClient, settings: Settings) -> EnginesResponse:
-    """Ask the service now. Never raises: an unreachable service is ``reachable=False``."""
+async def fetch_engines(
+    http: httpx.AsyncClient, settings: Settings, running_engine: str
+) -> EnginesResponse:
+    """Ask the service now. Never raises: an unreachable service is ``reachable=False``.
+
+    Asked when an endpoint is set and either the environment or *running_engine*
+    (``app.state.redactor``'s name, which the console may have switched) is ``http``.
+    """
     endpoint = settings.redaction.endpoint
-    if settings.redaction.engine != "http" or not endpoint:
+    if not endpoint or "http" not in (settings.redaction.engine, running_engine):
         return EnginesResponse(
             reachable=False,
             detail="no redaction service is configured",
@@ -292,12 +298,12 @@ def users_of_detectors(
 
 
 async def effective_engines(
-    session: AsyncSession, http: httpx.AsyncClient, settings: Settings
+    session: AsyncSession, http: httpx.AsyncClient, settings: Settings, running_engine: str
 ) -> EnginesResponse:
     """What the service reports, with the switches and who uses each detector."""
     from gateway.models import RedactionPolicyRecord, UserPolicy
 
-    report = await fetch_engines(http, settings)
+    report = await fetch_engines(http, settings, running_engine)
     switches = await current_switches(session, settings)
     rows = (
         await session.execute(
