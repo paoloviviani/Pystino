@@ -621,7 +621,12 @@ Such a rule is an ordinary rule marked `self_imposed`. Rules add up and every
 matching rule must pass, so a self-imposed quota can only **tighten**: one set
 above an administrator's ceiling never binds. The Overview page offers this: "Add a quota" on the Quotas card, and a
 "Quotas" action on each active key. `POST /api/me/limits` takes the model by
-`model_id` or by `model_name`. A user can change the name or limit of, or
+`model_id` or by `model_name`, and the form also offers a provider: every
+request that provider serves counts, whichever model is used. A user can name
+only the providers of the models granted to them (`GET
+/api/me/limits/providers`); a provider they reach only through an alias is not
+offered, since an alias does not say what is behind it. Any other provider id
+answers 404. A user can change the name or limit of, or
 delete, only their own self-imposed rules (`PATCH` and `DELETE
 /api/me/limits/{id}`; anything else answers 404), and cannot change a rule's
 window, filter or scope afterwards: delete it and add the one wanted. At most 20

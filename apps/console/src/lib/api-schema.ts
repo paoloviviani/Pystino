@@ -2690,6 +2690,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/limits/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Limit Providers
+         * @description The providers you can name in a quota of your own.
+         */
+        get: operations["list_my_limit_providers_api_me_limits_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/limits/{rule_id}": {
         parameters: {
             query?: never;
@@ -6930,6 +6950,11 @@ export interface components {
             provider_id?: string | null;
             /** Window Seconds */
             window_seconds?: number | null;
+        };
+        /** MyLimitProvidersResponse */
+        MyLimitProvidersResponse: {
+            /** Items */
+            items: components["schemas"]["NamedId"][];
         };
         /**
          * MyLimitResponse
@@ -14214,6 +14239,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_limit_providers_api_me_limits_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLimitProvidersResponse"];
                 };
             };
         };
