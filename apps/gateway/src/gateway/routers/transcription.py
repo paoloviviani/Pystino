@@ -55,6 +55,8 @@ from gateway.deps import (
 from gateway.errors import BadRequestError, PayloadTooLargeError, PermissionError_
 from gateway.models import ApiSurface
 from gateway.plugins import registry as plugin_registry
+from gateway.redaction.base import Redactor
+from gateway.redaction.registry import engine_redacts
 from gateway.routers import _metered
 from gateway.upstream import UpstreamError
 
@@ -100,14 +102,19 @@ _MULTIPART_SCHEMA: dict[str, Any] = {
 }
 
 
-def redaction_in_force(effective: EffectivePolicy | None, settings: Settings) -> bool:
+def redaction_in_force(
+    effective: EffectivePolicy | None, settings: Settings, redactor: Redactor
+) -> bool:
     """Whether a redaction rule that changes text applies to this caller.
 
     ``off`` means detected and left alone, so a policy whose every mode is off
-    is not in force. A deployment on the ``noop`` engine redacts nothing
-    whatever its rules say.
+    is not in force. An engine that removes nothing (``noop``) redacts nothing
+    whatever its rules say. The engine judged is the one running
+    (``app.state.redactor``), which the console may have switched away from the
+    environment's.
     """
-    if settings.redaction.engine == "noop":
+    engine = getattr(redactor, "name", None) or settings.redaction.engine
+    if not engine_redacts(engine):
         return False
     policy: RedactionPolicy = effective.policy if effective else settings.redaction.policy
     return policy.is_active()
@@ -126,7 +133,7 @@ async def _audio_is_screened(
         request, kind="chat", principal=principal, model=model, surface=SURFACE
     )
     return combined.refused or redaction_in_force(
-        _metered.effective_policy_of(request, combined), settings
+        _metered.effective_policy_of(request, combined), settings, request.app.state.redactor
     )
 
 

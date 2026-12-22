@@ -6,6 +6,14 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 - **Many simultaneous requests no longer fail once the database connections run out (gateway).** Each `/v1` request kept a database connection from sign-in until its answer had been sent, and asked for a second one to open its usage row. With the default pool (30 connections per worker), about 60 chat requests arriving together blocked each other and most failed with a 500 after 30 seconds; 30 long answers at once held every connection of a worker. A request now gives its connection back before it waits on a provider, a privacy check, an upload or the identity provider checking its token, and no longer needs two at a time. `GET /v1/pystino/usage` and the users' quota pages had the same problem and are fixed the same way. No new setting. No migration.
 
+- With `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION=false`, the refusal of audio now follows the engine switched on or off in the console, for file uploads and live transcription.
+
+- The privacy screens now ask the redaction service for its engines and detectors when it was switched on in the console, instead of saying no redaction service is configured. A detector can also be switched off while redaction itself is off.
+
+- A Pystino with no chat can now delete users who have signed in, and reject those waiting for approval (before: "this deployment's chat is not reachable from the gateway"). Where there is a chat that the gateway cannot call, delete still refuses. The delete dialog no longer mentions a chat that does not exist, and deleting an invitation now closes it. In the API, `erasure_id` and `chat_erasure_done` are `null` when there is no chat, and the delete preview has `has_chat`.
+
+- Trying Pystino with the fake upstream (`deploy/dev/smoke.yml`) no longer needs `PYSTINO_*` in `.env`: the fake upstream now defaults to the same published gateway image as `compose.yaml`, instead of a `local/pystino-gateway:dev` image that did not exist.
+
 ## v0.46.1 — 2026-12-22
 
 Paired with Cerea 0.95.1.

@@ -3047,6 +3047,10 @@
             "title": "Gateway Counts",
             "type": "object"
           },
+          "has_chat": {
+            "title": "Has Chat",
+            "type": "boolean"
+          },
           "shared": {
             "items": {
               "$ref": "#/components/schemas/ChatSharedResource"
@@ -3070,6 +3074,7 @@
           "bundled_login",
           "chat_counts",
           "chat_reachable",
+          "has_chat",
           "shared",
           "shared_with_others",
           "chat_unattributed_legacy_shares"
@@ -3091,13 +3096,27 @@
       "DeleteUserResponse": {
         "properties": {
           "chat_erasure_done": {
-            "title": "Chat Erasure Done",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Erasure Done"
           },
           "erasure_id": {
-            "format": "uuid",
-            "title": "Erasure Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erasure Id"
           }
         },
         "required": [
@@ -21878,7 +21897,7 @@
     },
     "/api/admin/users/{user_id}": {
       "delete": {
-        "description": "Delete an account everywhere (ADR 0093 §9.2, §9.3): the gateway's own\nrows in one transaction with the ``chat_erasures`` row that records the\nchat still owes an answer, then — after that commits — the bound\nAuthelia login, then one inline try at the chat itself. Anything short\nof that inline try succeeding is not a failure of this request: the\nretry loop has the row, and it does not give up.\n\nWhat dies with the gateway row: keys, memberships, refresh credentials\nand the local password — all ``CASCADE``. What survives on purpose:\n\n* **The ledger.** ``usage_records.user_id`` is ``ON DELETE SET NULL``, so\n  historical spend is never lost — the rows keep their amounts and groups,\n  losing only this account's name in the per-user breakdown. The same\n  trade deleting an API key makes, at account scale.\n* **Their rules.** Quota rules and redaction rules scoped to this user\n  keep their ``scope_id`` and simply stop matching anyone. They render as\n  inert in their listings, and deleting them is the administrator's next\n  decision, not a side effect of this one.",
+        "description": "Delete an account everywhere (ADR 0093 §9.2, §9.3): the gateway's own\nrows in one transaction with the ``chat_erasures`` row that records the\nchat still owes an answer, then — after that commits — the bound\nAuthelia login, then one inline try at the chat itself. Anything short\nof that inline try succeeding is not a failure of this request: the\nretry loop has the row, and it does not give up. A gateway with no chat\nqueues nothing (`_has_chat`).\n\nWhat dies with the gateway row: keys, memberships, refresh credentials\nand the local password — all ``CASCADE``. What survives on purpose:\n\n* **The ledger.** ``usage_records.user_id`` is ``ON DELETE SET NULL``, so\n  historical spend is never lost — the rows keep their amounts and groups,\n  losing only this account's name in the per-user breakdown. The same\n  trade deleting an API key makes, at account scale.\n* **Their rules.** Quota rules and redaction rules scoped to this user\n  keep their ``scope_id`` and simply stop matching anyone. They render as\n  inert in their listings, and deleting them is the administrator's next\n  decision, not a side effect of this one.",
         "operationId": "delete_user_api_admin_users__user_id__delete",
         "parameters": [
           {

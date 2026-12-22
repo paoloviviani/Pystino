@@ -21,9 +21,9 @@ import pytest
 from conftest import Seeded
 from gateway.config import RedactionSettings
 from gateway.models import RedactionConfig
-from gateway.redaction.registry import EngineInfo
+from gateway.redaction.registry import EngineInfo, engine_redacts
 from gateway.redaction.resolver import RedactionResolver, current_engine
-from gateway.routers.admin_redaction import _engine_options, _engine_redacts
+from gateway.routers.admin_redaction import _engine_options
 from gateway.schemas import RedactionServiceHealth
 from pydantic import SecretStr
 from sqlalchemy import select
@@ -117,12 +117,12 @@ class TestEnabledIsAskedOfTheRegistry:
     """Not compared against the string "noop"."""
 
     def test_the_builtins_answer_correctly(self) -> None:
-        assert _engine_redacts("http") is True
-        assert _engine_redacts("noop") is False
+        assert engine_redacts("http") is True
+        assert engine_redacts("noop") is False
 
     def test_an_unknown_engine_is_assumed_to_redact(self) -> None:
         """Assuming the opposite would show a working layer as switched off."""
-        assert _engine_redacts("some-installed-plugin") is True
+        assert engine_redacts("some-installed-plugin") is True
 
     def test_a_third_party_engine_that_redacts_nothing_reports_as_off(
         self, monkeypatch: pytest.MonkeyPatch
@@ -140,7 +140,7 @@ class TestEnabledIsAskedOfTheRegistry:
             "describe",
             lambda: [EngineInfo(name="passthrough", label="p", description="", redacts=False)],
         )
-        assert _engine_redacts("passthrough") is False
+        assert engine_redacts("passthrough") is False
 
 
 class TestTheRoute:

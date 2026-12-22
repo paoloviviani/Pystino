@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import wave
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -42,12 +43,14 @@ from gateway.models import (
     UsageSource,
 )
 from gateway.pricing import CataloguePrice, import_prices, kinds_by_id, parse_catalogue
+from gateway.redaction.registry import resolve
 from gateway.routers import _metered as metered
 from gateway.routers.transcription import redaction_in_force
 from joserfc.jwk import RSAKey
 from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from test_admin import as_user, make_admin
 from test_bill_to import BILL_TO, _second_group
 
 
@@ -577,6 +580,7 @@ def put_redaction_in_force(app: Any, settings: Settings) -> None:
         placeholder_key=SecretStr("k"),
         policy=RedactionPolicy(default_mode=EntityMode.ANONYMISE_RESTORE),
     )
+    app.state.redactor = resolve("http")(settings.redaction)
 
 
 class TestRedactionSwitch:
@@ -677,20 +681,92 @@ class TestRedactionSwitch:
             )
             return s
 
+        def in_force(s: Settings) -> bool:
+            # The running engine, here the one the environment named.
+            return redaction_in_force(None, s, SimpleNamespace(name=s.redaction.engine))  # type: ignore[arg-type]
+
         off = RedactionPolicy()
-        assert not redaction_in_force(None, settings_with(off))
-        assert redaction_in_force(
-            None, settings_with(RedactionPolicy(default_mode=EntityMode.REDACT))
-        )
+        assert not in_force(settings_with(off))
+        assert in_force(settings_with(RedactionPolicy(default_mode=EntityMode.REDACT)))
         # Detected and left alone is not a rule that changes anything.
         listed_off = RedactionPolicy.model_validate({"entities": {"URL": {"mode": "off"}}})
-        assert not redaction_in_force(None, settings_with(listed_off))
+        assert not in_force(settings_with(listed_off))
         blocking = RedactionPolicy.model_validate({"entities": {"IBAN_CODE": {"mode": "block"}}})
-        assert redaction_in_force(None, settings_with(blocking))
+        assert in_force(settings_with(blocking))
         # A deployment on the noop engine redacts nothing whatever it lists.
-        assert not redaction_in_force(
-            None, settings_with(RedactionPolicy(default_mode=EntityMode.REDACT), engine="noop")
+        assert not in_force(
+            settings_with(RedactionPolicy(default_mode=EntityMode.REDACT), engine="noop")
         )
+
+
+def environment_with_detector(settings: Settings, engine: str) -> Settings:
+    """An environment naming *engine*, with a service the console could switch to."""
+    settings.redaction = RedactionSettings(
+        engine=engine,
+        endpoint="http://detector:8080",
+        placeholder_key=SecretStr("k"),
+        policy=RedactionPolicy(default_mode=EntityMode.ANONYMISE_RESTORE),
+    )
+    return settings
+
+
+async def switch_engine(app: Any, client: httpx.AsyncClient, seeded: Seeded, engine: str) -> None:
+    """Switch the engine through the console's own route, as an administrator."""
+    app.state.control_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"status": "ok"}))
+    )
+    as_user(app, await make_admin(app.state.session_factory, seeded))
+    response = await client.put("/api/admin/redaction/engine", json={"engine": engine})
+    assert response.status_code == 200, response.text
+
+
+class TestEngineSwitchedInTheConsole:
+    """The refusal judges the engine that is running, not the environment's."""
+
+    @pytest.fixture
+    def settings(self, settings: Settings) -> Settings:
+        return environment_with_detector(settings, "noop")
+
+    async def test_switched_on_in_the_console_refuses_audio(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        settings: Settings,
+    ) -> None:
+        model = await add_model(session, seeded)
+        settings.transcription.allowed_under_redaction = False
+        fake_upstream.set_json({"text": "never"})
+        await switch_engine(app, client, seeded, "http")
+
+        response = await post_audio(client, seeded, model.name)
+        assert response.status_code == 403, response.text
+        assert response.json()["error"]["code"] == "transcription_not_allowed_under_redaction"
+        assert fake_upstream.bodies == []
+
+
+class TestEngineSwitchedOffInTheConsole:
+    @pytest.fixture
+    def settings(self, settings: Settings) -> Settings:
+        return environment_with_detector(settings, "http")
+
+    async def test_audio_is_not_refused_when_nothing_is_redacted(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        settings: Settings,
+    ) -> None:
+        model = await add_model(session, seeded)
+        settings.transcription.allowed_under_redaction = False
+        fake_upstream.set_json({"text": "hi", "duration": 3})
+        await switch_engine(app, client, seeded, "noop")
+
+        assert (await post_audio(client, seeded, model.name)).status_code == 200
 
 
 class TestAudioDuration:

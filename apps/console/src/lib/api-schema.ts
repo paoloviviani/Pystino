@@ -2290,7 +2290,8 @@ export interface paths {
          *     chat still owes an answer, then — after that commits — the bound
          *     Authelia login, then one inline try at the chat itself. Anything short
          *     of that inline try succeeding is not a failure of this request: the
-         *     retry loop has the row, and it does not give up.
+         *     retry loop has the row, and it does not give up. A gateway with no chat
+         *     queues nothing (`_has_chat`).
          *
          *     What dies with the gateway row: keys, memberships, refresh credentials
          *     and the local password — all ``CASCADE``. What survives on purpose:
@@ -5341,6 +5342,8 @@ export interface components {
             gateway_counts: {
                 [key: string]: number;
             };
+            /** Has Chat */
+            has_chat: boolean;
             /** Shared */
             shared: components["schemas"]["ChatSharedResource"][];
             /** Shared With Others */
@@ -5362,12 +5365,9 @@ export interface components {
         /** DeleteUserResponse */
         DeleteUserResponse: {
             /** Chat Erasure Done */
-            chat_erasure_done: boolean;
-            /**
-             * Erasure Id
-             * Format: uuid
-             */
-            erasure_id: string;
+            chat_erasure_done: boolean | null;
+            /** Erasure Id */
+            erasure_id: string | null;
         };
         /**
          * DiscoveredModel

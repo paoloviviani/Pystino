@@ -13,9 +13,17 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 import yaml
 from fastapi import FastAPI
-from gateway.models import DirectoryEntry, IdentityProvider, UsageRecord, UsageStatus, User
+from gateway.models import (
+    ChatErasure,
+    DirectoryEntry,
+    IdentityProvider,
+    UsageRecord,
+    UsageStatus,
+    User,
+)
 from gateway.secrets import SecretBox
 from pydantic import SecretStr
 from sqlalchemy import select
@@ -138,16 +146,82 @@ class TestDeletePreview:
         assert body["shared_with_others"] is True
 
 
-class TestDeleteRefusals:
-    async def test_no_chat_configured_refuses(
+class TestNoChat:
+    """A Pystino with no chat at all: there is nothing outside the gateway to erase."""
+
+    @pytest.fixture(autouse=True)
+    def no_chat(self, app: FastAPI) -> None:
+        # The suite's deployment has a chat; this one has neither flag nor URL.
+        app.state.settings.chat.enabled = False
+        app.state.settings.chat.erasure_url = ""
+        app.state.settings.chat.url = ""
+        app.state.settings.oidc.chat_client_id = ""
+
+    async def test_the_preview_says_there_is_no_chat(
         self,
         app: FastAPI,
         client: Any,
         seeded: Any,
         session_factory: async_sessionmaker[AsyncSession],
     ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        victim_id = await _victim(session_factory)
+
+        response = await client.get(f"/api/admin/users/{victim_id}/delete-preview")
+        assert response.status_code == 200, response.text
+        assert response.json()["has_chat"] is False
+        assert response.json()["chat_counts"] is None
+
+    @pytest.mark.parametrize("waiting_for_approval", [False, True])
+    async def test_delete_removes_the_user_and_queues_nothing(
+        self,
+        app: FastAPI,
+        client: Any,
+        seeded: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+        waiting_for_approval: bool,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        victim_id = await _victim(session_factory)
+        if waiting_for_approval:
+            # Rejecting someone waiting for approval is this same DELETE.
+            async with session_factory() as session:
+                victim = await session.get(User, victim_id)
+                assert victim is not None
+                victim.is_active = False
+                victim.deactivated_by = "approval"
+                await session.commit()
+
+        response = await client.request(
+            "DELETE", f"/api/admin/users/{victim_id}", json={"confirm_shared_loss": False}
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {"erasure_id": None, "chat_erasure_done": None}
+        async with session_factory() as session:
+            assert await session.get(User, victim_id) is None
+            assert (await session.execute(select(ChatErasure))).first() is None
+
+
+class TestDeleteRefusals:
+    @pytest.mark.parametrize(
+        ("enabled", "url", "client_id"),
+        [(True, "", ""), (False, "https://chat.example.org", ""), (False, "", "cerea")],
+    )
+    async def test_a_chat_without_an_erasure_url_refuses(
+        self,
+        app: FastAPI,
+        client: Any,
+        seeded: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+        enabled: bool,
+        url: str,
+        client_id: str,
+    ) -> None:
         admin = await make_admin(session_factory, seeded)
         as_user(app, admin)
+        app.state.settings.chat.enabled = enabled
+        app.state.settings.chat.url = url
+        app.state.settings.oidc.chat_client_id = client_id
         app.state.settings.chat.erasure_url = ""
         victim_id = await _victim(session_factory)
 
@@ -156,6 +230,29 @@ class TestDeleteRefusals:
         )
         assert response.status_code == 400, response.text
         assert "not reachable" in response.json()["error"]["message"]
+        async with session_factory() as session:
+            assert await session.get(User, victim_id) is not None
+
+    async def test_a_chat_url_without_its_token_refuses(
+        self,
+        app: FastAPI,
+        client: Any,
+        seeded: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        """Even with the chat not flagged as enabled: a URL says there is one."""
+        admin = await make_admin(session_factory, seeded)
+        as_user(app, admin)
+        app.state.settings.chat.erasure_url = "http://chat/internal/erasure"
+        app.state.settings.chat.erasure_token = SecretStr("")
+        victim_id = await _victim(session_factory)
+
+        response = await client.request(
+            "DELETE", f"/api/admin/users/{victim_id}", json={"confirm_shared_loss": False}
+        )
+        assert response.status_code == 400, response.text
+        async with session_factory() as session:
+            assert await session.get(User, victim_id) is not None
 
     async def test_shared_content_without_the_tick_box_is_refused(
         self,

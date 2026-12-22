@@ -46,12 +46,6 @@ cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
       sha2crypt --variant sha512 --password '<your password>'
     ```
 
-4. Tell the fake upstream which image to run:
-
-    ```bash
-    grep '^PYSTINO_' deploy/release.env >> deploy/.env
-    ```
-
 Then start it, still from the top of the checkout:
 
 ```bash

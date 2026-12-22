@@ -1502,7 +1502,8 @@ export function useDeleteUser() {
       id: string;
       confirmSharedLoss: boolean;
     }) =>
-      request<DeleteUserResult>(`/api/admin/users/${id}`, {
+      // An unclaimed invitation is deleted with a 204 and no body.
+      request<DeleteUserResult | undefined>(`/api/admin/users/${id}`, {
         method: "DELETE",
         body: { confirm_shared_loss: confirmSharedLoss },
       }),

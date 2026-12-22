@@ -478,10 +478,14 @@ class ChatSettings(BaseModel):
     ``erasure_token`` is a service credential minted once by
     the deploy kit's ``./configure`` (Cerea's ``kit/``), used for nothing else, and never
     reaches the edge (the Caddyfile answers 404 for the path first; the chat
-    refuses it again itself if a proxy header is present regardless). Empty
-    ``erasure_url`` means this deployment has no chat the gateway can reach —
-    a Pystino-only install, or a satellite without its own — and delete
-    refuses outright rather than queuing a call that can never land.
+    refuses it again itself if a proxy header is present regardless).
+
+    Deleting a user depends on whether there is a chat at all. ``enabled`` false
+    with ``erasure_url``, ``url`` and ``oidc.chat_client_id`` empty means there is
+    none (a Pystino-only install): the gateway deletes its own data and queues
+    nothing. Any of them set means there is one, and then a missing erasure URL
+    or token makes delete refuse, since the user's chats would silently be left
+    behind.
     """
 
     #: True on a full chat + Pystino deployment (the Cerea kit sets it whenever
