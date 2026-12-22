@@ -156,6 +156,24 @@ def describe() -> list[EngineInfo]:
     return [described[name] for name in sorted(described)]
 
 
+def engine_redacts(name: str) -> bool:
+    """Whether the named engine removes anything at all.
+
+    Asked of the registry rather than compared against the string "noop": engines
+    are installable, and a third-party one that redacts nothing must not count.
+    An unknown name is assumed to redact, because assuming the opposite would
+    show a working layer as off.
+    """
+    # A built-in wins a name collision, so it is answered without scanning the
+    # installed packages: this is asked on the request path.
+    if name in _INFO:
+        return _INFO[name].redacts
+    for info in describe():
+        if info.name == name:
+            return info.redacts
+    return True
+
+
 def resolve(name: str) -> RedactorFactory:
     """The factory for *name*.
 

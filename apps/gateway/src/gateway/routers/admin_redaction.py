@@ -78,21 +78,6 @@ router = APIRouter(prefix="/api/admin", tags=["administration"])
 # which engine, and is it answering", which it previously could not.
 
 
-def _engine_redacts(engine: str) -> bool:
-    """Whether the named engine removes anything at all.
-
-    Asked of the registry rather than compared against the string "noop". The
-    difference matters now that engines are installable: a third-party engine
-    that redacts nothing would otherwise report as enabled, and "enabled" is the
-    single word this whole screen exists to get right. An unknown name is assumed
-    to redact, because assuming the opposite would show a working layer as off.
-    """
-    for info in redaction_registry.describe():
-        if info.name == engine:
-            return info.redacts
-    return True
-
-
 async def _close_quietly(redactor: Redactor) -> None:
     """Release an engine built only to prove it could be built.
 
@@ -275,7 +260,7 @@ def _redaction_warnings(
     """
     notes: list[str] = []
 
-    if not _engine_redacts(engine):
+    if not redaction_registry.engine_redacts(engine):
         notes.append(
             f"Redaction is not enabled: the engine is '{engine}', so prompts reach the "
             "provider exactly as the caller sent them."
@@ -473,14 +458,14 @@ async def _redaction_response(
                     select(RedactionConfig).order_by(RedactionConfig.created_at.desc()).limit(25)
                 )
             ).scalars()
-            if _engine_redacts(row.engine)
+            if redaction_registry.engine_redacts(row.engine)
         ),
-        config.engine if _engine_redacts(config.engine) else None,
+        config.engine if redaction_registry.engine_redacts(config.engine) else None,
     )
 
     return RedactionStatusResponse(
         engine=engine,
-        enabled=_engine_redacts(engine),
+        enabled=redaction_registry.engine_redacts(engine),
         endpoint=_sanitised_endpoint(config.endpoint),
         installed_engines=redaction_registry.available(),
         engines=_engine_options(settings, engine, service),

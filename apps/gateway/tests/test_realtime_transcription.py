@@ -63,7 +63,11 @@ from gateway.secrets import SecretBox, hint_for
 from gateway.security import generate_api_key
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from test_transcription import put_redaction_in_force
+from test_transcription import (
+    environment_with_detector,
+    put_redaction_in_force,
+    switch_engine,
+)
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed, InvalidStatus
@@ -607,6 +611,50 @@ async def refused(
         await connect(served.url(**kwargs), additional_headers=headers)
     response = caught.value.response
     return response.status_code, json.loads(response.body)
+
+
+class TestEngineSwitchedOnInTheConsole:
+    """The environment says ``noop``; the running engine decides."""
+
+    @pytest.fixture
+    def settings(self, settings: Settings) -> Settings:
+        return environment_with_detector(settings, "noop")
+
+    async def test_the_redaction_switch_applies(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        settings: Settings,
+        served: Served,
+        seeded: Seeded,
+        live: ModelDef,
+        mistral: FakeMistral,
+    ) -> None:
+        settings.transcription.allowed_under_redaction = False
+        await switch_engine(app, client, seeded, "http")
+        status, body = await refused(served, seeded)
+        assert (status, body["error"]["code"]) == (403, "transcription_not_allowed_under_redaction")
+        assert mistral.connections == []
+
+
+class TestEngineSwitchedOffInTheConsole:
+    @pytest.fixture
+    def settings(self, settings: Settings) -> Settings:
+        return environment_with_detector(settings, "http")
+
+    async def test_live_transcription_is_no_longer_refused(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        settings: Settings,
+        served: Served,
+        seeded: Seeded,
+        live: ModelDef,
+    ) -> None:
+        settings.transcription.allowed_under_redaction = False
+        await switch_engine(app, client, seeded, "noop")
+        async with connect(served.url(), additional_headers=seeded.auth) as ws:
+            assert (await next_event(ws))["type"] == "session.created"
 
 
 class TestRefusedAtTheUpgrade:

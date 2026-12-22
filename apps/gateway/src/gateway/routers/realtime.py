@@ -144,7 +144,7 @@ async def realtime(websocket: WebSocket) -> None:
                     why="this request is not allowed.",
                 )
             if not settings.transcription.allowed_under_redaction and redaction_in_force(
-                _metered.effective_policy_of(request, combined), settings
+                _metered.effective_policy_of(request, combined), settings, app.state.redactor
             ):
                 raise PermissionError_(
                     "A redaction rule applies to this request, and audio cannot be screened "
