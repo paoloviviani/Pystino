@@ -2449,6 +2449,9 @@ class DeletePreviewResponse(ResponseModel):
     #: than blocking the preview on it.
     chat_counts: dict[str, int] | None
     chat_reachable: bool
+    #: `False` for a gateway with no chat (not enabled and no erasure URL):
+    #: there is nothing to count or erase outside the gateway.
+    has_chat: bool
     #: Named and audienced, per `ChatSharedResource`'s own doc comment.
     #: `DELETE` refuses without `confirm_shared_loss` while this (or the
     #: legacy count below) is non-empty.
@@ -2468,10 +2471,12 @@ class DeleteUserRequest(BaseModel):
 
 
 class DeleteUserResponse(ResponseModel):
-    erasure_id: uuid.UUID
+    #: `None` when the gateway has no chat: nothing was queued.
+    erasure_id: uuid.UUID | None
     #: Whether the chat confirmed inline, right after the commit -- `False`
-    #: means it is `pending` and the retry loop has it now.
-    chat_erasure_done: bool
+    #: means it is `pending` and the retry loop has it now. `None` when the
+    #: gateway has no chat.
+    chat_erasure_done: bool | None
 
 
 class PendingErasuresResponse(ResponseModel):

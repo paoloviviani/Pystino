@@ -8,6 +8,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 - The privacy screens now ask the redaction service for its engines and detectors when it was switched on in the console, instead of saying no redaction service is configured.
 
+- A Pystino with no chat can now delete users who have signed in, and reject those waiting for approval (before: "this deployment's chat is not reachable from the gateway"). Where there is a chat that the gateway cannot call, delete still refuses. The delete dialog no longer mentions a chat that does not exist, and deleting an invitation now closes it. In the API, `erasure_id` and `chat_erasure_done` are `null` when there is no chat, and the delete preview has `has_chat`.
+
 ## v0.46.1 — 2026-12-22
 
 Paired with Cerea 0.95.1.

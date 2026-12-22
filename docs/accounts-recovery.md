@@ -8,9 +8,7 @@ For administrators and operators: merging and deleting accounts, the identity au
 
 **Delete** erases the user everywhere, the chat included: conversations, files, projects, assistants, knowledge bases, memories, skills, connectors, settings, sessions and machine links. The preview lists what goes and what is shared with others. If others use what the user shared, you must confirm that it disappears for them too. Spend history stays, anonymised. If the chat cannot be reached, the erasure is retried (30 seconds up to an hour) until confirmed; `pystino erasure list` and `retry <id>` show and force it.
 
-!!! warning "Without a chat, a user cannot be deleted"
-
-    A gateway that is not connected to a chat (`GATEWAY_CHAT__ERASURE_URL` and its token) refuses to delete a user who has signed in: *this deployment's chat is not reachable from the gateway*. This repository's `deploy/` is one. **Disable** the user instead. An invitation nobody claimed can be deleted.
+Without a chat (`GATEWAY_CHAT__ENABLED` not `true` and no `GATEWAY_CHAT__ERASURE_URL`, as in this repository's `deploy/`), Delete removes the gateway's data and queues nothing. With a chat that the gateway cannot call (enabled or a URL set, but the URL or its token missing), a user who has signed in cannot be deleted: *this deployment's chat is not reachable from the gateway*. **Disable** them until it is configured. An invitation nobody claimed can always be deleted.
 
 Reply text is removed from usage records after `GATEWAY_TRANSCRIPT_RETENTION_HOURS` (default 24, `0` keeps it) and immediately on delete.
 

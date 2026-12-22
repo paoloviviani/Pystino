@@ -1346,6 +1346,12 @@ async def _user_identities_for_erasure(session: AsyncSession, user: User) -> lis
     ]
 
 
+def _has_chat(settings: Settings) -> bool:
+    """Whether there is a chat whose data a delete must reach. A URL counts even
+    without ``enabled``: it says a chat was connected."""
+    return settings.chat.enabled or bool(settings.chat.erasure_url)
+
+
 @router.get("/users/{user_id}/delete-preview", response_model=DeletePreviewResponse)
 async def delete_preview(
     user_id: uuid.UUID,
@@ -1375,6 +1381,7 @@ async def delete_preview(
         bundled_login=bundled[1].external_id if bundled else None,
         chat_counts=chat_counts if isinstance(chat_counts, dict) else None,
         chat_reachable=chat_preview is not None,
+        has_chat=_has_chat(settings),
         shared=shared,
         shared_with_others=bool(shared) or bool(legacy),
         chat_unattributed_legacy_shares=int(legacy or 0),
@@ -1396,7 +1403,8 @@ async def delete_user(
     chat still owes an answer, then — after that commits — the bound
     Authelia login, then one inline try at the chat itself. Anything short
     of that inline try succeeding is not a failure of this request: the
-    retry loop has the row, and it does not give up.
+    retry loop has the row, and it does not give up. A gateway with no chat
+    queues nothing (`_has_chat`).
 
     What dies with the gateway row: keys, memberships, refresh credentials
     and the local password — all ``CASCADE``. What survives on purpose:
@@ -1486,7 +1494,10 @@ async def delete_user(
             "everybody using them."
         )
 
-    if not settings.chat.erasure_url or not settings.chat.erasure_token.get_secret_value():
+    has_chat = _has_chat(settings)
+    if has_chat and (
+        not settings.chat.erasure_url or not settings.chat.erasure_token.get_secret_value()
+    ):
         # A URL with no token is exactly as unusable as no URL at all: every
         # call would be refused with 401, forever, by design — so this is
         # the same refusal, not a distinct one, however the deployment ended
@@ -1532,7 +1543,11 @@ async def delete_user(
     await delete_owned_catalogue(session, user.id)
     await delete_self_imposed_rules(session, user_id=user.id)
     await session.delete(user)
-    erasure = await queue_erasure(session, gateway_user_id=user.id, identities=identities)
+    erasure = (
+        await queue_erasure(session, gateway_user_id=user.id, identities=identities)
+        if has_chat
+        else None
+    )
     await session.commit()
 
     if bundled is not None:
@@ -1549,6 +1564,8 @@ async def delete_user(
                     "could not remove bundled login %r on delete: %s", entry.external_id, exc
                 )
 
+    if erasure is None:
+        return DeleteUserResponse(erasure_id=None, chat_erasure_done=None)
     done = await attempt_erasure(session, settings, http, erasure)
     return DeleteUserResponse(erasure_id=erasure.id, chat_erasure_done=done)
 
