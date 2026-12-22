@@ -1,6 +1,34 @@
-# The gateway is the only application this deployment serves.
+# generated from the Cerea kit; see compose.yaml for the tag; do not edit
+# (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
+#
+# Every path not routed above goes to the gateway: this deployment runs nothing
+# else. The gateway's own `/` redirects to /console, which stays at /console.
 handle {
-	reverse_proxy gateway:8000 {
-		import to_app
+	# A browser that lands on a wrong address gets a branded 404 page, not the
+	# gateway's raw JSON. Only a request that accepts HTML, and only when the
+	# gateway itself answers 404: every other status, the console and
+	# Authelia's own pages pass through untouched. API clients (/v1, /api,
+	# /auth, /scim) never get HTML, whatever their Accept header says.
+	@browser {
+		header Accept *text/html*
+		not path /v1 /v1/* /api /api/* /auth /auth/* /scim /scim/*
+	}
+	handle @browser {
+		reverse_proxy gateway:8000 {
+			import to_app
+			@not_found status 404
+			handle_response @not_found {
+				root * /etc/caddy/errors
+				rewrite * /404.html
+				file_server {
+					status 404
+				}
+			}
+		}
+	}
+	handle {
+		reverse_proxy gateway:8000 {
+			import to_app
+		}
 	}
 }

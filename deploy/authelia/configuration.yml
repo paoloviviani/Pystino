@@ -1,3 +1,6 @@
+# generated from the Cerea kit; see compose.yaml for the tag; do not edit
+# (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
+#
 # The bundled Authelia's configuration, read by the stock Authelia image from
 # this directory (mounted read-only at /etc/authelia).
 #
@@ -12,20 +15,32 @@
 #
 # Nothing here is state; the users file and the signing key are, and live in
 # the authelia-config volume. Client *secrets* appear only as digests
-# (deploy/.env.example names the command that mints each secret and its
-# digest together). Plaintext client secrets are deprecated in 4.39 and
-# slated for removal.
-#
-# This is the Pystino-only copy: no `cerea` client, because this deployment
-# runs no chat. The full stack (its own Authelia configuration, with the chat
-# client) is the separate `cerea-deploy` repository (private for now).
+# (see .env.example for the command that mints a digest). Plaintext client secrets are
+# deprecated in 4.39 and slated for removal.
 #
 # Changed this file? compose does not notice a mounted file: run
-# `docker compose up -d --force-recreate authelia`, or `deploy/pin.py` to
-# refresh the config-rev label in compose.yaml.
+# `docker compose up -d --force-recreate authelia`, or tools/pin to refresh
+# the config-rev label in compose.yaml.
 
 server:
   address: 'tcp://:9091/authelia'
+  endpoints:
+    rate_limits:
+      # The token endpoint serves every code exchange, every refresh and every
+      # device-code poll (RFC 8628 polls every 5 s). Authelia's default of
+      # 30/min, 40/2 min, 50/10 min and 100/h is exhausted by one slow device
+      # sign-in, and by a few machines behind one address refreshing at once;
+      # every client then gets `temporarily_unavailable: Too many requests`.
+      # Authelia 4.39 has no limit key for the device-authorization endpoint.
+      openid_connect_token:
+        enable: true
+        buckets:
+          - period: '1 minute'
+            requests: 120
+          - period: '10 minutes'
+            requests: 600
+          - period: '1 hour'
+            requests: 2000
 
 log:
   level: 'info'
@@ -33,7 +48,10 @@ log:
 
 authentication_backend:
   password_reset:
-    disable: true
+    # Self-service reset needs SMTP and the reset secret below; without both
+    # (an older .env may set SMTP_HOST and no secret), an administrator issues
+    # one-time passwords from the console instead.
+    disable: {{ if and (env "X_PYSTINO_SMTP_HOST") (env "X_PYSTINO_RESET_PASSWORD_JWT_SECRET") }}false{{ else }}true{{ end }}
   file:
     path: '/config/users_database.yml'
     watch: true
@@ -46,6 +64,16 @@ authentication_backend:
         parallelism: 4
         key_length: 32
         salt_length: 16
+
+# No second factor: the bundled Authelia is a local-accounts door, not an
+# MFA provider. A deployment that needs MFA runs an external IdP instead.
+# Stated outright, not just implied by every client's own `one_factor`
+# policy below, so it stays true even if a later edit adds one back there.
+totp:
+  disable: true
+webauthn:
+  disable: true
+# duo_api intentionally absent: Duo is unconfigured, not merely unused.
 
 access_control:
   default_policy: 'one_factor'
@@ -70,9 +98,43 @@ storage:
   # user is keyed on downstream. Changing it re-keys everyone: never rotate it.
   encryption_key: '{{ env "X_PYSTINO_STORAGE_KEY" }}'
 
+# Signs the reset-password link's token. Required once self-service reset is
+# on; set regardless, so turning on SMTP later never needs a fresh secret.
+identity_validation:
+  reset_password:
+    jwt_secret: {{ env "X_PYSTINO_RESET_PASSWORD_JWT_SECRET" | msquote }}
+
 notifier:
+{{ if and (env "X_PYSTINO_SMTP_HOST") (env "X_PYSTINO_RESET_PASSWORD_JWT_SECRET") }}
+{{ $scheme := "submission" }}
+{{ if eq (env "X_PYSTINO_SMTP_SECURITY") "tls" }}{{ $scheme = "submissions" }}{{ else if eq (env "X_PYSTINO_SMTP_SECURITY") "none" }}{{ $scheme = "smtp" }}{{ end }}
+  smtp:
+    address: {{ printf "%s://%s:%s" $scheme (env "X_PYSTINO_SMTP_HOST") (env "X_PYSTINO_SMTP_PORT") | msquote }}
+    username: {{ env "X_PYSTINO_SMTP_USERNAME" | msquote }}
+    sender: {{ env "X_PYSTINO_SMTP_FROM" | msquote }}
+    # A mail sink with no certificate at all needs this; a real server's own
+    # STARTTLS is otherwise required no matter which scheme above is picked.
+    disable_starttls: {{ if eq (env "X_PYSTINO_SMTP_SECURITY") "none" }}true{{ else }}false{{ end }}
+    # An unauthenticated relay on a private network needs no password: this
+    # line is then absent rather than pointing at a file that was never
+    # written, so it does not stop Authelia starting.
+    #
+    # A YAML block scalar, not msquote: msquote wraps a value in quotes
+    # without escaping one already inside it, so a password containing a
+    # quote character broke the file the same way the SMTP fields did before
+    # they gained input validation -- a password can hold any character and
+    # ./configure has no way to refuse one. `|2-` is the explicit form (content
+    # two columns past this line's own indent, chomping the trailing
+    # newline): a plain `|-` lets a leading space in the password collapse
+    # into indentation instead of surviving as content. Keep the `2` in step
+    # with this file's own nesting if `password:` ever moves.
+    {{ if env "X_PYSTINO_SMTP_HAS_PASSWORD" }}
+    password: |2-{{ secret "/config/keys/smtp_password" | nindent 6 }}
+    {{ end }}
+{{ else }}
   filesystem:
     filename: '/data/notification.txt'
+{{ end }}
 
 identity_providers:
   oidc:
@@ -112,10 +174,8 @@ identity_providers:
         claims_policy: 'pystino'
         # First-party: auto-approved, no consent screen.
         consent_mode: 'implicit'
-      # galopin's public client (agent machines, which live in Cerea — ADR
-      # 0089). Kept here too, under this id, because it enrolls against
-      # whichever Pystino a machine is paired to; a Pystino-only deployment
-      # with no chat may still run agent machines against it directly.
+      # galopin's public client (agent machines). Kept under this id so
+      # machines enrolled before the move keep refreshing.
       - client_id: 'opencode-enrollment'
         client_name: 'Opencode Enrollment'
         public: true

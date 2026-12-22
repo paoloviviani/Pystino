@@ -932,31 +932,28 @@ class TestCraftedInput:
         assert audio.measure(b"\xff\xfb" * 4_000_000) is None  # 8 MB
         assert time.perf_counter() - started < 0.5
 
-    async def test_the_event_loop_stays_responsive_while_a_crafted_file_is_measured(
+    async def test_a_file_is_measured_off_the_event_loop(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
         session: AsyncSession,
         fake_upstream: FakeUpstream,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import asyncio
-        import time
+        """Checked by thread, not by timing the loop: a busy CI runner stalls a
+        process for seconds whatever the code does."""
+        import threading
 
         model = await add_model(session, seeded)
         fake_upstream.set_raw(b"hi", status=200, content_type="text/plain")
-        gaps: list[float] = []
-        stop = False
+        measured_on: list[int] = []
+        measure = audio.measure
 
-        async def ticker() -> None:
-            last = time.perf_counter()
-            while not stop:
-                await asyncio.sleep(0.01)
-                now = time.perf_counter()
-                gaps.append(now - last)
-                last = now
+        def recording(data: bytes) -> object:
+            measured_on.append(threading.get_ident())
+            return measure(data)
 
-        task = asyncio.create_task(ticker())
-        started = time.perf_counter()
+        monkeypatch.setattr(audio, "measure", recording)
         response = await post_audio(
             client,
             seeded,
@@ -966,13 +963,9 @@ class TestCraftedInput:
             content_type="audio/mpeg",
             response_format="text",
         )
-        elapsed = time.perf_counter() - started
-        stop = True
-        await task
         assert response.status_code == 200
-        assert elapsed < 10
-        # A synchronous scan would show up as one gap as long as the scan.
-        assert max(gaps) < 0.5, max(gaps)
+        assert measured_on
+        assert threading.get_ident() not in measured_on
 
 
 class TestChunkedUploadIsBounded:

@@ -7,24 +7,16 @@ These tests load it by path instead of adding it to sys.path permanently.
 
 from __future__ import annotations
 
-import importlib.util
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
-from types import ModuleType
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 DEPLOY = ROOT / "deploy"
-
-
-def _load_module(name: str, path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _release_env() -> dict[str, str]:
@@ -49,27 +41,44 @@ def test_compose_pins_the_same_pystino_version_as_release_env() -> None:
     )
 
 
-def test_config_rev_labels_match_their_directories() -> None:
-    pin = _load_module("deploy_pin", DEPLOY / "pin.py")
+def test_upstream_images_are_pinned_by_the_kit_and_agree_with_release_env() -> None:
+    # The Cerea kit pins Postgres, Valkey and Mongo by digest and the generator writes the
+    # same references into release.env (so `pystino release-pin` leaves them alone). The
+    # generated compose.yaml's defaults for the images it runs must be those lines.
     compose = (DEPLOY / "compose.yaml").read_text()
-    for service, directory in pin.CONFIG_DIRS.items():
-        want = pin.config_rev(DEPLOY / directory)
-        match = pin.label_pattern(service).search(compose)
-        assert match, f"no pystino.config-rev label on service {service!r}"
-        assert match.group(2) == want, (
-            f"{service}'s pystino.config-rev label ({match.group(2)}) is stale: "
-            f"run deploy/pin.py to set it to {want}"
+    release = _release_env()
+    for key in ("POSTGRES_IMAGE", "VALKEY_IMAGE", "MONGO_IMAGE"):
+        assert re.search(r"@sha256:[0-9a-f]{64}$", release[key]), (
+            f"{key} in release.env is not pinned"
         )
+    for key in ("POSTGRES_IMAGE", "VALKEY_IMAGE"):
+        match = re.search(rf"\$\{{{key}:-([^}}]*)\}}", compose)
+        assert match, f"deploy/compose.yaml has no {key} default"
+        assert match.group(1) == release[key]
 
 
-def test_pin_check_fails_and_names_the_fix(tmp_path: Path, capsys) -> None:
+def test_config_rev_labels_match_their_directories() -> None:
+    # deploy/tools/pin is generated from the Cerea kit (ADR 0162); it is run as a
+    # program, the way CI and an operator run it, not imported.
+    result = subprocess.run(  # noqa: S603 - our own script, a fixed path
+        [sys.executable, str(DEPLOY / "tools" / "pin"), "--check"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f"deploy/tools/pin --check failed: run deploy/tools/pin\n{result.stdout}{result.stderr}"
+    )
+
+
+def test_pin_check_fails_on_a_stale_label(tmp_path: Path) -> None:
     # A copy of deploy/ with the proxy label deliberately gone stale, so
-    # `deploy/pin.py --check` — what CI runs — has something to catch.
+    # `deploy/tools/pin --check` — what CI runs — has something to catch.
     work = tmp_path / "deploy"
     shutil.copytree(DEPLOY, work)
     text = (work / "compose.yaml").read_text()
     stale, count = re.subn(
-        r'(  proxy:\n(?:(?!^  \S).*\n)*?\s+pystino\.config-rev: ")[^"]*(")',
+        r'(  proxy:\n(?:(?!^  \S).*\n)*?\s+cerea\.config-rev: ")[^"]*(")',
         r"\g<1>sha256:0000000000000000\g<2>",
         text,
         count=1,
@@ -78,22 +87,26 @@ def test_pin_check_fails_and_names_the_fix(tmp_path: Path, capsys) -> None:
     assert count == 1, "could not find the proxy service's config-rev label to corrupt"
     (work / "compose.yaml").write_text(stale)
 
-    pin = _load_module("deploy_pin_stale", work / "pin.py")
-    assert pin.main(["--check"]) == 1
-    out, err = capsys.readouterr()
-    assert "stale: proxy: config-rev sha256:0000000000000000 ->" in out
-    assert "run deploy/pin.py" in err
+    result = subprocess.run(  # noqa: S603 - our own script, a fixed path
+        [sys.executable, str(work / "tools" / "pin"), "--check"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "stale" in result.stdout + result.stderr
 
 
-def test_pin_show_and_refresh_round_trip(tmp_path: Path, capsys) -> None:
-    work = tmp_path / "deploy"
-    shutil.copytree(DEPLOY, work)
-    pin = _load_module("deploy_pin_roundtrip", work / "pin.py")
-    assert pin.main([]) == 0
-    assert "up to date" in capsys.readouterr().out
-    assert pin.main(["--show"]) == 0
-    out = capsys.readouterr().out
-    assert "proxy.config-rev=sha256:" in out and "authelia.config-rev=sha256:" in out
+def test_generated_files_name_the_kit_they_came_from() -> None:
+    for name in (
+        "compose.yaml",
+        ".env.example",
+        "tools/pin",
+        "caddy/Caddyfile",
+        "authelia/configuration.yml",
+    ):
+        head = "\n".join((DEPLOY / name).read_text().splitlines()[:8])
+        assert "generated from" in head, name
 
 
 def test_deploy_has_no_chat() -> None:

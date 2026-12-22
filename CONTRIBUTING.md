@@ -52,7 +52,7 @@ fail instead of updating a lockfile. Use them when you want what CI will see.
 | `packages/ui` | design tokens and primitives (see "The shared tokens" below) |
 | `packages/shared-py` | the detection contract and the deterministic placeholder scheme |
 | `services/redaction` | Presidio behind that contract, out of process |
-| `deploy/` | the Pystino-only compose deployment: `compose.yaml`, `caddy/`, `authelia/`, `.env.example`, `pin.py`, `release.env` |
+| `deploy/` | the Pystino-only compose deployment, generated from the Cerea kit (ADR 0162): `compose.yaml`, `caddy/`, `authelia/`, `.env.example`, `tools/pin`; hand-kept: `release.env`, `ci/`, `dev/`, `providers.d/`, `proxy.d/` |
 | `scripts/` | the live checks against a running stack, and the fake upstream |
 | `docs/` | this documentation site |
 
@@ -238,7 +238,7 @@ Four workflows in `.github/workflows/`.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `ci` | every push to `main` and every pull request (changes to `docs/**` and `*.md` are ignored), and by hand | a `changes` job decides what to run. **gateway** (when `apps/gateway`, `packages/shared-py`, `services`, `deploy`, `uv.lock`, `pyproject.toml` or `ci.yml` changed): `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy apps/gateway/src packages/shared-py/src services`, `pytest`, then `docker compose config` for every profile of `deploy/compose.yaml`, the Caddyfile adapting in all three TLS modes, and `deploy/pin.py --check`. **console** (when `apps/console`, `packages/ui`, `pnpm-lock.yaml` or `ci.yml` changed): `pnpm install --frozen-lockfile`, then `typecheck` and `test` for `packages/ui` and for the console. A manual run does both. |
+| `ci` | every push to `main` and every pull request (changes to `docs/**` and `*.md` are ignored), and by hand | a `changes` job decides what to run. **gateway** (when `apps/gateway`, `packages/shared-py`, `services`, `deploy`, `uv.lock`, `pyproject.toml` or `ci.yml` changed): `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy apps/gateway/src packages/shared-py/src services`, `pytest`, then `docker compose config` for every profile of `deploy/compose.yaml`, the Caddyfile adapting in all three TLS modes, `deploy/tools/pin --check`, and the Cerea kit's generator run with `--check` over `deploy/` (the files must be what the kit at the `KIT_REF` variable, `deploy/ci/kit-ref` or the tag stamped in `deploy/compose.yaml` writes). **console** (when `apps/console`, `packages/ui`, `pnpm-lock.yaml` or `ci.yml` changed): `pnpm install --frozen-lockfile`, then `typecheck` and `test` for `packages/ui` and for the console. A manual run does both. |
 | `docs` | pushes to `main` that touch `docs/**` or `mkdocs.yml`, and by hand | `uv run mkdocs build --strict`, published to GitHub Pages at <https://paoloviviani.github.io/Pystino/>. A change to `CONTRIBUTING.md` alone (this page) does not trigger it: run it by hand (`gh workflow run docs.yml`) |
 | `images` | by hand (`workflow_dispatch`) only; automatic publishing is on hold, and the workflow file says how to turn it on | builds and pushes `pystino-gateway` and `pystino-redaction` (the `-pattern` flavour) to GHCR: from a tag, `X.Y.Z` and `X.Y`; from `main`, `edge` and `sha-<short>`; from any other ref, `sha-<short>` only. On a release tag, a second job runs `pystino release-pin --check` |
 | `stack` | a pushed `v*.*.*` tag, and by hand | builds the gateway and redaction images from the tag, brings up the deploy kit (`kit/` of the Cerea repository, `main`) with them and the Cerea image named in `deploy/release.env`, checks `/healthz` and `/chat/`, and brings up the Pystino-only `deploy/compose.yaml` too |
@@ -260,8 +260,12 @@ are tagged separately; the kit that pins them is Cerea's `kit/`, versioned with 
    (`PYSTINO_VERSION`, and `CEREA_VERSION` for the Cerea release this one was
    tested with). A unit test fails if `release.env` and `compose.yaml` disagree.
    Run `uv run --package gateway pystino release-pin` to pin the manifest's
-   upstream images by digest (it needs `docker buildx` and registry access);
-   `pystino release-pin --check` fails if any image is unpinned. Pystino's own
+   `CEREA_IMAGE` and `PLAYWRIGHT_IMAGE` by digest (it needs `docker buildx` and
+   registry access); `pystino release-pin --check` fails if either is unpinned.
+   The upstream image lines (Postgres, Valkey, Mongo, Caddy, Authelia) are the
+   Cerea kit's: it pins them and `tools/gen-pystino-deploy` writes them, so
+   `release-pin` leaves them alone. If `deploy/ci/kit-ref` exists, delete it
+   and regenerate `deploy/` at the released kit tag. Pystino's own
    images are pinned by version tag, not digest: the gateway image carries this
    manifest, so it cannot contain its own digest.
    `release-pin` keeps the tag already written in `CEREA_IMAGE` and only
@@ -333,6 +337,8 @@ default against the code before you commit it.
 - **Design records (ADRs)** are kept with the maintainer's planning material,
   not in this repository. Commit messages and `AGENTS.md` say what a decision
   was and why.
-- **`deploy/pin.py`** keeps the `pystino.config-rev` labels in `deploy/compose.yaml`
-  in step with `deploy/caddy/` and `deploy/authelia/`: run it after editing either,
-  and CI runs it with `--check`.
+- **`deploy/` is generated** by `kit/tools/gen-pystino-deploy` in the Cerea
+  repository: change the kit there, then regenerate here, never edit
+  `compose.yaml`, `.env.example`, `caddy/`, `authelia/` or `tools/pin` by hand.
+  `deploy/tools/pin` keeps the `cerea.config-rev` labels in step with
+  `caddy/` and `authelia/`; CI runs it and the generator with `--check`.
