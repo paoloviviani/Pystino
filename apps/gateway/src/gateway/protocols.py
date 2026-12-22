@@ -370,8 +370,10 @@ class ChatCompletionsReader:
         """Reasoning, answer and tool calls take turns, and nothing marks the change.
 
         A tool call counts from its first fragment, which often has a name and
-        no arguments yet. Empty strings do not count: several providers send
-        ``content: ""`` beside every piece of reasoning.
+        no arguments yet. Empty content does not count, because several
+        providers send ``content: ""`` beside every piece of reasoning, and blank
+        content counts only in a frame without reasoning: ending the reasoning at
+        each piece would cut a placeholder that spans two of them.
         """
         if is_arguments(slot):
             return False
@@ -386,11 +388,12 @@ class ChatCompletionsReader:
                 continue
             if delta.get("tool_calls"):
                 return True
-            answers = bool(delta.get("content"))
-            if not is_answer(slot):
-                return answers
-            # Beside more of the answer, reasoning does not end it.
-            return not answers and any(delta.get(field) for field in REASONING_FIELDS)
+            answer = _content_text(delta.get("content"))
+            thinks = any(delta.get(field) for field in REASONING_FIELDS)
+            if is_answer(slot):
+                # Beside more of the answer, reasoning does not end it.
+                return thinks and not answer
+            return bool(answer.strip() if thinks else answer)
         return False
 
     def synthesise(self, template: dict[str, Any] | None, slot: Slot, text: str) -> dict[str, Any]:
@@ -419,6 +422,16 @@ class ChatCompletionsReader:
             "object": "chat.completion.chunk",
             "choices": [{"index": index, "delta": delta}],
         }
+
+
+def _content_text(content: Any) -> str:
+    """The text of a delta's content, whether a string or a list of parts."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    texts = (part.get("text") for part in content if isinstance(part, dict))
+    return "".join(text for text in texts if isinstance(text, str))
 
 
 def _call_field(call: dict[str, Any]) -> str:

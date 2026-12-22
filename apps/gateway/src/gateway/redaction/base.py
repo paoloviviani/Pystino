@@ -282,7 +282,12 @@ class TextRewriteStage(ABC):
             # held of it goes out now: kept until the finish frame it would
             # arrive after the text that follows it, and a client showing the
             # parts in order would end the reply with a scrap of reasoning.
-            over = {slot for slot in self._pending if self._proto.moved_past(payload, slot)}
+            # Asked before the loop below rewrites the frame's own text.
+            over = {
+                slot
+                for slot in {*self._pending, *(slot for slot, _ in texts)}
+                if self._proto.moved_past(payload, slot)
+            }
             if not texts:
                 # A frame with no incremental text: a role preamble, a
                 # lifecycle marker, or a terminal frame repeating the finished
@@ -320,7 +325,7 @@ class TextRewriteStage(ABC):
                 if is_answer(slot):
                     self._remember(slot[0], text)
                 rewritten = self._advance(slot, text)
-                if self._proto.moved_past(payload, slot):
+                if slot in over:
                     # The last of this slot beside the first of the next. In a
                     # frame of its own: a client may stop showing text at the
                     # frame that opens a tool call.

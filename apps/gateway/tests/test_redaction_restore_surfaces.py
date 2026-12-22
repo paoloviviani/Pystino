@@ -229,10 +229,47 @@ class TestChatStream:
             ("reasoning_content", "Then I think about it some more."),
             ("content", "And here is the second half of it."),
         ]
-        chunks = [delta_chunk({key: p}) for key, text in runs for p in pieces(text, 4)]
+        # A thought shorter than what is held back, and an empty answer beside it.
+        short = [("content", "First."), ("reasoning_content", "Hmm."), ("content", " Second.")]
+        for expected in (runs, short):
+            for beside in ({}, {"content": ""}):
+                chunks = [
+                    delta_chunk({**beside, key: p})
+                    for key, text in expected
+                    for p in pieces(text, 4)
+                ]
+                chunks.append(delta_chunk({}, "stop"))
+                fake_upstream.set_stream(frames(chunks))
+                assert in_order(await read_stream(client, seeded)) == expected, beside
+
+    async def test_blank_content_beside_reasoning_does_not_cut_a_placeholder(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        install(app)
+        placeholder = await issued(app)
+        thought = f"They wrote {placeholder} and I use it."
+        for blank in ("", "\n", [{"type": "text", "text": ""}]):
+            chunks = [
+                delta_chunk({"reasoning_content": p, "content": blank}) for p in pieces(thought, 5)
+            ]
+            chunks += [delta_chunk({"content": "ok"}), delta_chunk({}, "stop")]
+            fake_upstream.set_stream(frames(chunks))
+            events = await read_stream(client, seeded)
+            assert joined(events, "reasoning_content") == thought.replace(placeholder, CF), blank
+
+    async def test_an_answer_that_opens_with_a_blank_line_comes_after_the_reasoning(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        install(app)
+        thought, answer = "A greeting is enough. Now respond.", "\n\nHello there."
+        chunks = [delta_chunk({"reasoning_content": p}) for p in pieces(thought, 5)]
+        chunks += [delta_chunk({"content": p}) for p in ("\n\n", "Hello there.")]
         chunks.append(delta_chunk({}, "stop"))
         fake_upstream.set_stream(frames(chunks))
-        assert in_order(await read_stream(client, seeded)) == runs
+        assert in_order(await read_stream(client, seeded)) == [
+            ("reasoning_content", thought),
+            ("content", answer),
+        ]
 
     async def test_text_held_back_arrives_before_the_finish_frame(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
