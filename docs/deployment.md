@@ -1,6 +1,6 @@
 # Deployment
 
-`deploy/` in this repository runs Pystino on its own: the gateway and its console, with no chat. It is a compose file, a documented `.env.example`, and the configuration for the Caddy proxy and the bundled Authelia identity provider.
+For operators. `deploy/` in this repository runs Pystino on its own: the gateway and its console, with no chat. It is a compose file, a documented `.env.example`, and the configuration for the Caddy proxy and the bundled Authelia identity provider.
 
 **Want the chat too?** Use the Cerea deploy kit (`kit/` in the [Cerea repository](https://github.com/paoloviviani/Cerea)). It uses the same variable names, so you can move later: copy this `.env` and the compose project name over, run `./configure` to add the chat's secrets, then `docker compose up -d`.
 
@@ -30,17 +30,34 @@ cd deploy && docker compose up -d --wait
 
 There is no `./configure` here: you fill in `.env` by hand. Each secret names the command that creates it (`openssl rand -hex 32`, or for Authelia digests `docker run --rm authelia/authelia:4.39.22 authelia crypto hash generate …`).
 
-The first person to sign in with the email in `PYSTINO_BOOTSTRAP_ADMIN_EMAIL` becomes an administrator. This works **once per deployment**: after any administrator exists it never fires again, even if all are deactivated. With the bundled Authelia, that account's password is the one you chose when you created `AUTHELIA_ADMIN_PASSWORD_DIGEST`.
+You must decide at least: the address and [TLS mode](#tls-modes), who signs users in ([Identity](#identity)), the secrets, and `COMPOSE_PROFILES`. To try it on one machine first, follow [Getting started](getting-started.md), which lists every value.
+
+With the bundled Authelia, the first user to sign in with the email in `PYSTINO_BOOTSTRAP_ADMIN_EMAIL` becomes an administrator. This works **once per deployment**: after any administrator exists it never fires again, even if all are deactivated. That account's password is the one you chose when you created `AUTHELIA_ADMIN_PASSWORD_DIGEST`. With your own provider, name the administrators with `OIDC_ADMIN_EMAIL` or a claim instead.
+
+Then, in the console at `<PUBLIC_ORIGIN>/console`: add a [provider](providers.md), import [models](models.md), and grant them to [groups](groups.md). Redaction is off until you turn on its profile: see [Redaction service](redaction-service.md).
 
 The gateway and redaction images are public (`ghcr.io/paoloviviani/pystino-gateway`, `pystino-redaction`); pulling needs no login.
+
+### Settings that `.env.example` does not list
+
+`compose.yaml` passes the gateway only the variables that `.env.example` names. Some pages name a gateway setting that is not among them (`GATEWAY_…`): writing it in `.env` has no effect. Put it in a file next to `compose.yaml`, called `compose.override.yaml`, which Docker Compose reads by itself:
+
+```yaml
+services:
+  gateway:
+    environment:
+      GATEWAY_BILLING_TIMEZONE: "Europe/Rome"
+```
+
+Then run `docker compose up -d`. If you name files with `-f`, name this one too.
 
 ## TLS modes
 
 Set `TLS_MODE`; `.env.example` gives the matching `SITE_ADDRESS` and `TLS_DIRECTIVE`.
 
-- **`acme`**: a public DNS name with ports 80 and 443 reachable. Caddy gets a Let's Encrypt certificate.
-- **`internal`**: Caddy's own certificate authority. Browsers warn. For development and private networks.
-- **`upstream`**: TLS ends in front of this host (load balancer or edge proxy), which reaches Caddy over plain HTTP on `HTTP_PORT`. The edge must pass the original `Host`, forward WebSocket upgrades and not buffer responses. The proxy trusts `X-Forwarded-For` only from `TRUSTED_PROXIES` (default `private_ranges`).
+- **`acme`**: a public DNS name with ports 80 and 443 reachable. Caddy gets a Let's Encrypt certificate for the account `ACME_EMAIL`.
+- **`internal`**: Caddy's own certificate authority. Browsers warn. For development and private networks. If the host is an IP address, also set `DEFAULT_SNI_DIRECTIVE='default_sni <ip>'`.
+- **`upstream`**: TLS ends in front of this host (load balancer or edge proxy), which reaches Caddy over plain HTTP on `HTTP_PORT`. `PUBLIC_ORIGIN` is still `https://`. The edge must pass the original `Host`, forward WebSocket upgrades and not buffer responses, or streamed answers arrive all at once. The proxy trusts `X-Forwarded-For` only from `TRUSTED_PROXIES` (default `private_ranges`): add the edge's addresses if they are public, or logs show the edge instead of the client. Plain HTTP on that port is unencrypted, so keep it reachable only from the edge (`PUBLIC_BIND`, or a firewall).
 
 ## Identity
 
@@ -52,14 +69,14 @@ One Pystino can serve chats that run elsewhere (the deploy kit's `satellite` pre
 
 Two limits:
 
-- **One chat client.** `GATEWAY_OIDC__CHAT_CLIENT_ID` is a single value, and chat sign-in (`/v1/session/announce`) refuses tokens of any other client. All satellite chats share that client id, with each chat's redirect URI registered on it. `GATEWAY_OIDC__ACCEPTED_CLIENTS` names the clients that may sign in at all.
-- **Deleting a user erases one chat.** `GATEWAY_CHAT__ERASURE_URL` is a single address. Data on any other chat must be erased by its operator.
+- **One chat client.** `OIDC_CHAT_CLIENT_ID` is a single value, and chat sign-in (`/v1/session/announce`) refuses tokens of any other client. All satellite chats share that client id, with each chat's redirect URI registered on it. `OIDC_ACCEPTED_CLIENTS` names the clients whose tokens `/v1` accepts at all; left empty, it includes that one.
+- **Deleting a user erases one chat.** `GATEWAY_CHAT__ERASURE_URL` (with `GATEWAY_CHAT__ERASURE_TOKEN`) is a single address, and without it a user who has signed in [cannot be deleted](accounts-recovery.md#merging-and-deleting-accounts). Data on any other chat must be erased by its operator.
 
-`GATEWAY_CHAT__ENABLED` (default `false`) says this gateway serves a chat; the deploy kit sets it. When `false`, the code-agent and local-connector settings are hidden in the console and refused by the API.
+`GATEWAY_CHAT__ENABLED` (default `false`) says this gateway serves a chat; the deploy kit sets it. When `false`, the code-agent and local-connector settings are hidden in the console and refused by the API, and neither limit applies to machines. The `GATEWAY_CHAT__…` settings go in [`compose.override.yaml`](#settings-that-envexample-does-not-list).
 
 ## Upgrading
 
-Snapshot the volumes first: database downgrades are not promised.
+[Back up](#backups) first: an upgrade changes the database, and an older version cannot read it afterwards. To go back you restore that backup. Read the [changelog](changelog.md) for anything to do by hand.
 
 ```bash
 git pull
@@ -67,7 +84,7 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-A release that changes the Caddy or Authelia files recreates those containers. If you edit them yourself, run `docker compose up -d --force-recreate proxy authelia`. A later `git pull` overwrites edits to generated files, so put your own Caddy snippets in `deploy/proxy.d/`.
+Run it from `deploy/`. The gateway is down for a moment while it restarts. A release that changes the Caddy or Authelia files recreates those containers too, and recreating Authelia signs users out of it. If you edit them yourself, run `docker compose up -d --force-recreate proxy authelia`. A later `git pull` overwrites edits to generated files, so put your own Caddy snippets in `deploy/proxy.d/`.
 
 ### Where `deploy/` comes from
 
@@ -80,7 +97,7 @@ The first release with generated files keeps your `.env` and volumes. What you w
 - **Every container is recreated once**, including the database, so the gateway is down briefly. Recreating Authelia signs everyone out of it. Upgrade at a quiet moment.
 - Authelia gains rate limits and an SMTP password-reset template, inactive unless `SMTP_HOST` and `AUTHELIA_RESET_PASSWORD_JWT_SECRET` are both set.
 - The proxy answers 404 on `/internal/*`, and unknown addresses get an HTML "Page not found" page in a browser.
-- `ACCESS_CODE_AGENTS` and `ACCESS_API_KEYS` now read `on` or `off`. The old `everyone` and `groups` still work, with a warning.
+- `ACCESS_CODE_AGENTS` and `ACCESS_API_KEYS` now read `on` or `off`. The old `everyone` and `groups` still work for now, with a warning in the log.
 - New optional variables: `DEFAULT_SNI_DIRECTIVE`, `OIDC_SCOPES_JSON`, `GATEWAY_TRANSCRIPT_RETENTION_HOURS` (default 24), the `EXTRACTOR_*` settings, `AUTHELIA_RESET_PASSWORD_JWT_SECRET`.
 - `deploy/pin.py` is now `deploy/tools/pin`.
 
@@ -93,5 +110,30 @@ The first release with generated files keeps your `.env` and volumes. What you w
 
 Back up:
 
-- **`deploy/.env`**. `GATEWAY_SECRET_KEY` decrypts provider keys and `AUTHELIA_STORAGE_KEY` protects every user's identity; losing either loses data. `GATEWAY_REDACTION__PLACEHOLDER_KEY` keeps placeholders consistent with stored transcripts.
-- **The volumes** `postgres-data`, `authelia-config` and `authelia-data`.
+- **`deploy/.env`**, kept somewhere safe and apart from the data, because it holds every secret. Without `GATEWAY_SECRET_KEY` the stored provider keys cannot be read. Without `AUTHELIA_STORAGE_KEY` every user of the bundled Authelia comes back as a new, empty account. `REDACTION_PLACEHOLDER_KEY` keeps placeholders consistent with stored conversations.
+- **The database**, in the volume `postgres-data`.
+- **The bundled Authelia's** users, signing key and user ids, in the volumes `authelia-config` and `authelia-data`.
+- Your own files in `deploy/proxy.d/`, `deploy/providers.d/` and `deploy/compose.override.yaml`.
+
+Do not copy a database volume while PostgreSQL runs: the copy may not start. Dump it instead, from `deploy/`:
+
+```bash
+docker compose exec -T postgres pg_dump -U gateway gateway | gzip > pystino-db.sql.gz
+docker run --rm -v pystino_authelia-config:/c:ro -v pystino_authelia-data:/d:ro \
+  -v "$PWD":/out alpine tar czf /out/pystino-authelia.tar.gz /c /d
+```
+
+(`gateway` is `POSTGRES_USER` and `POSTGRES_DB`; `pystino_` is `COMPOSE_PROJECT_NAME`.) Both files hold personal data.
+
+To restore on an empty deployment, with the same `.env` and the same Pystino version:
+
+```bash
+docker compose up -d --wait postgres
+gunzip -c pystino-db.sql.gz | docker compose exec -T postgres psql -U gateway gateway
+docker compose create authelia
+docker run --rm -v pystino_authelia-config:/c -v pystino_authelia-data:/d \
+  -v "$PWD":/out alpine tar xzf /out/pystino-authelia.tar.gz -C /
+docker compose up -d --wait
+```
+
+Usage counters need no backup: the gateway rebuilds them from the database when it starts.

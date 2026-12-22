@@ -1,6 +1,6 @@
 # Privacy
 
-Privacy rules decide what may leave for a model provider. They are two objects in one console area, **Privacy**:
+For administrators: an overview of what may leave for a model provider and how to control it. Privacy rules are two objects in one console area, **Privacy**:
 
 | | Redaction policy | Pipeline |
 |---|---|---|
@@ -8,7 +8,7 @@ Privacy rules decide what may leave for a model provider. They are two objects i
 | Holds | patterns and entities, thresholds, allow-list; **no mode** | scope (who, target, model type) and ordered rules "When policies + conditions → mode" |
 | Where | [Redaction](redaction.md) | [Privacy pipelines](privacy-routing.md) |
 
-**By default nothing is hidden.** Protection needs a policy and a pipeline that applies it.
+**By default nothing is hidden.** Protection needs the [redaction service switched on](redaction-service.md#turn-it-on), a policy, and a pipeline that applies it.
 
 ## How a request is handled
 
@@ -36,4 +36,4 @@ Users have their own [pipelines and log](your-privacy.md).
 
 ## Not covered
 
-Redaction does not inspect [audio](redaction.md#audio-is-not-screened), images, tool definitions, or schemas. See [what redaction covers](redaction.md#what-redaction-covers).
+Redaction does not inspect [audio](redaction.md#audio-is-not-screened), images, tool definitions or schemas. See [what redaction covers](redaction.md#what-redaction-covers).

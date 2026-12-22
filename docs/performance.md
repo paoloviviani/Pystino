@@ -1,10 +1,10 @@
 # Performance
 
-What the gateway costs, and what to size for. Figures are from a 5-core, 14 GB machine with everything on one host, against a fake upstream; real providers add their own latency.
+For operators sizing a server: what the gateway costs and what limits it. Figures are from a 5-core, 14 GB machine with everything on one host, against a fake upstream; real providers add their own latency.
 
 ## Added latency
 
-About 25 ms at one request at a time, of which under 1 ms is the web framework. The rest is database work, quota admission, recording and redaction (when on).
+About 25 ms per request with one request at a time and a short prompt, of which under 1 ms is the web framework. The rest is database work, quota admission, recording and redaction (when on).
 
 ## Throughput
 
@@ -21,11 +21,11 @@ About **0.1 ms of CPU per prompt token**. Uncached:
 | 4,500 tokens | 600 ms | 625 ms |
 
 - A chat resends its history, and cached detection is about ten times cheaper. The cache is **per process**, so more workers lower the hit rate.
-- Running no policy where none is needed is the largest saving.
+- The largest saving is to apply no redaction policy to groups and models that do not need one, for example models you host yourself.
 
 ## Capacity
 
-CPU per request against 70% use of a core:
+What one core serves when kept 70% busy, redaction on:
 
 | Workload | Requests a second per core |
 |---|---|
@@ -45,4 +45,4 @@ A few thousand interactive chat users fit on one modest machine. Agent traffic (
 
 ## Measure your own
 
-`scripts/benchmark_live.py {ladder,load,redaction,all}` against a running stack. It creates an unpriced model and its own key, and cleans up, so it does not distort billing.
+Run `uv run python scripts/benchmark_live.py all` against a running stack (or one part: `ladder`, `load`, `redaction`). It creates an unpriced model and its own key, and cleans up, so it does not distort billing.

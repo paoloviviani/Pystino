@@ -1,6 +1,6 @@
 # Images
 
-`POST /v1/images/generations` serves models of kind **image**, in OpenAI's JSON shape: `n` from 1 to 10, `size` as `WxH`. The prompt is redacted and `revised_prompt` restored; the pictures are not inspected. Image editing and variations are not served.
+For developers, and for administrators who price image models. `POST /v1/images/generations` serves models of kind **image**, in OpenAI's JSON shape: `n` from 1 to 10, `size` as `WxH`. The prompt is redacted and `revised_prompt` restored; the pictures are not inspected. Image editing and variations are not served.
 
 The provider's `data` comes back as sent, and your `response_format` is forwarded as sent. If a provider answers with a `url` (often short-lived) and you need bytes, ask for `response_format: "b64_json"` or download the link. Some providers reject the field.
 

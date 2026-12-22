@@ -1,10 +1,10 @@
 # Model aliases
 
-An alias is a model name **you** choose that resolves to one model or several. Callers send it like any other name and do not see what is behind it. Retargeting is one edit, effective on the next request. Manage them on **Routing**.
+For administrators. An alias is a model name **you** choose that resolves to one model or several. Callers send it like any other name and do not see what is behind it. Retargeting is one edit, effective on the next request. Manage them on **Routing**.
 
 ## What access to an alias does and does not give
 
-**Access is decided on the name sent.** Granting `fast` lets a group use `fast`, even without access to the model behind it. **Billing follows the model that served**: prices, quotas and reports treat it as called directly, and the record keeps the alias in `requested_model` (reports show *via alias*). Aliases and models share one namespace.
+**Access is decided on the name sent.** Granting an alias `fast` lets a group use `fast`, even without access to the model behind it. Remember this when you retarget an alias to a more expensive model, or to one in another region: everyone who holds the alias moves with it. **Billing follows the model that served**: prices, quotas and reports treat it as called directly, and the record keeps the alias in `requested_model` (reports show *via alias*). Aliases and models share one namespace.
 
 ## The card a caller sees
 

@@ -1,6 +1,6 @@
 # Speech
 
-Two routes turn speech into text: a file upload, and a live WebSocket.
+For developers, and for administrators who add speech models. Two routes turn speech into text: a file upload, and a live WebSocket.
 
 **Redaction does not apply to audio.** The recording reaches the provider as it is; see [Audio is not screened](redaction.md#audio-is-not-screened).
 

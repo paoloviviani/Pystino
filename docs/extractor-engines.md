@@ -2,6 +2,8 @@
 
 The `extractor` service reads documents for [`/v1/ocr`](documents.md), for redaction of attachments and for the chat's knowledge bases. This page is for operators choosing how it reads them.
 
+It runs with the `redaction` [profile](deployment.md) in `COMPOSE_PROFILES`, whether or not you use redaction. The published image has the default engine, which reads no scans; for scans or complex layouts, [build another image](#building-the-images).
+
 ## The engines
 
 | Engine | Image | Reads | Does not read |
@@ -37,21 +39,31 @@ A client's choice of model decides. `EXTRACTOR_ENGINE` and `EXTRACTOR_OCR` apply
 | `EXTRACTOR_THREADS` | threads; set it explicitly if you limit CPUs with `cpus:` |
 | `EXTRACTOR_MAX_PAGES` | pages OCR or Docling read per document (200); more are `truncated` |
 | `EXTRACTOR_TIMEOUT_SECONDS` | time budget per document (300), checked between pages |
-| `EXTRACTOR_MAX_BYTES` | largest document (32 MiB). Raise it together with the 64 MiB `/v1` body limit |
-| `EXTRACTOR_MODELS_DIR` | where the weights are |
+| `EXTRACTOR_MAX_BYTES` | largest document (32 MiB). Set it on the `extractor` service in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list), and raise the 64 MiB [`/v1` body limit](gateway.md#request-size-limits) with it |
 
 Text is capped at 2,000,000 characters. The gateway waits `GATEWAY_EXTRACTOR__TIMEOUT_SECONDS` (180); raise it for `docling` on a small CPU (the deploy kit sets 900). Nothing is downloaded at runtime.
 
 ## Building the images
 
-The `-ocr` and `-docling` images are built locally:
+The `-ocr` and `-docling` images are built locally, from the repository root:
 
 ```sh
 docker build -f services/redaction/Dockerfile \
   --build-arg SPACY_MODELS= --build-arg EXTRACTOR=docling \
   --build-arg WEIGHTS_LICENCES="Apache-2.0; CDLA-Permissive-2.0 (TableFormer)" \
-  -t pystino-redaction:<version>-docling .
+  -t pystino-redaction:docling .
 ```
+
+Then set these in `deploy/.env` and run `docker compose up -d --wait`:
+
+```sh
+EXTRACTOR_IMAGE='pystino-redaction:docling'
+EXTRACTOR_ENGINE='docling'
+EXTRACTOR_MEM_LIMIT='4g'
+GATEWAY_EXTRACTOR__TIMEOUT_SECONDS='900'
+```
+
+Rebuild the image when you upgrade Pystino, and run `docker compose pull --ignore-pull-failures` then, because a locally built image cannot be pulled.
 
 `EXTRACTOR` is `none` (default), `ocr` or `docling`. In the deploy kit: `dev/build.sh --docling` (or `--ocr`), then `./configure --extractor docling`.
 

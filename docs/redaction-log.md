@@ -1,6 +1,6 @@
 # Redaction log and summaries
 
-What users and administrators can see of redaction. **No original value is stored anywhere**, not in the database and not in logs.
+What users and administrators can see of redaction, in the console and through the API. **No original value is stored anywhere**, not in the database and not in logs.
 
 ## The log
 

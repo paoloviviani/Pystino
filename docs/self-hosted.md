@@ -1,6 +1,13 @@
 # Self-hosted servers
 
-Presets for vLLM, SGLang and llama.cpp. Choose the entry under **Provider** when adding one, type the server's address (nothing is pre-filled) and add a key only if the server needs it.
+For administrators who serve models on their own hardware with vLLM, SGLang or llama.cpp.
+
+1. On **Providers**, choose **Add provider** and pick the server under **Provider**.
+2. Type its address, ending in `/v1`, for example `http://gpu-server.example.org:8000/v1`. The gateway runs in a container, so `localhost` there is the container itself, not your host: use a name or address the container can reach. Make the server listen on that address, not only on `127.0.0.1`.
+3. Add a key only if the server was started with one.
+4. On **Models**, choose **Discover from providers**, import the models, and grant them to [groups](groups.md).
+
+If your [privacy pipelines](privacy-routing.md#scope) guard remote providers, leave this one out of their target: text sent to it stays on your network.
 
 ## Self-hosted servers: vLLM, SGLang, llama.cpp
 
@@ -13,7 +20,9 @@ Presets for vLLM, SGLang and llama.cpp. Choose the entry under **Provider** when
 |---|---|---|---|
 | vLLM | `--enable-auto-tool-choice --tool-call-parser <parser>` | `--reasoning-parser <parser>` | |
 | SGLang | `--tool-call-parser <parser>` (DeepSeek V4: `deepseekv4`) | `--reasoning-parser <parser>` (`deepseek-v4`) | `--enable-cache-report` |
-| llama.cpp | `--jinja` | | |
+| llama.cpp | `--jinja` | `--reasoning-format deepseek` | |
+
+Without the tools flag, a model answers a tool request with raw markup as text, and agents and the chat's tools fail.
 
 ### The server probe
 

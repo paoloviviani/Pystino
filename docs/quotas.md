@@ -1,6 +1,6 @@
 # Quotas
 
-Limits on requests, tokens, cost or web searches, set on **Quotas**. Rules stack: global, group, user and API key rules can all apply, and **every one must pass**.
+For administrators. Quotas are limits on requests, tokens, cost or web searches, set on the **Quotas** page. Rules stack: global, group, user and API key rules can all apply, and **every one must pass**.
 
 ![The Quotas page.](screenshots/quotas.webp)
 
@@ -8,11 +8,11 @@ Limits on requests, tokens, cost or web searches, set on **Quotas**. Rules stack
 
 ## How it works
 
-- Each request **reserves** an estimate before it goes upstream and settles to the real figure after, so concurrent requests cannot all slip under a limit.
+- Before a request goes to the provider, the gateway **reserves** its estimated use. When the answer ends, the real figure replaces the estimate. This way, requests running at the same time cannot all slip under a limit.
 - The request that crosses a limit is admitted; the **next** gets 429 `quota_exceeded` with `retry-after`. Nothing is cut mid-answer.
 - Rules use a **rolling** window or a **calendar** period (days cut at [the deployment time zone](your-usage.md#days-and-time-zone)).
 - A refused request writes no usage record.
-- Counters live in Valkey and are rebuilt from the records. With Valkey down, quotas are answered from the database.
+- Counters live in Valkey and are rebuilt from the usage records, so quotas need [accounting](accounting-and-quotas.md) switched on. With Valkey down, quotas are checked against the database: slower, but correct.
 
 ## What a request reserves, and how far a cap can be passed
 
@@ -64,8 +64,8 @@ Rules live at `/api/admin/limits` (`applies_to`, `overrides_each_user`, `provide
 
 The **Health** tab (and `GET /api/admin/quota/health`, or `pystino quota health`) shows each counter, the records' total, what running requests have **reserved** and the **difference** (positive: counting too much, so refusing early), plus stuck requests. A difference that is only reservations is not drift.
 
-**Reconcile** recomputes every active rule from the records; it replaces, so running it twice is harmless, and it can lose a request in flight at that moment (erring low). An automatic reconcile runs every four hours when a counter is off by at least €0.50 or 2% of the limit and nothing is running in its window.
+**Reconcile** recomputes every active rule from the records; it replaces, so running it twice is harmless, and it can lose a request in flight at that moment (erring low). An automatic reconcile runs every four hours when a counter is off by at least 2% of the limit (and, for a cost rule, at least €0.50) and nothing is running in its window.
 
 **Abandoned requests** still in progress after an hour are closed every 15 minutes as `client_disconnected` (`error_code=abandoned`) with an estimated cost, and their reservation is released.
 
-If Valkey is wiped while the gateway runs, counters read zero until the next restart or reconcile: **restart the gateway after any cache loss.** Flushing Valkey does not reset a limit.
+If Valkey is wiped while the gateway runs, counters start again from zero and limits are too loose until a restart or a reconcile rebuilds them: **restart the gateway after any cache loss.** To clear a user's use on purpose, [reset the rule](#seeing-use-and-resetting); do not flush Valkey.

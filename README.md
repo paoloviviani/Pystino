@@ -31,16 +31,16 @@ runs on its own:
 - **Pystino** (this repository) serves the organisation paying for models:
   who may call which model, what it costs, who pays, and what leaves the
   building.
-- **[Cerea](https://github.com/paoloviviani/Cerea)** serves the people using
-  them: a self-hosted chat with knowledge bases, artifacts, Python in the
-  browser, and **galopin**, which pairs coding agents on a person's own
+- **[Cerea](https://github.com/paoloviviani/Cerea)** serves the users
+  behind them: a self-hosted chat with knowledge bases, artifacts, Python in the
+  browser, and **galopin**, which pairs coding agents on a user's own
   machine.
 
 Pystino alone serves any OpenAI or Anthropic client: scripts, IDEs, coding
 agents. Cerea alone runs against any OpenAI-compatible endpoint with one
 shared key. Together they are the intended setup: the chat calls Pystino's
-`/v1` with each person's own sign-in token, so spend, quotas, model access and
-redaction follow the person, and the chat gains Pystino's web search, document
+`/v1` with each user's own sign-in token, so spend, quotas, model access and
+redaction follow the user, and the chat gains Pystino's web search, document
 reader and metered coding agents. The full stack is deployed with Cerea's
 deploy kit (`kit/` in the Cerea repository); `deploy/` here runs Pystino alone.
 
@@ -70,7 +70,7 @@ deploy kit (`kit/` in the Cerea repository); `deploy/` here runs Pystino alone.
   call.
 - **Coding agents on the same footing.** One script points opencode at the
   gateway ([docs/coding-agents.md](docs/coding-agents.md)), so an agent's
-  calls are billed and limited like a person's.
+  calls are billed and limited like a user's.
 - **An admin console** for spend, reports, quotas, providers, models and
   prices, users, groups and redaction rules.
 
@@ -87,14 +87,15 @@ cd deploy && docker compose up -d --wait
 ```
 
 The first sign-in with `PYSTINO_BOOTSTRAP_ADMIN_EMAIL` becomes the
-administrator. Upgrading is `git pull && docker compose pull && docker
-compose up -d --wait`. For the full stack with the Cerea chat, use the
+administrator. To upgrade, [back up the database](docs/deployment.md#backups),
+then `git pull && docker compose pull && docker compose up -d --wait`. For the full stack with the Cerea chat, use the
 **deploy kit** instead (`kit/` in the [Cerea repository](https://github.com/paoloviviani/Cerea)); it uses the same variable names, so a
 `deploy/.env` carries over. Details: [docs/deployment.md](docs/deployment.md).
 
 ## Configuration
 
-Settings come from the environment (`deploy/.env`). The groups that matter:
+Settings come from the environment (`deploy/.env`; a gateway setting that
+`deploy/compose.yaml` does not pass on goes in a `compose.override.yaml`). The groups that matter:
 
 | | |
 |---|---|

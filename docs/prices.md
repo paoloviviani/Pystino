@@ -1,6 +1,6 @@
 # Prices
 
-What a request costs. Prices are **per model**, effective-dated and **append-only**: a change never rewrites past requests. Money is in one currency, `GATEWAY_BILLING_CURRENCY`.
+For administrators: how the cost of a request is computed. Prices are **per model**, effective-dated and **append-only**: a change never rewrites past requests. Everything is accounted in one currency, `GATEWAY_BILLING_CURRENCY` (default `EUR`, in `deploy/.env`). Choose it before you add prices: changing it later converts nothing.
 
 ## Three cost figures, one meaning each
 
@@ -12,7 +12,7 @@ What a request costs. Prices are **per model**, effective-dated and **append-onl
 
 The [billing mode](providers.md#billing-mode) picks whether `cost` follows our prices or the provider's report. Where a provider set to report gives nothing (for example a disconnected stream), we bill from our prices and mark it `own_prices_fallback`.
 
-**A model with no price reserves nothing, so it has no cost limit.** The provider list counts unpriced models.
+**A model with no price costs nothing in the records, so no cost limit applies to it.** You still pay the provider. The provider list counts unpriced models: treat that count as something to fix.
 
 ## What is billed
 
@@ -51,4 +51,4 @@ A client that disconnects mid-stream is billed from an estimate of what was seen
 
 ## Refreshing
 
-[Refresh prices](providers.md#refreshing-prices-from-the-provider) from the provider, or add a price on the model page. Prices read at the moment a request starts.
+[Refresh prices](providers.md#refreshing-prices-from-the-provider) from the provider, or add a price on the model page. A request is charged at the prices in force when it starts.

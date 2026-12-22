@@ -1,6 +1,6 @@
 # Decision models
 
-A **decision model** takes a text and typed questions about it and answers with probabilities instead of prose. That makes routing, triage, moderation and classification cheaper and faster than parsing a chat model's verdict. Cloudflare's Clef and Convai's Laya are examples.
+For administrators who add these models and developers who call them. A **decision model** takes a text and typed questions about it and answers with probabilities instead of prose. That makes routing, triage, moderation and classification cheaper and faster than parsing a chat model's verdict. Cloudflare's Clef and Convai's Laya are examples.
 
 Pystino serves them on two routes with the same keys, groups, quotas and reports as everything else. Providers with a Decisions API are Cortecs, Melious, Eden AI (alpha) and another Pystino. A [yes/no model you run](#a-yesno-model-you-run-yourself) can serve them too.
 

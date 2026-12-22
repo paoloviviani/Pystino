@@ -1,8 +1,10 @@
 # Privacy pipelines
 
-A [policy](redaction.md) says what to look for. A **pipeline** says when and how: which extractor opens a file, whether a request is blocked and what is hidden. Each request is judged alone, for any OpenAI-compatible client.
+A [policy](redaction.md) says what to look for. A **pipeline** says when and how: which extractor opens a file, whether a request is blocked and what is hidden. This page is for administrators; users write [their own](your-privacy.md) the same way.
 
-A pipeline is a **scope** and ordered **rules**. There is no final "otherwise" rule.
+A pipeline is a **scope** (which requests) and ordered **rules** (what to do with them). A request no rule matches goes on unchanged.
+
+**An example.** To keep client names away from remote providers: create a policy "Clients" with a keyword list of the names; create a content pipeline for all users, target "all except" your own servers; add one rule, *When Clients → anonymise and restore*. Then try a sentence on the **Test** tab.
 
 ## The two objects
 
@@ -54,9 +56,9 @@ If an NER engine or classifier cannot answer, or the text is too large:
 
 - a non-protecting rule (`off`, `detect only`) does not match;
 - a protecting rule treats a plain condition as met;
-- a **negated** condition on a protecting rule refuses the request (503 `privacy_undecidable`).
+- a **negated** condition ("does not find") on a protecting rule cannot be assumed either way, so the request is refused (503 `privacy_undecidable`).
 
-Items patterns already found count. `fail_open` does not apply. An engine the service no longer has refuses with 503 `redaction_engine_unavailable`.
+Items patterns already found count. `fail_open` does not apply. If the redaction service no longer has the engine a policy chose, the request is refused with 503 `redaction_engine_unavailable`; if a policy itself cannot be loaded, with 503 `privacy_policy_unavailable`.
 
 ### Files
 

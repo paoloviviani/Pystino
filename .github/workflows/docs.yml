@@ -24,8 +24,11 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "scripts/docs-check-moved.py"
       - "mkdocs.yml"
       - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:

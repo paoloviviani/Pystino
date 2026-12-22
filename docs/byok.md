@@ -24,11 +24,11 @@ The provider address must be on the public internet, unless your administrator a
 
 A provider or model an administrator has held does not work until released.
 
-Redaction applies to these requests as to any other.
+Your administrator's redaction rules apply to these requests as to any other.
 
 ## Naming on `/v1`
 
-Use a private model as **`my/<name>`** on any `/v1` route, with an API key or a token. `GET /v1/models` lists yours with `"byok": true`; nobody else sees them.
+Use a private model as **`my/<name>`** on the `/v1` routes for chat, responses, messages, embeddings, images and file transcription (not live transcription), with an API key or a token. `GET /v1/models` lists yours with `"byok": true`; nobody else sees them.
 
 ## Usage
 

@@ -1,10 +1,12 @@
 # Embeddings and rerank
 
+For developers: two routes that turn text into vectors, and rank documents against a query.
+
 ## Embeddings
 
 `POST /v1/embeddings` takes OpenAI's shape and serves models of kind **embedding**. It is metered per input token, checked against quotas and [redacted](redaction.md) like a chat request.
 
-Changing `GATEWAY_REDACTION__PLACEHOLDER_KEY` changes the placeholders in redacted text, so documents already embedded must be embedded again.
+If an administrator changes the [placeholder key](redaction.md#what-happens-to-a-detected-entity-the-rule-mode), it changes the placeholders in redacted text, so documents already embedded must be embedded again.
 
 ## Reranking: `/v1/rerank`
 

@@ -1,6 +1,6 @@
 # Users' own providers
 
-Users with the `byok` capability add their own providers and keys and use them privately ([what they can do](byok.md)). This page is what you control.
+For administrators. Users with the `byok` capability add their own providers and keys and use them privately ([what they can do](byok.md)). This page is what you control.
 
 ## The capability
 
@@ -16,7 +16,7 @@ A user chooses the address the gateway calls, so a private provider may only rea
 
 The check runs when the provider is saved, before each request and at connect time, against the address actually used. Redirects are not followed and `HTTP_PROXY` is ignored.
 
-Replies are limited to `GATEWAY_UPSTREAM__BYOK_MAX_RESPONSE_BYTES` (64 MiB), and the gateway waits at most `GATEWAY_UPSTREAM__BYOK_READ_TIMEOUT_SECONDS` (300) for more data.
+Replies are limited to `GATEWAY_UPSTREAM__BYOK_MAX_RESPONSE_BYTES` (64 MiB), and the gateway waits at most `GATEWAY_UPSTREAM__BYOK_READ_TIMEOUT_SECONDS` (300) for more data. Both are set in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).
 
 **`ACCESS_BYOK_PRIVATE_NETWORKS`** (or **Settings**; default off) lets users reach your own network, for example a lab's vLLM server. Loopback, link-local, this stack's services and the subnets the gateway itself is on stay refused. It takes effect on the next request.
 
@@ -26,7 +26,7 @@ Usage is written to the records with the user, no billing group and the model na
 
 ## Seeing and holding
 
-`GET /api/admin/byok/providers` and `/models` list every user's providers: owner, type, **host only**, models, last use and totals. Never the key.
+**Private providers** in the console (API: `GET /api/admin/byok/providers` and `/models`) lists every user's providers: owner, type, **host only**, models, last use and totals. It never shows the key. You can hold a provider or model there, for example when its address looks wrong; it stops working until you release it.
 
 | Route | Effect |
 |---|---|
@@ -35,4 +35,4 @@ Usage is written to the records with the user, no billing group and the model na
 
 A hold is separate from the owner's own on/off, so they cannot undo it. Holds are in the [audit log](console.md#the-administrator-audit-log); a user's own edits are not.
 
-Deleting a user deletes their private providers and models. Merging accounts drops the merged-away account's.
+Deleting a user deletes their private providers and models. Merging two accounts deletes the private providers of the account that is merged away.

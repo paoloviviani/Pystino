@@ -1,10 +1,6 @@
 # Accounting
 
-Every admitted `/v1` request writes one **usage record** before it goes to the provider and completes it after. [Quotas](quotas.md) are checked first; [prices](prices.md) turn usage into money. A request refused by quota writes nothing.
-
-## Limiting a rule to one provider or one model
-
-Quota rules are on [Quotas](quotas.md#limiting-a-rule-to-one-provider-or-one-model).
+For administrators: what the gateway records about each request, and the reports built on it. Every admitted `/v1` request writes one **usage record** before it goes to the provider and completes it after. [Quotas](quotas.md) are checked first; [prices](prices.md) turn usage into money. A request refused by quota writes nothing.
 
 ## The ledger
 
@@ -33,11 +29,11 @@ One line per request: time, user, group, model asked and served, tokens in, out 
 | `GET /api/admin/requests[.csv]` | administrators: filter by `period` or `start`/`end`, `user_id`, `group_id`, `model`, `status` |
 | `GET /api/me/requests[.csv]` | any user, their own |
 
-50 rows by default, 200 at most. `model` matches the name asked or served. Unfinished requests are listed. CSV costs are plain decimals, formula-like text is prefixed with an apostrophe, and more than 100,000 rows is refused (`export_too_large`).
+50 rows by default, 200 at most. `model` matches the name asked or served. Unfinished requests are listed. In the CSV, costs are plain decimals, and text that a spreadsheet would run as a formula starts with an apostrophe. An export of more than 100,000 rows is refused (`export_too_large`): narrow the period or add a filter.
 
 ## Where a day is cut
 
-All reports and calendar quotas use `GATEWAY_BILLING_TIMEZONE` (default `Europe/Rome`), stated on every report and CSV. Providers usually cut at UTC; set `UTC` to reconcile day by day.
+All reports and calendar quotas use `GATEWAY_BILLING_TIMEZONE` (default `Europe/Rome`), stated on every report and CSV. Set your own time zone in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list). Providers usually cut at UTC; set `UTC` to compare with them day by day.
 
 ## Reconciliation
 
@@ -50,6 +46,10 @@ GATEWAY_ACCOUNTING__ENABLED=false
 GATEWAY_QUOTA__ENABLED=false     # required
 ```
 
-Nothing is recorded (not even zeros), reports say metering is off, and access and redaction still apply. Quotas without records are refused at startup, because counters rebuild from records and every limit would silently pass. Indexing done through this gateway is not recorded either.
+Nothing is recorded (not even zeros), reports say metering is off, and access and redaction still apply. With quotas on and accounting off the gateway refuses to start: without records every counter would come back at zero and every limit would silently pass. The embedding calls of a chat's knowledge bases are not recorded either, and indexing can cost more than the chat itself.
 
 Money is stored to twelve decimals and shown to three.
+
+## Limiting a rule to one provider or one model
+
+This is part of [Quotas](quotas.md#limiting-a-rule-to-one-provider-or-one-model).

@@ -1,13 +1,13 @@
 # Web search
 
-Pystino offers **one search API** and translates it for each backend, so a client needs no vendor dialect. The vendor's own API stays reachable as a passthrough.
+For developers, and for administrators who choose the search backends. Pystino offers **one search API** and translates it for each backend, so a client needs no vendor dialect. The vendor's own API stays reachable as a passthrough.
 
 | Route | What it is |
 |---|---|
 | `POST /v1/search` | one request and answer shape for any backend |
 | `POST /v1/search/{backend}` | the vendor's own body in, its answer out, unchanged |
 
-Both need a grant on the backend, count one request against quotas before the call, and use the key stored for the backend. Callers never see it. Administrators set backends and prices on **Web search** ([prices](prices.md#web-search-a-price-per-request)).
+Both need a grant on the backend, count one request against quotas before the call, and use the key stored for the backend. Callers never see it. Administrators set backends, prices and who may search on **Web search** ([prices](prices.md#web-search-a-price-per-request)).
 
 ## `POST /v1/search`
 

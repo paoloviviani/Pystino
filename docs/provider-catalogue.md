@@ -1,6 +1,6 @@
 # Provider catalogue
 
-The catalogue describes **known providers** in YAML: address, type, region, data retention and dated price hints. The built-in entries can be overridden by files you mount. It holds **no credential and creates no provider**, and is read **once at startup**.
+For operators who want to add provider entries, or correct the region, retention or price facts the gateway ships with. The catalogue describes **known providers** in YAML: address, type, region, data retention and dated price hints. The built-in entries can be overridden by files you mount. It holds **no credential and creates no provider**, and is read **once at startup**.
 
 When you add a provider you may pick an entry: type, address and name prefix are pre-filled. Region and retention are then read from the entry, so correcting a file and restarting updates every linked provider. Existing providers can be linked or unlinked in **Edit**; rows made before the catalogue are not linked. If an entry disappears, the provider keeps working and its region and retention become unknown. The **Providers** page shows each value's source; so does `GET /api/admin/provider-catalogue`.
 

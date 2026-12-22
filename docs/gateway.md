@@ -1,6 +1,6 @@
 # API overview
 
-The gateway serves an OpenAI-compatible API under `/v1`. This page lists the routes and covers what they share: authentication, the model list, the charge on a response, request ids and limits.
+For developers. The gateway serves an OpenAI-compatible API under `/v1`. This page lists the routes and covers what they share: authentication, the model list, the charge on a response, request ids and limits.
 
 ## Surfaces
 
@@ -30,7 +30,7 @@ Sign-in routes are under `/auth`, the console's management API under `/api` (you
 - an **API key** (`gwk_…`), created in the console and shown once. It bills the group it was created for. Revoking it takes effect at once.
 - an **OIDC access token** from your identity provider, accepted when `GATEWAY_OIDC__ACCESS_TOKEN_AUDIENCE` names an audience. It may choose the group to bill with `x-bill-to`; a key may not.
 
-`/api` is for the console and reads only its session cookie. There is no password sign-in.
+`/api` is for the console and reads only its session cookie. Its lists answer `{items, total, limit, offset}`; `limit` is at most 200. There is no password sign-in.
 
 `GET /v1/models` also answers without authentication, with basic model information only.
 
@@ -78,7 +78,7 @@ A body over the limit is refused with a 413 (`request_too_large`) before authent
 | `GATEWAY_REQUEST_LIMITS__MAX_V1_BODY_BYTES` | 64 MB | `/v1` |
 | `GATEWAY_REQUEST_LIMITS__MAX_API_BODY_BYTES` | 4 MB | `/api`, `/auth`, `/scim` |
 
-Audio uploads have their own limit ([Speech](speech.md)). The bundled `compose.yaml` does not pass these settings through; add them under `environment:` to change them.
+Audio uploads have their own limit ([Speech](speech.md)). The bundled `compose.yaml` does not pass these settings on; set them in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).
 
 ## Refusals you may meet
 

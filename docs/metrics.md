@@ -1,6 +1,6 @@
 # Metrics
 
-Prometheus figures at `GET /metrics`: requests in flight, active users (a count, never names), outcomes, latency, tokens, cost and dependency health. They describe load and health; for charges use the [usage reports](accounting-and-quotas.md).
+For operators who run Prometheus or Grafana. The gateway serves figures at `GET /metrics`: requests in flight, active users (a count, never names), outcomes, latency, tokens, cost and dependency health. They describe load and health; for charges use the [usage reports](accounting-and-quotas.md).
 
 ## Turn it on
 
@@ -9,11 +9,15 @@ GATEWAY_METRICS__ENABLED='true'
 GATEWAY_METRICS__TOKEN='…'        # openssl rand -hex 32; at least 16 characters
 ```
 
-With metrics on and no token the gateway **refuses to start**. When off (default), the path is a 404.
+Put them in `deploy/.env` and run `docker compose up -d`. With metrics on and no token the gateway **refuses to start**. When off (default), the path is a 404. Check it by hand on the host:
+
+```bash
+curl -s -H "Authorization: Bearer $GATEWAY_METRICS__TOKEN" http://127.0.0.1:8000/metrics | head
+```
 
 ## Who may read it
 
-A bearer token, `Authorization: Bearer <GATEWAY_METRICS__TOKEN>`; nothing else (not an API key or session). The bundled proxy also answers 404 for `/metrics`, so scrape the gateway directly: `http://127.0.0.1:8000/metrics` on the host, or `http://gateway:8000/metrics` on the compose network. Behind your own proxy, block it there too.
+A bearer token, `Authorization: Bearer <GATEWAY_METRICS__TOKEN>`; nothing else (not an API key or session). A wrong token gets a `401`. The bundled proxy also answers 404 for `/metrics`, so scrape the gateway directly: `http://127.0.0.1:8000/metrics` on the host, or `http://gateway:8000/metrics` on the compose network. Behind your own proxy, block it there too.
 
 ## Scrape it
 
@@ -44,7 +48,7 @@ Counters appear in the page with a `_total` suffix and histograms as
 | `pystino_time_to_first_token_seconds` | histogram | `provider` | Until the first streamed token. Streamed responses only. |
 | `pystino_upstream_errors_total` | counter | `provider`, `kind` | Failed provider calls: `timeout`, `network`, `4xx`, `5xx`. |
 | `pystino_route_failovers_total` | counter | `alias`, `outcome` | A routed alias: `failover` (an attempt failed and the next was tried), `recovered` (a later attempt served), `exhausted` (the last attempt failed too). |
-| `pystino_route_target_down` | gauge | `model` | 1 while the breaker skips this target in this process. |
+| `pystino_route_target_down` | gauge | `model` | 1 while the breaker skips this target. With several workers, the highest value among them. |
 | `pystino_route_breaker_transitions_total` | counter | `model`, `state` | The breaker marking a routed target down (`open`) or serving again (`closed`). |
 | `pystino_tokens_total` | counter | `provider`, `model`, `direction` | `prompt`, `completion`, `cached_read`, `cache_write`; the three prompt slices add up to the prompt. |
 | `pystino_cost_total` | counter | `provider`, `currency` | Cost charged (never for own keys). |
@@ -58,9 +62,9 @@ Counters appear in the page with a `_total` suffix and histograms as
 | `pystino_redaction_service_up` | gauge | none | 1 if the redaction service answers; absent when not used. |
 | `pystino_build_info` | gauge | `version` | Always 1. |
 | `pystino_process_start_time_seconds` | gauge | none | When the oldest live worker started. Uptime is `time() - pystino_process_start_time_seconds`. |
-| `process_*`, `python_*` | | | Standard process figures of the answering worker. |
+| `process_*` | | | CPU, memory and open files of the worker that answered the scrape, not of all of them. |
 
-`surface` is the API route (`chat_completions`, `responses`, `messages`, `embeddings`, `images`, `ocr`, `transcription`, `search`, `rerank`, `v1_other`; also `api`, `auth`, `console`, `scim`, `other` on the in-flight gauge). `status` is `completed`, `upstream_error`, `client_disconnected`, `blocked`, `privacy_refused`, `quota_exceeded`, `quota_unavailable`, `privacy_undecidable` or `auth_failed`. `model` and `provider` are catalogue names; a user's own provider shows as `byok`.
+`surface` is the API route (`chat_completions`, `responses`, `messages`, `embeddings`, `images`, `ocr`, `transcription`, `search`, `rerank`, `v1_other`; also `api`, `auth`, `console`, `scim`, `other` on the in-flight gauge). `status` is `completed`, `upstream_error`, `client_disconnected`, `blocked`, `privacy_refused`, `quota_exceeded`, `quota_unavailable`, `privacy_undecidable` or `auth_failed`. `model` and `provider` are catalogue names; a user's own provider shows as `byok`, and a request refused at sign-in (`auth_failed`) as `none`.
 
 ### What is never in it
 
@@ -78,6 +82,8 @@ Active callers are counted per 5 and 15 minute window, as hashes, in Valkey (abo
 | `GATEWAY_METRICS__TOKEN` | empty | the token |
 | `GATEWAY_METRICS__MULTIPROC_DIR` | empty | worker files |
 | `GATEWAY_METRICS__SAMPLE_SECONDS` | `10` | refresh of sampled figures |
+
+The last two are not passed on by `deploy/compose.yaml`; set them in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).
 
 ## Some queries for Grafana
 

@@ -1,6 +1,6 @@
 # Failover and circuit breaker
 
-What happens when a target of an [alias](model-aliases.md) fails. A model called directly, and an alias with one target, **always show the user every error**.
+For administrators: what happens when a target of an [alias](model-aliases.md) fails. A model called directly, and an alias with one target, **always show the user every error**.
 
 ## What falls back
 

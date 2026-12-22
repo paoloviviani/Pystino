@@ -1,6 +1,6 @@
 # Documents
 
-`POST /v1/ocr` turns a document into text. It is metered per page and serves two backends: an OCR model at a provider (Mistral's shape, or [Eden AI's](routers.md#eden-ai-ocr-and-decision-models), translated) or this deployment's own [document reader](extractor-engines.md).
+For developers. `POST /v1/ocr` turns a document into text. It is metered per page and serves two backends: an OCR model at a provider (Mistral's shape, or [Eden AI's](routers.md#eden-ai-ocr-and-decision-models), translated) or this deployment's own [document reader](extractor-engines.md).
 
 Each OCR model's entry in `GET /v1/models` carries `ocr.page_selection`: `true` when it honours `pages` (a list of indices or a range such as `"0-5"`). When `false` (the built-in reader, Eden AI), send the request without `pages` and keep the pages you want.
 
@@ -33,4 +33,4 @@ A client with a vision model can ask the built-in reader to draw the pages that 
 
 `page_images[].page` counts from 1. `truncated` means more pages were images than were returned (the page limit, or about 15 MB). Without `page_images`, a scan is refused. A provider's OCR model never gets this field.
 
-**Redaction cannot inspect images.** If you rely on redaction, do not grant the built-in reader to callers who may send `page_images`.
+**Redaction cannot inspect images.** The pictures go back to the caller, who may send them to a vision model unscreened. If you rely on redaction, do not grant the built-in reader to callers who may send `page_images`.

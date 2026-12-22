@@ -1,12 +1,20 @@
 # Chat
 
-Three routes serve chat models, with the same keys, quotas, redaction and accounting:
+For developers of clients. Three routes serve chat models, with the same keys, quotas, redaction and accounting:
 
 | Route | Shape |
 |---|---|
 | `POST /v1/chat/completions` | OpenAI Chat Completions, streamed or not |
 | `POST /v1/responses` | OpenAI Responses. Server-side conversation state (`previous_response_id`, `store`) is refused |
 | `POST /v1/messages` | Anthropic Messages, over the same models |
+
+```bash
+curl https://gateway.example/v1/chat/completions \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"model": "my-model", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+`model` is a name from `GET /v1/models`. Any OpenAI client library works with the base URL `https://gateway.example/v1`.
 
 Usage is read from the upstream on every request, including streams where you did not ask for it. A disconnected stream is billed from an estimate ([Prices](prices.md)).
 
@@ -22,7 +30,7 @@ With a router provider (OpenRouter's shape), your `models`, `provider` and `rout
 
 ## Anthropic models over chat completions
 
-A model on an Anthropic provider is called on Anthropic's native Messages API, so prompt caching, thinking and PDFs work. You keep the OpenAI shape on `/v1/chat/completions`; `/v1/messages` passes through unchanged. The provider's address is `https://api.anthropic.com/v1`.
+A model on an Anthropic provider is called on Anthropic's native Messages API, so prompt caching, thinking and PDFs work. You keep the OpenAI shape on `/v1/chat/completions`; `/v1/messages` passes through unchanged. The provider's address is `https://api.anthropic.com/v1`. Administrators set the `GATEWAY_ANTHROPIC__*` settings below in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).
 
 | You send | Anthropic receives |
 |---|---|

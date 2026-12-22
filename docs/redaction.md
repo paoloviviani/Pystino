@@ -1,6 +1,8 @@
 # Redaction
 
-Redaction finds sensitive values in a request and replaces them with placeholders before the text reaches a provider, then restores them (or not) in the answer. With no policy applied, nothing is redacted. A pipeline rule decides the [mode](#what-happens-to-a-detected-entity-the-rule-mode). When rules and the order of pipelines are concerned, see [Privacy pipelines](privacy-routing.md).
+For administrators who decide what is hidden from providers. Redaction finds sensitive values in a request and replaces them with placeholders before the text reaches a provider, then restores them (or not) in the answer. This page covers what is looked for and how it is hidden; which requests a rule applies to is on [Privacy pipelines](privacy-routing.md).
+
+**Nothing is redacted until you do three things:** [switch the redaction service on](redaction-service.md#turn-it-on), write a policy (what to look for), and write a pipeline whose rule applies that policy and picks a [mode](#what-happens-to-a-detected-entity-the-rule-mode). Check the result on **Privacy → Test**.
 
 Detection is most of the gateway's CPU and grows with prompt length (about 0.1 ms per token); plan capacity around it ([Performance](performance.md)).
 
@@ -11,14 +13,16 @@ A **policy** holds what to look for.
 | | **Patterns** (deterministic) | **Entities** (model-based) |
 |---|---|---|
 | What | built-in formats, regular expressions, keyword lists | the types of the policy's NER engine; custom types with GLiNER |
-| Can fail | only if the redaction service is down (formats) | yes: then the request is refused |
+| Can fail | formats: if the redaction service is down. Regular expressions and keyword lists: no | yes |
 
-- **Built-in formats:** email, IBAN, card, Italian identifiers and others, as the service reports them.
+When something fails, the request is **refused**, never sent unscreened.
+
+- **Built-in formats:** email, IBAN, card, phone, Italian identifiers and others, as the service reports them.
 - **Regular expressions** run in the gateway under RE2, so no backreferences or lookaround (refused when saved). Templates exist for credentials and common identifiers.
 - **Keyword lists:** whole words, any spacing or punctuation between the words of a phrase; accents and case ignored unless case-sensitive; up to 1,000 entries of up to 100 characters and six words.
 - **Entities** have a confidence threshold each. A policy picks its engine ([spaCy or GLiNER](redaction-service.md#ner-engines-spacy-and-gliner)) or the default.
 
-A policy has its thresholds, allow-list (values never redacted: exact, case-insensitive, taken from the first policy applied) and placeholder style, but no mode and no scope. **Try it** runs real detection on a text without storing it.
+A policy has its thresholds, allow-list (values this policy never hides: whole value, case-insensitive; another policy can still hide them) and placeholder style, but no mode and no scope. **Try it** runs real detection on a text without storing it.
 
 **New policy from template** offers secrets, personal and banking data, government ids, contact, network and health examples; anything the service cannot find is skipped and named. Nothing is seeded.
 
@@ -39,7 +43,7 @@ Each rule has a mode, with optional overrides per entity type.
 
 Use `block` where the value's presence is the incident, such as a pasted key.
 
-Placeholders are stable across turns: the same value gets the same one, keyed by `GATEWAY_REDACTION__PLACEHOLDER_KEY`. **Back it up with your transcripts.** Rotating it re-labels everything, and embedded knowledge bases must be re-embedded.
+Placeholders are stable across turns: the same value gets the same one, derived with the secret key `REDACTION_PLACEHOLDER_KEY` in `deploy/.env` (`GATEWAY_REDACTION__PLACEHOLDER_KEY` elsewhere). **Back it up with your transcripts.** If you change it, every value gets a new placeholder: old conversations no longer match, and knowledge bases indexed with placeholders must be re-embedded.
 
 ### Restoring the answer, and tool calls
 
@@ -47,6 +51,8 @@ Placeholders are stable across turns: the same value gets the same one, keyed by
 
 - `GATEWAY_REDACTION__RESTORE_IN_RESPONSE` (default on): put values back at all.
 - `GATEWAY_REDACTION__RESTORE_IN_TOOL_ARGUMENTS` (default on): also in tool arguments.
+
+Set either in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).
 
 **Restored arguments reach the tools**, including external connectors. Turn the second off if a tool must never see a hidden value. What a client sends back (tool calls, reasoning, tool results, Responses `instructions`) is screened again.
 
@@ -56,7 +62,7 @@ Whenever a hiding rule is in scope, a short note is appended to the system promp
 
 ### Same-length placeholders, for forms
 
-A type can use `placeholder: same_length`: `RSSMRA80A01F205X` becomes `#J45PBO2XY7TXCF#`, for fixed-width fields. It is best effort (values under 8 characters or collisions fall back to the tagged form), applies to `anonymise` and `anonymise_restore`, and **tells the provider the length**, so it applies only if every rule naming the type asks.
+A type can use `placeholder: same_length`: `RSSMRA80A01F205X` becomes `#J45PBO2XY7TXCF#`, for fixed-width fields. It is best effort (values under 8 characters or collisions fall back to the tagged form), applies to `anonymise` and `anonymise_restore`, and **tells the provider the length**, so it applies only if every rule naming the type asks for it.
 
 ## Which rule decides
 
@@ -68,25 +74,25 @@ Scope lives on the pipeline: **who** (all, users, billing groups, keys) and **ta
 
 ## What redaction covers
 
-Message text and tool results, embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts and search queries (not the passthrough).
+Message text and tool results, embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts and web search queries. A search sent through a backend's own API ([`/v1/search/{backend}`](search.md)) is **not** redacted.
 
-**Not** tool definitions, `response_format` schemas, `metadata`, `user` or image URLs, because a changed name or enum would break a call. Do not put personal data there.
+**Not** tool definitions, `response_format` schemas, `metadata`, `user`, images or image URLs, because a changed name or enum would break a call. Do not put personal data there.
 
 ## Reads
 
-`/v1/ocr` text is not redacted by extract pipelines; redaction applies where the text is used. A deployment-wide policy (`GATEWAY_REDACTION__POLICY`) still screens it.
+Text extracted from a document (`/v1/ocr`) comes back to the caller unredacted: extract pipelines only choose the reader or refuse the file. The text is redacted when it is next sent to a chat or embedding model that a content pipeline covers. If the deployment sets a policy of its own in the environment (`GATEWAY_REDACTION__POLICY`), that one also screens extracted text.
 
 ## Audio is not screened
 
-Audio reaches the provider as recorded, and transcripts are returned as the provider wrote them. `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION` (default `true`) controls callers that redaction rules cover: set `false` to refuse them (403 `transcription_not_allowed_under_redaction`). Rules that are `off` or `detect only` do not count. **A block that depends on what the text says cannot stop audio.** Leave it `true` only if you accept unscreened recordings.
+Audio reaches the provider as recorded, and transcripts are returned as the provider wrote them. `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION` (default `true`) controls callers that redaction rules cover: set `false` to refuse them (403 `transcription_not_allowed_under_redaction`). Rules that are `off` or `detect only` do not count. **A block that depends on what the text says cannot stop audio.** Leave it `true` only if you accept unscreened recordings; otherwise set it to `false`, or do not grant speech models to those groups. The refusal needs `GATEWAY_REDACTION__ENGINE='http'` in `deploy/.env`: with privacy switched on only in the console, it does not take effect.
 
 ## Deploying less of it
 
 | You want | How | You get |
 |---|---|---|
 | **No redaction** | leave `redaction` out of `COMPOSE_PROFILES` | nothing runs; the [document reader](extractor-engines.md) goes too |
-| **Patterns only** | the profile as shipped (`…-pattern` image, `REDACTION_NLP_ENGINE=disabled`) | pattern formats, about 150 MB, little CPU |
-| **Names and places too** | build the NER image (`SPACY_MODELS=en_core_web_lg`), name it in `REDACTION_IMAGE`, set `REDACTION_NLP_ENGINE=spacy` | NER |
-| **On a small box** | build with medium models (`it_core_news_md`, plus `en_core_web_md`) | about twice as fast, a bit less accurate. `it_*` weights are CC BY-NC-SA 3.0 |
+| **Patterns only** | [the profile as shipped](redaction-service.md#turn-it-on) (`…-pattern` image, `REDACTION_NLP_ENGINE=disabled`) | pattern formats, about 150 MB, little CPU |
+| **Names and places too** | [build the NER image](redaction-service.md#find-names-and-places) and set `REDACTION_NLP_ENGINE=spacy` | names, places, organisations; about 900 MB and CPU that grows with the text |
+| **On a small box** | the same, built with medium models (`it_core_news_md`, `en_core_web_md`) | about twice as fast, a bit less accurate. `it_*` weights are CC BY-NC-SA 3.0 |
 
 "Patterns only" still runs the redaction service. NER or pattern-only is read at service start (restart to change); switching privacy on or off is a console action that takes effect within ten seconds. With NER off the service reports no names or places, so the console does not offer them.

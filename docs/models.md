@@ -1,6 +1,6 @@
 # Models
 
-An allowlist: **a model is invisible until a group is granted it** or it is public. Manage them on **Models**.
+For administrators. The list of models is an allowlist: **a model is invisible until a group is granted it** or it is public. Manage them on **Models**.
 
 ![The Models page, grouped by kind, with prices and access.](screenshots/models.webp)
 

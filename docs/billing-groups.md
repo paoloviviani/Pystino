@@ -1,6 +1,6 @@
 # Billing groups
 
-Every request is paid by exactly one group. That group decides which models you may use, what `GET /v1/models` lists, where the cost lands and which quotas apply.
+For users who belong to more than one group, and for administrators. Every request is paid by exactly one group. That group decides which models you may use, what `GET /v1/models` lists, where the cost lands and which quotas apply.
 
 ## One group pays every request
 

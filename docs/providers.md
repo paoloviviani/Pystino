@@ -1,6 +1,6 @@
 # Providers
 
-A **provider** is an endpoint with its credential (encrypted at rest). Its **type** says how to talk to it. Manage them on **Providers**.
+For administrators. A **provider** is an endpoint with its credential (encrypted at rest). Its **type** says how to talk to it. Manage them on **Providers**. After adding one, import its [models](models.md): a provider alone serves nothing.
 
 ![The Providers page: each endpoint, its type, key and model count.](screenshots/providers.webp)
 

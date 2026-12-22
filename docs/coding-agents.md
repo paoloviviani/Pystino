@@ -1,8 +1,10 @@
 # Coding agents
 
-How an agent on a user's own machine authenticates to `/v1`, what it bills and what the identity provider needs.
+How a coding agent on your own machine uses this gateway: which credential it holds, which group it bills and, for operators, what the identity provider needs. To set up opencode, go to [the script](#point-opencode-at-the-gateway-with-a-script).
 
-The machine agent **galopin** lives in the chat repository: it signs in, runs a local proxy for `/v1`, supervises opencode and connects to the chat's agent sessions. Install and run it from [Agent machines](https://paoloviviani.github.io/Cerea/agent-machines/). The stack needs `CODE_AGENTS_ENABLED=true` (full stack only).
+The machine agent **galopin** lives in the chat repository: it signs in, runs a local proxy for `/v1`, starts and watches opencode and connects to the chat's agent sessions. Install and run it from [Agent machines](https://paoloviviani.github.io/Cerea/agent-machines/). It needs the full stack, with `CODE_AGENTS_ENABLED=true` in its `.env`; the script below works with any gateway.
+
+The commands on this page use your gateway's address:
 
 ```bash
 export GATEWAY_BASE_URL=https://pystino.example.org   # your PUBLIC_ORIGIN
@@ -36,7 +38,7 @@ It needs `bash` and `python3`. To read it first: `curl -fsSL "$GATEWAY_BASE_URL/
 One block, `provider.pystino`, in `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json`, with the address, key and your chat models with their limits, image input and reasoning levels. Embedding, OCR and image models are left out.
 
 - Other settings and your default `model` stay. The old file is saved as `opencode.json.bak-<timestamp>`. Run it again to refresh the model list.
-- **A file with comments is never rewritten.** If the config is not strict JSON, or only `opencode.jsonc` exists, the script stops; use `--print` or `--output`.
+- **A file with comments is never rewritten.** If the config is not strict JSON, or only `opencode.jsonc` exists, the script stops and changes nothing. Use `--print` to get the block to paste in yourself, or `--output` to write a separate file.
 - `--output ./opencode.json` configures one project; `--dry-run` shows the result only.
 
 ### The key
@@ -47,7 +49,7 @@ The key is never a command-line argument. It comes from `PYSTINO_API_KEY` or the
 curl -fsSL "$GATEWAY_BASE_URL/opencode/install.sh" | PYSTINO_API_KEY=gwk_… bash
 ```
 
-By default the key is written into the file (mode 600). With `--key-in-env` the file holds `{env:PYSTINO_API_KEY}` instead, so export it wherever you start opencode:
+By default the key is written into the file (mode 600). With `--key-in-env` the file holds `{env:PYSTINO_API_KEY}` instead, so export the variable wherever you start opencode (a desktop launcher does not see one set only in your shell):
 
 ```bash
 curl -fsSL "$GATEWAY_BASE_URL/opencode/install.sh" | bash -s -- --key-in-env
@@ -59,7 +61,7 @@ Pass them after `bash -s --`.
 
 | Option | Effect |
 |---|---|
-| `<address>` or `--base-url` | another gateway |
+| `<address>` or `--base-url` | the gateway's address, if not the one the script came from |
 | `--model <id>` | make `pystino/<id>` the default model |
 | `--install-opencode` | install opencode first, at the tested version 1.19.3 (`PYSTINO_OPENCODE_VERSION` overrides) |
 | `--no-discover` | do not query the gateway; write a placeholder model |
@@ -98,7 +100,7 @@ A machine must still work after a weekend. Authelia's default refresh token last
 ## Machine credentials, and how access ends
 
 - **Revoke the grant at the provider**: access ends within one access-token lifetime.
-- **Disable or delete the account** in the console: sessions and machine links are refused within about a minute, refresh credentials and API keys are revoked at once, and the device is revoked. With an external provider, disable the user there too.
+- **Disable or delete the account** in the console: sessions and machine links are refused within about a minute, API keys stop working at once, and the machine is revoked. With an external provider, disable the user there too, or they can still sign in to it.
 - **Re-enabling does not restore a revoked machine**: the user must pair it again. Tell them.
 
 If the gateway is briefly unreachable, the chat keeps serving for five minutes, then closes the machine link without revoking it.
