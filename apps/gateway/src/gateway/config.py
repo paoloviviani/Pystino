@@ -1687,6 +1687,22 @@ class TranscriptionSettings(BaseModel):
     allowed_under_redaction: bool = True
 
 
+class SpeechSettings(BaseModel):
+    """Bounds for text to speech (``POST /v1/audio/speech``).
+
+    Synthesis is a non-streamed provider call. The shared upstream client has
+    no read timeout for streams, so speech gets its own total deadline and a
+    character limit before any provider work or accounting reservation.
+    """
+
+    #: Most input characters accepted in one request
+    #: (``GATEWAY_SPEECH__MAX_INPUT_CHARACTERS``).
+    max_input_characters: int = Field(default=10_000, gt=0)
+    #: How long the provider may take, in seconds
+    #: (``GATEWAY_SPEECH__TIMEOUT_SECONDS``).
+    timeout_seconds: float = Field(default=300.0, gt=0)
+
+
 class RequestLimitSettings(BaseModel):
     """How large a request body may be, refused with 413 before it is parsed.
 
@@ -2039,6 +2055,7 @@ class Settings(BaseSettings):
     redaction: RedactionSettings = Field(default_factory=RedactionSettings)
     extractor: ExtractorSettings = Field(default_factory=ExtractorSettings)
     transcription: TranscriptionSettings = Field(default_factory=TranscriptionSettings)
+    speech: SpeechSettings = Field(default_factory=SpeechSettings)
     request_limits: RequestLimitSettings = Field(default_factory=RequestLimitSettings)
     rerank: RerankSettings = Field(default_factory=RerankSettings)
     quota: QuotaSettings = Field(default_factory=QuotaSettings)

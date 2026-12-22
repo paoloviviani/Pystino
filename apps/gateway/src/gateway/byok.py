@@ -63,6 +63,7 @@ MODEL_KINDS: frozenset[ModelKind] = frozenset(
         ModelKind.RERANK,
         ModelKind.IMAGE,
         ModelKind.TRANSCRIPTION,
+        ModelKind.SPEECH,
     }
 )
 

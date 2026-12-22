@@ -94,7 +94,7 @@ Counters appear in the page with a `_total` suffix and histograms as
 | `process_*`, `python_*` | | | The standard process collector: CPU, memory, file descriptors. With several workers these describe the worker that answered the scrape. |
 
 `surface` is one of `chat_completions`, `responses`, `messages`, `embeddings`,
-`images`, `ocr`, `transcription`, `search`, `rerank`, `v1_other`, and for the
+`images`, `ocr`, `transcription`, `speech`, `search`, `rerank`, `v1_other`, and for the
 in-flight gauge also `api`, `auth`, `console`, `scim` and `other`. `status` is one
 of `completed`, `upstream_error`, `client_disconnected`, `blocked` (a redaction
 policy refused it), `privacy_refused` (a privacy rule refused it),

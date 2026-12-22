@@ -93,7 +93,7 @@ while it was on. It never needs setting for providers on the public internet.
 Language-model providers only: a plugin of kind `provider` or `router` speaking
 the OpenAI or Anthropic protocol. Not a search backend, not the document
 extractor, not a decision provider. Models of kind `chat`, `embedding`, `image`
-and `transcription`; not `ocr`, `decision`, `rerank` or `search`. Never public, never
+and `transcription`, plus `speech`; not `ocr`, `decision`, `rerank` or `search`. Never public, never
 granted to a group, never the target of an alias or a route. A member may hold
 at most 25 providers and 500 models. Their credential is encrypted exactly like
 a deployment provider's and **never returned**, by any endpoint, to anyone.
@@ -171,7 +171,7 @@ that is not the caller's (another user's, or a deployment's) is **404**, never
 |---|---|
 | 400 `provider_url_blocked` | the base URL fails the [network guard](#the-network-guard) |
 | 400 `byok_plugin_not_allowed` | the provider type is not a language-model provider |
-| 400 `byok_kind_not_allowed` | provider kind other than `provider`/`router`, or a model kind other than `chat`, `embedding`, `image`, `transcription` |
+| 400 `byok_kind_not_allowed` | provider kind other than `provider`/`router`, or a model kind other than `chat`, `embedding`, `image`, `transcription`, `speech` |
 | 400 `byok_header_not_allowed` | `extra_headers` names `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `X-Forwarded-*` and similar |
 | 400 `byok_not_shareable` | `is_public: true` |
 | 400 `byok_catalogue_url` | a catalogue `url=` override |

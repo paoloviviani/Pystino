@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Kokoro-compatible speech synthesis (gateway, console).** Add `POST /v1/audio/speech` and `GET /v1/audio/voices`, a `speech` model kind and Kokoro provider type. The console's **Speech** screen accepts text, voice and speaking speed and plays or downloads the generated audio. Speech requests use the normal redaction, quota and input-token accounting path; no Kokoro runtime is loaded by the gateway.
+
 ## v0.46.0 — 2026-12-22
 
 Paired with Cerea 0.94.1.

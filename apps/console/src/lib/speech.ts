@@ -1,0 +1,62 @@
+import { readError, request } from "./api";
+
+export interface SpeechModel {
+  id: string;
+  display_name?: string | null;
+}
+
+export interface SpeechVoice {
+  id: string;
+  name?: string | null;
+}
+
+export interface SpeechRequestInput {
+  model: string;
+  input: string;
+  voice: string;
+  speed: number;
+  response_format: "mp3" | "wav";
+}
+
+export interface SynthesizedAudio {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}
+
+export async function speechModels(): Promise<SpeechModel[]> {
+  const answer = await request<{ data: SpeechModel[] }>("/v1/models?include=speech");
+  return answer.data;
+}
+
+export async function speechVoices(model: string): Promise<SpeechVoice[]> {
+  const answer = await request<{ voices: SpeechVoice[] }>(
+    `/v1/audio/voices?model=${encodeURIComponent(model)}`,
+  );
+  return answer.voices;
+}
+
+function filenameFrom(header: string | null, format: string): string {
+  const match = /filename="?([^";]+)"?/i.exec(header ?? "");
+  return match?.[1] || `speech.${format}`;
+}
+
+/** Synthesize and keep the response as a file; unlike `request`, this does not parse JSON. */
+export async function synthesizeSpeech(
+  input: SpeechRequestInput,
+): Promise<SynthesizedAudio> {
+  const response = await fetch("/v1/audio/speech", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw await readError(response);
+  const blob = await response.blob();
+  const contentType = response.headers.get("content-type") || blob.type;
+  return {
+    blob,
+    filename: filenameFrom(response.headers.get("content-disposition"), input.response_format),
+    contentType,
+  };
+}

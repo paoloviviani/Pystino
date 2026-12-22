@@ -961,6 +961,17 @@ class TranscriptionReader(_NoStreamedExtras):
         raise NotImplementedError("the transcription route does not stream")
 
 
+class SpeechReader(TranscriptionReader):
+    """Text to speech, `POST /v1/audio/speech`.
+
+    The request text is screened and counted before the call. A successful
+    response is an audio file, not a JSON document with assistant text or usage;
+    the route therefore settles from the estimated prompt count. If a compatible
+    provider does return token usage in an error document, the transcription
+    reader's token-only convention is the safe one to reuse.
+    """
+
+
 class SearchReader(_NoStreamedExtras):
     """``POST /v1/search``: the one surface with nothing to read.
 
@@ -1070,6 +1081,7 @@ _READERS: dict[ApiSurface, SurfaceProtocol] = {
     ApiSurface.OCR: OcrReader(),
     ApiSurface.TRANSCRIPTION: TranscriptionReader(),
     ApiSurface.TRANSCRIPTION_REALTIME: TranscriptionReader(),
+    ApiSurface.SPEECH: SpeechReader(),
     ApiSurface.SEARCH: SearchReader(),
     ApiSurface.DECISIONS: DecisionsReader(),
     # The route normalises the reply's usage to the Chat Completions spelling

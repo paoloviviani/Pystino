@@ -37,6 +37,7 @@ The first page, **Summary**, lists what needs a look: privacy off, no sign-in pr
 | decide when and how a request is handled (which reader, refuse), what is stripped from prompts before a provider sees them and for whom, what is looked for (patterns, entities, the NER engine), and try a sample against all of it | **Privacy** (tabs: Pipelines, Redaction policies, Classifiers, Detectors, Test) | [Privacy](privacy.md), [Redaction](redaction.md#operating-it), [Privacy pipelines](privacy-routing.md) |
 | add a provider, its credentials and what it reports | **Providers** | [Providers and plugins](gateway.md#providers-and-plugins) |
 | change what models are on offer, who may use them and what they cost, and name a model as your clients should show it | **Models** | [Three cost figures](accounting-and-quotas.md#three-cost-figures-one-meaning-each), [A model's name and its display name](gateway.md#a-models-name-and-its-display-name) |
+| synthesize text with a Kokoro-compatible voice, speaking speed and audio download | **Speech** | [Text to speech](gateway.md#text-to-speech-v1audiospeech) |
 | choose the search backends, set what a search costs per request (0 for billed out of band), and see how many searches each group spent | **Web search** | [Surfaces](gateway.md#surfaces), [Web search: a price per request](accounting-and-quotas.md#web-search-a-price-per-request) |
 | offer a model under a name of your own, and change what that name serves without any client changing | **Routing** | [Model aliases](model-aliases.md) |
 | add, disable, reset or merge a person | **Users** | [Bundled accounts](bundled-accounts.md), [Identity](identity.md) |
@@ -57,10 +58,10 @@ groups, what an IdP group means here, and what new groups start with
 ([Chat-only people](identity.md#chat-only-people)).
 
 The **Models** screen has one tab per kind of model (chat, embeddings, rerank,
-OCR, transcription, decisions, images; the selected tab is kept in the address),
+OCR, transcription, speech, decisions, images; the selected tab is kept in the address),
 each with its count and, in amber, how many of its models still need a price.
 Rows are grouped by provider (collapsible, tagged `local`, `EU` or `router`),
-priced in the kind's own unit (per million tokens, per minute, per page, per
+priced in the kind's own unit (per million tokens for chat and speech, per minute, per page, per
 image), and carry one status: *Active*, *Needs a price*, *Provider off* or
 *Inactive*, with the reason as its tooltip. Aliases are not listed here, and
 are not counted in the tabs: they are names, not models of a provider, and are

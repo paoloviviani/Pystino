@@ -193,6 +193,13 @@ rate per megapixel above the first (`per_image + max(0, MP - 1) x rate`). The
 megapixels come from the provider's `usage.out_images_mpx` when it reports one,
 else from the size. See [Images](gateway.md#images-v1imagesgenerations).
 
+## Speech: input-token pricing
+
+A speech model is priced on the text sent to the synthesizer, using its
+`input_per_mtok` rate. The gateway estimates the input tokens before the call and
+settles from that estimate when the provider returns only audio bytes; there is
+no token usage frame to invent. See [Text to speech](gateway.md#text-to-speech-v1audiospeech).
+
 ## Audio: a price per minute
 
 A transcription model is priced per **minute** of audio (`per_minute` on the

@@ -235,8 +235,8 @@ the server was started with one.
   cannot be imported.
 - **What the server calls a model.** Where the server's model list states a `task`
   (speaches, Hugging Face style lists), discovery uses it: `automatic-speech-recognition`
-  is transcription; `feature-extraction` and `sentence-similarity` are embedding;
-  `text-generation` and `image-text-to-text` are chat; `text-to-image` is image. A
+  is transcription; `text-to-speech` is speech; `feature-extraction` and
+  `sentence-similarity` are embedding; `text-generation` and `image-text-to-text` are chat; `text-to-image` is image. A
   model with any other task (`voice-activity-detection`, or one we do not know) is not
   offered, because no route could call it. No `task` means the usual inference.
 - **What each server needs started with.** The console shows these under the entry.

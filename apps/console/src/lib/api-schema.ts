@@ -3743,6 +3743,23 @@ export interface paths {
         patch: operations["patch_user_scim_v2__provider__Users__entry_id__patch"];
         trace?: never;
     };
+    "/v1/audio/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Synthesize Speech */
+        post: operations["synthesize_speech_v1_audio_speech_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audio/transcriptions": {
         parameters: {
             query?: never;
@@ -3771,6 +3788,23 @@ export interface paths {
         put?: never;
         /** Translate */
         post: operations["translate_v1_audio_translations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audio/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Speech Voices */
+        get: operations["list_speech_voices_v1_audio_voices_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6765,7 +6799,7 @@ export interface components {
          *     provider-specific error nobody can act on.
          * @enum {string}
          */
-        ModelKind: "chat" | "embedding" | "image" | "ocr" | "transcription" | "search" | "decision" | "rerank";
+        ModelKind: "chat" | "embedding" | "image" | "ocr" | "transcription" | "speech" | "search" | "decision" | "rerank";
         /**
          * ModelKindCount
          * @description One kind's figures for the tabs of the Models screen.
@@ -9489,6 +9523,39 @@ export interface components {
         SignInCreateRequest: {
             /** Login */
             login: string;
+        };
+        /**
+         * SpeechRequest
+         * @description ``POST /v1/audio/speech``: the OpenAI-compatible speech shape.
+         *
+         *     Kokoro-FastAPI and other compatible servers use the same fields. Extra
+         *     fields remain allowed so a provider can add voice mixing or normalisation
+         *     options without a gateway release; the gateway only acts on the fields it
+         *     needs for redaction and accounting.
+         */
+        SpeechRequest: {
+            /** Input */
+            input: string;
+            /** Model */
+            model: string;
+            /**
+             * Response Format
+             * @default mp3
+             * @enum {string}
+             */
+            response_format?: "mp3" | "wav" | "opus" | "flac" | "aac" | "pcm";
+            /**
+             * Speed
+             * @default 1
+             */
+            speed?: number;
+            /**
+             * Voice
+             * @default af_heart
+             */
+            voice?: string;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * SyncConfigRequest
@@ -16062,6 +16129,39 @@ export interface operations {
             };
         };
     };
+    synthesize_speech_v1_audio_speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transcribe_v1_audio_transcriptions_post: {
         parameters: {
             query?: never;
@@ -16126,6 +16226,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_speech_voices_v1_audio_voices_get: {
+        parameters: {
+            query: {
+                model: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

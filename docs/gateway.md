@@ -16,6 +16,8 @@ per-group model availability and a pluggable redaction layer.
 | `POST /v1/images/generations` | key or bearer | Image generation, billed per picture or per token depending on the model |
 | `POST /v1/ocr` | key or bearer | Document extraction, metered per page. Two backends: an upstream OCR model (Mistral's shape, or [Eden AI's](provider-catalogue.md#eden-ai-ocr-and-decision-models), translated), or this deployment's own extractor |
 | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | key or bearer | [Speech to text](#speech-to-text-v1audiotranscriptions), OpenAI's multipart shape, metered per second of audio and priced per minute. The audio is not screened by redaction |
+| `POST /v1/audio/speech` | key or bearer | [Text to speech](#text-to-speech-v1audiospeech): text, voice and speed in, an audio file out. Metered on the input text and priced per input token |
+| `GET /v1/audio/voices?model=…` | key or bearer | List the voices available to the selected speech model; no usage row is created |
 | `GET /v1/realtime?intent=transcription&model=…` (WebSocket) | key or bearer, on the upgrade | [Streaming transcription](#streaming-transcription-v1realtime): live speech to text over OpenAI's Realtime transcription contract, for models whose upstream has a native live mode (`realtime_transcription` in `GET /v1/models`). One usage row per session, metered per second of audio received |
 | `POST /v1/search` | key or bearer | Web search against a configured backend (Linkup, Exa, Jina, DuckDuckGo), metered per call and billed per request at the backend's price ([Web search: a price per request](accounting-and-quotas.md#web-search-a-price-per-request)). The backend is the billing group's search policy, or the one the body names in an optional `backend` (a search model the caller is granted; an ungranted name is a 404, never a fallback to the policy). `POST /v1/search/{backend}` is the verbatim passthrough |
 | `GET /v1/models` | key, bearer or none | Models this caller may use — billing-group grants (or the group named by `x-bill-to`), personal grants, and public models; and the caller's own [bring-your-own-key](byok.md) models as `my/<name>` with `"byok": true`. Unauthenticated: the full deployment catalogue, brochure fields only |
@@ -36,8 +38,8 @@ per-group model availability and a pluggable redaction layer.
 
 Every metered `/v1` route shares one metering path — `routers/_metered.py` — so
 resolve → reserve → record → settle cannot drift between surfaces.
-Ten routers import it today: chat, responses, messages, embeddings, rerank,
-images, ocr, transcription, search and decisions.
+Eleven routers import it today: chat, responses, messages, embeddings, rerank,
+images, ocr, transcription, speech, search and decisions.
 `_metered.begin` takes `fx` and `session_factory` rather than a `Request`, so
 code with no request can bill through the same path: a second copy of the money
 code would make that spend invisible to every report. Knowledge-base ingestion
@@ -491,6 +493,32 @@ provider, from the declared length where the client sent one and from the bytes
 otherwise. `GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS` (default 300) bounds how
 long the provider may take; the shared upstream client has no read timeout, as
 streams idle.
+
+## Text to speech: `/v1/audio/speech`
+
+A model of kind **speech** is served by `POST /v1/audio/speech`. The JSON body
+uses the OpenAI-compatible speech fields:
+
+| Field | |
+|---|---|
+| `model` | A speech model the caller is granted; another model kind is refused |
+| `input` | The text to synthesize. Required, non-empty, at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (10,000 by default) |
+| `voice` | The provider's voice ID, default `af_heart` |
+| `speed` | Speaking speed from 0.25 to 4, default 1 |
+| `response_format` | `mp3` (default), `wav`, `opus`, `flac`, `aac` or `pcm` |
+
+The response is the provider's audio bytes with an `inline` filename. Streaming
+is refused: this route returns one complete file. `GET /v1/audio/voices?model=…`
+returns the selected model's `{"voices": [...]}` list without creating a usage
+row. Input text goes through the same redaction and privacy pipeline as other
+content requests and is metered on its estimated input tokens; a speech model
+needs an input-token price unless it is self-hosted. `GATEWAY_SPEECH__TIMEOUT_SECONDS`
+(default 300) bounds the provider call.
+
+The **Kokoro** provider type is for a Kokoro-compatible HTTP service such as
+Kokoro-FastAPI. Add that provider in the console with its base URL and, if needed,
+an API key, then add a **Speech** model and grant it to the desired groups. No
+Kokoro Python package or model runtime is loaded by the gateway.
 
 ## Streaming transcription: `/v1/realtime`
 

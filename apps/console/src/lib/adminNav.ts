@@ -9,6 +9,7 @@ import {
   KeyRoundIcon,
   LayoutDashboardIcon,
   ListIcon,
+  MicIcon,
   ServerIcon,
   SettingsIcon,
   ShieldIcon,
@@ -85,6 +86,11 @@ export const ADMIN_GROUPS: AdminGroup[] = [
         to: "/admin/models",
         title: m["admin.sections.models.title"],
         description: m["admin.sections.models.description"],
+      },
+      {
+        to: "/admin/speech",
+        title: m["admin.sections.speech.title"],
+        description: m["admin.sections.speech.description"],
       },
       {
         // Beside Models, in both places this list is read: an alias is a name
@@ -174,6 +180,7 @@ const ADMIN_ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   "/admin/quotas": GaugeIcon,
   "/admin/providers": ServerIcon,
   "/admin/models": BoxIcon,
+  "/admin/speech": MicIcon,
   "/admin/routing": ShuffleIcon,
   "/admin/search": GlobeIcon,
   "/admin/private-providers": KeyRoundIcon,
