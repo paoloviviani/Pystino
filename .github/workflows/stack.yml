@@ -141,7 +141,13 @@ jobs:
         with: {name: gateway-image, path: "${{ runner.temp }}"}
       - run: docker load -i "$RUNNER_TEMP/gateway.tar"
       - run: echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts
-      - name: A throwaway .env, hand-minted the way deploy/.env.example documents
+      # An OLD-style .env, on purpose (ADR 0162, step 4): the variable set and
+      # spellings an install made before deploy/ was generated has (the access
+      # modes spelled `everyone`, the engine `noop`, the logout URL, no SMTP and
+      # no reset secret, none of the variables the kit added). Existing installs
+      # keep their .env, so this proves the generated compose.yaml and Authelia
+      # file still start with one. It is not a copy of the new .env.example.
+      - name: A throwaway .env in the pre-generator style (what an existing install has)
         run: |
           set -eu
           admin_digest=$(docker run --rm authelia/authelia:4.39.22 authelia crypto hash generate \
@@ -177,6 +183,10 @@ jobs:
           AUTHELIA_ADMIN_EMAIL='ops@pystino.test'
           AUTHELIA_ADMIN_NAME='admin'
           AUTHELIA_ADMIN_PASSWORD_DIGEST='$admin_digest'
+          ACCESS_CODE_AGENTS='everyone'
+          ACCESS_API_KEYS='everyone'
+          GATEWAY_REDACTION__ENGINE='noop'
+          OIDC_LOGOUT_URL='https://$HOST:8443/authelia/logout?rd={redirect}'
           EOF
           chmod 600 deploy/.env
       - name: Bring up deploy/compose.yaml

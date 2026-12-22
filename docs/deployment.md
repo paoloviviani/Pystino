@@ -3,7 +3,8 @@
 `deploy/` in this repository is a self-contained deployment of Pystino: the
 gateway and its console, alone, with no chat. Everything is readable files you
 edit and `git pull`: a compose file, a documented `.env.example`, and the
-Caddy and Authelia configuration mounted into their stock images.
+Caddy and Authelia configuration mounted into their stock images. Those files
+are generated from the Cerea kit ([where `deploy/` comes from](#where-deploy-comes-from)); you still read and run them as they are.
 
 **Want the chat too?** Use the Cerea deploy kit (`kit/` in the [Cerea repository](https://github.com/paoloviviani/Cerea)) instead. It is the same variable names and `.env` conventions, so
 moving to it later is: copy this `.env` and the compose project name over,
@@ -136,15 +137,83 @@ docker compose up -d --wait
 ```
 
 A release that changes `deploy/caddy/` or `deploy/authelia/` also changes
-their service's `pystino.config-rev` label in `deploy/compose.yaml`
-(`deploy/pin.py` keeps that label in step; CI runs `deploy/pin.py --check`),
-so `up -d` recreates the proxy or Authelia exactly when their mounted files
-changed — compose otherwise never notices a mounted file changing. Snapshot
-the volumes first: down-migrations are not promised.
+their service's `cerea.config-rev` label in `deploy/compose.yaml`
+(`deploy/tools/pin` keeps that label in step; CI runs `deploy/tools/pin
+--check`), so `up -d` recreates the proxy or Authelia exactly when their
+mounted files changed — compose otherwise never notices a mounted file
+changing. Snapshot the volumes first: down-migrations are not promised.
 
 Editing `deploy/caddy/` or `deploy/authelia/` yourself, without a release?
 `docker compose up -d --force-recreate proxy authelia`, or run
-`deploy/pin.py` and commit the result.
+`deploy/tools/pin` and commit the result. (A local edit to a generated file is
+overwritten by the next `git pull` that regenerates it: put your own Caddy
+snippets in `deploy/proxy.d/` instead.)
+
+### Where `deploy/` comes from
+
+`deploy/` is **generated** from the Cerea deploy kit (`kit/` in the Cerea
+repository, which is the one hand-written deployment; ADR 0162), by the kit's
+`tools/gen-pystino-deploy`. These files each start with "generated from Cerea
+kit vX.Y.Z — do not edit", and Pystino's CI fails if they differ from what the
+generator writes:
+
+- `compose.yaml`, `.env.example`, `caddy/`, `authelia/`, `tools/pin`;
+- the upstream image lines of `release.env` (`POSTGRES_IMAGE`, `VALKEY_IMAGE`,
+  `CADDY_IMAGE`, `AUTHELIA_IMAGE`, `MONGO_IMAGE`), as the kit pins them (the
+  kit pins Postgres, Valkey and Mongo by digest). A release's `pystino
+  release-pin` pins only `CEREA_IMAGE` and `PLAYWRIGHT_IMAGE`.
+
+These are hand-kept in this repository, and the generator never touches them:
+`release.env` (its other lines: `PYSTINO_VERSION`, `CEREA_VERSION` and the
+rest), `ci/`, `dev/`, `providers.d/`, `proxy.d/` and `.gitignore`.
+
+A Pystino release can ship a new gateway without a new kit: its deployment
+files change only when `deploy/` is regenerated at a newer kit tag. Changing a
+service, a Caddy route or the Authelia file is a change to the Cerea kit.
+
+### Upgrading from files that were hand-written
+
+The first release with generated `deploy/` files keeps your `.env` and your
+volumes (the compose project name stays `pystino`); `git pull`, `docker compose
+pull`, `docker compose up -d` is still the upgrade. What you will notice:
+
+- **Every container is recreated once**, Postgres and Valkey included: their
+  images are now named by digest too, and other settings in `compose.yaml`
+  changed. The gateway is down for a moment. The label that recreates the proxy
+  and Authelia when their files change is now `cerea.config-rev` (it was
+  `pystino.config-rev`). Authelia keeps
+  its accounts and its signing key (its database is sqlite in the
+  `authelia-data` volume), but it holds its sessions in memory: recreating it
+  signs everyone out of Authelia, so the next sign-in asks for the password
+  again. Do the upgrade at a quiet moment.
+- **Authelia gains** the kit's additions: rate limits on the token endpoint, a
+  self-service password-reset and SMTP template, and TOTP and WebAuthn switched
+  off explicitly. They are inert for an `.env` with no SMTP settings: password
+  reset by email switches on only when both `SMTP_HOST` and the new
+  `AUTHELIA_RESET_PASSWORD_JWT_SECRET` are set. The sign-in page keeps
+  Authelia's own look.
+- **The proxy answers 404 on `/internal/*`**, and a browser that opens an
+  address the gateway does not know gets an HTML "Page not found" page (with
+  Pystino's mark and a link to the console) instead of the gateway's JSON. API
+  paths (`/v1`, `/api`, `/auth`, `/scim`) never get the HTML page.
+- **Access modes are spelled `on`/`off`.** `.env.example` now says
+  `ACCESS_CODE_AGENTS='on'` and `ACCESS_API_KEYS='on'`, and the defaults in
+  `compose.yaml` follow. The old spellings still work for now: `everyone` is
+  read as `on` and `groups` as `off`, each with a deprecation warning in the
+  gateway's log; change them when convenient.
+- **New optional variables**, none required: `DEFAULT_SNI_DIRECTIVE`,
+  `OIDC_SCOPES_JSON`, `GATEWAY_TRANSCRIPT_RETENTION_HOURS` (default 24), the
+  `EXTRACTOR_*` settings, `AUTHELIA_RESET_PASSWORD_JWT_SECRET`.
+  `OIDC_LOGOUT_URL` and `GATEWAY_REDACTION__ENGINE` have new example values only;
+  an `.env` that sets them is unaffected.
+- **`MONGO_IMAGE` in `release.env`** is now the kit's default for new installs
+  (`mongo:8.0.38`, pinned by digest like the other upstream images), written by
+  the generator, with a comment saying that MongoDB 4.4 stays supported. The
+  gateway-only deployment runs no MongoDB, so its `compose.yaml` and
+  `.env.example` do not read it: the line is the manifest's record of the pair
+  Pystino and the kit were tested with.
+- **`deploy/pin.py` is gone**: run `deploy/tools/pin` (the kit's tool, same
+  `--check` and `--show`) after editing `caddy/` or `authelia/`.
 
 ## Adding a component
 

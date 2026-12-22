@@ -1,9 +1,15 @@
 """`pystino release-pin`: pin the release manifest's images by digest (ADR 0087).
 
 A tag can move; a digest cannot. The release manifest names the Cerea image
-and every upstream image (Postgres, Valkey, Mongo, Playwright) the release was
-tested with, so each is rewritten to `name:tag@sha256:…` — the tag stays for
-humans, the digest is what Docker resolves.
+and the Playwright image the release was tested with, so each is rewritten to
+`name:tag@sha256:…` — the tag stays for humans, the digest is what Docker
+resolves.
+
+The upstream images the deployment runs (Postgres, Valkey, Mongo, Caddy,
+Authelia) are not pinned here: the Cerea kit pins them by digest in its
+compose.yaml, and `tools/gen-pystino-deploy` copies those lines into
+`release.env`. A second writer would fight the generator, whose `--check` CI
+runs on every pull request.
 
 Pystino's own images are the exception, and deliberately: the gateway image
 carries this manifest, so it cannot contain its own digest. They are pinned by
@@ -24,8 +30,9 @@ from pathlib import Path
 
 from gateway.deploy import envfile
 
-#: Manifest keys that name an image reference, and how to build it when absent.
-PINNED_KEYS = ("CEREA_IMAGE", "POSTGRES_IMAGE", "VALKEY_IMAGE", "MONGO_IMAGE", "PLAYWRIGHT_IMAGE")
+#: Manifest keys Pystino owns and pins here; CEREA_IMAGE is built from CEREA_VERSION when absent.
+#: The upstream image lines belong to the generator (see the module docstring).
+PINNED_KEYS = ("CEREA_IMAGE", "PLAYWRIGHT_IMAGE")
 _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 

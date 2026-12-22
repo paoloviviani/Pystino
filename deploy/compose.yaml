@@ -1,3 +1,6 @@
+# generated from Cerea kit v0.95.0 — do not edit
+# (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
+#
 # Pystino, self-contained: the gateway and its console, no chat.
 #
 #   cp .env.example .env && chmod 600 .env && $EDITOR .env
@@ -20,28 +23,32 @@
 # Caddy and Authelia run their stock images. Their configuration is the
 # readable files in caddy/ and authelia/, mounted read-only. Compose does not
 # recreate a container when a mounted file changes, so each of those services
-# carries a `pystino.config-rev` label: a digest of its directory, which
-# deploy/pin.py rewrites whenever the files change (a unit test fails the
-# build when a label is stale). A release that changes the Caddyfile
-# therefore changes this file too, and `up -d` recreates the proxy. Edited
-# them locally? `docker compose up -d --force-recreate proxy authelia`.
+# carries a `cerea.config-rev` label: a digest of its directory, which
+# tools/pin rewrites whenever the files change. A release that changes the
+# Caddyfile therefore changes this file too, and `up -d` recreates the proxy.
+# Edited them locally? `docker compose up -d --force-recreate proxy authelia`.
 
 name: ${COMPOSE_PROJECT_NAME:-pystino}
 
-# The pin. A release of this repository names the version in release.env; a
-# unit test fails if this default and release.env's PYSTINO_VERSION diverge.
-# .env overrides it only for a local build or a private registry.
+# The pins. tools/pin rewrites the defaults after `:-` on each release; .env
+# overrides them only for a local build or a private registry.
 x-gateway-image: &gateway-image ${GATEWAY_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-gateway:${PYSTINO_VERSION:-0.46.0}}
 x-redaction-image: &redaction-image ${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.46.0}-pattern}
+# The document reader's image. Defaults to the redaction image, so a deployment
+# changes nothing; EXTRACTOR_IMAGE names a variant (-ocr: scans read with RapidOCR;
+# -docling: layout and tables too), which the redaction service has no use for
+# and so does not share.
+x-extractor-image: &extractor-image ${EXTRACTOR_IMAGE:-${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.46.0}-pattern}}
 
 x-database-url: &database-url postgresql+asyncpg://${POSTGRES_USER:-gateway}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-gateway}
+
 
 services:
   # --- always on -------------------------------------------------------------
 
   postgres:
     # pgvector: knowledge-base retrieval is a SQL query.
-    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gateway}
@@ -78,6 +85,10 @@ services:
       AUTHELIA_ADMIN_EMAIL: ${AUTHELIA_ADMIN_EMAIL:-}
       AUTHELIA_ADMIN_NAME: ${AUTHELIA_ADMIN_NAME:-}
       AUTHELIA_ADMIN_PASSWORD_DIGEST: ${AUTHELIA_ADMIN_PASSWORD_DIGEST:-}
+      # Written to a file under the authelia-config volume, at 0600 -- never
+      # this environment's own value, so it never appears in
+      # `docker compose config` or this container's own inspectable env.
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     volumes:
       - authelia-config:/authelia
       - authelia-data:/authelia-data
@@ -85,8 +96,61 @@ services:
       postgres:
         condition: service_healthy
 
+  proxy:
+    # Stock Caddy reading caddy/Caddyfile. TLS_MODE picks acme, internal or
+    # upstream (TLS terminated in front, e.g. the NetBird edge) through the
+    # variables below; the routes are the same in all three.
+    image: ${CADDY_IMAGE:-caddy:2.11-alpine}
+    restart: unless-stopped
+    labels:
+      cerea.config-rev: "sha256:407fcc2acb7c980a"
+    ports:
+      - "${PUBLIC_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${PUBLIC_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+      TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}
+      DEFAULT_SNI_DIRECTIVE: ${DEFAULT_SNI_DIRECTIVE:-}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.org}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
+      # No Multipath TCP on the published listeners. Go 1.24+ opens them as
+      # MPTCP by default, the public exploit path of CVE-2026-98432 (a Linux
+      # IPv4 TCP use-after-free; the real fix is a patched kernel). Caddy never needs MPTCP, so it is off twice: in Go, and in
+      # this container's network namespace (which does not inherit the host's
+      # net.mptcp.enabled).
+      GODEBUG: multipathtcp=0
+    sysctls:
+      net.mptcp.enabled: "0"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+      # Directories, never single files: a directory mount sees new and
+      # renamed files, so neither an upgrade nor a component adding a route
+      # meets the stale inode a single-file mount pins.
+      - ./caddy:/etc/caddy:ro
+      # Operator and component snippets (*.caddy), imported inside the site
+      # block. Git ignores them, so an upgrade never conflicts with yours.
+      - ./proxy.d:/etc/caddy.d:ro
+    depends_on:
+      gateway:
+        condition: service_started
+      authelia:
+        condition: service_started
+        required: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # --- the gateway (always on in this deployment, no profile) ------------------
+
+  # Valkey: the gateway's db 0 (rate-limit counters, caches). Not authoritative:
+  # the volume is only a warm start. No published port: only services on the
+  # compose network reach it.
   valkey:
-    image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine}
+    image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f}
     restart: unless-stopped
     command: ["valkey-server", "--save", "60", "1", "--appendonly", "no"]
     volumes:
@@ -106,25 +170,23 @@ services:
       GATEWAY_UPSTREAM__BASE_URL: ${GATEWAY_UPSTREAM__BASE_URL:-}
       GATEWAY_UPSTREAM__API_KEY: ${GATEWAY_UPSTREAM__API_KEY:-}
       GATEWAY_SECRET_KEY: ${GATEWAY_SECRET_KEY:?set GATEWAY_SECRET_KEY in .env}
-      # Migration 0058 reads the identity policy's group answers when the
+      # Migration 0058 folds the identity policy's group answers when the
       # newest oidc_config row does not decide them (null defers to the
       # environment, exactly as the fold does), so the migrate service needs
-      # the same environment variables the gateway gets.
+      # the same OIDC_* variables and defaults the gateway service gets.
       GATEWAY_OIDC__JOIN_MODE: ${OIDC_JOIN_MODE:-open}
       GATEWAY_OIDC__REQUIRED_GROUPS: ${OIDC_REQUIRED_GROUPS:-}
       GATEWAY_OIDC__GROUP_FALLBACK: ${OIDC_GROUP_FALLBACK:-refuse}
-      # ADR 0096: who may hold each capability, and which accepted client is
-      # the coding-agent machine client. Same baseline for both services, so
-      # the migrate service and the gateway fold the same answers.
-      GATEWAY_ACCESS__CODE_AGENTS: ${ACCESS_CODE_AGENTS:-everyone}
-      GATEWAY_ACCESS__API_KEYS: ${ACCESS_API_KEYS:-everyone}
+      # Migration 0060 folds the capability defaults from the environment when
+      # the newest oidc_config row does not decide them (null defers to the
+      # environment, exactly as the fold does), so the migrate service needs
+      # the same ACCESS_* variables the gateway service gets.
+      GATEWAY_ACCESS__CODE_AGENTS: ${ACCESS_CODE_AGENTS:-on}
+      GATEWAY_ACCESS__API_KEYS: ${ACCESS_API_KEYS:-on}
       GATEWAY_ACCESS__LOCAL_CONNECTORS: ${ACCESS_LOCAL_CONNECTORS:-on}
-      # Bring your own key: the default new groups get (off), and the switch that
-      # lets private providers point at private networks (off).
       GATEWAY_ACCESS__BYOK: ${ACCESS_BYOK:-off}
       GATEWAY_ACCESS__CONSOLE: ${ACCESS_CONSOLE:-on}
       GATEWAY_ACCESS__BYOK_PRIVATE_NETWORKS: ${ACCESS_BYOK_PRIVATE_NETWORKS:-false}
-      GATEWAY_OIDC__MACHINE_CLIENT_ID: ${OIDC_MACHINE_CLIENT_ID:-opencode-enrollment}
     depends_on:
       postgres:
         condition: service_healthy
@@ -151,13 +213,14 @@ services:
       GATEWAY_UPSTREAM__API_KEY: ${GATEWAY_UPSTREAM__API_KEY:-}
       GATEWAY_ACCOUNTING__ENABLED: ${GATEWAY_ACCOUNTING__ENABLED:-true}
       GATEWAY_QUOTA__ENABLED: ${GATEWAY_QUOTA__ENABLED:-true}
-      # GET /metrics (docs/metrics.md): off unless a token is set too. The proxy
-      # answers 404 for it; scrape the loopback port or the compose network.
+      # GET /metrics (Pystino docs/metrics.md): off unless a token is set too.
+      # The proxy answers 404 for /metrics; scrape the loopback port or the
+      # compose network.
       GATEWAY_METRICS__ENABLED: ${GATEWAY_METRICS__ENABLED:-false}
       GATEWAY_METRICS__TOKEN: ${GATEWAY_METRICS__TOKEN:-}
       # Redaction: the engine is `noop` unless the redaction profile is on
-      # (.env writes both together). The endpoints are harmless when nothing
-      # listens there, because the noop engine never calls them.
+      # (.env writes both together). The endpoints are harmless when
+      # nothing listens there, because the noop engine never calls them.
       GATEWAY_REDACTION__ENGINE: ${GATEWAY_REDACTION__ENGINE:-noop}
       GATEWAY_REDACTION__ENDPOINT: http://redaction:8080
       GATEWAY_REDACTION__PLACEHOLDER_KEY: ${REDACTION_PLACEHOLDER_KEY:-}
@@ -167,9 +230,13 @@ services:
       GATEWAY_REDACTION__TIMEOUT_SECONDS: ${GATEWAY_REDACTION__TIMEOUT_SECONDS:-30}
       GATEWAY_EXTRACTOR__ENDPOINT: ${GATEWAY_EXTRACTOR__ENDPOINT:-}
       GATEWAY_EXTRACTOR__TIMEOUT_SECONDS: ${GATEWAY_EXTRACTOR__TIMEOUT_SECONDS:-180}
+      # Speech to text (/v1/audio/transcriptions): the largest upload, how long the
+      # provider may take, and whether a caller under an active redaction rule may
+      # transcribe at all (audio cannot be screened).
       GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES: ${GATEWAY_TRANSCRIPTION__MAX_UPLOAD_BYTES:-26214400}
       GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS: ${GATEWAY_TRANSCRIPTION__TIMEOUT_SECONDS:-300}
       GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION: ${GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION:-true}
+      GATEWAY_TRANSCRIPT_RETENTION_HOURS: ${GATEWAY_TRANSCRIPT_RETENTION_HOURS:-24}
       # Identity: OIDC only. The env seeds the first provider row;
       # after that the console owns it. INTERNAL_BASE_URL is the back-channel:
       # the gateway reaches the bundled Authelia at http://authelia:9091, never
@@ -181,22 +248,26 @@ services:
       GATEWAY_OIDC__CLIENT_ID: ${OIDC_CONSOLE_CLIENT_ID:-pystino-console}
       GATEWAY_OIDC__CLIENT_SECRET: ${OIDC_CONSOLE_CLIENT_SECRET:-}
       GATEWAY_OIDC__REDIRECT_URI: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN in .env}/auth/callback/default
-      GATEWAY_OIDC__SCOPES: '["openid","profile","email","groups"]'
+      # A JSON list (pydantic-settings).
+      GATEWAY_OIDC__SCOPES: ${OIDC_SCOPES_JSON:-["openid","profile","email","groups"]}
       GATEWAY_OIDC__GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-groups}
       GATEWAY_OIDC__ACCESS_TOKEN_AUDIENCE: ${OIDC_AUDIENCE:-pystino-api}
       GATEWAY_OIDC__LINK_BY_EMAIL: ${OIDC_LINK_BY_EMAIL:-false}
       # `authelia` for the bundled IdP (.env writes it): the seeded provider
       # row then gets the users-file sync and the console's user management.
       GATEWAY_OIDC__KIND: ${OIDC_KIND:-generic}
-      # How far the directory's answer about groups reaches (ADR 0093 §1); the
-      # bundled Authelia's users file carries no groups claim worth polling,
-      # so it is forced to never regardless of what is set here.
+      # How far the directory's answer about groups reaches; forced to never
+      # with the bundled Authelia regardless of what is set here, since its
+      # users file carries no groups claim worth polling.
       GATEWAY_OIDC__GROUP_SYNC: ${OIDC_GROUP_SYNC:-every_login}
-      # A group name from the IdP that no group carries yet: manual lists it in
-      # the console to import or dismiss, auto creates it. Existing groups are
-      # granted either way; no effect with the bundled Authelia.
+      # What a group name from the IdP that no group carries yet does at a
+      # sign-in: manual lists it in the console (Groups, "Seen from your
+      # identity provider") to import or dismiss; auto creates it. Groups that
+      # exist are granted either way. No effect with the bundled Authelia,
+      # whose groups are the console's.
       GATEWAY_OIDC__GROUP_IMPORT: ${OIDC_GROUP_IMPORT:-manual}
-      # Advanced: only these IdP group names are considered (comma-separated).
+      # Advanced: only these IdP group names are considered at all (comma-
+      # separated, or a JSON list); `[]` considers every one.
       GATEWAY_OIDC__GROUP_ALLOWLIST: ${OIDC_GROUP_ALLOWLIST:-[]}
       # ADR 0095: who may join. open signs strangers up at once; approval
       # holds them in the console's queue; invite refuses everyone not
@@ -206,55 +277,54 @@ services:
       GATEWAY_OIDC__JOIN_MODE: ${OIDC_JOIN_MODE:-open}
       GATEWAY_OIDC__REQUIRED_GROUPS: ${OIDC_REQUIRED_GROUPS:-}
       GATEWAY_OIDC__GROUP_FALLBACK: ${OIDC_GROUP_FALLBACK:-refuse}
-      # ADR 0096: who may hold each capability, and which accepted client is
-      # the coding-agent machine client. Same baseline for both services, so
-      # the migrate service and the gateway fold the same answers.
-      GATEWAY_ACCESS__CODE_AGENTS: ${ACCESS_CODE_AGENTS:-everyone}
-      GATEWAY_ACCESS__API_KEYS: ${ACCESS_API_KEYS:-everyone}
+      # ADR 0096: which accepted client is the coding-agent machine client
+      # (the gateway matches a machine token's azp/client_id against it), and
+      # the default flag new groups are created with for each capability.
+      # Per-group toggles on Console > Groups, bulk on/off on Console >
+      # Settings. Without the machine client here the gate never matches a
+      # renamed client (a GitLab app uid), and a chat-only person's machine
+      # would pass silently.
+      GATEWAY_OIDC__MACHINE_CLIENT_ID: ${OIDC_MACHINE_CLIENT_ID:-opencode-enrollment}
+      GATEWAY_ACCESS__CODE_AGENTS: ${ACCESS_CODE_AGENTS:-on}
+      GATEWAY_ACCESS__API_KEYS: ${ACCESS_API_KEYS:-on}
+      # Local connectors (a person's own MCP servers on a machine of theirs), the
+      # console, and bring-your-own-key: the default flag new groups get for each,
+      # and whether private providers may point at private networks (off).
       GATEWAY_ACCESS__LOCAL_CONNECTORS: ${ACCESS_LOCAL_CONNECTORS:-on}
-      # Bring your own key: the default new groups get (off), and the switch that
-      # lets private providers point at private networks (off).
       GATEWAY_ACCESS__BYOK: ${ACCESS_BYOK:-off}
       GATEWAY_ACCESS__CONSOLE: ${ACCESS_CONSOLE:-on}
       GATEWAY_ACCESS__BYOK_PRIVATE_NETWORKS: ${ACCESS_BYOK_PRIVATE_NETWORKS:-false}
-      GATEWAY_OIDC__MACHINE_CLIENT_ID: ${OIDC_MACHINE_CLIENT_ID:-opencode-enrollment}
-      # The group everyone joins once, so a new account can bill; `-`, not
-      # `:-`, so an explicitly empty value turns it off.
+      # The group every person joins at their first sign-in, with any IdP, so a
+      # new account has a group to bill; it grants no model by itself. `-`,
+      # not `:-`: set empty in .env, it is off.
       GATEWAY_OIDC__DEFAULT_GROUP: ${OIDC_DEFAULT_GROUP-users}
       # Overrides the provider's own end_session_endpoint; empty uses discovery,
       # or the bundled Authelia's own default when it publishes none.
       GATEWAY_OIDC__LOGOUT_URL: ${OIDC_LOGOUT_URL:-}
-      # ADR 0093 §5: who is an administrator, from the environment rather than
-      # a console row. A comma-separated list of verified addresses, or a
-      # dotted claim path plus the comma-separated values that confer it —
-      # set one pair or the other, or neither with the bundled Authelia, which
-      # has its own bootstrap door below.
+      # Who is an administrator, from the environment rather than a console
+      # row. Set one pair — a comma-separated list of verified addresses, or
+      # a claim path plus the comma-separated values that confer it — or
+      # neither with the bundled Authelia, which uses
+      # PYSTINO_BOOTSTRAP_ADMIN_EMAIL below instead.
       GATEWAY_OIDC__ADMIN_EMAILS: ${OIDC_ADMIN_EMAIL:-}
       GATEWAY_OIDC__ADMIN_CLAIM: ${OIDC_ADMIN_CLAIM:-}
       GATEWAY_OIDC__ADMIN_CLAIM_VALUES: ${OIDC_ADMIN_CLAIM_VALUE:-}
-      # ADR 0093 §2: a bearer token's azp (or client_id) must name one of
-      # these once an audience is set, or /v1 accepts a token minted for any
-      # purpose by any client the issuer will talk to. This deployment has
-      # one OIDC client of its own (the console); OIDC_CHAT_CLIENT_ID and
-      # OIDC_MACHINE_CLIENT_ID are for an operator's own chat or bearer-token
-      # client. The chat's is empty unless set; the machine client defaults to
-      # opencode-enrollment, as GATEWAY_OIDC__MACHINE_CLIENT_ID does above.
+      # A bearer token's azp (or client_id) must name one of these once an
+      # audience is set: the console, an operator's own chat client (OIDC_CHAT_CLIENT_ID,
+      # empty here: this deployment bundles no chat) and galopin's machine client.
       GATEWAY_OIDC__ACCEPTED_CLIENTS: ${OIDC_ACCEPTED_CLIENTS:-${OIDC_CONSOLE_CLIENT_ID:-pystino-console},${OIDC_CHAT_CLIENT_ID:-},${OIDC_MACHINE_CLIENT_ID:-opencode-enrollment}}
-      # Which of those accepted clients may call POST /v1/session/announce.
-      # Empty (the default here, with no chat bundled) means announce
-      # refuses every token; a startup WARNING says so once an audience is
-      # also set.
+      # Which of those accepted clients is the chat, specifically: its own
+      # sign-in door (POST /v1/session/announce) refuses a token whose azp
+      # names the console or the machine client, not just any accepted one.
+      # Empty here, with no chat bundled: announce then refuses every token.
       GATEWAY_OIDC__CHAT_CLIENT_ID: ${OIDC_CHAT_CLIENT_ID:-}
       # Only for an IdP whose access tokens are opaque (GitLab): the gateway
       # introspects the chat's tokens with the chat's own credentials, since
       # the provider answers only to the client a token was issued to.
       GATEWAY_OIDC__CHAT_CLIENT_SECRET: ${OIDC_CHAT_CLIENT_SECRET:-}
       GATEWAY_BOOTSTRAP_ADMIN_EMAIL: ${PYSTINO_BOOTSTRAP_ADMIN_EMAIL:-}
-      # The stack's one mail setting (ADR 0093 §1): quota notices, the
-      # console's "send test", and (with the bundled Authelia) its own
-      # self-service password reset. SMTP_ENABLED stays false until
-      # SMTP_HOST etc. are actually filled in, so an empty .env value never
-      # crashes SMTP with nothing to connect to.
+      # The stack's one mail setting: quota notices and the console's "send
+      # test". SMTP_ENABLED stays false until SMTP_HOST etc. are filled in.
       GATEWAY_SMTP__ENABLED: ${SMTP_ENABLED:-false}
       GATEWAY_SMTP__HOST: ${SMTP_HOST:-}
       GATEWAY_SMTP__PORT: ${SMTP_PORT:-587}
@@ -266,10 +336,8 @@ services:
       # The bundled Authelia's users file, which the console manages
       # and the authelia_file adapter reads. Empty when the profile is off.
       - authelia-config:/authelia
-      # The operator directory of the provider catalogue: YAML files that
-      # override the built-in entries field by field or add providers. A
-      # directory mount, read-only, optional (an empty directory is fine), read
-      # once at startup. docs/provider-catalogue.md.
+      # Your own provider catalogue entries (providers.d/*.yaml), read at gateway
+      # start. The directory ships in the kit so Docker never creates it as root.
       - ${PYSTINO_PROVIDERS_DIR:-./providers.d}:/etc/pystino/providers.d:ro
     depends_on:
       postgres:
@@ -293,53 +361,6 @@ services:
       retries: 6
       start_period: 15s
 
-  proxy:
-    # Stock Caddy reading caddy/Caddyfile. TLS_MODE picks acme, internal or
-    # upstream (TLS terminated in front, e.g. the NetBird edge) through the
-    # variables below; the routes are the same in all three.
-    image: ${CADDY_IMAGE:-caddy:2.11-alpine}
-    restart: unless-stopped
-    labels:
-      pystino.config-rev: "sha256:0f176a1988464f1b"
-    ports:
-      - "${PUBLIC_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
-      - "${PUBLIC_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443"
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
-      TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}
-      ACME_EMAIL: ${ACME_EMAIL:-admin@example.org}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
-      # No Multipath TCP on the published listeners. Go 1.24+ opens them as
-      # MPTCP by default, the public exploit path of CVE-2026-98432 (a Linux
-      # IPv4 TCP use-after-free; the real fix is a patched kernel). Caddy never
-      # needs MPTCP, so it is off twice: in Go, and in this container's network
-      # namespace (which does not inherit the host's net.mptcp.enabled).
-      GODEBUG: multipathtcp=0
-    sysctls:
-      net.mptcp.enabled: "0"
-    volumes:
-      - caddy-data:/data
-      - caddy-config:/config
-      # Directories, never single files: a directory mount sees new and
-      # renamed files, so neither `git pull` nor a component adding a route
-      # meets the stale inode a single-file mount pins.
-      - ./caddy:/etc/caddy:ro
-      # Operator and component snippets (*.caddy), imported inside the site
-      # block. Git ignores them, so `git pull` never conflicts with yours.
-      - ./proxy.d:/etc/caddy.d:ro
-    depends_on:
-      gateway:
-        condition: service_started
-      authelia:
-        condition: service_started
-        required: false
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:2019/config/"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
   # --- profile: authelia (the bundled IdP) ------------------------------------
 
   authelia:
@@ -354,7 +375,7 @@ services:
     command: ["--config", "/etc/authelia/configuration.yml"]
     restart: unless-stopped
     labels:
-      pystino.config-rev: "sha256:fe5d95b20ffa4609"
+      cerea.config-rev: "sha256:78e0dba5486dd75d"
     environment:
       X_AUTHELIA_CONFIG_FILTERS: template
       # The gateway's uid: the console manages the bundled users file,
@@ -368,7 +389,28 @@ services:
       X_PYSTINO_SESSION_SECRET: ${AUTHELIA_SESSION_SECRET:-}
       X_PYSTINO_HMAC_SECRET: ${AUTHELIA_HMAC_SECRET:-}
       X_PYSTINO_STORAGE_KEY: ${AUTHELIA_STORAGE_KEY:-}
+      # Signs the reset-password link's token, needed once self-service
+      # reset is on; minted regardless, like the three secrets above, so
+      # turning SMTP on later needs nothing new.
+      X_PYSTINO_RESET_PASSWORD_JWT_SECRET: ${AUTHELIA_RESET_PASSWORD_JWT_SECRET:-}
       X_PYSTINO_CONSOLE_CLIENT_DIGEST: ${AUTHELIA_CONSOLE_CLIENT_DIGEST:-}
+      # Empty SMTP_HOST is how configuration.yml's own template picks the
+      # filesystem notifier and a disabled password_reset -- the same one
+      # setting the gateway's mail reads, never a second copy to disagree
+      # with it. The SMTP password itself never travels through this
+      # environment: configuration.yml's `secret` call reads the file
+      # bootstrap writes directly from the authelia-config volume, mounted
+      # below at /config, the same one the JWKS key already uses.
+      X_PYSTINO_SMTP_HOST: ${SMTP_HOST:-}
+      X_PYSTINO_SMTP_PORT: ${SMTP_PORT:-587}
+      X_PYSTINO_SMTP_USERNAME: ${SMTP_USERNAME:-}
+      X_PYSTINO_SMTP_FROM: ${SMTP_FROM:-}
+      X_PYSTINO_SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      # SMTP_PASSWORD is optional even with SMTP_HOST set (an unauthenticated
+      # relay on a private network): empty is how configuration.yml's
+      # template knows to skip the `password` line entirely rather than
+      # reading a file bootstrap never wrote.
+      X_PYSTINO_SMTP_HAS_PASSWORD: ${SMTP_PASSWORD:+true}
     volumes:
       - ./authelia:/etc/authelia:ro
       - authelia-config:/config
@@ -398,12 +440,23 @@ services:
       retries: 5
       start_period: 180s
 
+  # The local document reader (markitdown, antiword, page images; with a
+  # variant image, RapidOCR and Docling), brought by the redaction profile.
+  # EXTRACTOR_* are unset by default and then the image's own defaults
+  # apply (docs: Pystino docs/extractor-engines.md). EXTRACTOR_MEM_LIMIT is a
+  # hard cap (0 = none); a Docling variant wants 4g.
   extractor:
     profiles: [redaction]
-    image: *redaction-image
+    image: *extractor-image
     restart: unless-stopped
+    mem_limit: ${EXTRACTOR_MEM_LIMIT:-0}
     environment:
       REDACTION_NLP_ENGINE: disabled
+      EXTRACTOR_ENGINE: ${EXTRACTOR_ENGINE:-}
+      EXTRACTOR_OCR: ${EXTRACTOR_OCR:-}
+      EXTRACTOR_THREADS: ${EXTRACTOR_THREADS:-}
+      EXTRACTOR_MAX_PAGES: ${EXTRACTOR_MAX_PAGES:-}
+      EXTRACTOR_TIMEOUT_SECONDS: ${EXTRACTOR_TIMEOUT_SECONDS:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4).status == 200 else 1)"]
       interval: 10s

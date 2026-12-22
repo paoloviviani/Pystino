@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+# generated from Cerea kit v0.95.0 — do not edit
+# (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
+"""Keep compose.yaml's pins and config labels in step with the repository.
+
+    tools/pin                         refresh the cerea.config-rev labels
+    tools/pin --check                 exit 1 if a label or pin is stale (CI)
+    tools/pin --pystino sha-e251ba7   pin the gateway and redaction images
+    tools/pin --show                  print the current pins and the computed config-rev digests
+
+The labels: compose never notices that a mounted file changed, so the proxy
+and Authelia each carry a digest of their configuration directory. A changed
+Caddyfile changes the label, the label changes the service definition, and
+`docker compose up -d` recreates the container. Run this after editing
+caddy/ or authelia/; CI runs it with --check.
+
+The pin: the default after `:-` in PYSTINO_VERSION, which a Pystino release sets;
+the commented example in .env.example follows it.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+COMPOSE = ROOT / "compose.yaml"
+#: The standalone sandbox host (ADR 0115) pins the same Cerea image.
+SANDBOX_COMPOSE = ROOT / "sandbox" / "compose.yaml"
+#: .env.example shows the pins in its commented-out override examples.
+EXAMPLE = ROOT / ".env.example"
+EXAMPLE_PIN = {
+    "pystino": re.compile(r"^(# PYSTINO_VERSION=')([^']*)(')$", re.MULTILINE),
+    "cerea": re.compile(r"^(# CEREA_VERSION=')([^']*)(')$", re.MULTILINE),
+}
+#: Service name -> the directory it mounts as its configuration.
+CONFIG_DIRS = {"proxy": "caddy", "authelia": "authelia"}
+PIN = {
+    "pystino": re.compile(r"(\$\{PYSTINO_VERSION:-)([^}]*)(\})"),
+    "cerea": re.compile(r"(\$\{CEREA_VERSION:-)([^}]*)(\})"),
+}
+TAG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
+
+
+def config_rev(directory: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(p for p in directory.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(directory).as_posix().encode() + b"\0")
+        digest.update(path.read_bytes() + b"\0")
+    return "sha256:" + digest.hexdigest()[:16]
+
+
+def label_pattern(service: str) -> re.Pattern[str]:
+    # The label line inside the service's block: the first `cerea.config-rev`
+    # after `  <service>:` at two-space indentation.
+    return re.compile(
+        rf"(^  {re.escape(service)}:\n(?:(?!^  \S).*\n)*?\s+cerea\.config-rev: \")([^\"]*)(\")",
+        re.MULTILINE,
+    )
+
+
+def refreshed(text: str) -> tuple[str, list[str]]:
+    changes = []
+    for service, directory in CONFIG_DIRS.items():
+        rev = config_rev(ROOT / directory)
+        pattern = label_pattern(service)
+        match = pattern.search(text)
+        if match is None:
+            raise SystemExit(f"pin: no cerea.config-rev label on service {service!r}")
+        if match.group(2) != rev:
+            changes.append(f"{service}: config-rev {match.group(2)} -> {rev}")
+            text = pattern.sub(lambda m: m.group(1) + rev + m.group(3), text, count=1)
+    return text, changes
+
+
+def pins(text: str) -> dict[str, set[str]]:
+    return {name: {m.group(2) for m in pattern.finditer(text)} for name, pattern in PIN.items()}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="tools/pin", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--check", action="store_true", help="change nothing; exit 1 if stale")
+    parser.add_argument("--show", action="store_true", help="print the pins and the computed config-rev digests")
+    parser.add_argument("--pystino", metavar="TAG", help="pin pystino-gateway/-redaction")
+    parser.add_argument("--cerea", metavar="TAG", help="pin the cerea image")
+    args = parser.parse_args(argv)
+
+    text = COMPOSE.read_text(encoding="utf-8")
+    current = pins(text)
+    # The Pystino pin must name exactly one version, always. The Cerea pin must too in the kit tree
+    # (which has sandbox/compose.yaml); a tree without a chat has none, and then it may be absent.
+    for name, found in current.items():
+        optional = name == "cerea" and not SANDBOX_COMPOSE.is_file()
+        if len(found) != 1 and not (optional and not found):
+            print(f"pin: {name} is pinned inconsistently: {sorted(found)}", file=sys.stderr)
+            return 1
+    if args.show:
+        for name, found in current.items():
+            if found:
+                print(f"{name}={next(iter(found))}")
+        # The digest of the directory as it is now, which is what the label should say; a stale
+        # label is `--check`'s to report, not this listing's.
+        for service, directory in CONFIG_DIRS.items():
+            print(f"{service}.config-rev={config_rev(ROOT / directory)}")
+        return 0
+
+    new, changes = refreshed(text)
+    for name in ("pystino", "cerea"):
+        tag = getattr(args, name)
+        if tag is None:
+            continue
+        if not TAG.match(tag):
+            print(f"pin: {tag!r} is not a valid image tag", file=sys.stderr)
+            return 2
+        if not current[name]:
+            print(f"pin: compose.yaml has no {name} image to pin", file=sys.stderr)
+            return 2
+        old = next(iter(current[name]))
+        if old != tag:
+            new = PIN[name].sub(lambda m, t=tag: m.group(1) + t + m.group(3), new)
+            changes.append(f"{name}: {old} -> {tag}")
+    # The standalone sandbox compose follows the cerea pin.
+    sandbox_text = new_sandbox = None
+    if SANDBOX_COMPOSE.is_file() and pins(new)["cerea"]:
+        sandbox_text = SANDBOX_COMPOSE.read_text(encoding="utf-8")
+        want_cerea = next(iter(pins(new)["cerea"]))
+        new_sandbox = PIN["cerea"].sub(lambda m: m.group(1) + want_cerea + m.group(3), sandbox_text)
+        if new_sandbox != sandbox_text:
+            changes.append(f"sandbox/compose.yaml: cerea pin -> {want_cerea}")
+    # The examples follow the pins, whichever way the pins changed.
+    example = new_example = EXAMPLE.read_text(encoding="utf-8") if EXAMPLE.is_file() else ""
+    for name, pattern in EXAMPLE_PIN.items():
+        if not pins(new)[name]:
+            continue
+        want = next(iter(pins(new)[name]))
+        for m in pattern.finditer(example):
+            if m.group(2) != want:
+                changes.append(f".env.example: {name} example {m.group(2)} -> {want}")
+        new_example = pattern.sub(lambda m, t=want: m.group(1) + t + m.group(3), new_example)
+
+    if args.check:
+        for line in changes:
+            print(f"stale: {line}")
+        if changes:
+            print("run tools/pin and commit compose.yaml", file=sys.stderr)
+        return 1 if changes else 0
+    if changes:
+        COMPOSE.write_text(new, encoding="utf-8")
+        if new_sandbox is not None:
+            SANDBOX_COMPOSE.write_text(new_sandbox, encoding="utf-8")
+        if new_example != example:
+            EXAMPLE.write_text(new_example, encoding="utf-8")
+        for line in changes:
+            print(line)
+    else:
+        print("compose.yaml is up to date")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
