@@ -1,0 +1,43 @@
+# Providers
+
+A **provider** is an endpoint with its credential (encrypted at rest). Its **type** says how to talk to it. Manage them on **Providers**.
+
+![The Providers page: each endpoint, its type, key and model count.](screenshots/providers.webp)
+
+## Providers and plugins
+
+Types cover OpenAI-compatible servers (generic), OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, OpenRouter, Cortecs, Tensorix, another Pystino, self-hosted vLLM, SGLang and llama.cpp, the built-in document reader, and the search backends DuckDuckGo, Exa, Jina and Linkup. **Add provider** groups them as *Your own server (no price list)* and *Hosted services*.
+
+The type decides headers, what cost figure can be read and whether it is a provider or a **router**. See [Routers and other gateways](routers.md) and [Self-hosted servers](self-hosted.md).
+
+A provider can be filled in from the [catalogue](provider-catalogue.md), which also supplies its region and retention. With `GATEWAY_UPSTREAM__BASE_URL` set, a fresh deployment gets one `default` provider.
+
+On a provider's row: **Edit**, test, **Refresh prices**, **Mark healthy** (when out of credit), and delete.
+
+## Billing mode
+
+Each provider is charged by **your prices** or by the **cost the provider reports**, where its type can read one ([Prices](prices.md#three-cost-figures-one-meaning-each)).
+
+## A provider that is out of credit
+
+When an upstream refuses because the account has no credit (HTTP 402, or an error saying so such as "Insufficient Balance" or `insufficient_quota`), the provider is marked **Out of credit**. Rate limits, bad keys and content refusals do not count. The caller still gets the provider's own error.
+
+While marked:
+
+- aliases skip it, except one real request every ten minutes to test it;
+- a success clears the mark; if all of an alias's targets are marked, none is skipped;
+- direct calls to its models still go through;
+- the console shows the badge and time;
+- administrators get **one mail per incident** (none without mail configured).
+
+**Mark healthy** on the row clears it at once. Use it when the refusal was not about the whole account, for example one model that needs its own subscription. The mail names the refused model and quotes the answer. Users' own providers are never marked.
+
+## Refreshing prices from the provider
+
+Imported prices are a snapshot. **Refresh prices** (provider row) or **Refresh price from provider** (model page) lists the models whose published price differs; confirming adds a new price from that moment. Past requests keep their rate. Only the provider's own figures are used. Unchanged, dropped and unpriced models are left alone.
+
+API: `GET /api/admin/providers/{id}/price-refresh` previews, `POST` applies (`model_ids` to limit).
+
+## Deleting
+
+A provider with models cannot be deleted, nor one a quota rule names.

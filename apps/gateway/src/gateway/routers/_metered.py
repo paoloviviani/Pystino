@@ -1114,7 +1114,7 @@ async def _admit(
     completion part is the shorter of ``max_tokens`` and what this model's
     requests usually need (:meth:`QuotaEngine.typical_completion`). The caller
     may then use more than was reserved, by at most the difference; the bound
-    is written up in ``docs/accounting-and-quotas.md``.
+    is written up in ``docs/quotas.md``.
 
     The 429 is returned, not raised, as :func:`begin` documents.
     """

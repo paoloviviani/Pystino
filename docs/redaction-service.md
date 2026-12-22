@@ -1,0 +1,43 @@
+# Redaction service
+
+Detection runs in a separate service (Presidio), so a heavy or crashing detector does not stall or take down the gateway. The gateway substitutes placeholders itself. This page is for operators; for what is hidden see [Redaction](redaction.md).
+
+## Detectors
+
+**Privacy → Detectors** switches patterns, spaCy and GLiNER on or off. A detector that an active policy uses cannot be switched off (409). The console cannot enable a detector the image was not built with. Switching a family off keeps the rules and warns that their types would reach providers unprotected. Deployment defaults: `GATEWAY_REDACTION__PRESIDIO_PATTERN_MATCHING`, `GATEWAY_REDACTION__PRESIDIO_NER`; a console choice wins.
+
+Changes are audited and reach every worker within ten seconds. Switching to something that redacts less asks for an optional reason.
+
+The tab also sets which entity types users may name in their own policies.
+
+## NER engines: spaCy and GLiNER
+
+Pattern formats run whatever the engine. A policy picks an engine; one not in the image, or unreachable, means the request is **refused** (503), never screened by another.
+
+| | spaCy | GLiNER |
+|---|---|---|
+| Model | `en_core_web_*`, `it_core_news_*` | `urchade/gliner_multi_pii-v1` (Apache-2.0, multilingual) |
+| Types | person, location, organisation, NRP | also date, health insurance id, medical condition, medication, and custom ones |
+| Speed, memory | about 0.2 ms a token, 0.7 GB | 5 to 10 ms a token on CPU, 2.5 GB |
+| In every image | yes | only if built in |
+
+`REDACTION_NER_DEFAULT` (`spacy`) picks the default, and `REDACTION_GLINER_LABELS` changes the map from GLiNER labels to entity types. Build GLiNER in:
+
+```bash
+docker build -f services/redaction/Dockerfile \
+  --build-arg GLINER_MODEL=urchade/gliner_multi_pii-v1 \
+  --build-arg GLINER_REVISION=1fcf13e85f4eef5394e1fcd406cf2ca9ea82351d \
+  --build-arg GLINER_TOKENIZER_REVISION=a0484667b22365f84929a935b5e50a51f71f159d .
+```
+
+That image is about 4.8 GB (1.3 GB without). GLiNER loads at start (about 20 s) and handles one request at a time.
+
+**Custom types** (GLiNER only): an `UPPER_SNAKE` name and a phrase such as "project code name", at most 30 per request, 64 and 80 characters.
+
+## Screening time limit
+
+`GATEWAY_REDACTION__TIMEOUT_SECONDS` (default 30). Screening large tool results can take seconds. On timeout the request is **refused** (`redaction_timeout`; `redaction_unreachable` if the service is down); the log names the size and engine, never the text. `GATEWAY_REDACTION__FAIL_OPEN` forwards unredacted instead and logs it loudly.
+
+## Capacity
+
+Detection results are cached per gateway process, so more workers lower the hit rate. Not running a policy where none is needed is the largest saving.

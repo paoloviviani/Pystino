@@ -1,0 +1,32 @@
+# Models
+
+An allowlist: **a model is invisible until a group is granted it** or it is public. Manage them on **Models**.
+
+![The Models page, grouped by kind, with prices and access.](screenshots/models.webp)
+
+## A model's name and its display name
+
+A model's **name** (`id`) is what requests send, and what grants, prices and chats refer to, so it is set once and cannot be renamed. The **display name** is the label pickers show and can change any time.
+
+Kinds are chat, embedding, rerank, image, transcription, OCR, decision and search. A model serves only its kind's routes.
+
+## Adding models
+
+**Discover from providers** compares a provider's list with what you serve and offers new models, models the provider dropped and models with no price. Tick the ones to import. **Importing grants no access.** Each row shows a **Kind** box, set to what discovery found; you can change it, or set one kind for all selected.
+
+Discovery reads each model's context window and output limit. `max_input_tokens` is yours to set; the catalogue never fills it.
+
+**A model the provider lists without a price cannot be imported**, because it would be served free. Type a price on its row: input and output per million tokens (decision and chat need both; embedding and rerank need input), a page rate for OCR, a per-minute rate for audio, per image or input rate for images, optional cache rates. A price in another currency than the gateway's is refused. Search tiers are priced on **Web search**. A price the provider publishes wins over a typed one, and the result says so. History records where each price came from (`catalogue`, `community`, `manual`).
+
+Self-hosted servers import free ([Self-hosted servers](self-hosted.md)). A model can also be added by hand.
+
+## On a model's page
+
+- **Capabilities:** kind, input and output types, features (**Other features**, including `realtime_transcription`), **Images in tool results**, default and declared reasoning efforts.
+- **Price history** and **Append** a new price; past requests keep their rate ([Prices](prices.md)).
+- **Access:** public, groups, users.
+- **Refresh price from provider**, **Check the server** (self-hosted), or **Update from the other gateway** (a Pystino provider).
+- The aliases that point here, so you see what deleting or deactivating would break.
+- An *Out of credit* notice when its provider is [marked](providers.md#a-provider-that-is-out-of-credit).
+
+Deleting a model keeps the spend recorded against it. A model that a [quota](quotas.md#limiting-a-rule-to-one-provider-or-one-model) names cannot be deleted.
