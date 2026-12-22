@@ -70,3 +70,25 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
         expire_on_commit=False,  # objects stay usable after commit inside a request
         autoflush=False,
     )
+
+
+async def release_connection(session: AsyncSession) -> None:
+    """Give the session's pooled connection back before the request goes on.
+
+    A session holds its connection from its first query until its transaction
+    ends, and a request's session (``deps.get_session``) lives until the
+    response has been sent. So a request that only reads and then waits on a
+    provider keeps a connection for the whole generation, and one that opens a
+    *second* session on the way (the usage recorder, the exchange rates, the
+    database counters) deadlocks under load: once every connection is held by a
+    request waiting for its second, they all fail when the pool times out. Call
+    this before either.
+
+    A commit, not a rollback or a close: ``expire_on_commit`` is off, so the rows
+    already loaded stay readable, where a rollback would expire them and a close
+    would detach them. The session stays usable and takes a connection again at
+    its next query. Never call it with a change pending that must not be saved
+    yet.
+    """
+    if session.in_transaction():
+        await session.commit()

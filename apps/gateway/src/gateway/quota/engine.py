@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from gateway.config import QuotaSettings
+from gateway.db import release_connection
 from gateway.models import (
     LimitAppliesTo,
     LimitMetric,
@@ -1344,6 +1345,9 @@ class QuotaEngine:
             return Reservation(created_at=moment)
 
         rules = await self.load_rules(session, subject)
+        # The database counters, when they are in use, read on a session of
+        # their own.
+        await release_connection(session)
         if not rules:
             return Reservation(created_at=moment)
 

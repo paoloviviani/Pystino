@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from gateway.config import Settings
+from gateway.db import release_connection
 from gateway.models import Group, LimitRule, LimitScope, UsageRecord, UsageSource, UsageStatus
 from gateway.quota import QuotaEngine, QuotaSubject
 from gateway.quota.notifications import thresholds_for_user
@@ -82,6 +83,10 @@ async def caller_limits(
     # shown as 0% used because Valkey is down is worse than one shown as
     # unknown. A per-member rule answers for the caller themself: the subject
     # carries their user id, and the rule's group is its own scope.
+    #
+    # Either way the figures are read on another session: what running requests
+    # reserved always comes from the ledger.
+    await release_connection(session)
     measured = await quota.measure(rules, subject=QuotaSubject(user_id=user_id, group_id=None))
     my_thresholds = await thresholds_for_user(session, user_id)
 

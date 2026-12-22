@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Many simultaneous requests no longer fail once the database connections run out (gateway).** Each `/v1` request kept a database connection from sign-in until its answer had been sent, and asked for a second one to open its usage row. With the default pool (30 connections per worker), about 60 chat requests arriving together blocked each other and most failed with a 500 after 30 seconds; 30 long answers at once held every connection of a worker. A request now gives its connection back before it waits on a provider, a privacy check, an upload or the identity provider checking its token, and no longer needs two at a time. `GET /v1/pystino/usage` and the users' quota pages had the same problem and are fixed the same way. No new setting. No migration.
+
 - With `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION=false`, the refusal of audio now follows the engine switched on or off in the console, for file uploads and live transcription.
 
 - The privacy screens now ask the redaction service for its engines and detectors when it was switched on in the console, instead of saying no redaction service is configured. A detector can also be switched off while redaction itself is off.

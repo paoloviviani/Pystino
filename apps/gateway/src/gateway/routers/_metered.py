@@ -50,6 +50,7 @@ from gateway.accounting.tokens import TokenEstimator
 from gateway.capabilities import holds_byok
 from gateway.catalogue import Catalogue, CatalogueFacts
 from gateway.config import EffectivePolicy, Settings
+from gateway.db import release_connection
 from gateway.deps import Principal
 from gateway.errors import (
     AliasUnavailableError,
@@ -356,6 +357,9 @@ async def resolve_plan(
     if not model.is_alias:
         if model.kind not in allowed:
             raise _wrong_kind(name, model)
+        # What follows can wait on another service (a classifier, a document
+        # reader) without needing the database.
+        await release_connection(session)
         return RoutePlan(attempts=(ResolvedModel(model=model, requested_name=name),))
 
     rows = (await session.execute(alias_targets(model))).unique().all()
@@ -392,6 +396,8 @@ async def resolve_plan(
     # An out-of-credit provider is skipped (one probe per few minutes), before
     # the rule orders what is left, so no rule can put it first.
     candidates = await provider_credit.filter_marked(session, candidates)
+    # A price-based rule may read an exchange rate, on a session of its own.
+    await release_connection(session)
     ordered = await rule.order(candidates, context) if candidates else []
     if not ordered:
         logger.info(
@@ -428,6 +434,7 @@ async def resolve_plan(
             if pinned:
                 ordered = pinned + [c for c in ordered if c is not pinned[0]]
 
+    await release_connection(session)  # as for a direct call, above
     routed = len(rows) > 1
     attempt_limit = route_policy.policy_for(model).max_attempts
     chosen = [c.target for c in ordered[:attempt_limit]]
@@ -1131,6 +1138,8 @@ async def _admit(
             session, model.id, default=settings.quota.default_max_output_tokens
         )
         worst_case = replace(worst_case, completion=min(worst_case.completion, typical))
+    # Converting a foreign price reads the exchange rate on a session of its own.
+    await release_connection(session)
     worst_case_cost = await estimate_cost(
         model, worst_case, currency=settings.billing_currency, fx=fx
     )
@@ -1351,6 +1360,9 @@ async def begin(
         estimator=estimator,
         model=model,
     )
+    # The recorder writes on a session of its own, and the upstream call comes
+    # next: this request must hold no connection through either.
+    await release_connection(session)
     await accounting.begin()
     return Metered(
         accounting=accounting,
@@ -1486,6 +1498,8 @@ async def redact_or_block(
     ``status=blocked``. What it carries is who, when, which model, and which
     rule decided.
     """
+    # Classifiers and the redaction service are both a wait on somebody else.
+    await release_connection(session)
     facts, combined = await plan_privacy(
         request,
         kind=kind,
