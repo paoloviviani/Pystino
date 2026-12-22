@@ -17,7 +17,7 @@ With `auto`, each new name creates a group of that name and maps it; names that 
 
 **A mapping trusts a name.** If you delete the group at the provider and someone creates one with the same name, it is trusted again: remove the mapping when the provider's group goes.
 
-A local group with the same name as a claimed one is not granted until mapped. Upgrades keep the memberships claims already gave; The older `GATEWAY_OIDC__AUTO_CREATE_GROUPS` is still read (`true` is `auto`, `false` is `manual`); if both are set and disagree, the gateway refuses to start.
+A local group with the same name as a claimed one is not granted until mapped. Upgrades keep the memberships claims already gave. The older `GATEWAY_OIDC__AUTO_CREATE_GROUPS` is still read (`true` is `auto`, `false` is `manual`); if both are set and disagree, the gateway refuses to start.
 
 ## The default group
 
