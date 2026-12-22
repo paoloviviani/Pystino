@@ -7568,6 +7568,22 @@
         "title": "MyLimitCreateRequest",
         "type": "object"
       },
+      "MyLimitProvidersResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NamedId"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MyLimitProvidersResponse",
+        "type": "object"
+      },
       "MyLimitResponse": {
         "description": "One quota rule that constrains the caller, and how much of it is spent.\n\nDeliberately narrower than :class:`LimitRuleResponse`. It carries no\n``scope_id`` — the only scopes here are global, this user, or a group they\nare in, so an id would name either themselves or something they already know\n— and no ``is_active``, because an inactive rule is not returned at all.\n\n``current_value`` is absent, not zero, when the counter store cannot be\nreached. A budget shown as untouched because Valkey is down is worse than one\nshown as unknown.",
         "properties": {
@@ -22764,6 +22780,28 @@
           }
         },
         "summary": "Create My Limit",
+        "tags": [
+          "self-service"
+        ]
+      }
+    },
+    "/api/me/limits/providers": {
+      "get": {
+        "description": "The providers you can name in a quota of your own.",
+        "operationId": "list_my_limit_providers_api_me_limits_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLimitProvidersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List My Limit Providers",
         "tags": [
           "self-service"
         ]

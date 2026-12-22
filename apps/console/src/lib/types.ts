@@ -506,6 +506,7 @@ export type RedactionPreview = Narrow<
  * inactive rule is not returned at all.
  */
 export type MyLimit = Schemas["MyLimitResponse"];
+export type MyLimitProviders = Schemas["MyLimitProvidersResponse"];
 
 /**
  * An installed provider type.

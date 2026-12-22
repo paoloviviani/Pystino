@@ -5,6 +5,7 @@ import {
   useCreateMyLimit,
   useDeleteMyLimit,
   useKeyLimits,
+  useMyLimitProviders,
   useUpdateMyLimit,
 } from "../lib/queries";
 import { quotaFilter } from "../lib/quota-filter";
@@ -59,11 +60,15 @@ export function AddQuotaDialog({
   const [metric, setMetric] = useState<CreateMyLimitInput["metric"]>("cost");
   const [window, setWindow] = useState("p:month");
   const [model, setModel] = useState("");
+  const [provider, setProvider] = useState("");
+  const providers = useMyLimitProviders(open);
+  const filtered = metric !== "own_search_requests";
   const [value, setValue] = useState("");
 
   const close = () => {
     setName("");
     setModel("");
+    setProvider("");
     setValue("");
     create.reset();
     onClose();
@@ -75,7 +80,8 @@ export function AddQuotaDialog({
       {
         name: name.trim(),
         api_key_id: apiKey?.id ?? null,
-        model_name: model.trim() === "" ? null : model.trim(),
+        model_name: !filtered || model.trim() === "" ? null : model.trim(),
+        provider_id: !filtered || provider === "" ? null : provider,
         metric,
         window_seconds: kind === "w" ? Number(amount) : null,
         period: kind === "p" ? (amount as CreateMyLimitInput["period"]) : null,
@@ -151,14 +157,29 @@ export function AddQuotaDialog({
         onChange={(event) => setValue(event.target.value)}
         hint={metric === "cost" ? m["selfquota.limit_hint_cost"]() : undefined}
       />
-      {metric === "own_search_requests" ? null : (
-        <Input
-          label={m["selfquota.model"]()}
-          value={model}
-          onChange={(event) => setModel(event.target.value)}
-          hint={m["selfquota.model_hint"]()}
-        />
-      )}
+      {filtered ? (
+        <>
+          <Select
+            label={m["selfquota.provider"]()}
+            value={provider}
+            onChange={(event) => setProvider(event.target.value)}
+            hint={providers.error ? errorText(providers.error) : m["selfquota.provider_hint"]()}
+          >
+            <option value="">{m["selfquota.provider_any"]()}</option>
+            {providers.data?.items.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label={m["selfquota.model"]()}
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+            hint={m["selfquota.model_hint"]()}
+          />
+        </>
+      ) : null}
     </Dialog>
   );
 }

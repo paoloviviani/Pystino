@@ -8,11 +8,26 @@ from typing import Any
 
 import httpx
 from conftest import FakeUpstream, Seeded
-from gateway.models import ApiKey, LimitMetric, LimitRule, LimitScope, User
+from gateway.models import (
+    ApiKey,
+    Group,
+    GroupModelAccess,
+    LimitMetric,
+    LimitRule,
+    LimitScope,
+    Membership,
+    MembershipSource,
+    ModelDef,
+    ModelRouteTarget,
+    User,
+)
 from gateway.oidc import issue_session_token
+from gateway.plugins.base import ProviderKind
+from helpers import completion_body
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_chat_completions import basic_request
+from test_quota_provider import make_model, make_provider
 
 COMPLETION = {
     "id": "c1",
@@ -324,3 +339,142 @@ class TestCleanup:
         async with session_factory() as db:
             scopes = (await db.execute(select(LimitRule.scope))).scalars().all()
         assert list(scopes) == [LimitScope.USER]
+
+
+async def granted_provider(
+    db: AsyncSession, group_id: uuid.UUID, name: str, kind: ProviderKind | None = None
+) -> uuid.UUID:
+    """A provider with one model, ``<name>-model``, granted to the group."""
+    provider = await make_provider(db, name)
+    if kind is not None:
+        provider.kind = kind
+    model = await make_model(db, provider, f"{name}-model")
+    db.add(GroupModelAccess(group_id=group_id, model_id=model.id))
+    return provider.id
+
+
+class TestProviders:
+    async def test_lists_only_providers_the_user_may_limit(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        async with session_factory() as db:
+            # Granted through a group that is not the default one.
+            other_group = Group(name="second")
+            db.add(other_group)
+            await db.flush()
+            db.add(
+                Membership(
+                    user_id=seeded.user.id,
+                    group_id=other_group.id,
+                    source=MembershipSource.OIDC,
+                )
+            )
+            second = await granted_provider(db, other_group.id, "Alpha")
+            await granted_provider(db, seeded.group.id, "searcher", ProviderKind.SEARCH)
+            await granted_provider(db, seeded.group.id, "extractor", ProviderKind.INTERNAL)
+            ungranted = await make_provider(db, "ungranted")
+            await make_model(db, ungranted, "ungranted-model")
+            own = await make_provider(db, "mine")
+            own.owner_kind, own.owner_id = "user", seeded.user.id
+            private = await make_model(db, own, "private-model")
+            private.owner_kind, private.owner_id = "user", seeded.user.id
+            behind = await make_provider(db, "behind-alias")
+            target = await make_model(db, behind, "target-model")
+            alias = ModelDef(
+                name="fast",
+                provider_id=None,
+                upstream_model=None,
+                is_alias=True,
+                is_active=True,
+                route_rule="first_available",
+            )
+            db.add(alias)
+            await db.flush()
+            db.add(
+                ModelRouteTarget(alias_id=alias.id, target_model_id=target.id, position=0, weight=1)
+            )
+            db.add(GroupModelAccess(group_id=seeded.group.id, model_id=alias.id))
+            await db.commit()
+        r = await client.get("/api/me/limits/providers", headers=cookie(seeded.user.id, app))
+        assert r.status_code == 200, r.text
+        assert r.json() == {
+            "items": [
+                {"id": str(second), "name": "Alpha"},
+                {"id": str(seeded.provider.id), "name": "fake"},
+            ]
+        }
+
+    async def test_the_list_needs_a_session(
+        self, client: httpx.AsyncClient, seeded: Seeded
+    ) -> None:
+        r = await client.get("/api/me/limits/providers")
+        assert r.status_code == 401
+
+    async def test_a_listed_provider_can_be_limited(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded
+    ) -> None:
+        headers = cookie(seeded.user.id, app)
+        r = await client.post(
+            "/api/me/limits", json=body(provider_id=str(seeded.provider.id)), headers=headers
+        )
+        assert r.status_code == 201, r.text
+        assert r.json()["provider_name"] == "fake"
+        listing = await client.get("/api/me/limits", headers=headers)
+        assert [x["provider_name"] for x in listing.json()["items"]] == ["fake"]
+
+    async def test_an_unlisted_provider_answers_as_an_unknown_one(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        async with session_factory() as db:
+            ungranted = await make_provider(db, "ungranted")
+            await make_model(db, ungranted, "ungranted-model")
+            await db.commit()
+        for provider_id in (ungranted.id, uuid.uuid4()):
+            r = await client.post(
+                "/api/me/limits",
+                json=body(provider_id=str(provider_id)),
+                headers=cookie(seeded.user.id, app),
+            )
+            assert r.status_code == 404, r.text
+            assert r.json()["error"]["message"] == f"No provider with id {provider_id}."
+
+    async def test_a_provider_limit_covers_every_model_of_the_provider(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        async with session_factory() as db:
+            sibling = await make_model(db, seeded.provider, "sibling-model")
+            db.add(GroupModelAccess(group_id=seeded.group.id, model_id=sibling.id))
+            await granted_provider(db, seeded.group.id, "elsewhere")
+            await db.commit()
+        r = await client.post(
+            "/api/me/limits",
+            json=body(limit_value="1", provider_id=str(seeded.provider.id)),
+            headers=cookie(seeded.user.id, app),
+        )
+        assert r.status_code == 201, r.text
+
+        async def send(**extra: Any) -> httpx.Response:
+            fake_upstream.set_json(completion_body())
+            return await client.post(
+                "/v1/chat/completions", json=basic_request(**extra), headers=seeded.auth
+            )
+
+        assert (await send()).status_code == 200
+        for extra in ({"model": "sibling-model"}, {"model": "sibling-model", "stream": True}):
+            refused = await send(**extra)
+            assert refused.status_code == 429, refused.text
+            assert "on fake exceeded" in refused.json()["error"]["message"]
+        assert (await send(model="elsewhere-model")).status_code == 200

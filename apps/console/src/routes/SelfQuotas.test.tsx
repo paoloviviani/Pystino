@@ -44,6 +44,8 @@ function rule(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const PROVIDERS = [{ id: "p1", name: "OpenAI" }];
+
 interface Seen {
   method: string;
   url: string;
@@ -59,6 +61,7 @@ function stub(rules: unknown[], seen: Seen[]) {
       seen.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       if (method === "DELETE") return new Response(null, { status: 204 });
       if (method === "POST") return jsonResponse(rule(), 201);
+      if (url.endsWith("/api/me/limits/providers")) return jsonResponse({ items: PROVIDERS });
       return jsonResponse({ items: rules, total: rules.length, limit: 200, offset: 0 });
     }),
   );
@@ -88,6 +91,7 @@ describe("self-imposed quotas", () => {
       name: "",
       api_key_id: null,
       model_name: null,
+      provider_id: null,
       metric: "requests",
       window_seconds: 86400,
       period: null,
@@ -114,6 +118,61 @@ describe("self-imposed quotas", () => {
     });
   });
 
+  it("sends the chosen provider", async () => {
+    const seen: Seen[] = [];
+    stub([], seen);
+    const user = userEvent.setup();
+    renderIt(<AddQuotaDialog open onClose={() => {}} />);
+
+    await screen.findByRole("option", { name: "OpenAI" });
+    await user.selectOptions(screen.getByLabelText("Only this provider (optional)"), "p1");
+    await user.type(screen.getByLabelText("Limit"), "5");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(seen.some((s) => s.method === "POST")).toBe(true));
+    expect(seen.find((s) => s.method === "POST")?.body).toMatchObject({
+      provider_id: "p1",
+      model_name: null,
+    });
+  });
+
+  it("drops the provider and model for a search count", async () => {
+    const seen: Seen[] = [];
+    stub([], seen);
+    const user = userEvent.setup();
+    renderIt(<AddQuotaDialog open onClose={() => {}} />);
+
+    await screen.findByRole("option", { name: "OpenAI" });
+    await user.selectOptions(screen.getByLabelText("Only this provider (optional)"), "p1");
+    await user.type(screen.getByLabelText("Only this model (optional)"), "claude-opus");
+    await user.selectOptions(screen.getByLabelText("What to limit"), "own_search_requests");
+    expect(screen.queryByLabelText("Only this provider (optional)")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Limit"), "5");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(seen.some((s) => s.method === "POST")).toBe(true));
+    expect(seen.find((s) => s.method === "POST")?.body).toMatchObject({
+      provider_id: null,
+      model_name: null,
+    });
+  });
+
+  it("says why when the providers cannot be listed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ error: { message: "Providers are unavailable." } }, 403)),
+    );
+    renderIt(<AddQuotaDialog open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText(/Providers are unavailable/)).toBeInTheDocument());
+  });
+
+  it("does not ask for providers while closed", () => {
+    const seen: Seen[] = [];
+    stub([], seen);
+    renderIt(<AddQuotaDialog open={false} onClose={() => {}} />);
+    expect(seen).toHaveLength(0);
+  });
+
   it("cannot be added without a number", async () => {
     stub([], []);
     renderIt(<AddQuotaDialog open onClose={() => {}} />);
@@ -123,7 +182,11 @@ describe("self-imposed quotas", () => {
   it("shows the server's refusal", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => jsonResponse({ error: { message: "At most 20 quotas of your own." } }, 422)),
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "POST"
+          ? jsonResponse({ error: { message: "At most 20 quotas of your own." } }, 422)
+          : jsonResponse({ items: PROVIDERS }),
+      ),
     );
     const user = userEvent.setup();
     renderIt(<AddQuotaDialog open onClose={() => {}} />);

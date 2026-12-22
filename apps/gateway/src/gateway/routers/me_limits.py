@@ -14,11 +14,23 @@ from fastapi import APIRouter, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from gateway.access import accessible_models
 from gateway.deps import ManagementUserDep, QuotaDep, SessionDep
 from gateway.errors import PermissionError_
-from gateway.models import ApiKey, LimitAppliesTo, LimitMetric, LimitRule, LimitScope, ModelDef
+from gateway.models import (
+    ApiKey,
+    LimitAppliesTo,
+    LimitMetric,
+    LimitRule,
+    LimitScope,
+    ModelDef,
+    ProviderKind,
+    User,
+)
 from gateway.pagination import Page, PageDep, count_of
 from gateway.periods import PeriodKind
+from gateway.privacy.schemas import NamedId
+from gateway.response_model import ResponseModel
 from gateway.routers.admin_common import ConflictError, NotFoundError, UnprocessableError
 from gateway.routers.admin_quotas import _check_limit_filter, _limit_response, _load_rule
 from gateway.schemas import (
@@ -65,6 +77,46 @@ async def _own_key(session: SessionDep, user_id: uuid.UUID, key_id: uuid.UUID) -
     if key is None:
         raise PermissionError_("No such key.")
     return key
+
+
+class MyLimitProvidersResponse(ResponseModel):
+    items: list[NamedId]
+
+
+async def _limitable_providers(session: SessionDep, user: User) -> list[NamedId]:
+    """The providers this user may limit, by name.
+
+    Those of the deployment models they are granted through any of their groups,
+    not only the default one: a quota of their own covers usage billed to any of
+    them. Search backends and internal services are left out, as are their own
+    providers, none of which a quota can name. A provider reachable only through
+    an alias is left out too: ``/v1/models`` does not say which provider is
+    behind an alias, and this list must not either.
+    """
+    groups = user.group_ids()
+    statement = accessible_models(user_id=user.id, group_ids=groups, deployment=bool(groups))
+    # Deduplicated here: a DISTINCT over the joined provider's JSON columns is
+    # an error on PostgreSQL (see access.py).
+    models = (await session.execute(statement)).unique().scalars().all()
+    providers = {
+        m.provider.id: m.provider.name
+        for m in models
+        if not m.is_alias
+        and m.provider is not None
+        and m.provider.kind not in (ProviderKind.SEARCH, ProviderKind.INTERNAL)
+    }
+    return [
+        NamedId(id=provider_id, name=name)
+        for provider_id, name in sorted(providers.items(), key=lambda item: item[1].casefold())
+    ]
+
+
+@router.get("/me/limits/providers", response_model=MyLimitProvidersResponse)
+async def list_my_limit_providers(
+    user: ManagementUserDep, session: SessionDep
+) -> MyLimitProvidersResponse:
+    """The providers you can name in a quota of your own."""
+    return MyLimitProvidersResponse(items=await _limitable_providers(session, user))
 
 
 @router.post("/me/limits", response_model=LimitRuleResponse, status_code=status.HTTP_201_CREATED)
@@ -123,6 +175,11 @@ async def create_my_limit(
         ).scalar_one_or_none()
         if model_id is None:
             raise NotFoundError(f"No model named {payload.model_name}.")
+    if payload.provider_id is not None and payload.provider_id not in {
+        p.id for p in await _limitable_providers(session, user)
+    }:
+        # The same answer as for an id that does not exist.
+        raise NotFoundError(f"No provider with id {payload.provider_id}.")
     stored_provider_id = await _check_limit_filter(session, payload.provider_id, model_id, metric)
     rule = LimitRule(
         id=uuid.uuid4(),

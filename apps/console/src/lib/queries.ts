@@ -7,6 +7,7 @@ import type {
   Me,
   MintedApiKey,
   MyLimit,
+  MyLimitProviders,
   MyNotificationThresholdsInput,
   SetDefaultBillingGroupInput,
   UsageReport,
@@ -26,6 +27,7 @@ export const keys = {
     ["me", "report", period, groupBy, splitBy, ownKeys] as const,
   myLimits: ["me", "limits"] as const,
   keyLimits: ["me", "key-limits"] as const,
+  myLimitProviders: ["me", "limit-providers"] as const,
 };
 
 /**
@@ -216,10 +218,21 @@ export interface CreateMyLimitInput {
   name: string;
   api_key_id?: string | null;
   model_name?: string | null;
+  provider_id?: string | null;
   metric: "requests" | "tokens" | "cost" | "own_search_requests";
   window_seconds?: number | null;
   period?: "day" | "week" | "month" | "quarter" | "year" | null;
   limit_value: string;
+}
+
+/** The providers the user can name in a quota of their own. */
+export function useMyLimitProviders(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.myLimitProviders,
+    queryFn: () => request<MyLimitProviders>("/api/me/limits/providers"),
+    enabled,
+    retry: retryUnlessRejected,
+  });
 }
 
 export function useCreateMyLimit() {
