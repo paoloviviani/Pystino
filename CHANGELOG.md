@@ -6,7 +6,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 - With `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION=false`, the refusal of audio now follows the engine switched on or off in the console, for file uploads and live transcription.
 
-- The privacy screens now ask the redaction service for its engines and detectors when it was switched on in the console, instead of saying no redaction service is configured.
+- The privacy screens now ask the redaction service for its engines and detectors when it was switched on in the console, instead of saying no redaction service is configured. A detector can also be switched off while redaction itself is off.
 
 - A Pystino with no chat can now delete users who have signed in, and reject those waiting for approval (before: "this deployment's chat is not reachable from the gateway"). Where there is a chat that the gateway cannot call, delete still refuses. The delete dialog no longer mentions a chat that does not exist, and deleting an invitation now closes it. In the API, `erasure_id` and `chat_erasure_done` are `null` when there is no chat, and the delete preview has `has_chat`.
 

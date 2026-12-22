@@ -29,8 +29,10 @@ from gateway.config import (
 from gateway.errors import ServiceUnavailableError
 from gateway.privacy.finds import find_in
 from gateway.redaction.http import EngineUnavailableError, HttpDetectionRedactor
+from gateway.redaction.noop import NoOpRedactor
 from llmp_shared import EntitySpan
 from privacy_helpers import add_pipeline, add_policy, rule
+from pydantic import SecretStr
 from test_admin import as_user, make_admin
 from test_embeddings import add_embedding_model, embedding_body
 from test_redaction_http import settings
@@ -1022,6 +1024,26 @@ class TestSwitchedOffSaveTimeGaps:
             "/api/admin/redaction/engine", json={"engine": "noop", "gliner_enabled": False}
         )
         assert formats.status_code == 200
+
+    @pytest.mark.parametrize("engine", ["noop", "http"])
+    async def test_a_detector_can_be_switched_off_while_the_layer_is_off(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: Any,
+        engine: str,
+    ) -> None:
+        """Alone, or in the change that switches the layer on: the service answers either way."""
+        as_user(app, await make_admin(session_factory, seeded))
+        await self.install(app, FakeService())
+        app.state.settings.redaction.engine = "noop"
+        app.state.settings.redaction.placeholder_key = SecretStr("k")
+        app.state.redactor = NoOpRedactor()
+        response = await client.put(
+            "/api/admin/redaction/engine", json={"engine": engine, "gliner_enabled": False}
+        )
+        assert response.status_code == 200, response.text
 
     async def test_the_default_follows_the_service_not_a_constant(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, session_factory: Any

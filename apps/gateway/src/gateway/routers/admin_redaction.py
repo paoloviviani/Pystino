@@ -558,7 +558,7 @@ def _engine_audit(row: Any, settings: Settings) -> dict[str, Any]:
 
 
 async def _refuse_switching_off_a_used_detector(
-    session: AsyncSession, http: Any, settings: Settings, proposed: Any, running_engine: str
+    session: AsyncSession, http: Any, settings: Settings, proposed: Any
 ) -> None:
     """A detector an active policy reads with cannot be switched off (409, naming the policies).
 
@@ -594,7 +594,9 @@ async def _refuse_switching_off_a_used_detector(
         )
     ).all()
     # A policy with no engine reads with the service's own default engine.
-    report = await fetch_engines(http, settings, running_engine)
+    # Asked whichever engine is running: a detector can be switched off while the layer
+    # is off, or in the same change that switches it on.
+    report = await fetch_engines(http, settings, "http")
     if not report.reachable and settings.redaction.endpoint:
         # Which policies use a detector cannot be told without the service's own lists
         # (which engine a policy with none named reads with, which engine exposes a type).
@@ -732,7 +734,6 @@ async def set_redaction_engine(
             spacy_enabled=spacy,
             gliner_enabled=gliner,
         ),
-        getattr(live, "name", None) or settings.redaction.engine,
     )
 
     previous = await current_engine(session)

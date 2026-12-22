@@ -155,6 +155,7 @@ class TestNoChat:
         app.state.settings.chat.enabled = False
         app.state.settings.chat.erasure_url = ""
         app.state.settings.chat.url = ""
+        app.state.settings.oidc.chat_client_id = ""
 
     async def test_the_preview_says_there_is_no_chat(
         self,
@@ -202,7 +203,10 @@ class TestNoChat:
 
 
 class TestDeleteRefusals:
-    @pytest.mark.parametrize(("enabled", "url"), [(True, ""), (False, "https://chat.example.org")])
+    @pytest.mark.parametrize(
+        ("enabled", "url", "client_id"),
+        [(True, "", ""), (False, "https://chat.example.org", ""), (False, "", "cerea")],
+    )
     async def test_a_chat_without_an_erasure_url_refuses(
         self,
         app: FastAPI,
@@ -211,11 +215,13 @@ class TestDeleteRefusals:
         session_factory: async_sessionmaker[AsyncSession],
         enabled: bool,
         url: str,
+        client_id: str,
     ) -> None:
         admin = await make_admin(session_factory, seeded)
         as_user(app, admin)
         app.state.settings.chat.enabled = enabled
         app.state.settings.chat.url = url
+        app.state.settings.oidc.chat_client_id = client_id
         app.state.settings.chat.erasure_url = ""
         victim_id = await _victim(session_factory)
 
