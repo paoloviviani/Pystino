@@ -95,6 +95,10 @@ class TokenCounts:
     #: else estimated from its size; the route says which (the ledger's
     #: `audio_seconds_source`). Priced per minute: seconds / 60.
     audio_seconds: Decimal = Decimal(0)
+    #: Characters of text sent to be spoken, on the speech route only, spaces
+    #: included (as OpenAI and ElevenLabs count them; Eden AI does not count
+    #: spaces, so its bill can be a little lower than this figure).
+    characters: int = 0
     #: Server-side web searches the provider ran and charged for (ADR 0058).
     #: Read only from what the provider reports — never from counting
     #: `server_tool_use` blocks in the response, because a search that errors
@@ -394,6 +398,8 @@ class CostBreakdown:
     page_cost: Decimal = Decimal(0)
     #: Per minute of audio, on the transcription surface.
     audio_cost: Decimal = Decimal(0)
+    #: Per million characters spoken, on the speech surface.
+    character_cost: Decimal = Decimal(0)
     #: Per server-side web search. A component of its own because it is the one
     #: charge on this list that is a *surcharge* on an otherwise ordinary
     #: request: a reader looking at a chat model's bill needs to see that part
@@ -410,6 +416,7 @@ class CostBreakdown:
             + self.image_cost
             + self.page_cost
             + self.audio_cost
+            + self.character_cost
             + self.search_cost
         )
 
@@ -429,6 +436,7 @@ class CostBreakdown:
             image_cost=self.image_cost * rate,
             page_cost=self.page_cost * rate,
             audio_cost=self.audio_cost * rate,
+            character_cost=self.character_cost * rate,
             search_cost=self.search_cost * rate,
             currency=currency,
         )
@@ -587,6 +595,13 @@ def compute_cost(
     if counts.audio_seconds and price.per_minute is not None:
         audio_cost = counts.audio_seconds * as_decimal(price.per_minute) / SECONDS_PER_MINUTE
 
+    # Per million characters of synthesized text. Charged beside any input
+    # token rate, as the other non-token units are: a price that names both
+    # bills both.
+    character_cost = Decimal(0)
+    if counts.characters and price.per_mchar is not None:
+        character_cost = Decimal(counts.characters) * as_decimal(price.per_mchar) / MILLION
+
     # Per search, and the only one of the three that lands on a request the
     # caller thinks of as an ordinary completion. A model without the rate
     # charges nothing for searches the provider *did* invoice — which is the
@@ -604,6 +619,7 @@ def compute_cost(
         image_cost=image_cost,
         page_cost=page_cost,
         audio_cost=audio_cost,
+        character_cost=character_cost,
         search_cost=search_cost,
         currency=price.currency.upper(),
     )

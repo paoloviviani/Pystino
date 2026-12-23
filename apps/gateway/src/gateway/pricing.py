@@ -79,6 +79,9 @@ _EXTRA_MEGAPIXEL_KEYS = (
     "cost_per_additional_megapixel",
     "per_extra_megapixel",
 )
+#: Per million characters, for speech models. Only a key that names the unit,
+#: for the same reason as `_MINUTE_KEYS`.
+_CHARACTER_KEYS = ("per_mchar",)
 _MINUTE_KEYS = (
     "per_minute",
     "transcription_cost_per_minute",
@@ -137,6 +140,8 @@ class CataloguePrice:
     #: name says the unit (`_MINUTE_KEYS`): a rate in an unstated unit is worse
     #: than none, the rule `usage_info.credits` is refused under.
     per_minute: Decimal | None = None
+    #: Per million characters, for speech models (`_CHARACTER_KEYS`).
+    per_mchar: Decimal | None = None
     #: Per generated image, for image models (Cortecs `output_cost_per_image`).
     per_image: Decimal | None = None
     #: Per megapixel above the first, per image (Cortecs
@@ -530,6 +535,9 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
         per_image = _as_decimal(_first(source, _IMAGE_KEYS))
         per_extra_megapixel = _as_decimal(_first(source, _EXTRA_MEGAPIXEL_KEYS))
         kind = _kind_of(entry)
+        per_mchar = (
+            _as_decimal(_first(source, _CHARACTER_KEYS)) if kind is ModelKind.SPEECH else None
+        )
         if kind is not ModelKind.IMAGE:
             # Only an image model is charged by the picture; on any other kind
             # these keys are not a rate the gateway has a unit to apply.
@@ -568,11 +576,21 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
         # token rates alone reported every OCR model as unparsable, which is a
         # model the operator never sees rather than one they can adopt.
         priced = input_rate is not None and output_rate is not None
+        # A speech model billed on the audio it returns cannot be priced from
+        # this: the gateway counts no audio output. Left unpriced, so the
+        # operator types a rate that covers it.
+        if kind is ModelKind.SPEECH and output_rate and per_mchar is None:
+            unparsable.append(model_id or "<unidentified model>")
+            continue
         if (
             not model_id
             or not currency
             or not (
-                priced or per_page is not None or per_minute is not None or per_image is not None
+                priced
+                or per_page is not None
+                or per_minute is not None
+                or per_mchar is not None
+                or per_image is not None
             )
         ):
             unparsable.append(model_id or "<unidentified model>")
@@ -595,6 +613,7 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
                 currency=str(currency).upper(),
                 per_page=per_page,
                 per_minute=per_minute,
+                per_mchar=per_mchar,
                 per_image=per_image,
                 per_extra_megapixel=per_extra_megapixel,
                 cache_read_per_mtok=_as_decimal(_first(source, _CACHE_READ_KEYS)),
@@ -624,12 +643,17 @@ def _string_list(value: Any) -> tuple[str, ...]:
 _TRANSCRIPTION_TAGS = frozenset(
     {"transcription", "speech-to-text", "speech to text", "stt", "asr", "audio transcription"}
 )
+_SPEECH_TAGS = frozenset({"tts", "text-to-speech", "text to speech", "speech synthesis"})
+#: On its own `speech` also describes a chat model that hears or talks, so it
+#: yields to modalities that say the model is one (`_is_speech_tagged`).
+_BARE_SPEECH_TAG = "speech"
 
 
 #: What a model list's own `task` field says a model is, for the servers that
 #: report one (speaches, Hugging Face-style lists). Hugging Face pipeline tags.
 _TASK_KINDS: dict[str, ModelKind] = {
     "automatic-speech-recognition": ModelKind.TRANSCRIPTION,
+    "text-to-speech": ModelKind.SPEECH,
     "feature-extraction": ModelKind.EMBEDDING,
     "sentence-similarity": ModelKind.EMBEDDING,
     "text-generation": ModelKind.CHAT,
@@ -657,6 +681,17 @@ def is_callable_entry(entry: Any) -> bool:
         return True
     task = _task_of(entry)
     return task is None or task in _TASK_KINDS
+
+
+def _is_speech_tagged(entry: dict[str, Any], tags: set[str]) -> bool:
+    """Whether *tags* say the model is text to speech."""
+    if tags & _SPEECH_TAGS:
+        return True
+    if _BARE_SPEECH_TAG not in tags:
+        return False
+    return "text" not in _string_list(entry.get("output_modalities")) and (
+        "audio" not in _string_list(entry.get("input_modalities"))
+    )
 
 
 def _kind_of(entry: dict[str, Any]) -> ModelKind:
@@ -693,9 +728,14 @@ def _kind_of(entry: dict[str, Any]) -> ModelKind:
         if "ocr" in lowered_tags:
             return ModelKind.OCR
         # Speech to text reports `text` out like a chat model, so the tag is
-        # the unambiguous signal where there is one.
+        # the unambiguous signal where there is one. Before the speech tags:
+        # a model tagged both ("speech", "transcription") is speech to text.
         if lowered_tags & _TRANSCRIPTION_TAGS:
             return ModelKind.TRANSCRIPTION
+        # Text to speech: the tag distinguishes it from a chat model that
+        # merely accepts audio.
+        if _is_speech_tagged(entry, lowered_tags):
+            return ModelKind.SPEECH
         # A decision model reports text in and text out like a chat model, so
         # only the tag tells them apart (ADR 0100). Cortecs lists them under
         # `GET /models?tag=Decision` (`clef-flash`, `laya`; checked 2026-11-04),
@@ -718,13 +758,27 @@ def _kind_of(entry: dict[str, Any]) -> ModelKind:
         if "search" in lowered_tags:
             return ModelKind.SEARCH
 
+    inputs = entry.get("input_modalities")
+    outputs = entry.get("output_modalities")
+
+    # Text in, audio out: text to speech. Check this before the audio-input
+    # transcription case below, whose modalities are the reverse.
+    if isinstance(inputs, list) and isinstance(outputs, list):
+        lowered_in = {str(item).strip().lower() for item in inputs}
+        lowered_out = {str(item).strip().lower() for item in outputs}
+        if (
+            "text" in lowered_in
+            and not (lowered_in - {"text"})
+            and "audio" in lowered_out
+            and not (lowered_out - {"audio"})
+        ):
+            return ModelKind.SPEECH
+
     # Audio in, text out, and *no text in*: a speech-to-text model. A chat model
     # that accepts audio accepts text as well, which is what keeps this from
     # taking every multimodal chat model off the chat route; a model that is
     # audio-only on the way in has nothing but `/v1/audio/transcriptions` to be
     # called through.
-    inputs = entry.get("input_modalities")
-    outputs = entry.get("output_modalities")
     if isinstance(inputs, list) and isinstance(outputs, list):
         lowered_in = {str(item).strip().lower() for item in inputs}
         lowered_out = {str(item).strip().lower() for item in outputs}
@@ -889,6 +943,14 @@ def _differs(existing: ModelPrice | None, candidate: CataloguePrice) -> bool:
         # deployment keeps billing yesterday's price.
         or existing.per_page != candidate.per_page
         or existing.per_minute != candidate.per_minute
+        # Blank and zero are one price on a kind not metered on characters.
+        or (
+            existing.per_mchar != candidate.per_mchar
+            and (
+                candidate.kind is ModelKind.SPEECH
+                or bool(existing.per_mchar or candidate.per_mchar)
+            )
+        )
         or existing.per_image != candidate.per_image
         or existing.per_extra_megapixel != candidate.per_extra_megapixel
         or existing.currency.upper() != candidate.currency
@@ -981,6 +1043,7 @@ async def import_prices(
                 # as free; found while adding `per_minute` beside it.
                 per_page=candidate.per_page,
                 per_minute=candidate.per_minute,
+                per_mchar=candidate.per_mchar,
                 per_image=candidate.per_image,
                 per_extra_megapixel=candidate.per_extra_megapixel,
                 # Set by an operator, never published by a catalogue: a price

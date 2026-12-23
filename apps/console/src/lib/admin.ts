@@ -936,6 +936,8 @@ export interface CreatePriceInput {
   per_page?: string | null;
   /** Per minute of audio, for speech-to-text models. */
   per_minute?: string | null;
+  /** Per million characters, for text-to-speech models. */
+  per_mchar?: string | null;
   /** Per provider-side web search. Per one search, not per thousand. */
   per_search?: string | null;
   effective_from?: string | null;

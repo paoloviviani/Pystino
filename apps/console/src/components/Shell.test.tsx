@@ -347,6 +347,7 @@ describe("Shell: the sidebar", () => {
       "/admin/quotas",
       "/admin/providers",
       "/admin/models",
+      "/admin/speech",
       "/admin/routing",
       "/admin/search",
       "/admin/private-providers",

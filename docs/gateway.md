@@ -10,6 +10,7 @@ For developers. The gateway serves an OpenAI-compatible API under `/v1`. This pa
 | `POST /v1/embeddings`, `POST /v1/rerank` | [Embeddings and rerank](embeddings.md) |
 | `POST /v1/images/generations` | [Images](images.md) |
 | `POST /v1/audio/transcriptions`, `/v1/audio/translations`, `GET /v1/realtime` | [Speech](speech.md) |
+| `POST /v1/audio/speech`, `GET /v1/audio/voices` | [Text to speech](speech.md#text-to-speech-v1audiospeech) |
 | `POST /v1/ocr` | [Documents](documents.md) |
 | `POST /v1/search` | [Web search](search.md) |
 | `POST /v1/decisions`, `POST /v1/systemone` | [Decision models](decision-models.md) |

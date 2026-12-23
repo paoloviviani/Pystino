@@ -73,6 +73,7 @@ export type ModelKind =
   | "image"
   | "ocr"
   | "transcription"
+  | "speech"
   | "search"
   | "decision"
   | "rerank";
@@ -317,6 +318,7 @@ export type ManualImportPrice = Narrow<
     output_per_mtok?: string;
     per_page?: string;
     per_minute?: string;
+    per_mchar?: string;
     per_image?: string;
     per_extra_megapixel?: string;
     cache_read_per_mtok?: string;

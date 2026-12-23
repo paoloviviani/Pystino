@@ -1,8 +1,8 @@
 # Speech
 
-For developers, and for administrators who add speech models. Two routes turn speech into text: a file upload, and a live WebSocket.
+For developers, and for administrators who add speech models. Two routes turn speech into text: a file upload, and a live WebSocket. One turns [text into speech](#text-to-speech-v1audiospeech).
 
-**Redaction does not apply to audio.** The recording reaches the provider as it is; see [Audio is not screened](redaction.md#audio-is-not-screened).
+**Redaction does not apply to recorded audio.** The recording reaches the provider as it is; see [Audio is not screened](redaction.md#audio-is-not-screened). The text sent for speech synthesis is screened.
 
 ## Speech to text: `/v1/audio/transcriptions`
 
@@ -100,3 +100,78 @@ On the first, second and sixth, buffered audio is still transcribed before the c
 ### Cost
 
 One usage record per session, billed on the **audio received**. The first 60 seconds are reserved against your quotas before the socket opens, then 60 more at a time. A refused top-up ends the session. A transcript is never logged.
+
+## Text to speech: `/v1/audio/speech`
+
+`POST /v1/audio/speech` serves models of kind **speech**, with OpenAI's JSON body, and answers one audio file.
+
+| Field | Meaning |
+|---|---|
+| `model` | a speech model you are granted, required |
+| `input` | the text to speak, required |
+| `instructions` | style directions in words, optional |
+| `voice` | a voice id of at most 200 characters, optional. Without it, none is sent and the provider's default applies; a provider that requires a voice refuses the request |
+| `speed` | 0.25 to 4, default 1 |
+| `response_format` | `mp3` (default), `wav`, `opus`, `flac`, `aac`, `pcm` |
+
+**Any other field is ignored, not forwarded**, because it may carry text that nothing screened. Provider extensions such as voice mixing options therefore do not work, apart from what fits in `voice`.
+
+Administrators can try a speech model on the console's [**Speech** screen](console.md#administration).
+
+The reply's file name takes the extension of the format that came back. A reply that says it is WAV but has no WAV header is a 502, since no player can open it. A WAV whose header holds placeholder lengths, as Kokoro sends, gets the real ones.
+
+Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. A reply that is empty or not audio is a 502.
+
+### Voices
+
+`GET /v1/audio/voices?model=<model>` lists a speech model's voices and writes no usage record. The gateway asks the provider for that model's voices, adds up to three languages to a voice's name where the provider gives them (`Amy (en-GB)`), and takes the default from the provider's `default_voice` or the voice it marks as default:
+
+```json
+{"voices": [{"id": "af_heart", "name": null}], "default_voice": null}
+```
+
+The voice list of an alias comes from its first target, so leave the voice empty on an alias that mixes providers.
+
+`name` and `default_voice` are `null` when the provider gives none. A provider with no voice list (it answers 404 or 405, as OpenAI does) gives an empty list; type a voice id it documents.
+
+### Redaction
+
+`input` and `instructions` are screened by your [privacy rules](privacy.md) like any other text, and the provider receives the redacted form. The audio is made from that form, so **a hidden name is spoken as its placeholder**; nothing restores it in the audio. A rule that blocks refuses the request.
+
+### Price of speech
+
+Give a speech model one of two rates. It counts as priced with either. On a provider that is not a server you run, a model whose price has neither is refused (400 `no_speech_price`), unless the provider is billed as **provider reported** and states what speech cost (Eden AI).
+
+A speech model served through **another Pystino** needs a price typed here: the audio reply carries no charge, so there is nothing to bill from. Without one it shows as needing a price and is refused.
+
+A provider that bills audio output (a catalogue price with an output token rate and none per character) is imported without a price; type one.
+
+| Rate | Billed on |
+|---|---|
+| **per million characters** (`per_mchar`) | the characters of `input` and `instructions` as sent to the provider (after redaction), **spaces included** |
+| **input per million tokens** | the gateway's own estimate of those tokens: the provider returns audio and no counts |
+
+With both set, both are charged; set the input rate to 0 when you price by the character.
+
+A provider set to pass-through can still charge for a reply that the gateway refuses as unusable.
+
+OpenAI and ElevenLabs count spaces. **Eden AI does not**, so the computed figure can be a little above its bill; a provider set to **provider reported** billing is charged the exact amount Eden AI states ([Eden AI](#eden-ai)). Audio output is not priced: for a provider that charges for it, use pass-through billing, or set a rate that approximates the charge.
+
+### Set it up
+
+With [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), add a [provider](providers.md) of type **Kokoro** with the service's `/v1` address (for example `http://kokoro:8880/v1`); a key is optional. Then import `kokoro` with *Discover from providers* on **Models** and grant it. It is imported at a price of zero; set a rate on the model afterwards if you want to charge for it. On a processor without a graphics card, 10,000 characters can take a few minutes; `GATEWAY_SPEECH__TIMEOUT_SECONDS` is the limit. The gateway loads no Kokoro runtime itself, and asks Kokoro for the whole file rather than a stream.
+
+With another provider that has OpenAI's `/audio/speech` route, add it under its usual type, then a model of kind **Speech** with the provider's model name.
+
+### Eden AI
+
+1. Add a [provider](providers.md) of type **Eden AI** with your key.
+2. On **Models**, *Discover from providers*, import its speech models (`provider/model`, for example `openai/tts-1`). Each comes with Eden's price per million characters.
+3. Grant them.
+
+- **Voices** are listed for the model you choose, with their languages.
+- **Cost.** Eden states the exact charge of each request. It is recorded as `upstream_cost`, and billed as it is when the provider's billing mode is **provider reported**. Eden does not count spaces; the gateway's own figure does, so it can be a little higher.
+- **Formats.** Choose the format the model supports. A reply is named after the format that came back (Gemini answers WAV to an `mp3` request), and a WAV with no header (`amazon/neural` with `wav` sends bare audio) is refused with a 502.
+- **Models priced on audio tokens** (the Gemini ones) are not offered by discovery: the gateway cannot count them. To use one, add it by hand on a provider with **provider reported** billing and a fallback rate.
+
+Discovery recognises a model tagged `TTS` or `text-to-speech` (a bare `speech` tag only when the model returns no text and takes no audio), one with the `text-to-speech` task, or one that takes only text and returns only audio. A transcription tag wins over a speech tag. Otherwise choose **Speech** when you import.

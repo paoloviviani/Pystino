@@ -2194,6 +2194,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Console Synthesize Speech */
+        post: operations["console_synthesize_speech_api_admin_speech_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/speech/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Console Speech Models
+         * @description The speech models this administrator may use: what ``/v1/models`` would list.
+         */
+        get: operations["console_speech_models_api_admin_speech_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/speech/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Console Speech Voices */
+        get: operations["console_speech_voices_api_admin_speech_voices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/usage": {
         parameters: {
             query?: never;
@@ -3764,6 +3818,23 @@ export interface paths {
         patch: operations["patch_user_scim_v2__provider__Users__entry_id__patch"];
         trace?: never;
     };
+    "/v1/audio/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Synthesize Speech */
+        post: operations["synthesize_speech_v1_audio_speech_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audio/transcriptions": {
         parameters: {
             query?: never;
@@ -3792,6 +3863,26 @@ export interface paths {
         put?: never;
         /** Translate */
         post: operations["translate_v1_audio_translations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audio/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Speech Voices
+         * @description List the selected speech model's voices without creating a usage row.
+         */
+        get: operations["list_speech_voices_v1_audio_voices_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5032,6 +5123,8 @@ export interface components {
             output_per_mtok: string | null;
             /** Per Image */
             per_image: string | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */
@@ -5405,6 +5498,8 @@ export interface components {
             per_extra_megapixel: string | null;
             /** Per Image */
             per_image: string | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */
@@ -6369,6 +6464,8 @@ export interface components {
             per_extra_megapixel?: number | string | null;
             /** Per Image */
             per_image?: number | string | null;
+            /** Per Mchar */
+            per_mchar?: number | string | null;
             /** Per Minute */
             per_minute?: number | string | null;
             /** Per Page */
@@ -6712,7 +6809,7 @@ export interface components {
              * @default chat
              * @enum {string}
              */
-            kind?: "chat" | "embedding" | "image" | "ocr" | "transcription" | "search" | "decision" | "rerank";
+            kind?: "chat" | "embedding" | "image" | "ocr" | "transcription" | "speech" | "search" | "decision" | "rerank";
             /** Max Input Tokens */
             max_input_tokens?: number | null;
             /** Max Output Tokens */
@@ -6780,7 +6877,7 @@ export interface components {
          *     provider-specific error nobody can act on.
          * @enum {string}
          */
-        ModelKind: "chat" | "embedding" | "image" | "ocr" | "transcription" | "search" | "decision" | "rerank";
+        ModelKind: "chat" | "embedding" | "image" | "ocr" | "transcription" | "speech" | "search" | "decision" | "rerank";
         /**
          * ModelKindCount
          * @description One kind's figures for the tabs of the Models screen.
@@ -6896,7 +6993,7 @@ export interface components {
             /** Is Public */
             is_public?: boolean | null;
             /** Kind */
-            kind?: ("chat" | "embedding" | "image" | "ocr" | "transcription" | "search" | "decision" | "rerank") | null;
+            kind?: ("chat" | "embedding" | "image" | "ocr" | "transcription" | "speech" | "search" | "decision" | "rerank") | null;
             /** Max Input Tokens */
             max_input_tokens?: number | null;
             /** Max Output Tokens */
@@ -7937,6 +8034,8 @@ export interface components {
             per_image_by_size?: {
                 [key: string]: number | string;
             } | null;
+            /** Per Mchar */
+            per_mchar?: number | string | null;
             /** Per Minute */
             per_minute?: number | string | null;
             /** Per Page */
@@ -7989,6 +8088,8 @@ export interface components {
             per_extra_megapixel: string | null;
             /** Per Image */
             per_image: string | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */
@@ -8042,6 +8143,8 @@ export interface components {
             per_image_by_size: {
                 [key: string]: string;
             } | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */
@@ -9509,6 +9612,53 @@ export interface components {
         SignInCreateRequest: {
             /** Login */
             login: string;
+        };
+        /**
+         * SpeechModelChoice
+         * @description A speech model the console's Speech screen may offer.
+         */
+        SpeechModelChoice: {
+            /** Display Name */
+            display_name: string | null;
+            /** Id */
+            id: string;
+        };
+        /** SpeechModelChoices */
+        SpeechModelChoices: {
+            /** Data */
+            data: components["schemas"]["SpeechModelChoice"][];
+        };
+        /**
+         * SpeechRequest
+         * @description ``POST /v1/audio/speech``: the OpenAI-compatible speech shape.
+         *
+         *     Only the declared fields are forwarded. An undeclared one may carry text
+         *     that no privacy rule has screened, so it is ignored. ``extra="allow"`` is
+         *     there only so the route can refuse ``stream`` by name and read the session
+         *     identifiers that routing uses.
+         */
+        SpeechRequest: {
+            /** Input */
+            input: string;
+            /** Instructions */
+            instructions?: string | null;
+            /** Model */
+            model: string;
+            /**
+             * Response Format
+             * @default mp3
+             * @enum {string}
+             */
+            response_format?: "mp3" | "wav" | "opus" | "flac" | "aac" | "pcm";
+            /**
+             * Speed
+             * @default 1
+             */
+            speed?: number;
+            /** Voice */
+            voice?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * SyncConfigRequest
@@ -13508,6 +13658,90 @@ export interface operations {
             };
         };
     };
+    console_synthesize_speech_api_admin_speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    console_speech_models_api_admin_speech_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechModelChoices"];
+                };
+            };
+        };
+    };
+    console_speech_voices_api_admin_speech_voices_get: {
+        parameters: {
+            query: {
+                model: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     usage_by_group_api_admin_usage_get: {
         parameters: {
             query?: {
@@ -16102,6 +16336,39 @@ export interface operations {
             };
         };
     };
+    synthesize_speech_v1_audio_speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transcribe_v1_audio_transcriptions_post: {
         parameters: {
             query?: never;
@@ -16166,6 +16433,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_speech_voices_v1_audio_voices_get: {
+        parameters: {
+            query: {
+                model: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

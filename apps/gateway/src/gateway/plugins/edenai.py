@@ -67,7 +67,8 @@ Findings that drive the code:
   2026-12-19 with a sandbox key, whose mock model answered ``0``: the field is
   proven, the amounts, rounding and any Eden AI fee in it are not). It sits beside
   ``usage``, not in it, so the recorder hands it to ``read_reported_cost`` under
-  ``cost_beside_usage``. The default stays the configured prices; a provider whose
+  ``cost_beside_usage``. A speech reply has no body to carry it: see
+  ``read_speech_headers``. The default stays the configured prices; a provider whose
   billing mode is ``provider_reported`` is charged this figure, converted from USD.
   OCR polls and decisions carry a cost too and are not read here.
 """
@@ -77,6 +78,7 @@ from __future__ import annotations
 import base64
 import binascii
 import time
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -96,7 +98,7 @@ if TYPE_CHECKING:
 
     from gateway.upstream import OpenAICompatibleUpstream
 
-#: USD per token to USD per million tokens, and per second to per minute.
+#: USD per token or per character to USD per million, and per second to per minute.
 _PER_MTOK = Decimal(1_000_000)
 _PER_MINUTE = Decimal(60)
 
@@ -105,6 +107,7 @@ _PER_MINUTE = Decimal(60)
 _EMBEDDING_PATH = "/embeddings/models"
 _TRANSCRIPTION_PATH = "/audio/transcriptions/models"
 _DECISION_PATH = "/alpha/decisions/models"
+_SPEECH_PATH = "/audio/speech/models"
 #: The async OCR feature's description, which lists its engines with prices.
 _OCR_INFO_PATH = "/info/ocr/ocr_async"
 _OCR_ENGINE_PREFIX = "ocr/ocr_async/"
@@ -131,6 +134,15 @@ def _top(values: list[Any]) -> Any:
     return max(numbers, key=lambda v: Decimal(str(v))) if numbers else None
 
 
+#: The rates that make a speech model one the gateway cannot price: it sends
+#: text and gets audio back, with no count of tokens on either side.
+_SPEECH_TOKEN_KEYS = (
+    "input_cost_per_token",
+    "output_cost_per_token",
+    "output_cost_per_audio_token",
+)
+
+
 def _routed(group: dict[str, Any]) -> dict[str, Any] | None:
     """A bare name or ``~`` alias as one entry that never under-prices a request.
 
@@ -152,8 +164,12 @@ def _routed(group: dict[str, Any]) -> dict[str, Any] | None:
             "output_cost_per_token",
             "cache_read_input_token_cost",
             "input_cost_per_second",
+            "input_cost_per_character",
+            "output_cost_per_audio_token",
         )
-        if (top := _top([q.get(key) for q in quotes])) is not None
+        # A per-character rate bounds the charge only if every endpoint has one.
+        if (key != "input_cost_per_character" or all(q.get(key) is not None for q in quotes))
+        and (top := _top([q.get(key) for q in quotes])) is not None
     }
     caps: list[dict[str, Any]] = [
         c if isinstance(c := e.get("capabilities"), dict) else {} for e in endpoints
@@ -193,6 +209,10 @@ def _entry(model: dict[str, Any], mode: str) -> dict[str, Any] | None:
         entry["output_modalities"] = ["text"]
     elif mode == "embedding":
         entry["output_modalities"] = ["embeddings"]
+    elif mode == "speech":
+        entry["tags"] = ["speech"]
+        entry["input_modalities"] = ["text"]
+        entry["output_modalities"] = ["audio"]
     elif mode == "decision":
         # Text in, text out like a chat model: only the tag tells them apart.
         entry["tags"] = ["Decision"]
@@ -204,7 +224,17 @@ def _entry(model: dict[str, Any], mode: str) -> dict[str, Any] | None:
         if isinstance(model.get(key), int) and not isinstance(model[key], bool):
             entry[key] = model[key]
 
-    if mode == "transcription":
+    if mode == "speech":
+        # Priced per character only. A model priced on tokens (the Gemini ones,
+        # text in and audio out) is not offered: the gateway has neither count,
+        # so it would bill a wrong amount that looks exact (as `_ocr_entries`).
+        if any(_decimal(quoted.get(key)) for key in _SPEECH_TOKEN_KEYS):
+            return None
+        per_mchar = _rate(quoted.get("input_cost_per_character"), _PER_MTOK)
+        if per_mchar is None:
+            return None
+        pricing.update(input="0", output="0", per_mchar=per_mchar)
+    elif mode == "transcription":
         per_minute = _rate(quoted.get("input_cost_per_second"), _PER_MINUTE)
         if per_minute is None:
             return None
@@ -535,6 +565,15 @@ class EdenAIPlugin(GenericOpenAIPlugin):
                 )
             await anyio.sleep(self.ocr_poll_seconds)
 
+    def read_speech_headers(self, headers: Mapping[str, str]) -> tuple[str | None, str | None]:
+        """``(cost, serving provider)`` of a speech reply, which is raw audio.
+
+        There is no JSON body, so Eden AI puts the exact charge in USD in
+        ``x-edenai-cost`` and who spoke it in ``x-edenai-provider`` (observed
+        2026-12-23). The cost takes the same path as the one beside ``usage``.
+        """
+        return headers.get("x-edenai-cost"), headers.get("x-edenai-provider")
+
     def read_reported_cost(self, usage: dict[str, Any] | None) -> ReportedCost | None:
         """Eden AI's ``cost`` in USD, or nothing when it is absent or unreadable."""
         raw = usage.get("cost_beside_usage") if usage else None
@@ -561,8 +600,8 @@ class EdenAIPlugin(GenericOpenAIPlugin):
         catalogue URL carries ``routed=true`` (the administrator's catalogue URL
         override), and are then priced at the highest of their endpoints' rates.
 
-        Embedding and transcription lists are other paths under the same base; a
-        failure there leaves those models out rather than failing the chat models.
+        Embedding, transcription, decision and speech lists are other paths under
+        the same base; a failure there leaves those models out rather than failing the chat models.
         """
         from gateway.pricing import CatalogueUnavailable, fetch_catalogue
 
@@ -575,6 +614,7 @@ class EdenAIPlugin(GenericOpenAIPlugin):
             (_EMBEDDING_PATH, "embedding"),
             (_TRANSCRIPTION_PATH, "transcription"),
             (_DECISION_PATH, "decision"),
+            (_SPEECH_PATH, "speech"),
         )
         for path, mode in lists:
             try:

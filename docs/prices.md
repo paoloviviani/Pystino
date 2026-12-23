@@ -22,6 +22,7 @@ The [billing mode](providers.md#billing-mode) picks whether `cost` follows our p
 | embedding, rerank | input tokens |
 | image | per image, per size, plus per extra megapixel, or tokens ([Images](images.md#price-of-an-image)) |
 | transcription | per minute of audio, metered per second ([Speech](speech.md#price-of-audio)) |
+| speech | per million characters of the text sent, or input tokens estimated by the gateway; audio output is not priced ([Speech](speech.md#price-of-speech)) |
 | OCR | per page |
 | search | per request (below) |
 

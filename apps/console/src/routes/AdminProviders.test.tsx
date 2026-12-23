@@ -190,6 +190,7 @@ function entry(overrides: Partial<CatalogueEntry> = {}): CatalogueEntry {
         per_image: null,
         per_page: null,
         per_minute: null,
+        per_mchar: null,
       },
     ],
     origins: [
@@ -665,7 +666,7 @@ describe("AdminProviders: choosing a type", () => {
     expect(hosted).toContain("OpenAI-compatible (generic)");
     expect(hosted).not.toContain("vLLM");
     // The generic type says where a server of your own belongs.
-    expect(dialog.getByText(/choose vLLM, SGLang or llama\.cpp/)).toBeInTheDocument();
+    expect(dialog.getByText(/choose vLLM, SGLang, llama\.cpp or Kokoro/)).toBeInTheDocument();
   });
 
   it("only offers pass-through billing for a type that can support it", async () => {

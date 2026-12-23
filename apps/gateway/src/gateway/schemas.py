@@ -625,6 +625,62 @@ class ImageGenerationRequest(BaseModel):
         return payload
 
 
+class SpeechRequest(BaseModel):
+    """``POST /v1/audio/speech``: the OpenAI-compatible speech shape.
+
+    Only the declared fields are forwarded. An undeclared one may carry text
+    that no privacy rule has screened, so it is ignored. ``extra="allow"`` is
+    there only so the route can refuse ``stream`` by name and read the session
+    identifiers that routing uses.
+    """
+
+    model_config = ConfigDict(extra="allow", protected_namespaces=())
+
+    model: str
+    input: str
+    #: Style directions in words (OpenAI's ``instructions``): text, so screened
+    #: and counted with ``input``.
+    instructions: str | None = None
+    #: Not sent when absent, so the provider's own default applies.
+    voice: str | None = None
+    speed: float = Field(default=1.0, ge=0.25, le=4.0)
+    response_format: Literal["mp3", "wav", "opus", "flac", "aac", "pcm"] = "mp3"
+
+    def screened_messages(self) -> list[dict[str, Any]]:
+        """The caller's text as the redactor reads it: ``input``, then ``instructions``."""
+        texts = [self.input]
+        if self.instructions:
+            texts.append(self.instructions)
+        return [{"role": "user", "content": text} for text in texts]
+
+    def upstream_payload(
+        self, outcome: RedactionOutcomeLike, *, upstream_model: str
+    ) -> dict[str, Any]:
+        texts = [str(message.get("content") or "") for message in outcome.messages]
+        payload: dict[str, Any] = {
+            "model": upstream_model,
+            "input": texts[0] if texts else "",
+            "speed": self.speed,
+            "response_format": self.response_format,
+        }
+        if self.instructions:
+            payload["instructions"] = texts[1] if len(texts) > 1 else ""
+        if self.voice is not None:
+            payload["voice"] = self.voice
+        return payload
+
+
+class SpeechModelChoice(ResponseModel):
+    """A speech model the console's Speech screen may offer."""
+
+    id: str
+    display_name: str | None = None
+
+
+class SpeechModelChoices(ResponseModel):
+    data: list[SpeechModelChoice]
+
+
 class OcrCapability(ResponseModel):
     """What ``POST /v1/ocr`` does with one OCR model.
 
@@ -1145,6 +1201,7 @@ class CataloguePriceHintResponse(ResponseModel):
     per_image: Decimal | None = None
     per_page: Decimal | None = None
     per_minute: Decimal | None = None
+    per_mchar: Decimal | None = None
 
 
 class CatalogueEntryResponse(ResponseModel):
@@ -1457,7 +1514,15 @@ class ModelCreateRequest(BaseModel):
     # routed, and defaulting one would guess at spending money (ADR 0027).
     provider_id: uuid.UUID
     kind: Literal[
-        "chat", "embedding", "image", "ocr", "transcription", "search", "decision", "rerank"
+        "chat",
+        "embedding",
+        "image",
+        "ocr",
+        "transcription",
+        "speech",
+        "search",
+        "decision",
+        "rerank",
     ] = "chat"
     display_name: str | None = Field(default=None, max_length=255)
     description: str | None = None
@@ -1496,7 +1561,15 @@ class ModelUpdateRequest(BaseModel):
     # so correcting this does not make past spend unreadable (ADR 0030).
     kind: (
         Literal[
-            "chat", "embedding", "image", "ocr", "transcription", "search", "decision", "rerank"
+            "chat",
+            "embedding",
+            "image",
+            "ocr",
+            "transcription",
+            "speech",
+            "search",
+            "decision",
+            "rerank",
         ]
         | None
     ) = None
@@ -1530,6 +1603,7 @@ class PriceResponse(ResponseModel):
     per_extra_megapixel: Money | None = None
     per_page: Money | None
     per_minute: Money | None
+    per_mchar: Money | None
     per_search: Money | None
     currency: str
     effective_from: datetime
@@ -1547,6 +1621,7 @@ class PriceRefreshRates(ResponseModel):
     per_extra_megapixel: Money | None = None
     per_page: Money | None = None
     per_minute: Money | None = None
+    per_mchar: Money | None = None
     currency: str
 
 
@@ -1602,6 +1677,8 @@ class PriceCreateRequest(BaseModel):
     # anything.
     per_page: Money | None = Field(default=None, ge=0)
     per_minute: Money | None = Field(default=None, ge=0)
+    # Per million characters, for a speech model.
+    per_mchar: Money | None = Field(default=None, ge=0)
     # Per provider-side web search (ADR 0058). Per *one* search, though every
     # provider publishes it per thousand — $10 per 1,000 is 0.01 — because the
     # ledger multiplies by a count of searches, and a rate whose unit differs
@@ -3283,6 +3360,8 @@ class DiscoveredModel(ResponseModel):
     #: are: an operator approving a price should see the one that will be charged.
     per_page: Money | None = None
     per_minute: Money | None = None
+    #: Per million characters, for a speech model.
+    per_mchar: Money | None = None
     #: Per image, and per megapixel above the first, for an image model.
     per_image: Money | None = None
     per_extra_megapixel: Money | None = None
@@ -3371,6 +3450,7 @@ class ManualImportPrice(BaseModel):
     # same meaning, as on the price row itself.
     per_page: Money | None = Field(default=None, ge=0)
     per_minute: Money | None = Field(default=None, ge=0)
+    per_mchar: Money | None = Field(default=None, ge=0)
     per_image: Money | None = Field(default=None, ge=0)
     per_extra_megapixel: Money | None = Field(default=None, ge=0)
     # Optional, as on the price form, which takes them for any kind: empty bills

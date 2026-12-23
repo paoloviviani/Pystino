@@ -106,7 +106,7 @@ nav:
       - Chat, responses and messages: chat.md
       - Embeddings and reranking: embeddings.md
       - Images: images.md
-      - Speech to text: speech.md
+      - Speech: speech.md
       - Documents (OCR): documents.md
       - Document extractor engines: extractor-engines.md
       - Web search: search.md

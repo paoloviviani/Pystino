@@ -214,7 +214,7 @@ async def list_models(
                     is_active=model.is_active,
                     provider_is_active=model.provider.is_active,
                     self_hosted=hosted,
-                    cost_reported=_cost_is_reported(model.provider),
+                    cost_reported=_cost_is_reported(model.provider, model.kind),
                 ),
                 hosted,
             )
@@ -646,6 +646,7 @@ def _fill_from_hints(
                 cache_write_per_mtok=hint.cache_write_per_mtok,
                 per_page=hint.per_page,
                 per_minute=hint.per_minute,
+                per_mchar=hint.per_mchar,
                 per_image=hint.per_image,
                 **known,
             )
@@ -676,6 +677,13 @@ def _free_prices(
                 "cache_write_per_mtok": Decimal(0),
                 "per_page": Decimal(0),
                 "per_minute": Decimal(0),
+                # Only speech is metered on characters; on any other kind a
+                # zero here would be a rate the model cannot have.
+                "per_mchar": (
+                    Decimal(0)
+                    if (facts.get(model_id) or {}).get("kind") is ModelKind.SPEECH
+                    else None
+                ),
                 "per_image": Decimal(0),
                 "per_extra_megapixel": Decimal(0),
                 "currency": currency,
@@ -911,6 +919,7 @@ async def discover_models(
                 output_per_mtok=price.output_per_mtok,
                 per_page=price.per_page,
                 per_minute=price.per_minute,
+                per_mchar=price.per_mchar,
                 per_image=price.per_image,
                 per_extra_megapixel=price.per_extra_megapixel,
                 cache_read_per_mtok=price.cache_read_per_mtok,
@@ -959,14 +968,12 @@ async def discover_models(
     # unpriced kind still says so and stays refused — an unpriced chat model
     # serves happily and records a cost of zero, which is a quiet way to give
     # away money.
-    prices_optional = bool(
-        getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
-    )
     for upstream_id in sorted(set(unpriced) - ANONYMOUS_UNPARSABLE):
         if upstream_id in our_upstream_ids or upstream_id in by_upstream:
             continue
         kind = kinds.get(upstream_id, ModelKind.CHAT)
         known = facts.get(upstream_id) or {}
+        prices_optional = _price_is_optional(provider.plugin, kind)
         available.append(
             DiscoveredModel(
                 upstream_model=upstream_id,
@@ -1460,6 +1467,9 @@ _KIND_RATES: dict[ModelKind, tuple[str, ...]] = {
     ModelKind.IMAGE: ("input_per_mtok",),
     ModelKind.OCR: ("per_page",),
     ModelKind.TRANSCRIPTION: ("per_minute",),
+    # Speech is priced on the text sent to the synthesizer, per character (see
+    # `per_mchar` below) or else per input token.
+    ModelKind.SPEECH: ("input_per_mtok",),
     # Metered on input tokens, and a provider may quote an output rate (zero
     # on every decision model seen), so both are required: a rate of zero is
     # accepted, an absent one is not (ADR 0100).
@@ -1477,14 +1487,25 @@ _RATE_PHRASES: dict[str, str] = {
 }
 
 
-def _cost_is_reported(provider: Provider) -> bool:
+def _price_is_optional(plugin_name: str | None, kind: ModelKind) -> bool:
+    """Whether a model of *kind* on this plugin needs no price of its own.
+
+    Another Pystino reports what it charged, except for speech: the reply is
+    audio and carries no figure, so a speech model needs a typed price.
+    """
+    if not getattr(plugin_registry.resolve(plugin_name), "prices_optional", False):
+        return False
+    return kind is not ModelKind.SPEECH or plugin_registry.reports_speech_cost(plugin_name)
+
+
+def _cost_is_reported(provider: Provider, kind: ModelKind) -> bool:
     """Whether this provider's models are billed from the cost it reports, with no price needed.
 
     Pass-through billing on a type that says a price is optional for it (another
     Pystino, whose reported charge is the cost): a typed price is the fallback.
     """
-    return provider.billing_mode is BillingMode.PROVIDER_REPORTED and bool(
-        getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
+    return provider.billing_mode is BillingMode.PROVIDER_REPORTED and _price_is_optional(
+        provider.plugin, kind
     )
 
 
@@ -1517,8 +1538,12 @@ async def _manual_catalogue_price(
     ]
     if kind is ModelKind.IMAGE and manual.per_image is not None:
         missing = []
+    if kind is ModelKind.SPEECH and manual.per_mchar is not None:
+        missing = []
     if missing:
         phrases = " and ".join(_RATE_PHRASES[name] for name in missing)
+        if kind is ModelKind.SPEECH:
+            phrases = f"a rate per million characters or {phrases}"
         return None, (
             f"a {kind.value} model needs {phrases}: the price entered by hand is missing them"
         )
@@ -1535,6 +1560,7 @@ async def _manual_catalogue_price(
             cache_write_per_mtok=manual.cache_write_per_mtok,
             per_page=manual.per_page,
             per_minute=manual.per_minute,
+            per_mchar=manual.per_mchar,
             per_image=manual.per_image,
             per_extra_megapixel=manual.per_extra_megapixel,
             kind=kind,
@@ -1740,7 +1766,10 @@ async def import_models(
             item.manual_price is None
             and price is None
             and item.upstream_model in listed_unpriced
-            and getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
+            and _price_is_optional(
+                provider.plugin,
+                chosen_kind or kinds.get(item.upstream_model, ModelKind.CHAT),
+            )
             and kinds.get(item.upstream_model, ModelKind.CHAT) is not ModelKind.SEARCH
         ):
             # Another gateway that reports what it charged: the model needs no
@@ -1932,6 +1961,7 @@ async def import_models(
                 # An OCR model's whole price is here; the token rates are zero.
                 per_page=price.per_page,
                 per_minute=price.per_minute,
+                per_mchar=price.per_mchar,
                 per_image=price.per_image,
                 per_extra_megapixel=price.per_extra_megapixel,
                 currency=price.currency,
@@ -2087,6 +2117,7 @@ async def create_price(
             payload.per_extra_megapixel,
             payload.per_page,
             payload.per_minute,
+            payload.per_mchar,
         )
     )
     price = ModelPrice(
@@ -2106,6 +2137,7 @@ async def create_price(
         per_extra_megapixel=unit(payload.per_extra_megapixel),
         per_page=unit(payload.per_page),
         per_minute=unit(payload.per_minute),
+        per_mchar=unit(payload.per_mchar),
         per_search=payload.per_search,
         currency=currency,
         effective_from=payload.effective_from or utcnow(),
@@ -2137,6 +2169,7 @@ _RATE_FIELDS = (
     "per_extra_megapixel",
     "per_page",
     "per_minute",
+    "per_mchar",
 )
 
 
@@ -2146,10 +2179,21 @@ def _rates(price: Any) -> PriceRefreshRates:
     )
 
 
-def _same_rates(a: Any, b: Any) -> bool:
-    """Equal rates, comparing amounts as numbers (``2`` and ``2.00`` are one price)."""
+def _same_rates(a: Any, b: Any, kind: ModelKind) -> bool:
+    """Equal rates, comparing amounts as numbers (``2`` and ``2.00`` are one price).
+
+    A kind that is not metered on characters reads a blank and a zero
+    ``per_mchar`` as the same price.
+    """
+
+    def rate(price: Any, field: str) -> Any:
+        value = getattr(price, field)
+        if field == "per_mchar" and kind is not ModelKind.SPEECH:
+            return value or None
+        return value
+
     return a.currency == b.currency and all(
-        getattr(a, field) == getattr(b, field) for field in _RATE_FIELDS
+        rate(a, field) == rate(b, field) for field in _RATE_FIELDS
     )
 
 
@@ -2206,7 +2250,7 @@ async def _price_refresh_plan(
             plan.append((model, current, None, "not_listed"))
         elif current is None:
             plan.append((model, None, published, "changed"))
-        elif _same_rates(current, published):
+        elif _same_rates(current, published, model.kind):
             plan.append((model, current, published, "unchanged"))
         else:
             plan.append((model, current, published, "changed"))

@@ -25,6 +25,7 @@ function rates(value: Rates | null | undefined): string {
   // Token models read input / output; the other kinds name the unit they charge by.
   if (value.per_page != null) return `${unit(value.per_page)} / page`;
   if (value.per_minute != null) return `${unit(value.per_minute)} / min`;
+  if (value.per_mchar != null) return `${unit(value.per_mchar)} / Mchar`;
   if (value.per_image != null && Number(value.input_per_mtok) === 0)
     return `${unit(value.per_image)} / image`;
   return `${unit(value.input_per_mtok)} / ${unit(value.output_per_mtok)}`;

@@ -34,6 +34,7 @@ from gateway.plugins.exa import ExaSearchPlugin
 from gateway.plugins.extractor import LocalExtractorPlugin
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.plugins.jina import JinaSearchPlugin
+from gateway.plugins.kokoro import KokoroPlugin
 from gateway.plugins.linkup import LinkupSearchPlugin
 from gateway.plugins.melious import MeliousPlugin
 from gateway.plugins.mistral import MistralPlugin
@@ -70,6 +71,7 @@ _BUILTIN: dict[str, PluginFactory] = {
     "cortecs": CortecsRouterPlugin,
     "openrouter": OpenRouterPlugin,
     "pystino": PystinoPlugin,
+    "kokoro": KokoroPlugin,
     # Self-hosted servers: OpenAI-compatible, so quirks and not a new type.
     "vllm": VllmPlugin,
     "sglang": SglangPlugin,
@@ -221,6 +223,20 @@ def resolve(name: str | None) -> ProviderPlugin:
     raise UnknownPluginError(
         f"unknown provider plugin {wanted!r}. Available: {', '.join(available())}."
     )
+
+
+def reports_speech_cost(name: str | None) -> bool:
+    """Whether the named plugin can say what a speech reply cost.
+
+    The reply is audio, so there is no ``usage`` object to carry a charge: only
+    a plugin that reads it from the response headers has one. Every other plugin
+    reports nothing for speech, whatever it reports elsewhere. An uninstalled
+    plugin reports nothing.
+    """
+    try:
+        return hasattr(resolve(name), "read_speech_headers")
+    except UnknownPluginError:
+        return False
 
 
 def is_self_hosted(name: str | None) -> bool:

@@ -24,7 +24,7 @@ For each request the alias orders its available targets, keeps a conversation on
 |---|---|
 | `first_available` (default) | your list order |
 | `weighted` | random in proportion to weights (1 to 1000), for fallback too |
-| `cheapest` | lowest list price first: input × input weight + output × output weight (1:1 by default), or per image or page. Unpriced targets come last |
+| `cheapest` | lowest list price first: input × input weight + output × output weight (1:1 by default), or per image or page. Speech: characters × 4 + input, per million (about four characters to a token). Unpriced targets come last |
 
 ### 2. Session stickiness
 

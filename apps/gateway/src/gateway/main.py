@@ -81,6 +81,7 @@ from gateway.routers import (
     rerank,
     scim,
     search,
+    speech,
     transcription,
 )
 from gateway.routers import (
@@ -590,6 +591,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(images.router)
     app.include_router(ocr.router)
     app.include_router(transcription.router)
+    app.include_router(speech.router)
+    app.include_router(speech.admin_router)
     app.include_router(realtime.router)
     app.include_router(search.router)
     app.include_router(models.router)

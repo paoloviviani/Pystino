@@ -533,6 +533,7 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <option value="rerank">{m["admin_models.kind.rerank"]()}</option>
           <option value="image">{m["admin_models.kind.image"]()}</option>
           <option value="transcription">{m["admin_models.kind.transcription"]()}</option>
+          <option value="speech">{m["admin_models.kind.speech"]()}</option>
           {/* A decision model is the deployment's own machinery; the gateway
               refuses it for a private provider, so it is not offered. */}
           {!mine && <option value="decision">{m["admin_models.kind.decision"]()}</option>}
@@ -613,6 +614,7 @@ interface ManualPriceDraft {
   output: string;
   perPage: string;
   perMinute: string;
+  perMchar: string;
   perImage: string;
   perExtraMegapixel: string;
   cacheRead: string;
@@ -625,6 +627,7 @@ const EMPTY_DRAFT: ManualPriceDraft = {
   output: "",
   perPage: "",
   perMinute: "",
+  perMchar: "",
   perImage: "",
   perExtraMegapixel: "",
   cacheRead: "",
@@ -651,6 +654,8 @@ const RATE_FIELDS: Record<
   string,
   ("input" | "output" | "perPage" | "perMinute" | "perImage")[]
 > = {
+  // Per character or per input token: see `ALTERNATIVE_RATES`.
+  speech: [],
   chat: ["input", "output"],
   embedding: ["input"],
   // Scores, not text: input tokens only, like an embedding.
@@ -671,14 +676,40 @@ const RATE_LABELS: Record<string, () => string> = {
   perPage: m["admin_models.discover.manual_rate.per_page"],
   perMinute: m["admin_models.discover.manual_rate.per_minute"],
   perImage: m["admin_models.discover.manual_rate.per_image"],
+  perMchar: m["admin_models.discover.manual_rate.per_mchar"],
 };
 
 const takesExtraMegapixel = (row: DiscoveredModel) => row.kind === "image";
 
-/** An image model is priced per picture or per token, and the import takes
- * either: none of its rates is required alone, but one of the two must be given. */
-const isImage = (row: DiscoveredModel) => row.kind === "image";
-const IMAGE_RATES = ["perImage", "input", "output"] as const;
+/** Kinds priced one of two ways, where the import takes either: none of these
+ * rates is required alone, but one of `oneOf` must be given. An image model is
+ * priced per picture or per token, a speech model per character or per input
+ * token. */
+const ALTERNATIVE_RATES: Record<
+  string,
+  {
+    fields: ("perImage" | "perMchar" | "input" | "output")[];
+    oneOf: ("perImage" | "perMchar" | "input")[];
+    hintOn: "perImage" | "perMchar";
+    hint: () => string;
+    needsOne: () => string;
+  }
+> = {
+  image: {
+    fields: ["perImage", "input", "output"],
+    oneOf: ["perImage", "input"],
+    hintOn: "perImage",
+    hint: m["admin_models.discover.manual_rate.image_hint"],
+    needsOne: m["admin_models.discover.manual_rate.image_needs_one"],
+  },
+  speech: {
+    fields: ["perMchar", "input"],
+    oneOf: ["perMchar", "input"],
+    hintOn: "perMchar",
+    hint: m["admin_models.discover.manual_rate.speech_hint"],
+    needsOne: m["admin_models.discover.manual_rate.speech_needs_one"],
+  },
+};
 
 /** Money is a string end to end, so a draft is judged by shape and never by
  * parsing it into a float: digits and one decimal point, nothing else. */
@@ -716,9 +747,10 @@ function manualPricePayload(
   if (!draft) return undefined;
   const fields = RATE_FIELDS[row.kind] ?? ["input"];
   if (fields.some((field) => draft[field] === "")) return undefined;
-  if (isImage(row)) {
-    if (draft.perImage === "" && draft.input === "") return undefined;
-    if (IMAGE_RATES.some((field) => optionalRateError(draft[field]))) return undefined;
+  const either = ALTERNATIVE_RATES[row.kind];
+  if (either) {
+    if (either.oneOf.every((field) => draft[field] === "")) return undefined;
+    if (either.fields.some((field) => optionalRateError(draft[field]))) return undefined;
   }
   if (currencyError(draft.currency) !== null) return undefined;
   if (takesCacheRates(row) && (optionalRateError(draft.cacheRead) || optionalRateError(draft.cacheWrite)))
@@ -729,10 +761,16 @@ function manualPricePayload(
   if (fields.includes("output")) price.output_per_mtok = draft.output;
   if (fields.includes("perPage")) price.per_page = draft.perPage;
   if (fields.includes("perMinute")) price.per_minute = draft.perMinute;
-  if (isImage(row)) {
-    if (draft.perImage !== "") price.per_image = draft.perImage;
-    if (draft.input !== "") price.input_per_mtok = draft.input;
-    if (draft.output !== "") price.output_per_mtok = draft.output;
+  if (either) {
+    const names = {
+      perImage: "per_image",
+      perMchar: "per_mchar",
+      input: "input_per_mtok",
+      output: "output_per_mtok",
+    } as const;
+    for (const field of either.fields) {
+      if (draft[field] !== "") price[names[field]] = draft[field];
+    }
   }
   if (takesExtraMegapixel(row) && draft.perExtraMegapixel !== "")
     price.per_extra_megapixel = draft.perExtraMegapixel;
@@ -771,11 +809,12 @@ function manualPriceProblem(
       }
     }
   }
-  if (isImage(row)) {
-    if (draft.perImage === "" && draft.input === "") {
-      return m["admin_models.discover.manual_rate.image_needs_one"]();
+  const either = ALTERNATIVE_RATES[row.kind];
+  if (either) {
+    if (either.oneOf.every((field) => draft[field] === "")) {
+      return either.needsOne();
     }
-    for (const field of IMAGE_RATES) {
+    for (const field of either.fields) {
       const error = optionalRateError(draft[field]);
       if (error) {
         return m["admin_models.discover.manual_rate.field_problem"]({
@@ -822,7 +861,7 @@ function ManualPriceFields({
   // "required" under every empty field.
   const typedError = (value: string) => (value === "" ? undefined : (rateError(value) ?? undefined));
   const rate = (
-    field: "input" | "output" | "perPage" | "perMinute" | "perImage",
+    field: "input" | "output" | "perPage" | "perMinute" | "perImage" | "perMchar",
     optional = false,
     hint?: string,
   ) => (
@@ -839,6 +878,7 @@ function ManualPriceFields({
     />
   );
   const cache = takesCacheRates(row);
+  const either = ALTERNATIVE_RATES[row.kind];
   const megapixel = takesExtraMegapixel(row);
   const more = cache || megapixel;
   return (
@@ -848,14 +888,9 @@ function ManualPriceFields({
           decision, and stacked they filled a whole screen per model. */}
       <div className="grid gap-2 sm:grid-cols-2">
         {fields.map((field) => rate(field))}
-        {isImage(row) &&
-          IMAGE_RATES.map((field) =>
-            rate(
-              field,
-              true,
-              field === "perImage" ? m["admin_models.discover.manual_rate.image_hint"]() : undefined,
-            ),
-          )}
+        {either?.fields.map((field) =>
+          rate(field, true, field === either.hintOn ? either.hint() : undefined),
+        )}
       </div>
       {more && (
         <details>
@@ -1052,6 +1087,8 @@ function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }
         return m["admin_models.discover.price.cache_write"]({ amount });
       case "minute":
         return m["admin_models.discover.price.minute"]({ amount });
+      case "mchar":
+        return m["admin_models.discover.price.mchar"]({ amount });
       case "page":
         return m["admin_models.discover.price.page"]({ amount });
       case "image":
@@ -1116,6 +1153,7 @@ const IMPORT_KINDS = [
   "rerank",
   "ocr",
   "transcription",
+  "speech",
   "decision",
   "image",
 ] as const;
@@ -1126,6 +1164,7 @@ const KIND_TITLES: Record<string, () => string> = {
   rerank: m["admin_models.section.rerank"],
   ocr: m["admin_models.section.ocr"],
   transcription: m["admin_models.section.transcription"],
+  speech: m["admin_models.section.speech"],
   decision: m["admin_models.section.decision"],
   image: m["admin_models.section.image"],
 };
