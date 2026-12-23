@@ -2273,6 +2273,18 @@
             ],
             "title": "Per Image"
           },
+          "per_mchar": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Mchar"
+          },
           "per_minute": {
             "anyOf": [
               {
@@ -2308,7 +2320,8 @@
           "cache_write_per_mtok",
           "per_image",
           "per_page",
-          "per_minute"
+          "per_minute",
+          "per_mchar"
         ],
         "title": "CataloguePriceHintResponse",
         "type": "object"
@@ -3269,6 +3282,17 @@
             ],
             "title": "Per Image"
           },
+          "per_mchar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Mchar"
+          },
           "per_minute": {
             "anyOf": [
               {
@@ -3343,6 +3367,7 @@
           "output_per_mtok",
           "per_page",
           "per_minute",
+          "per_mchar",
           "per_image",
           "per_extra_megapixel",
           "cache_read_per_mtok",
@@ -5802,6 +5827,22 @@
               }
             ],
             "title": "Per Image"
+          },
+          "per_mchar": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Mchar"
           },
           "per_minute": {
             "anyOf": [
@@ -10196,6 +10237,22 @@
             ],
             "title": "Per Image By Size"
           },
+          "per_mchar": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Mchar"
+          },
           "per_minute": {
             "anyOf": [
               {
@@ -10369,6 +10426,17 @@
             ],
             "title": "Per Image"
           },
+          "per_mchar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Mchar"
+          },
           "per_minute": {
             "anyOf": [
               {
@@ -10401,6 +10469,7 @@
           "per_extra_megapixel",
           "per_page",
           "per_minute",
+          "per_mchar",
           "currency"
         ],
         "title": "PriceRefreshRates",
@@ -10532,6 +10601,17 @@
             ],
             "title": "Per Image By Size"
           },
+          "per_mchar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Mchar"
+          },
           "per_minute": {
             "anyOf": [
               {
@@ -10581,6 +10661,7 @@
           "per_extra_megapixel",
           "per_page",
           "per_minute",
+          "per_mchar",
           "per_search",
           "currency",
           "effective_from",

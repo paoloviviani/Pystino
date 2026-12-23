@@ -1516,6 +1516,9 @@ class ModelPrice(Base):
     # minute (or per hour), and a minute is how an operator thinks of it, so it
     # is stored per minute; the arithmetic divides the metered seconds by 60.
     per_minute: Mapped[Decimal | None] = mapped_column(default=None)
+    # Per million characters of text, for speech models: most providers charge
+    # for text to speech by the character, which no token rate expresses.
+    per_mchar: Mapped[Decimal | None] = mapped_column(default=None)
     # Per server-side web search the provider ran on our behalf (ADR 0058).
     # A third non-token unit, and the one that is a *surcharge*: unlike a page
     # or an image it arrives on top of an ordinary chat request's tokens, so a

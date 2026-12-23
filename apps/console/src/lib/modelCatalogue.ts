@@ -31,7 +31,7 @@ export const KIND_ORDER: CatalogueKind[] = [
 export type KindTab = CatalogueKind | (string & {});
 
 /** What a kind is priced in, which decides the price column(s). */
-export type PriceUnit = "chat" | "mtok" | "minute" | "page" | "image";
+export type PriceUnit = "chat" | "mtok" | "minute" | "page" | "image" | "speech";
 
 export function unitOf(kind: KindTab): PriceUnit {
   switch (kind) {
@@ -42,7 +42,8 @@ export function unitOf(kind: KindTab): PriceUnit {
     case "transcription":
       return "minute";
     case "speech":
-      return "mtok";
+      // Per million characters or per million tokens, row by row.
+      return "speech";
     case "ocr":
       return "page";
     case "image":
@@ -169,6 +170,9 @@ export interface Rates {
   secondary: string | null;
   /** Image models priced per token rather than per image. */
   perToken: boolean;
+  /** A speech model priced by the character: `primary` is that rate, and
+   * `secondary` the input token rate charged beside it, if any. */
+  perCharacter?: boolean;
 }
 
 /**
@@ -182,6 +186,7 @@ export interface RateSource {
   cache_read_per_mtok?: string | null;
   cache_write_per_mtok?: string | null;
   per_minute?: string | null;
+  per_mchar?: string | null;
   per_page?: string | null;
   per_image?: string | null;
   per_image_by_size?: Record<string, string> | null;
@@ -201,6 +206,15 @@ export function ratesFor(kind: KindTab, price: RateSource | null, selfHosted = f
       return { primary: input, secondary: null, perToken: false };
     case "minute":
       return { ...none, primary: price.per_minute ?? null };
+    case "speech": {
+      // Priced by either rate, as the gateway judges it (`model_status`). Both
+      // set means both are charged.
+      const token = !isZero(input) ? input : null;
+      if (price.per_mchar != null) {
+        return { primary: price.per_mchar, secondary: token, perToken: false, perCharacter: true };
+      }
+      return { ...none, primary: token ?? (selfHosted ? (input ?? "0") : null) };
+    }
     case "page":
       return { ...none, primary: price.per_page ?? null };
     case "image": {
@@ -230,6 +244,7 @@ export interface PricePart {
     | "cache_read"
     | "cache_write"
     | "minute"
+    | "mchar"
     | "page"
     | "image"
     | "image_size"
@@ -268,6 +283,12 @@ export function pricePartsOf(
     if (source.cache_write_per_mtok != null)
       parts.push({ key: "cache_write", amount: source.cache_write_per_mtok });
   };
+  if (unit === "speech") {
+    if (!rates.perCharacter) return [{ key: "in", amount: rates.primary }];
+    parts.push({ key: "mchar", amount: rates.primary });
+    if (rates.secondary !== null) parts.push({ key: "in", amount: rates.secondary });
+    return parts;
+  }
   if (unit === "chat" || unit === "mtok" || rates.perToken) {
     parts.push({ key: "in", amount: rates.primary });
     if (rates.secondary !== null) parts.push({ key: "out", amount: rates.secondary });

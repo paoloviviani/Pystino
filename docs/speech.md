@@ -134,7 +134,16 @@ Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and
 
 ### Price of speech
 
-Speech is billed on **input tokens only**, at the model's input rate per million tokens. The tokens are the gateway's own estimate of `input` and `instructions`, since the provider returns audio and no token counts. Providers that charge per character or for audio output are therefore not priced exactly: set an input rate that approximates their charge.
+Give a speech model one of two rates. It counts as priced with either.
+
+| Rate | Billed on |
+|---|---|
+| **per million characters** (`per_mchar`) | the characters of `input` and `instructions` as sent to the provider (after redaction), **spaces included** |
+| **input per million tokens** | the gateway's own estimate of those tokens: the provider returns audio and no counts |
+
+With both set, both are charged; set the input rate to 0 when you price by the character.
+
+OpenAI and ElevenLabs count spaces. **Eden AI does not**, so the computed figure can be a little above its bill; a provider set to **provider reported** billing is charged the exact amount Eden AI states ([Eden AI](#eden-ai)). Audio output is not priced: for a provider that charges for it, use pass-through billing, or set a rate that approximates the charge.
 
 ### Set it up
 

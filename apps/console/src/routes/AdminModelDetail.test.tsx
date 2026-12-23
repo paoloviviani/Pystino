@@ -27,6 +27,7 @@ function price(overrides: Partial<Price> = {}): Price {
     output_per_mtok: "2.000000000000",
     per_page: null,
     per_minute: null,
+    per_mchar: null,
     per_extra_megapixel: null,
     per_search: null,
     cache_read_per_mtok: null,
@@ -720,6 +721,25 @@ describe("AdminModelDetail", () => {
     expect(body.per_minute).toBe("0.006");
     // Not priced by the page: omitted rather than zero.
     expect(body.per_page).toBeNull();
+  });
+
+  it("prices a speech model by the character, with no token rate typed", async () => {
+    const user = userEvent.setup({ delay: null });
+    const captured: Captured = { bodies: [], prices: [] };
+    vi.stubGlobal("fetch", routes(model({ kind: "speech" }), [price()], captured));
+    renderScreen();
+    await ready();
+
+    const append = screen.getByRole("button", { name: "Append price" });
+    expect(append).toBeDisabled();
+    await user.type(screen.getByLabelText("Per million characters"), "15");
+    await user.click(append);
+
+    await waitFor(() => expect(captured.prices.length).toBe(1));
+    const body = captured.prices[0] as Record<string, unknown>;
+    expect(body.per_mchar).toBe("15");
+    expect(body.input_per_mtok).toBe("0");
+    expect(body.output_per_mtok).toBe("0");
   });
 
   it("shows the price history beside the model, not on another screen", async () => {

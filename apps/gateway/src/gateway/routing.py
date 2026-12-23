@@ -235,8 +235,8 @@ def list_price(
 
     Input rate * ``input_weight`` plus output rate * ``output_weight``, per
     million tokens (the alias's weights; 1:1 adds them, 10:1 suits long prompts
-    with short answers); or, for a model priced by the image or by the page
-    instead, that rate, which the weights do not touch. Cache and search rates are left out:
+    with short answers); or, for a model priced by the image, page, minute
+    or character instead, that rate, which the weights do not touch. Cache and search rates are left out:
     they depend on the request, and this is a ranking of list prices, not an
     estimate of a bill. ``None`` for a model with no price in force.
     """
@@ -246,7 +246,7 @@ def list_price(
     tokens = price.input_per_mtok * input_weight + price.output_per_mtok * output_weight
     if tokens > 0:
         return tokens, price.currency
-    for unit in (price.per_image, price.per_page, price.per_minute):
+    for unit in (price.per_image, price.per_page, price.per_minute, price.per_mchar):
         if unit is not None and unit > 0:
             return unit, price.currency
     return None

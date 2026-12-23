@@ -404,6 +404,8 @@ function PriceHeads({ unit }: { unit: PriceUnit }) {
       return <Th numeric>{m["admin_models.column.price_mtok"]()}</Th>;
     case "minute":
       return <Th numeric>{m["admin_models.column.price_minute"]()}</Th>;
+    case "speech":
+      return <Th numeric>{m["admin_models.column.price_speech"]()}</Th>;
     case "page":
       return <Th numeric>{m["admin_models.column.price_page"]()}</Th>;
     case "image":
@@ -545,6 +547,7 @@ function PriceCells({ row, unit }: { row: CatalogueRow; unit: PriceUnit }) {
     minute: m["admin_models.column.price_minute"](),
     page: m["admin_models.column.price_page"](),
     image: m["admin_models.column.price_image"](),
+    speech: m["admin_models.column.price_speech"](),
   }[unit];
   if (rates.primary === null) {
     return (
@@ -574,6 +577,27 @@ function PriceCells({ row, unit }: { row: CatalogueRow; unit: PriceUnit }) {
           {rates.secondary !== null ? money(rates.secondary) : "—"}
         </td>
       </>
+    );
+  }
+  if (unit === "speech") {
+    // Each row names its own unit: the column mixes the two.
+    return (
+      <td className={base} data-label={unitLabel}>
+        {money(rates.primary)}{" "}
+        {rates.perCharacter ? (
+          <>
+            {m["admin_models.price.per_mchar"]()}
+            {rates.secondary !== null && (
+              <>
+                {" + "}
+                {money(rates.secondary)} {m["admin_models.price.per_mtok"]()}
+              </>
+            )}
+          </>
+        ) : (
+          m["admin_models.price.per_mtok"]()
+        )}
+      </td>
     );
   }
   return (

@@ -92,6 +92,7 @@ PRICE_FIELDS = (
     "per_extra_megapixel",
     "per_page",
     "per_minute",
+    "per_mchar",
     "per_search",
     "currency",
     "effective_from",

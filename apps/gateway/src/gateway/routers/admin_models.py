@@ -646,6 +646,7 @@ def _fill_from_hints(
                 cache_write_per_mtok=hint.cache_write_per_mtok,
                 per_page=hint.per_page,
                 per_minute=hint.per_minute,
+                per_mchar=hint.per_mchar,
                 per_image=hint.per_image,
                 **known,
             )
@@ -676,6 +677,7 @@ def _free_prices(
                 "cache_write_per_mtok": Decimal(0),
                 "per_page": Decimal(0),
                 "per_minute": Decimal(0),
+                "per_mchar": Decimal(0),
                 "per_image": Decimal(0),
                 "per_extra_megapixel": Decimal(0),
                 "currency": currency,
@@ -911,6 +913,7 @@ async def discover_models(
                 output_per_mtok=price.output_per_mtok,
                 per_page=price.per_page,
                 per_minute=price.per_minute,
+                per_mchar=price.per_mchar,
                 per_image=price.per_image,
                 per_extra_megapixel=price.per_extra_megapixel,
                 cache_read_per_mtok=price.cache_read_per_mtok,
@@ -1460,7 +1463,8 @@ _KIND_RATES: dict[ModelKind, tuple[str, ...]] = {
     ModelKind.IMAGE: ("input_per_mtok",),
     ModelKind.OCR: ("per_page",),
     ModelKind.TRANSCRIPTION: ("per_minute",),
-    # Speech is priced on the text sent to the synthesizer.
+    # Speech is priced on the text sent to the synthesizer, per character (see
+    # `per_mchar` below) or else per input token.
     ModelKind.SPEECH: ("input_per_mtok",),
     # Metered on input tokens, and a provider may quote an output rate (zero
     # on every decision model seen), so both are required: a rate of zero is
@@ -1519,8 +1523,12 @@ async def _manual_catalogue_price(
     ]
     if kind is ModelKind.IMAGE and manual.per_image is not None:
         missing = []
+    if kind is ModelKind.SPEECH and manual.per_mchar is not None:
+        missing = []
     if missing:
         phrases = " and ".join(_RATE_PHRASES[name] for name in missing)
+        if kind is ModelKind.SPEECH:
+            phrases = f"a rate per million characters or {phrases}"
         return None, (
             f"a {kind.value} model needs {phrases}: the price entered by hand is missing them"
         )
@@ -1537,6 +1545,7 @@ async def _manual_catalogue_price(
             cache_write_per_mtok=manual.cache_write_per_mtok,
             per_page=manual.per_page,
             per_minute=manual.per_minute,
+            per_mchar=manual.per_mchar,
             per_image=manual.per_image,
             per_extra_megapixel=manual.per_extra_megapixel,
             kind=kind,
@@ -1934,6 +1943,7 @@ async def import_models(
                 # An OCR model's whole price is here; the token rates are zero.
                 per_page=price.per_page,
                 per_minute=price.per_minute,
+                per_mchar=price.per_mchar,
                 per_image=price.per_image,
                 per_extra_megapixel=price.per_extra_megapixel,
                 currency=price.currency,
@@ -2089,6 +2099,7 @@ async def create_price(
             payload.per_extra_megapixel,
             payload.per_page,
             payload.per_minute,
+            payload.per_mchar,
         )
     )
     price = ModelPrice(
@@ -2108,6 +2119,7 @@ async def create_price(
         per_extra_megapixel=unit(payload.per_extra_megapixel),
         per_page=unit(payload.per_page),
         per_minute=unit(payload.per_minute),
+        per_mchar=unit(payload.per_mchar),
         per_search=payload.per_search,
         currency=currency,
         effective_from=payload.effective_from or utcnow(),
@@ -2139,6 +2151,7 @@ _RATE_FIELDS = (
     "per_extra_megapixel",
     "per_page",
     "per_minute",
+    "per_mchar",
 )
 
 

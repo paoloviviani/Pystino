@@ -914,6 +914,19 @@ function Pricing({ model }: { model: AdminModel }) {
       ),
       hideBelow: "md",
     },
+    // Only a speech model is priced by the character.
+    ...(model.kind === "speech"
+      ? [
+          {
+            key: "mchar",
+            header: m["model_detail.price.column.mchar"](),
+            numeric: true,
+            render: (price: Price) => (
+              <Rate amount={price.per_mchar} currency={price.currency} />
+            ),
+          },
+        ]
+      : []),
     {
       key: "search",
       header: m["model_detail.price.column.search"](),
@@ -1057,10 +1070,14 @@ function AppendPrice({
   const [perExtraMp, setPerExtraMp] = useState("");
   const [perPage, setPerPage] = useState("");
   const [perMinute, setPerMinute] = useState("");
+  const [perMchar, setPerMchar] = useState("");
   const [perSearch, setPerSearch] = useState("");
   const [effective, setEffective] = useState("");
 
   const sizes = parseSizeRates(perSize);
+  const speech = model.kind === "speech";
+  // What the form must hold before it can be sent.
+  const incomplete = speech ? input === "" && perMchar === "" : input === "" || output === "";
 
   // A new row replaces the whole current price, never merges with it, so
   // starting from the current figures is how a one-unit change is made without
@@ -1081,6 +1098,7 @@ function AppendPrice({
     setPerExtraMp(text(current.per_extra_megapixel));
     setPerPage(text(current.per_page));
     setPerMinute(text(current.per_minute));
+    setPerMchar(text(current.per_mchar));
     setPerSearch(text(current.per_search));
   };
 
@@ -1089,8 +1107,10 @@ function AppendPrice({
     create.mutate(
       {
         modelId: model.id,
-        input_per_mtok: input,
-        output_per_mtok: output,
+        // A speech model may be priced by the character alone, and has no
+        // output tokens: a blank rate there is zero.
+        input_per_mtok: speech && input === "" ? "0" : input,
+        output_per_mtok: speech && output === "" ? "0" : output,
         // Omitted rather than sent as zero: zero is a real price meaning
         // "free", and a model with no cache rate is billed at the input rate,
         // which is a different statement from being billed nothing.
@@ -1101,6 +1121,7 @@ function AppendPrice({
         per_extra_megapixel: perExtraMp === "" ? null : perExtraMp,
         per_page: perPage === "" ? null : perPage,
         per_minute: perMinute === "" ? null : perMinute,
+        per_mchar: perMchar === "" ? null : perMchar,
         per_search: perSearch === "" ? null : perSearch,
         // A datetime-local value carries no zone; converting through Date makes
         // the browser's zone explicit rather than letting the server guess.
@@ -1121,6 +1142,7 @@ function AppendPrice({
           setPerExtraMp("");
           setPerPage("");
           setPerMinute("");
+          setPerMchar("");
           setPerSearch("");
           setEffective("");
         },
@@ -1243,6 +1265,17 @@ function AppendPrice({
             onChange={(event) => setPerMinute(event.target.value)}
             hint={m["model_detail.append.per_minute_hint"]()}
           />
+          {speech && (
+            <Input
+              label={m["model_detail.append.per_mchar"]()}
+              type="number"
+              min="0"
+              step="0.000001"
+              value={perMchar}
+              onChange={(event) => setPerMchar(event.target.value)}
+              hint={m["model_detail.append.per_mchar_hint"]()}
+            />
+          )}
           <Input
             label={m["model_detail.append.per_search"]()}
             type="number"
@@ -1265,7 +1298,7 @@ function AppendPrice({
           <Button
             variant="primary"
             busy={create.isPending}
-            disabled={input === "" || output === ""}
+            disabled={incomplete}
             onClick={submit}
           >
             {m["model_detail.append.submit"]()}

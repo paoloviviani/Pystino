@@ -152,6 +152,9 @@ class RequestContext:
     # Locally counted prompt size, used for the pre-call reservation and as the
     # fallback when the upstream never reports usage.
     estimated_prompt_tokens: int = 0
+    #: Characters sent to be spoken (speech only): a billed quantity known
+    #: before the call, since the reply is audio and reports nothing.
+    characters: int = 0
     #: What admission reserved in the quota counters for this request, or None
     #: when it reserved nothing. Written to the row so the reservation is a
     #: recorded fact: it is what quota health separates from drift, and what the
@@ -764,7 +767,7 @@ class RequestAccounting:
             # really generated.
             return TokenCounts(), UsageSource.UNAVAILABLE
 
-        if not completion and not self._ctx.estimated_prompt_tokens:
+        if not completion and not self._ctx.estimated_prompt_tokens and not self._ctx.characters:
             return TokenCounts(), UsageSource.UNAVAILABLE
 
         return (
@@ -794,6 +797,7 @@ class RequestAccounting:
             image_size=self._image_size or counts.image_size,
             image_megapixels=self._image_megapixels or counts.image_megapixels,
             audio_seconds=self._audio_seconds or counts.audio_seconds,
+            characters=self._ctx.characters,
         )
 
     def _was_substituted(self) -> bool:

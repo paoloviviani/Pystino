@@ -190,6 +190,7 @@ function entry(overrides: Partial<CatalogueEntry> = {}): CatalogueEntry {
         per_image: null,
         per_page: null,
         per_minute: null,
+        per_mchar: null,
       },
     ],
     origins: [

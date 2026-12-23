@@ -100,6 +100,8 @@ async def synthesize_speech(
             estimator.count_text(str(message.get("content") or "")) for message in outcome.messages
         )
         _metered.enforce_input_limit(model, prompt_tokens)
+        # Counted on what is actually sent: the redacted input and instructions.
+        characters = sum(len(str(message.get("content") or "")) for message in outcome.messages)
 
         metered = await _metered.begin(
             fx=request.app.state.fx,
@@ -112,7 +114,7 @@ async def synthesize_speech(
             resolved=resolved,
             surface=SURFACE,
             request_id=request_id,
-            worst_case=TokenCounts(prompt=prompt_tokens),
+            worst_case=TokenCounts(prompt=prompt_tokens, characters=characters),
             outcome=outcome,
             streamed=False,
         )

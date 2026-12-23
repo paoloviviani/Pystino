@@ -1190,6 +1190,7 @@ class CataloguePriceHintResponse(ResponseModel):
     per_image: Decimal | None = None
     per_page: Decimal | None = None
     per_minute: Decimal | None = None
+    per_mchar: Decimal | None = None
 
 
 class CatalogueEntryResponse(ResponseModel):
@@ -1591,6 +1592,7 @@ class PriceResponse(ResponseModel):
     per_extra_megapixel: Money | None = None
     per_page: Money | None
     per_minute: Money | None
+    per_mchar: Money | None
     per_search: Money | None
     currency: str
     effective_from: datetime
@@ -1608,6 +1610,7 @@ class PriceRefreshRates(ResponseModel):
     per_extra_megapixel: Money | None = None
     per_page: Money | None = None
     per_minute: Money | None = None
+    per_mchar: Money | None = None
     currency: str
 
 
@@ -1663,6 +1666,8 @@ class PriceCreateRequest(BaseModel):
     # anything.
     per_page: Money | None = Field(default=None, ge=0)
     per_minute: Money | None = Field(default=None, ge=0)
+    # Per million characters, for a speech model.
+    per_mchar: Money | None = Field(default=None, ge=0)
     # Per provider-side web search (ADR 0058). Per *one* search, though every
     # provider publishes it per thousand — $10 per 1,000 is 0.01 — because the
     # ledger multiplies by a count of searches, and a rate whose unit differs
@@ -3344,6 +3349,8 @@ class DiscoveredModel(ResponseModel):
     #: are: an operator approving a price should see the one that will be charged.
     per_page: Money | None = None
     per_minute: Money | None = None
+    #: Per million characters, for a speech model.
+    per_mchar: Money | None = None
     #: Per image, and per megapixel above the first, for an image model.
     per_image: Money | None = None
     per_extra_megapixel: Money | None = None
@@ -3432,6 +3439,7 @@ class ManualImportPrice(BaseModel):
     # same meaning, as on the price row itself.
     per_page: Money | None = Field(default=None, ge=0)
     per_minute: Money | None = Field(default=None, ge=0)
+    per_mchar: Money | None = Field(default=None, ge=0)
     per_image: Money | None = Field(default=None, ge=0)
     per_extra_megapixel: Money | None = Field(default=None, ge=0)
     # Optional, as on the price form, which takes them for any kind: empty bills

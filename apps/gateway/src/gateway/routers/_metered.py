@@ -1343,6 +1343,7 @@ async def begin(
             model_id=model.id,
             provider_id=model.provider_id,
             estimated_prompt_tokens=worst_case.prompt,
+            characters=worst_case.characters,
             reserved=reservation.estimate if reservation.deltas else None,
             redaction_engine=outcome.engine if outcome else None,
             redacted_entity_count=outcome.entity_count if outcome else 0,

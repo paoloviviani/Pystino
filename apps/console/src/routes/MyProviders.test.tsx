@@ -120,6 +120,7 @@ const DISCOVERY = {
       output_per_mtok: "1.500000000000",
       per_page: null,
       per_minute: null,
+      per_mchar: null,
       per_image: null,
       per_extra_megapixel: null,
       currency: "EUR",

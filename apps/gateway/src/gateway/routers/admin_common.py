@@ -235,6 +235,7 @@ def _price_response(price: ModelPrice | None) -> PriceResponse | None:
         per_extra_megapixel=price.per_extra_megapixel,
         per_page=price.per_page,
         per_minute=price.per_minute,
+        per_mchar=price.per_mchar,
         per_search=price.per_search,
         currency=price.currency,
         effective_from=price.effective_from,
@@ -459,6 +460,7 @@ def _catalogue_entry_response(entry: CatalogueEntry) -> CatalogueEntryResponse:
                 per_image=h.per_image,
                 per_page=h.per_page,
                 per_minute=h.per_minute,
+                per_mchar=h.per_mchar,
             )
             for h in entry.prices
         ],

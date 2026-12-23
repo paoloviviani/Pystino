@@ -147,6 +147,7 @@ class PricePatch(_Strict):
     per_image: Money | None = None
     per_page: Money | None = None
     per_minute: Money | None = None
+    per_mchar: Money | None = None
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] | None = None
 
 
@@ -216,6 +217,7 @@ class PriceHint:
     per_image: Decimal | None = None
     per_page: Decimal | None = None
     per_minute: Decimal | None = None
+    per_mchar: Decimal | None = None
     currency: str = "EUR"
 
 
@@ -476,13 +478,14 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
     hints: list[PriceHint] = []
     for (model, effective_from), values in sorted(draft.prices.items()):
         path = f"prices.{model}@{effective_from.isoformat()}"
-        has_unit = any(values.get(k) is not None for k in ("per_image", "per_page", "per_minute"))
+        units = ("per_image", "per_page", "per_minute", "per_mchar")
+        has_unit = any(values.get(k) is not None for k in units)
         if not has_unit and (
             values.get("input_per_mtok") is None or values.get("output_per_mtok") is None
         ):
             problems.append(
                 f"{path}: needs input_per_mtok and output_per_mtok "
-                "(or per_image / per_page / per_minute)"
+                "(or per_image / per_page / per_minute / per_mchar)"
             )
             continue
         hints.append(

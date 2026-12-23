@@ -5069,6 +5069,8 @@ export interface components {
             output_per_mtok: string | null;
             /** Per Image */
             per_image: string | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */
@@ -5442,6 +5444,8 @@ export interface components {
             per_extra_megapixel: string | null;
             /** Per Image */
             per_image: string | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */
@@ -6406,6 +6410,8 @@ export interface components {
             per_extra_megapixel?: number | string | null;
             /** Per Image */
             per_image?: number | string | null;
+            /** Per Mchar */
+            per_mchar?: number | string | null;
             /** Per Minute */
             per_minute?: number | string | null;
             /** Per Page */
@@ -7974,6 +7980,8 @@ export interface components {
             per_image_by_size?: {
                 [key: string]: number | string;
             } | null;
+            /** Per Mchar */
+            per_mchar?: number | string | null;
             /** Per Minute */
             per_minute?: number | string | null;
             /** Per Page */
@@ -8026,6 +8034,8 @@ export interface components {
             per_extra_megapixel: string | null;
             /** Per Image */
             per_image: string | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */
@@ -8079,6 +8089,8 @@ export interface components {
             per_image_by_size: {
                 [key: string]: string;
             } | null;
+            /** Per Mchar */
+            per_mchar: string | null;
             /** Per Minute */
             per_minute: string | null;
             /** Per Page */

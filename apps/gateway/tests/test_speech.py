@@ -8,12 +8,16 @@ import httpx
 import pytest
 from conftest import FakeUpstream, Seeded
 from fastapi import FastAPI
+from gateway.model_status import has_rate_for_kind
 from gateway.models import (
     ApiSurface,
     BillingMode,
     CostSource,
     FXRate,
     GroupModelAccess,
+    LimitMetric,
+    LimitRule,
+    LimitScope,
     ModelDef,
     ModelKind,
     ModelPrice,
@@ -640,6 +644,125 @@ class TestSpeech:
         assert record.upstream_provider == "bedrock"
         assert record.cost_source is source
         assert record.cost == (cost if cost is not None else record.computed_cost)
+
+    async def test_characters_of_the_redacted_text_are_billed(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        """Counted on what is sent, spaces included, input and instructions."""
+        model = await add_speech_model(session, seeded)
+        await session.execute(
+            update(ModelPrice)
+            .where(ModelPrice.model_id == model.id)
+            .values(input_per_mtok=Decimal("0"), per_mchar=Decimal("15"))
+        )
+        await session.commit()
+        app.state.redactor = _ShoutyRedactor()
+        fake_upstream.set_raw(b"audio", status=200, content_type="audio/mpeg")
+
+        response = await post_speech(
+            client, seeded, model.name, input="Read this aloud.", instructions="As Mario Rossi."
+        )
+
+        assert response.status_code == 200, response.text
+        sent = fake_upstream.last_body
+        characters = len(sent["input"]) + len(sent["instructions"])
+        assert characters != len("Read this aloud.") + len("As Mario Rossi.")
+        record = await latest_record(session)
+        assert record.cost == Decimal(characters) * 15 / Decimal(1_000_000)
+        assert record.computed_cost == record.cost
+
+    async def test_a_cost_ceiling_reserves_the_characters(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        await session.execute(
+            update(ModelPrice)
+            .where(ModelPrice.model_id == model.id)
+            .values(input_per_mtok=Decimal("0"), per_mchar=Decimal("1000000"))
+        )
+        session.add(
+            LimitRule(
+                scope=LimitScope.GROUP,
+                scope_id=seeded.group.id,
+                metric=LimitMetric.COST,
+                window_seconds=86400,
+                limit_value=Decimal("5"),
+            )
+        )
+        await session.commit()
+
+        # Ten characters at 1 EUR each.
+        response = await post_speech(client, seeded, model.name, input="0123456789")
+
+        assert response.status_code == 429, response.text
+        assert fake_upstream.bodies == []
+
+    @pytest.mark.parametrize(
+        "per_mchar, input_rate, self_hosted, expected",
+        [
+            ("15", "0", False, True),
+            (None, "2", False, True),
+            (None, "0", False, False),
+            (None, "0", True, True),
+        ],
+    )
+    def test_a_speech_model_is_priced_by_either_rate(
+        self, per_mchar: str | None, input_rate: str, self_hosted: bool, expected: bool
+    ) -> None:
+        price = ModelPrice(
+            input_per_mtok=Decimal(input_rate),
+            output_per_mtok=Decimal(0),
+            per_mchar=None if per_mchar is None else Decimal(per_mchar),
+            currency="EUR",
+        )
+        assert has_rate_for_kind(ModelKind.SPEECH, price, self_hosted=self_hosted) is expected
+
+    async def test_a_per_character_price_can_be_typed_at_import_and_appended(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        app.state.control_http = httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"data": [{"id": "tts-1"}]})
+            )
+        )
+
+        imported = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={
+                "models": [
+                    {
+                        "upstream_model": "tts-1",
+                        "kind": "speech",
+                        "manual_price": {"per_mchar": "15", "currency": "EUR"},
+                    }
+                ]
+            },
+        )
+        assert imported.json()["results"][0]["imported"] is True, imported.text
+        models = (await client.get("/api/admin/models")).json()
+        entry = next(m for m in models["items"] if m["upstream_model"] == "tts-1")
+        assert Decimal(entry["current_price"]["per_mchar"]) == 15
+
+        appended = await client.post(
+            f"/api/admin/models/{entry['id']}/prices",
+            json={"input_per_mtok": "0", "output_per_mtok": "0", "per_mchar": "30"},
+        )
+        assert appended.status_code == 201, appended.text
+        assert Decimal(appended.json()["per_mchar"]) == 30
 
     def test_kokoro_is_a_registered_provider_type(self) -> None:
         plugin = plugin_registry.resolve("kokoro")

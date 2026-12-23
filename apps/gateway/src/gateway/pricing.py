@@ -79,6 +79,9 @@ _EXTRA_MEGAPIXEL_KEYS = (
     "cost_per_additional_megapixel",
     "per_extra_megapixel",
 )
+#: Per million characters, for speech models. Only a key that names the unit,
+#: for the same reason as `_MINUTE_KEYS`.
+_CHARACTER_KEYS = ("per_mchar",)
 _MINUTE_KEYS = (
     "per_minute",
     "transcription_cost_per_minute",
@@ -137,6 +140,8 @@ class CataloguePrice:
     #: name says the unit (`_MINUTE_KEYS`): a rate in an unstated unit is worse
     #: than none, the rule `usage_info.credits` is refused under.
     per_minute: Decimal | None = None
+    #: Per million characters, for speech models (`_CHARACTER_KEYS`).
+    per_mchar: Decimal | None = None
     #: Per generated image, for image models (Cortecs `output_cost_per_image`).
     per_image: Decimal | None = None
     #: Per megapixel above the first, per image (Cortecs
@@ -530,6 +535,9 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
         per_image = _as_decimal(_first(source, _IMAGE_KEYS))
         per_extra_megapixel = _as_decimal(_first(source, _EXTRA_MEGAPIXEL_KEYS))
         kind = _kind_of(entry)
+        per_mchar = (
+            _as_decimal(_first(source, _CHARACTER_KEYS)) if kind is ModelKind.SPEECH else None
+        )
         if kind is not ModelKind.IMAGE:
             # Only an image model is charged by the picture; on any other kind
             # these keys are not a rate the gateway has a unit to apply.
@@ -572,7 +580,11 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
             not model_id
             or not currency
             or not (
-                priced or per_page is not None or per_minute is not None or per_image is not None
+                priced
+                or per_page is not None
+                or per_minute is not None
+                or per_mchar is not None
+                or per_image is not None
             )
         ):
             unparsable.append(model_id or "<unidentified model>")
@@ -595,6 +607,7 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
                 currency=str(currency).upper(),
                 per_page=per_page,
                 per_minute=per_minute,
+                per_mchar=per_mchar,
                 per_image=per_image,
                 per_extra_megapixel=per_extra_megapixel,
                 cache_read_per_mtok=_as_decimal(_first(source, _CACHE_READ_KEYS)),
@@ -910,6 +923,7 @@ def _differs(existing: ModelPrice | None, candidate: CataloguePrice) -> bool:
         # deployment keeps billing yesterday's price.
         or existing.per_page != candidate.per_page
         or existing.per_minute != candidate.per_minute
+        or existing.per_mchar != candidate.per_mchar
         or existing.per_image != candidate.per_image
         or existing.per_extra_megapixel != candidate.per_extra_megapixel
         or existing.currency.upper() != candidate.currency
@@ -1002,6 +1016,7 @@ async def import_prices(
                 # as free; found while adding `per_minute` beside it.
                 per_page=candidate.per_page,
                 per_minute=candidate.per_minute,
+                per_mchar=candidate.per_mchar,
                 per_image=candidate.per_image,
                 per_extra_megapixel=candidate.per_extra_megapixel,
                 # Set by an operator, never published by a catalogue: a price
