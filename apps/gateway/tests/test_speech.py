@@ -1,4 +1,4 @@
-"""Kokoro-compatible speech synthesis through the gateway's metering pipeline."""
+"""Text to speech through the gateway's metering pipeline."""
 
 from __future__ import annotations
 
@@ -7,19 +7,24 @@ from decimal import Decimal
 import httpx
 import pytest
 from conftest import FakeUpstream, Seeded
+from fastapi import FastAPI
 from gateway.models import (
     ApiSurface,
     GroupModelAccess,
     ModelDef,
     ModelKind,
     ModelPrice,
+    Provider,
     UsageRecord,
 )
 from gateway.plugins import registry as plugin_registry
 from gateway.plugins.kokoro import KokoroPlugin
+from gateway.pricing import _kind_of
 from gateway.upstream import UpstreamResponse
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from test_admin import as_user, make_admin
+from test_embeddings import _ShoutyRedactor
 
 
 async def add_speech_model(
@@ -28,8 +33,11 @@ async def add_speech_model(
     *,
     name: str = "kokoro",
     grant: bool = True,
+    plugin: str = "kokoro",
 ) -> ModelDef:
-    seeded.provider.plugin = "kokoro"
+    await session.execute(
+        update(Provider).where(Provider.id == seeded.provider.id).values(plugin=plugin)
+    )
     model = ModelDef(
         name=name,
         upstream_model="kokoro-82m",
@@ -114,6 +122,7 @@ class TestSpeech:
             "voice": "af_heart",
             "speed": 1.25,
             "response_format": "mp3",
+            "stream": False,
         }
         assert fake_upstream.headers[-1]["accept"] == "audio/*"
         record = await latest_record(session)
@@ -134,7 +143,10 @@ class TestSpeech:
         response = await client.get(f"/v1/audio/voices?model={model.name}", headers=seeded.auth)
 
         assert response.status_code == 200, response.text
-        assert response.json() == {"voices": [{"id": "af_heart", "name": "Heart"}]}
+        assert response.json() == {
+            "voices": [{"id": "af_heart", "name": "Heart"}],
+            "default_voice": None,
+        }
         assert fake_upstream.urls[-1].endswith("/audio/voices")
 
     @pytest.mark.parametrize(
@@ -145,6 +157,8 @@ class TestSpeech:
             ({"speed": 5}, "speed"),
             ({"response_format": "docx"}, "response_format"),
             ({"voice": " "}, "voice"),
+            ({"voice": "v" * 201}, "voice"),
+            ({"stream": True}, "Streaming"),
         ],
     )
     async def test_invalid_fields_are_refused_before_the_provider(
@@ -168,8 +182,29 @@ class TestSpeech:
     ) -> None:
         response = await post_speech(client, seeded, seeded.model.name)
         assert response.status_code == 400
-        assert response.json()["error"]["code"] == "wrong_model_kind"
-        assert "/v1/audio/speech" in response.text
+        error = response.json()["error"]
+        assert error["code"] == "wrong_model_kind"
+        assert error["message"] == (
+            f"{seeded.model.name!r} is a chat model. Use /v1/chat/completions, "
+            "/v1/responses or /v1/messages for it."
+        )
+
+    async def test_a_speech_model_cannot_be_used_for_chat(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        response = await client.post(
+            "/v1/chat/completions",
+            json={"model": model.name, "messages": [{"role": "user", "content": "hi"}]},
+            headers=seeded.auth,
+        )
+        assert response.status_code == 400
+        assert response.json()["error"]["message"] == (
+            f"{model.name!r} is a speech model. Use /v1/audio/speech for it."
+        )
 
     async def test_an_ungranted_model_is_invisible(
         self,
@@ -196,6 +231,274 @@ class TestSpeech:
         assert response.status_code == 502
         assert (await latest_record(session)).status == "upstream_error"
 
+    async def test_another_provider_type_gets_no_stream_field(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded, plugin="generic")
+        fake_upstream.set_raw(b"audio", status=200, content_type="audio/mpeg")
+
+        response = await post_speech(client, seeded, model.name)
+
+        assert response.status_code == 200, response.text
+        assert "stream" not in fake_upstream.last_body
+
+    @pytest.mark.parametrize("voice", [{}, {"voice": None}])
+    async def test_no_voice_leaves_the_providers_default(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        voice: dict[str, object],
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        fake_upstream.set_raw(b"audio", status=200, content_type="audio/mpeg")
+
+        response = await client.post(
+            "/v1/audio/speech",
+            json={"model": model.name, "input": "Hello", **voice},
+            headers=seeded.auth,
+        )
+
+        assert response.status_code == 200, response.text
+        assert "voice" not in fake_upstream.last_body
+
+    async def test_instructions_are_screened_and_counted_like_the_input(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        app.state.redactor = _ShoutyRedactor()
+        fake_upstream.set_raw(b"audio", status=200, content_type="audio/mpeg")
+        text = "Read this aloud."
+        style = "Sound like Mario Rossi, slowly and very warmly."
+
+        response = await post_speech(client, seeded, model.name, input=text)
+        assert response.status_code == 200, response.text
+        alone = (await latest_record(session)).prompt_tokens
+        response = await post_speech(client, seeded, model.name, input=text, instructions=style)
+        assert response.status_code == 200, response.text
+
+        assert fake_upstream.last_body["instructions"] == (
+            "Sound like <PERSON_X>, slowly and very warmly."
+        )
+        assert fake_upstream.last_body["input"] == text
+        assert (await latest_record(session)).prompt_tokens > alone
+
+    async def test_undeclared_fields_are_not_forwarded(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        app.state.redactor = _ShoutyRedactor()
+        fake_upstream.set_raw(b"audio", status=200, content_type="audio/mpeg")
+
+        response = await post_speech(
+            client,
+            seeded,
+            model.name,
+            lang_code="a",
+            prompt="Mario Rossi",
+            normalization_options={"note": "Mario Rossi"},
+        )
+
+        assert response.status_code == 200, response.text
+        assert set(fake_upstream.last_body) == {
+            "model",
+            "input",
+            "voice",
+            "speed",
+            "response_format",
+            "stream",
+        }
+
+    async def test_the_character_limit_covers_input_and_instructions_together(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        app.state.settings.speech.max_input_characters = 10
+
+        response = await post_speech(
+            client, seeded, model.name, input="123456", instructions="123456"
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "input_too_long"
+        assert fake_upstream.bodies == []
+
+    async def test_voices_from_any_server_have_one_shape(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        fake_upstream.set_json(
+            {
+                "voices": [
+                    "af_bella",
+                    {"id": "af_heart", "name": "Heart", "extra": 1},
+                    {"id": "am_adam", "name": 7},
+                    {"name": "no id"},
+                    {"id": 3},
+                    "",
+                    None,
+                ],
+                "default_voice": "af_heart",
+            }
+        )
+
+        response = await client.get(f"/v1/audio/voices?model={model.name}", headers=seeded.auth)
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "voices": [
+                {"id": "af_bella", "name": None},
+                {"id": "af_heart", "name": "Heart"},
+                {"id": "am_adam", "name": None},
+            ],
+            "default_voice": "af_heart",
+        }
+
+    @pytest.mark.parametrize("status", [404, 405])
+    async def test_a_provider_with_no_voice_list_has_no_voices(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        status: int,
+    ) -> None:
+        model = await add_speech_model(session, seeded, plugin="generic")
+        fake_upstream.set_json({"error": {"message": "no such route"}}, status=status)
+
+        response = await client.get(f"/v1/audio/voices?model={model.name}", headers=seeded.auth)
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {"voices": [], "default_voice": None}
+
+    async def test_another_voice_list_error_is_passed_on(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        fake_upstream.set_json({"error": {"message": "down"}}, status=500)
+
+        response = await client.get(f"/v1/audio/voices?model={model.name}", headers=seeded.auth)
+
+        assert response.status_code == 500
+
+    async def test_no_database_connection_is_held_while_the_provider_works(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        held: list[int] = []
+
+        def responder(request: httpx.Request) -> httpx.Response:
+            held.append(app.state.engine.sync_engine.pool.checkedout())
+            if request.method == "GET":
+                return httpx.Response(200, json={"voices": []})
+            return httpx.Response(200, content=b"audio", headers={"content-type": "audio/mpeg"})
+
+        fake_upstream._responder = responder
+        # The test's own session must not be counted.
+        await session.close()
+
+        voices = await client.get(f"/v1/audio/voices?model={model.name}", headers=seeded.auth)
+        speech = await post_speech(client, seeded, model.name)
+
+        assert (voices.status_code, speech.status_code) == (200, 200)
+        assert held == [0, 0]
+
+    async def test_a_speech_model_is_created_and_edited_through_the_api(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        created = await client.post(
+            "/api/admin/models",
+            json={
+                "name": "tts",
+                "upstream_model": "tts-1",
+                "provider_id": str(seeded.provider.id),
+                "kind": "speech",
+            },
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["kind"] == "speech"
+
+        edited = await client.patch(
+            f"/api/admin/models/{created.json()['id']}",
+            json={"kind": "speech", "display_name": "Voice"},
+        )
+        assert edited.status_code == 200, edited.text
+        assert (edited.json()["kind"], edited.json()["display_name"]) == ("speech", "Voice")
+
+    async def test_a_model_can_be_imported_as_speech(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        # The catalogue is read on the control-plane client, not the provider pool.
+        app.state.control_http = httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"data": [{"id": "tts-1"}]})
+            )
+        )
+
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={
+                "models": [
+                    {
+                        "upstream_model": "tts-1",
+                        "kind": "speech",
+                        "manual_price": {"input_per_mtok": "2", "currency": "EUR"},
+                    }
+                ]
+            },
+        )
+
+        assert response.status_code == 201, response.text
+        assert response.json()["results"][0]["imported"] is True, response.text
+        imported = (
+            await session.execute(select(ModelDef).where(ModelDef.upstream_model == "tts-1"))
+        ).scalar_one()
+        assert imported.kind is ModelKind.SPEECH
+
     def test_kokoro_is_a_registered_provider_type(self) -> None:
         plugin = plugin_registry.resolve("kokoro")
         assert plugin.name == "kokoro"
@@ -218,3 +521,16 @@ class TestSpeech:
         result = await KokoroPlugin().probe(Upstream(), None)
         assert result.ok is True
         assert result.sample == ("af_heart", "am_michael")
+
+
+@pytest.mark.parametrize(
+    "tags, kind",
+    [
+        (["speech"], ModelKind.SPEECH),
+        (["TTS"], ModelKind.SPEECH),
+        (["speech", "transcription"], ModelKind.TRANSCRIPTION),
+        (["speech", "STT"], ModelKind.TRANSCRIPTION),
+    ],
+)
+def test_transcription_tags_win_over_speech_tags(tags: list[str], kind: ModelKind) -> None:
+    assert _kind_of({"id": "model", "tags": tags}) is kind

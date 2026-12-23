@@ -628,27 +628,45 @@ class ImageGenerationRequest(BaseModel):
 class SpeechRequest(BaseModel):
     """``POST /v1/audio/speech``: the OpenAI-compatible speech shape.
 
-    Kokoro-FastAPI and other compatible servers use the same fields. Extra
-    fields remain allowed so a provider can add voice mixing or normalisation
-    options without a gateway release; the gateway only acts on the fields it
-    needs for redaction and accounting.
+    Only the declared fields are forwarded. An undeclared one may carry text
+    that no privacy rule has screened, so it is ignored. ``extra="allow"`` is
+    there only so the route can refuse ``stream`` by name and read the session
+    identifiers that routing uses.
     """
 
     model_config = ConfigDict(extra="allow", protected_namespaces=())
 
     model: str
     input: str
-    voice: str = "af_heart"
+    #: Style directions in words (OpenAI's ``instructions``): text, so screened
+    #: and counted with ``input``.
+    instructions: str | None = None
+    #: Not sent when absent, so the provider's own default applies.
+    voice: str | None = None
     speed: float = Field(default=1.0, ge=0.25, le=4.0)
     response_format: Literal["mp3", "wav", "opus", "flac", "aac", "pcm"] = "mp3"
+
+    def screened_messages(self) -> list[dict[str, Any]]:
+        """The caller's text as the redactor reads it: ``input``, then ``instructions``."""
+        texts = [self.input]
+        if self.instructions:
+            texts.append(self.instructions)
+        return [{"role": "user", "content": text} for text in texts]
 
     def upstream_payload(
         self, outcome: RedactionOutcomeLike, *, upstream_model: str
     ) -> dict[str, Any]:
-        payload = self.model_dump()
-        payload["model"] = upstream_model
-        first = outcome.messages[0] if outcome.messages else {}
-        payload["input"] = str(first.get("content") or "")
+        texts = [str(message.get("content") or "") for message in outcome.messages]
+        payload: dict[str, Any] = {
+            "model": upstream_model,
+            "input": texts[0] if texts else "",
+            "speed": self.speed,
+            "response_format": self.response_format,
+        }
+        if self.instructions:
+            payload["instructions"] = texts[1] if len(texts) > 1 else ""
+        if self.voice is not None:
+            payload["voice"] = self.voice
         return payload
 
 
@@ -1484,7 +1502,15 @@ class ModelCreateRequest(BaseModel):
     # routed, and defaulting one would guess at spending money (ADR 0027).
     provider_id: uuid.UUID
     kind: Literal[
-        "chat", "embedding", "image", "ocr", "transcription", "search", "decision", "rerank"
+        "chat",
+        "embedding",
+        "image",
+        "ocr",
+        "transcription",
+        "speech",
+        "search",
+        "decision",
+        "rerank",
     ] = "chat"
     display_name: str | None = Field(default=None, max_length=255)
     description: str | None = None
@@ -1523,7 +1549,15 @@ class ModelUpdateRequest(BaseModel):
     # so correcting this does not make past spend unreadable (ADR 0030).
     kind: (
         Literal[
-            "chat", "embedding", "image", "ocr", "transcription", "search", "decision", "rerank"
+            "chat",
+            "embedding",
+            "image",
+            "ocr",
+            "transcription",
+            "speech",
+            "search",
+            "decision",
+            "rerank",
         ]
         | None
     ) = None

@@ -1,19 +1,21 @@
 """``POST /v1/audio/speech`` and ``GET /v1/audio/voices``.
 
-Kokoro-FastAPI's OpenAI-compatible speech contract is forwarded through the
-same resolve, redaction, quota and accounting pipeline as the other model
-routes. The successful response is binary audio, so it is returned unchanged
-with a filename; there is no JSON usage body to rewrite.
+The OpenAI speech shape is forwarded through the same resolve, redaction,
+quota and accounting pipeline as the other model routes. The successful response
+is binary audio, so it is returned unchanged with a filename; there is no JSON
+usage body to rewrite.
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from gateway.accounting import TokenCounts, select_price
+from gateway.accounting import TokenCounts
+from gateway.db import release_connection
 from gateway.deps import (
     EstimatorDep,
     PrincipalDep,
@@ -25,7 +27,6 @@ from gateway.deps import (
 )
 from gateway.errors import BadRequestError, UpstreamUnavailableError, error_payload
 from gateway.models import ApiSurface
-from gateway.plugins import registry as plugin_registry
 from gateway.routers import _metered
 from gateway.routing import affinity_key
 from gateway.schemas import SpeechRequest
@@ -59,13 +60,13 @@ async def synthesize_speech(
         raise BadRequestError("'model' must not be empty.")
     if not body.input.strip():
         raise BadRequestError("'input' must not be empty.")
-    if len(body.input) > settings.speech.max_input_characters:
+    if len(body.input) + len(body.instructions or "") > settings.speech.max_input_characters:
         raise BadRequestError(
-            f"'input' is longer than this deployment accepts "
+            f"'input' and 'instructions' together are longer than this deployment accepts "
             f"({settings.speech.max_input_characters} characters).",
             code="input_too_long",
         )
-    if not body.voice.strip() or len(body.voice) > 200:
+    if body.voice is not None and (not body.voice.strip() or len(body.voice) > 200):
         raise BadRequestError("'voice' must be a non-empty voice id of at most 200 characters.")
 
     request_id = _metered.request_id_for(request, settings)
@@ -85,7 +86,7 @@ async def synthesize_speech(
         upstream = await _metered.resolve_upstream(providers, resolved)
         outcome = await _metered.redact_or_block(
             request,
-            [{"role": "user", "content": body.input}],
+            body.screened_messages(),
             redactor=redactor,
             session=session,
             principal=principal,
@@ -94,21 +95,10 @@ async def synthesize_speech(
             surface=SURFACE,
             request_id=request_id,
         )
-        text = str(outcome.messages[0].get("content") or "") if outcome.messages else ""
-        prompt_tokens = estimator.count_text(text)
+        prompt_tokens = sum(
+            estimator.count_text(str(message.get("content") or "")) for message in outcome.messages
+        )
         _metered.enforce_input_limit(model, prompt_tokens)
-
-        price = select_price(list(model.prices))
-        if (
-            price is not None
-            and price.input_per_mtok is None
-            and not plugin_registry.is_self_hosted(resolved.provider.plugin)
-        ):
-            raise BadRequestError(
-                f"{body.model!r} has no input-token price. An administrator needs to set "
-                "an input rate per million tokens on the speech model.",
-                code="no_input_price",
-            )
 
         metered = await _metered.begin(
             fx=request.app.state.fx,
@@ -176,6 +166,27 @@ async def synthesize_speech(
     return await _metered.serve_with_failover(session, plan, serve)
 
 
+def _voice_list(raw: list[Any], default: Any) -> dict[str, Any]:
+    """The one shape ``GET /v1/audio/voices`` answers, which clients code against.
+
+    Servers list voices as plain strings or as objects; an entry with no usable
+    id is dropped.
+    """
+    voices: list[dict[str, str | None]] = []
+    for entry in raw:
+        item = {"id": entry} if isinstance(entry, str) else entry
+        if not isinstance(item, dict):
+            continue
+        voice_id, name = item.get("id"), item.get("name")
+        if not isinstance(voice_id, str) or not voice_id.strip():
+            continue
+        voices.append({"id": voice_id, "name": name if isinstance(name, str) else None})
+    return {
+        "voices": voices,
+        "default_voice": default if isinstance(default, str) and default.strip() else None,
+    }
+
+
 @router.get("/audio/voices", response_model=None)
 async def list_speech_voices(
     request: Request,
@@ -191,16 +202,23 @@ async def list_speech_voices(
     resolved = await _metered.resolve_model(session, model, principal=principal, surface=SURFACE)
     upstream = await _metered.resolve_upstream(providers, resolved)
     request_id = _metered.request_id_for(request, settings)
+    # Nothing below reads the database, and the provider may be slow.
+    await release_connection(session)
     try:
         response = await upstream.get_json("/audio/voices", request_id=request_id)
     except UpstreamError as exc:
         raise UpstreamUnavailableError("The speech provider could not list its voices.") from exc
+    # A provider with no voice list (OpenAI has none) is not an error.
+    if response.status_code in (404, 405):
+        return JSONResponse(content=_voice_list([], None))
     if response.status_code >= 400:
         return JSONResponse(
             status_code=response.status_code,
             content=response.payload
             or error_payload("The speech provider returned an error.", type_="api_error"),
         )
-    if response.payload is None or not isinstance(response.payload.get("voices"), list):
+    payload = response.payload or {}
+    raw = payload.get("voices")
+    if not isinstance(raw, list):
         raise UpstreamUnavailableError("The speech provider returned an invalid voice list.")
-    return JSONResponse(content=response.payload)
+    return JSONResponse(content=_voice_list(raw, payload.get("default_voice")))

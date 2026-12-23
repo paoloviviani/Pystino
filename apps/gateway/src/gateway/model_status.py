@@ -42,8 +42,6 @@ def has_rate_for_kind(kind: ModelKind, price: ModelPrice | None, *, self_hosted:
         return False
     if kind is ModelKind.TRANSCRIPTION:
         return price.per_minute is not None
-    if kind is ModelKind.SPEECH:
-        return price.input_per_mtok is not None
     if kind is ModelKind.OCR:
         return price.per_page is not None
     if kind is ModelKind.IMAGE:

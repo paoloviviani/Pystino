@@ -694,14 +694,15 @@ def _kind_of(entry: dict[str, Any]) -> ModelKind:
         lowered_tags = {str(tag).strip().lower() for tag in tags}
         if "ocr" in lowered_tags:
             return ModelKind.OCR
-        # Text to speech reports audio out; the tag distinguishes it from a
-        # chat model that merely accepts audio.
-        if lowered_tags & _SPEECH_TAGS:
-            return ModelKind.SPEECH
         # Speech to text reports `text` out like a chat model, so the tag is
-        # the unambiguous signal where there is one.
+        # the unambiguous signal where there is one. Before the speech tags:
+        # a model tagged both ("speech", "transcription") is speech to text.
         if lowered_tags & _TRANSCRIPTION_TAGS:
             return ModelKind.TRANSCRIPTION
+        # Text to speech: the tag distinguishes it from a chat model that
+        # merely accepts audio.
+        if lowered_tags & _SPEECH_TAGS:
+            return ModelKind.SPEECH
         # A decision model reports text in and text out like a chat model, so
         # only the tag tells them apart (ADR 0100). Cortecs lists them under
         # `GET /models?tag=Decision` (`clef-flash`, `laya`; checked 2026-11-04),

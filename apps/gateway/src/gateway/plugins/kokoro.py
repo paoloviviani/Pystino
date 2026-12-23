@@ -10,8 +10,14 @@ choose the generic provider type for a speech endpoint.
 
 from __future__ import annotations
 
+from typing import Any
+
+import httpx
+
+from gateway.models import ApiSurface
 from gateway.plugins.base import ProbeResult
 from gateway.plugins.generic import GenericOpenAIPlugin
+from gateway.upstream import OpenAICompatibleUpstream
 
 
 class KokoroPlugin(GenericOpenAIPlugin):
@@ -26,7 +32,17 @@ class KokoroPlugin(GenericOpenAIPlugin):
     self_hosted = True
     requires_api_key = False
 
-    async def probe(self, upstream, _client) -> ProbeResult:
+    def prepare_payload(self, payload: dict[str, Any], *, surface: ApiSurface) -> dict[str, Any]:
+        """Ask for the whole file: Kokoro-FastAPI streams unless told not to,
+        and a streamed WAV carries placeholder lengths in its header."""
+        payload = super().prepare_payload(payload, surface=surface)
+        if surface is ApiSurface.SPEECH:
+            payload["stream"] = False
+        return payload
+
+    async def probe(
+        self, upstream: OpenAICompatibleUpstream, client: httpx.AsyncClient
+    ) -> ProbeResult:
         """Check the documented voices route, which needs no model-list endpoint."""
         try:
             response = await upstream.get_json("/audio/voices")
