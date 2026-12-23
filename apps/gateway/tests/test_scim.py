@@ -31,7 +31,6 @@ async def _setup(
             client_secret_encrypted=box.encrypt("s"),
             scopes=["openid", "profile", "email"],
             kind="entra",
-            subject_claim="oid",
             # The directory is authoritative for groups: every push applies.
             sync_adapter="scim",
             group_source="directory",

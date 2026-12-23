@@ -85,7 +85,6 @@ function bundledProvider(overrides: Partial<IdentityProvider> = {}): IdentityPro
     admin_source: "console",
     admin_claim: "",
     admin_values: [],
-    subject_claim: "sub",
     sync_adapter: "authelia_file",
     sync_interval_minutes: 60,
     sync_deprovision: "disable",

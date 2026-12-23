@@ -375,7 +375,6 @@ def _idp_response(
         admin_source=record.admin_source,
         admin_claim=record.admin_claim,
         admin_values=list(record.admin_values),
-        subject_claim=record.subject_claim,
         sync_adapter=record.sync_adapter,
         sync_interval_minutes=record.sync_interval_minutes,
         sync_deprovision=record.sync_deprovision,

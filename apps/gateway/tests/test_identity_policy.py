@@ -195,8 +195,8 @@ class TestGroupSource:
 class TestTheApi:
     """The two tests that used to open this class — creating a provider row
     through `POST /admin/identity-providers` to prove `_check_policy` refused
-    an empty admin rule and reported capabilities, and locking `subject_claim`
-    through `PUT` once a provider has users — are gone along with those
+    an empty admin rule and reported capabilities, and locking the subject
+    claim through `PUT` once a provider has users — are gone along with those
     routes (ADR 0093 §14, closed in stage (a)'s removals): the row is a
     projection of the environment now, re-seeded at every start, so there is
     nothing left there for an administrator to create or edit. Both

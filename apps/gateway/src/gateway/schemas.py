@@ -1976,7 +1976,6 @@ class IdentityProviderResponse(ResponseModel):
     admin_source: Literal["console", "claim"] = "console"
     admin_claim: str = "groups"
     admin_values: list[str] = Field(default_factory=list)
-    subject_claim: str = "sub"
     sync_adapter: str = "none"
     sync_interval_minutes: int = 60
     sync_deprovision: Literal["disable", "ignore"] = "disable"

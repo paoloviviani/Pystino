@@ -4981,11 +4981,6 @@
             "title": "Source",
             "type": "string"
           },
-          "subject_claim": {
-            "default": "sub",
-            "title": "Subject Claim",
-            "type": "string"
-          },
           "sync_adapter": {
             "default": "none",
             "title": "Sync Adapter",
@@ -5043,7 +5038,6 @@
           "admin_source",
           "admin_claim",
           "admin_values",
-          "subject_claim",
           "sync_adapter",
           "sync_interval_minutes",
           "sync_deprovision",

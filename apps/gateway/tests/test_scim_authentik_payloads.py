@@ -37,8 +37,8 @@ SCIM = "application/scim+json"
 #: schemas explicitly, splits `name` into given/family, marks the one email
 #: `primary`, and carries `externalId` — its own SHA-256 "hashed user id",
 #: which is what the gateway keys the directory entry on (spec §3: the
-#: `externalId` → subject mapping; Authentik needs no `subject_claim`
-#: override because sign-ins key on the same hashed id).
+#: `externalId` → subject mapping, and sign-ins key on the same
+#: hashed id).
 CREATE_USER = {
     "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
     "externalId": "ce3050ef3700ccdc65571a095a20d62a8b493da834a3760bbc697cb51fa86f05",
