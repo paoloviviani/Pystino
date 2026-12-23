@@ -18,8 +18,16 @@ import {
   speechVoices,
   synthesizeSpeech,
   type SpeechRequestInput,
+  type SpeechVoice,
   type SynthesizedAudio,
 } from "../lib/speech";
+
+/** The name and the id, unless the name already starts with the id (a name
+ * with its languages, "Amy (en-GB)"). */
+function voiceLabel({ id, name }: SpeechVoice): string {
+  if (!name) return id;
+  return name === id || name.startsWith(`${id} (`) ? name : `${name} (${id})`;
+}
 
 /** A speech test in the browser: text, voice and pace in, an audio file out. */
 export function AdminSpeech() {
@@ -159,7 +167,7 @@ export function AdminSpeech() {
                 >
                   {voiceList.map((entry) => (
                     <option key={entry.id} value={entry.id}>
-                      {entry.name ? `${entry.name} (${entry.id})` : entry.id}
+                      {voiceLabel(entry)}
                     </option>
                   ))}
                 </Select>

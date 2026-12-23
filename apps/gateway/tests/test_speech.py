@@ -147,7 +147,7 @@ class TestSpeech:
             "voices": [{"id": "af_heart", "name": "Heart"}],
             "default_voice": None,
         }
-        assert fake_upstream.urls[-1].endswith("/audio/voices")
+        assert fake_upstream.urls[-1].endswith("/audio/voices?model=kokoro-82m")
 
     @pytest.mark.parametrize(
         "overrides, expected",
@@ -377,6 +377,103 @@ class TestSpeech:
             ],
             "default_voice": "af_heart",
         }
+
+    async def test_eden_voices_are_named_with_their_languages(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        """Eden AI's shape: the list under `data`, the default marked on the entry."""
+        model = await add_speech_model(session, seeded, plugin="edenai")
+        await session.execute(
+            update(ModelDef).where(ModelDef.id == model.id).values(upstream_model="openai/tts-1")
+        )
+        await session.commit()
+        fake_upstream.set_json(
+            {
+                "object": "list",
+                "data": [
+                    {"id": "Amy", "name": "Amy", "languages": ["en-GB"], "default": False},
+                    {
+                        "id": "0b1e",
+                        "name": "Marie",
+                        "languages": ["fr-FR", "en-US", "de-DE", "it-IT"],
+                        "default": True,
+                    },
+                    {"id": "x1", "languages": ["es-ES"]},
+                ],
+            }
+        )
+
+        response = await client.get(f"/v1/audio/voices?model={model.name}", headers=seeded.auth)
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "voices": [
+                {"id": "Amy", "name": "Amy (en-GB)"},
+                {"id": "0b1e", "name": "Marie (fr-FR, en-US, de-DE, ...)"},
+                {"id": "x1", "name": "x1 (es-ES)"},
+            ],
+            "default_voice": "0b1e",
+        }
+        assert fake_upstream.urls[-1].endswith("/audio/voices?model=openai%2Ftts-1")
+
+    @pytest.mark.parametrize(
+        "content_type, requested, extension",
+        [
+            ("audio/mpeg", "wav", "mp3"),
+            ("audio/x-wav", "mp3", "wav"),
+            ("audio/ogg; codecs=opus", "opus", "opus"),
+            ("audio/flac", "mp3", "flac"),
+            ("audio/aac", "mp3", "aac"),
+            ("audio/L16; rate=24000", "pcm", "pcm"),
+            ("application/octet-stream", "flac", "flac"),
+        ],
+    )
+    async def test_the_filename_follows_what_came_back(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        content_type: str,
+        requested: str,
+        extension: str,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        fake_upstream.set_raw(b"RIFF....WAVE", status=200, content_type=content_type)
+
+        response = await post_speech(client, seeded, model.name, response_format=requested)
+
+        assert response.status_code == 200, response.text
+        assert response.headers["content-disposition"] == f'inline; filename="speech.{extension}"'
+
+    @pytest.mark.parametrize(
+        "content_type, requested",
+        [("audio/wav", "mp3"), ("application/octet-stream", "wav")],
+    )
+    async def test_a_wav_without_a_header_is_a_bad_upstream_response(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        content_type: str,
+        requested: str,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        fake_upstream.set_raw(b"\x00\x01raw pcm", status=200, content_type=content_type)
+
+        response = await post_speech(client, seeded, model.name, response_format=requested)
+
+        assert response.status_code == 502, response.text
+        assert response.json()["error"]["code"] == "invalid_audio_response"
+        assert response.json()["error"]["message"] == (
+            "The speech provider returned a WAV file that cannot be played. Choose another format."
+        )
+        assert (await latest_record(session)).status == "upstream_error"
 
     @pytest.mark.parametrize("status", [404, 405])
     async def test_a_provider_with_no_voice_list_has_no_voices(

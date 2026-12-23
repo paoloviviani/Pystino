@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
@@ -154,7 +155,18 @@ async def synthesize_speech(
                 ),
             )
 
-        filename = f"speech.{body.response_format}"
+        if _unplayable_wav(content_type, body.response_format, response.raw):
+            return await metered.upstream_refused(
+                status_code=502,
+                upstream_status=response.status_code,
+                message=_UNPLAYABLE_WAV,
+                content=error_payload(
+                    _UNPLAYABLE_WAV, type_="api_error", code="invalid_audio_response"
+                ),
+            )
+
+        extension = _EXTENSIONS.get(_media_type(content_type), body.response_format)
+        filename = f"speech.{extension}"
         return Response(
             content=response.raw,
             status_code=response.status_code,
@@ -164,6 +176,62 @@ async def synthesize_speech(
         )
 
     return await _metered.serve_with_failover(session, plan, serve)
+
+
+#: The extension each audio media type is saved under; anything else keeps the
+#: format that was asked for.
+_EXTENSIONS = {
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/wave": "wav",
+    "audio/ogg": "opus",
+    "audio/opus": "opus",
+    "audio/flac": "flac",
+    "audio/x-flac": "flac",
+    "audio/aac": "aac",
+    "audio/pcm": "pcm",
+    "audio/l16": "pcm",
+}
+
+_UNPLAYABLE_WAV = (
+    "The speech provider returned a WAV file that cannot be played. Choose another format."
+)
+
+
+def _media_type(content_type: str) -> str:
+    return content_type.partition(";")[0].strip().lower()
+
+
+def _unplayable_wav(content_type: str, requested: str, raw: bytes) -> bool:
+    """A reply that claims to be WAV and has no RIFF header is bare PCM.
+
+    Seen from Eden AI's ``amazon/neural``: no player can open it, because the
+    sample rate is nowhere in the file.
+    """
+    media = _media_type(content_type)
+    claims_wav = _EXTENSIONS.get(media) == "wav" or (
+        requested == "wav" and media == "application/octet-stream"
+    )
+    return claims_wav and not raw.startswith(b"RIFF")
+
+
+#: How many of a voice's languages are named beside it.
+_LANGUAGES_SHOWN = 3
+
+
+def _voice_name(voice_id: str, name: str | None, languages: Any) -> str | None:
+    """The name with the voice's languages, so that a user can tell voices apart."""
+    if not isinstance(languages, list):
+        return name
+    known = [value.strip() for value in languages if isinstance(value, str) and value.strip()]
+    if not known:
+        return name
+    shown = known[:_LANGUAGES_SHOWN]
+    if len(known) > _LANGUAGES_SHOWN:
+        shown.append("...")
+    return f"{name or voice_id} ({', '.join(shown)})"
 
 
 def _voice_list(raw: list[Any], default: Any) -> dict[str, Any]:
@@ -180,10 +248,25 @@ def _voice_list(raw: list[Any], default: Any) -> dict[str, Any]:
         voice_id, name = item.get("id"), item.get("name")
         if not isinstance(voice_id, str) or not voice_id.strip():
             continue
-        voices.append({"id": voice_id, "name": name if isinstance(name, str) else None})
+        shown = _voice_name(
+            voice_id, name if isinstance(name, str) else None, item.get("languages")
+        )
+        voices.append({"id": voice_id, "name": shown})
+    if not (isinstance(default, str) and default.strip()):
+        # Eden AI marks the model's default on the entry itself.
+        default = next(
+            (
+                entry["id"]
+                for entry in raw
+                if isinstance(entry, dict)
+                and entry.get("default") is True
+                and isinstance(entry.get("id"), str)
+            ),
+            None,
+        )
     return {
         "voices": voices,
-        "default_voice": default if isinstance(default, str) and default.strip() else None,
+        "default_voice": default if default and default.strip() else None,
     }
 
 
@@ -205,7 +288,10 @@ async def list_speech_voices(
     # Nothing below reads the database, and the provider may be slow.
     await release_connection(session)
     try:
-        response = await upstream.get_json("/audio/voices", request_id=request_id)
+        # Always name the model: Eden AI otherwise lists every vendor's voices,
+        # and Kokoro-FastAPI ignores the parameter.
+        query = urlencode({"model": resolved.upstream_model})
+        response = await upstream.get_json(f"/audio/voices?{query}", request_id=request_id)
     except UpstreamError as exc:
         raise UpstreamUnavailableError("The speech provider could not list its voices.") from exc
     # A provider with no voice list (OpenAI has none) is not an error.
@@ -219,6 +305,8 @@ async def list_speech_voices(
         )
     payload = response.payload or {}
     raw = payload.get("voices")
+    if not isinstance(raw, list):
+        raw = payload.get("data")
     if not isinstance(raw, list):
         raise UpstreamUnavailableError("The speech provider returned an invalid voice list.")
     return JSONResponse(content=_voice_list(raw, payload.get("default_voice")))
