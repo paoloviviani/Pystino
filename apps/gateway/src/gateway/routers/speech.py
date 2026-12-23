@@ -248,10 +248,10 @@ def _require_price(resolved: _metered.ResolvedModel, name: str) -> None:
     if price is None:
         if not passthrough:
             return
-    elif price.per_mchar is not None or price.input_per_mtok or price.output_per_mtok:
+    elif price.per_mchar is not None or price.input_per_mtok:
         return
     raise BadRequestError(
-        f"{name!r} has no price per million characters, and no token price. "
+        f"{name!r} has no price per million characters, and no input token price. "
         "An administrator needs to set a rate on the model.",
         code="no_speech_price",
     )

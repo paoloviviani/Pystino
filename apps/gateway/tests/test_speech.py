@@ -1006,6 +1006,28 @@ class TestUnpricedSpeech:
 
         assert response.status_code == 200, response.text
 
+    async def test_an_output_rate_alone_is_not_a_price(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+    ) -> None:
+        # Audio output is never counted, so this row would charge nothing.
+        model = await self._model(
+            session, seeded, plugin="cortecs", mode=BillingMode.OWN_PRICES, row=True
+        )
+        await session.execute(
+            update(ModelPrice)
+            .where(ModelPrice.model_id == model.id)
+            .values(output_per_mtok=Decimal("12"))
+        )
+        await session.commit()
+
+        response = await post_speech(client, seeded, model.name)
+
+        assert response.status_code == 400, response.text
+        assert response.json()["error"]["code"] == "no_speech_price"
+
     async def test_an_alias_target_is_checked(
         self,
         client: httpx.AsyncClient,
