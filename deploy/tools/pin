@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# generated from Cerea kit v0.95.1 — do not edit
+# generated from Cerea kit v0.96.0 — do not edit
 # (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
 """Keep compose.yaml's pins and config labels in step with the repository.
 
@@ -44,6 +44,12 @@ PIN = {
     "pystino": re.compile(r"(\$\{PYSTINO_VERSION:-)([^}]*)(\})"),
     "cerea": re.compile(r"(\$\{CEREA_VERSION:-)([^}]*)(\})"),
 }
+#: The browser extension (ADR 0149) ships in the release, at the chat's version. It is beside
+#: kit/ in the repository; a fetched kit has none.
+EXTENSION_MANIFEST = ROOT.parent / "extension" / "manifest.json"
+MANIFEST_VERSION = re.compile(r'^(\s*"version": ")([^"]*)(",)$', re.MULTILINE)
+#: What Chrome accepts as a version: a sha- tag is pinned in compose.yaml only.
+DOTTED = re.compile(r"^\d+(\.\d+){0,3}$")
 TAG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 
 
@@ -143,6 +149,20 @@ def main(argv: list[str] | None = None) -> int:
                 changes.append(f".env.example: {name} example {m.group(2)} -> {want}")
         new_example = pattern.sub(lambda m, t=want: m.group(1) + t + m.group(3), new_example)
 
+    manifest = new_manifest = ""
+    if EXTENSION_MANIFEST.is_file() and pins(new)["cerea"]:
+        manifest = new_manifest = EXTENSION_MANIFEST.read_text(encoding="utf-8")
+        want = next(iter(pins(new)["cerea"]))
+        found = MANIFEST_VERSION.search(manifest)
+        if found is None:
+            print("pin: extension/manifest.json has no version", file=sys.stderr)
+            return 1
+        if DOTTED.match(want) and found.group(2) != want:
+            new_manifest = MANIFEST_VERSION.sub(
+                lambda m: m.group(1) + want + m.group(3), manifest, count=1
+            )
+            changes.append(f"extension/manifest.json: version {found.group(2)} -> {want}")
+
     if args.check:
         for line in changes:
             print(f"stale: {line}")
@@ -155,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
             SANDBOX_COMPOSE.write_text(new_sandbox, encoding="utf-8")
         if new_example != example:
             EXAMPLE.write_text(new_example, encoding="utf-8")
+        if new_manifest != manifest:
+            EXTENSION_MANIFEST.write_text(new_manifest, encoding="utf-8")
         for line in changes:
             print(line)
     else:

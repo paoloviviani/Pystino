@@ -7,7 +7,7 @@
 # Paths are relative to the project directory (deploy/, where compose.yaml is).
 services:
   fake-upstream:
-    image: ${GATEWAY_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-gateway:${PYSTINO_VERSION:-0.46.1}}
+    image: ${GATEWAY_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-gateway:${PYSTINO_VERSION:-0.47.0}}
     volumes:
       - ${PYSTINO_SRC:?the smoke fixture needs PYSTINO_SRC (a development install)}/scripts:/app/scripts:ro
     working_dir: /app/scripts
