@@ -923,7 +923,14 @@ def _differs(existing: ModelPrice | None, candidate: CataloguePrice) -> bool:
         # deployment keeps billing yesterday's price.
         or existing.per_page != candidate.per_page
         or existing.per_minute != candidate.per_minute
-        or existing.per_mchar != candidate.per_mchar
+        # Blank and zero are one price on a kind not metered on characters.
+        or (
+            existing.per_mchar != candidate.per_mchar
+            and (
+                candidate.kind is ModelKind.SPEECH
+                or bool(existing.per_mchar or candidate.per_mchar)
+            )
+        )
         or existing.per_image != candidate.per_image
         or existing.per_extra_megapixel != candidate.per_extra_megapixel
         or existing.currency.upper() != candidate.currency

@@ -10,9 +10,12 @@ from __future__ import annotations
 from decimal import Decimal
 
 import httpx
+import pytest
 from conftest import Seeded
-from gateway.models import ModelDef, ModelPrice, PriceSource
-from sqlalchemy import select
+from gateway.models import ModelDef, ModelKind, ModelPrice, PriceSource, Provider
+from gateway.pricing import CataloguePrice, _differs
+from gateway.routers.admin_models import _free_prices
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_admin import as_user, make_admin
 
@@ -141,3 +144,62 @@ class TestPriceRefresh:
         assert answer.json()["applied"] == 1
         statuses = {i["name"]: i["status"] for i in answer.json()["items"]}
         assert statuses == {"other-model": "unchanged", "test-model": "changed"}
+
+    async def test_a_self_hosted_model_without_a_character_rate_is_unchanged(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        """A chat model has no rate per character: blank and zero are one price."""
+        as_user(app, await make_admin(session_factory, seeded))
+        zero = Decimal(0)
+        async with session_factory() as db:
+            await db.execute(
+                update(Provider).where(Provider.id == seeded.provider.id).values(plugin="vllm")
+            )
+            await db.execute(
+                update(ModelPrice).values(
+                    input_per_mtok=zero,
+                    output_per_mtok=zero,
+                    cache_read_per_mtok=zero,
+                    cache_write_per_mtok=zero,
+                    per_image=zero,
+                    per_extra_megapixel=zero,
+                    per_page=zero,
+                    per_minute=zero,
+                )
+            )
+            await db.commit()
+        publish(app, [{"id": "upstream/test-model"}])
+        url = f"/api/admin/providers/{seeded.provider.id}/price-refresh"
+
+        assert (await client.get(url)).json()["items"][0]["status"] == "unchanged"
+        # A zero stored by an earlier import is the same price as a blank.
+        async with session_factory() as db:
+            await db.execute(update(ModelPrice).values(per_mchar=zero))
+            await db.commit()
+        assert (await client.get(url)).json()["items"][0]["status"] == "unchanged"
+
+
+def test_only_a_free_speech_model_gets_a_zero_character_rate() -> None:
+    facts = {"voice": {"kind": ModelKind.SPEECH}, "chat": {"kind": ModelKind.CHAT}}
+    free = {p.model_id: p.per_mchar for p in _free_prices(["voice", "chat"], facts, "EUR")}
+    assert free == {"voice": Decimal(0), "chat": None}
+
+
+@pytest.mark.parametrize("kind, differs", [(ModelKind.CHAT, False), (ModelKind.SPEECH, True)])
+def test_a_blank_character_rate_is_zero_only_outside_speech(kind: ModelKind, differs: bool) -> None:
+    zero = Decimal(0)
+    existing = ModelPrice(input_per_mtok=zero, output_per_mtok=zero, currency="EUR")
+    published = CataloguePrice(
+        model_id="m",
+        input_per_mtok=zero,
+        output_per_mtok=zero,
+        currency="EUR",
+        per_mchar=zero,
+        kind=kind,
+    )
+    assert _differs(existing, published) is differs

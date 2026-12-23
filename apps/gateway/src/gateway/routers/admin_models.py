@@ -677,7 +677,13 @@ def _free_prices(
                 "cache_write_per_mtok": Decimal(0),
                 "per_page": Decimal(0),
                 "per_minute": Decimal(0),
-                "per_mchar": Decimal(0),
+                # Only speech is metered on characters; on any other kind a
+                # zero here would be a rate the model cannot have.
+                "per_mchar": (
+                    Decimal(0)
+                    if (facts.get(model_id) or {}).get("kind") is ModelKind.SPEECH
+                    else None
+                ),
                 "per_image": Decimal(0),
                 "per_extra_megapixel": Decimal(0),
                 "currency": currency,
@@ -2161,10 +2167,21 @@ def _rates(price: Any) -> PriceRefreshRates:
     )
 
 
-def _same_rates(a: Any, b: Any) -> bool:
-    """Equal rates, comparing amounts as numbers (``2`` and ``2.00`` are one price)."""
+def _same_rates(a: Any, b: Any, kind: ModelKind) -> bool:
+    """Equal rates, comparing amounts as numbers (``2`` and ``2.00`` are one price).
+
+    A kind that is not metered on characters reads a blank and a zero
+    ``per_mchar`` as the same price.
+    """
+
+    def rate(price: Any, field: str) -> Any:
+        value = getattr(price, field)
+        if field == "per_mchar" and kind is not ModelKind.SPEECH:
+            return value or None
+        return value
+
     return a.currency == b.currency and all(
-        getattr(a, field) == getattr(b, field) for field in _RATE_FIELDS
+        rate(a, field) == rate(b, field) for field in _RATE_FIELDS
     )
 
 
@@ -2221,7 +2238,7 @@ async def _price_refresh_plan(
             plan.append((model, current, None, "not_listed"))
         elif current is None:
             plan.append((model, None, published, "changed"))
-        elif _same_rates(current, published):
+        elif _same_rates(current, published, model.kind):
             plan.append((model, current, published, "unchanged"))
         else:
             plan.append((model, current, published, "changed"))
