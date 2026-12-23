@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from gateway.accounting import TokenCounts, TokenEstimator
+from gateway.accounting.cost import select_price
 from gateway.config import Settings
 from gateway.db import release_connection
 from gateway.deps import (
@@ -39,7 +40,8 @@ from gateway.deps import (
     principal_for,
 )
 from gateway.errors import BadRequestError, UpstreamUnavailableError, error_payload
-from gateway.models import ApiSurface, ModelKind, User
+from gateway.models import ApiSurface, BillingMode, ModelKind, User
+from gateway.plugins import registry as plugin_registry
 from gateway.providers import ProviderRegistry
 from gateway.quota import QuotaEngine
 from gateway.redaction import Redactor
@@ -127,6 +129,7 @@ async def _synthesize(
     async def serve(resolved: _metered.ResolvedModel) -> Response:
         model = resolved.model
         upstream = await _metered.resolve_upstream(providers, resolved)
+        _require_price(resolved, body.model)
         outcome = await _metered.redact_or_block(
             request,
             body.screened_messages(),
@@ -224,6 +227,34 @@ async def _synthesize(
         )
 
     return await _metered.serve_with_failover(session, plan, serve)
+
+
+def _require_price(resolved: _metered.ResolvedModel, name: str) -> None:
+    """Refuse a model that would be served free on a paid provider.
+
+    The rule of the transcription route: a price row that charges nothing for
+    the units this route meters, on a server the administrator does not run.
+    One case is added. A provider on pass-through billing is charged what it
+    reports, and where it reports nothing for speech (another Pystino) a model
+    with no price row at all would be recorded at zero too.
+    """
+    provider = resolved.provider
+    if plugin_registry.is_self_hosted(provider.plugin):
+        return
+    passthrough = provider.billing_mode is BillingMode.PROVIDER_REPORTED
+    if passthrough and plugin_registry.reports_speech_cost(provider.plugin):
+        return
+    price = select_price(list(resolved.model.prices))
+    if price is None:
+        if not passthrough:
+            return
+    elif price.per_mchar is not None or price.input_per_mtok or price.output_per_mtok:
+        return
+    raise BadRequestError(
+        f"{name!r} has no price per million characters, and no token price. "
+        "An administrator needs to set a rate on the model.",
+        code="no_speech_price",
+    )
 
 
 #: The extension each audio media type is saved under; anything else keeps the

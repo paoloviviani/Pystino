@@ -225,6 +225,20 @@ def resolve(name: str | None) -> ProviderPlugin:
     )
 
 
+def reports_speech_cost(name: str | None) -> bool:
+    """Whether the named plugin can say what a speech reply cost.
+
+    The reply is audio, so there is no ``usage`` object to carry a charge: only
+    a plugin that reads it from the response headers has one. Every other plugin
+    reports nothing for speech, whatever it reports elsewhere. An uninstalled
+    plugin reports nothing.
+    """
+    try:
+        return hasattr(resolve(name), "read_speech_headers")
+    except UnknownPluginError:
+        return False
+
+
 def is_self_hosted(name: str | None) -> bool:
     """Whether the named plugin is a server the administrator runs (vLLM, ...).
 

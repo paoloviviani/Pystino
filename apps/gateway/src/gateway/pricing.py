@@ -576,6 +576,12 @@ def parse_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:
         # token rates alone reported every OCR model as unparsable, which is a
         # model the operator never sees rather than one they can adopt.
         priced = input_rate is not None and output_rate is not None
+        # A speech model billed on the audio it returns cannot be priced from
+        # this: the gateway counts no audio output. Left unpriced, so the
+        # operator types a rate that covers it.
+        if kind is ModelKind.SPEECH and output_rate and per_mchar is None:
+            unparsable.append(model_id or "<unidentified model>")
+            continue
         if (
             not model_id
             or not currency
@@ -637,7 +643,10 @@ def _string_list(value: Any) -> tuple[str, ...]:
 _TRANSCRIPTION_TAGS = frozenset(
     {"transcription", "speech-to-text", "speech to text", "stt", "asr", "audio transcription"}
 )
-_SPEECH_TAGS = frozenset({"speech", "tts", "text-to-speech", "text to speech", "speech synthesis"})
+_SPEECH_TAGS = frozenset({"tts", "text-to-speech", "text to speech", "speech synthesis"})
+#: On its own `speech` also describes a chat model that hears or talks, so it
+#: yields to modalities that say the model is one (`_is_speech_tagged`).
+_BARE_SPEECH_TAG = "speech"
 
 
 #: What a model list's own `task` field says a model is, for the servers that
@@ -672,6 +681,17 @@ def is_callable_entry(entry: Any) -> bool:
         return True
     task = _task_of(entry)
     return task is None or task in _TASK_KINDS
+
+
+def _is_speech_tagged(entry: dict[str, Any], tags: set[str]) -> bool:
+    """Whether *tags* say the model is text to speech."""
+    if tags & _SPEECH_TAGS:
+        return True
+    if _BARE_SPEECH_TAG not in tags:
+        return False
+    return "text" not in _string_list(entry.get("output_modalities")) and (
+        "audio" not in _string_list(entry.get("input_modalities"))
+    )
 
 
 def _kind_of(entry: dict[str, Any]) -> ModelKind:
@@ -714,7 +734,7 @@ def _kind_of(entry: dict[str, Any]) -> ModelKind:
             return ModelKind.TRANSCRIPTION
         # Text to speech: the tag distinguishes it from a chat model that
         # merely accepts audio.
-        if lowered_tags & _SPEECH_TAGS:
+        if _is_speech_tagged(entry, lowered_tags):
             return ModelKind.SPEECH
         # A decision model reports text in and text out like a chat model, so
         # only the tag tells them apart (ADR 0100). Cortecs lists them under

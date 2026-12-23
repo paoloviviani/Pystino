@@ -27,13 +27,14 @@ from gateway.models import (
 from gateway.oidc import issue_session_token
 from gateway.plugins import registry as plugin_registry
 from gateway.plugins.kokoro import KokoroPlugin
-from gateway.pricing import _kind_of
+from gateway.pricing import _kind_of, parse_catalogue
 from gateway.types import utcnow
 from gateway.upstream import UpstreamResponse
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_admin import as_user, make_admin
 from test_embeddings import _ShoutyRedactor
+from test_routing_policies import make_route
 
 
 async def add_speech_model(
@@ -919,3 +920,188 @@ class TestConsoleSpeech:
 )
 def test_transcription_tags_win_over_speech_tags(tags: list[str], kind: ModelKind) -> None:
     assert _kind_of({"id": "model", "tags": tags}) is kind
+
+
+class TestUnpricedSpeech:
+    """A speech model with no rate on a paid provider must not be served free."""
+
+    @staticmethod
+    async def _model(
+        session: AsyncSession,
+        seeded: Seeded,
+        *,
+        plugin: str,
+        mode: BillingMode = BillingMode.OWN_PRICES,
+        row: bool = True,
+    ) -> ModelDef:
+        model = await add_speech_model(session, seeded, plugin=plugin)
+        await session.execute(
+            update(Provider).where(Provider.id == seeded.provider.id).values(billing_mode=mode)
+        )
+        if row:
+            await session.execute(
+                update(ModelPrice)
+                .where(ModelPrice.model_id == model.id)
+                .values(input_per_mtok=Decimal("0"), per_mchar=None)
+            )
+        else:
+            await session.execute(delete(ModelPrice).where(ModelPrice.model_id == model.id))
+        await session.commit()
+        return model
+
+    @pytest.mark.parametrize(
+        "plugin, mode, row",
+        [
+            ("cortecs", BillingMode.OWN_PRICES, True),
+            ("cortecs", BillingMode.PROVIDER_REPORTED, True),
+            # Another Pystino: an audio reply carries no charge to bill from.
+            ("pystino", BillingMode.PROVIDER_REPORTED, True),
+            ("pystino", BillingMode.PROVIDER_REPORTED, False),
+        ],
+    )
+    async def test_it_is_refused_before_the_provider(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        plugin: str,
+        mode: BillingMode,
+        row: bool,
+    ) -> None:
+        model = await self._model(session, seeded, plugin=plugin, mode=mode, row=row)
+
+        response = await post_speech(client, seeded, model.name)
+
+        assert response.status_code == 400, response.text
+        assert response.json()["error"]["code"] == "no_speech_price"
+        assert fake_upstream.bodies == []
+        assert (await session.execute(select(UsageRecord))).first() is None
+
+    @pytest.mark.parametrize(
+        "plugin, mode, row",
+        [
+            # The administrator's own machine: zero is the true price.
+            ("kokoro", BillingMode.OWN_PRICES, True),
+            # Eden AI states its charge in a header, so there is one to bill.
+            ("edenai", BillingMode.PROVIDER_REPORTED, True),
+            # No price row at all stays unmetered by cost, as for every kind.
+            ("cortecs", BillingMode.OWN_PRICES, False),
+        ],
+    )
+    async def test_it_is_still_served_where_zero_is_right(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        plugin: str,
+        mode: BillingMode,
+        row: bool,
+    ) -> None:
+        model = await self._model(session, seeded, plugin=plugin, mode=mode, row=row)
+        fake_upstream.set_raw(b"audio", status=200, content_type="audio/mpeg")
+
+        response = await post_speech(client, seeded, model.name)
+
+        assert response.status_code == 200, response.text
+
+    async def test_an_alias_target_is_checked(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        await session.execute(
+            update(Provider).where(Provider.id == seeded.provider.id).values(plugin="cortecs")
+        )
+        await session.commit()
+        await make_route(
+            session_factory,
+            seeded,
+            ("voice-a", 1),
+            kind=ModelKind.SPEECH,
+            prices={"voice-a": ("0", "0")},
+        )
+
+        response = await post_speech(client, seeded, "routed")
+
+        assert response.status_code == 400, response.text
+        assert response.json()["error"]["code"] == "no_speech_price"
+        assert fake_upstream.bodies == []
+
+    async def test_a_model_through_another_pystino_needs_a_typed_price(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        model = await self._model(
+            session, seeded, plugin="pystino", mode=BillingMode.PROVIDER_REPORTED, row=False
+        )
+        as_user(app, await make_admin(session_factory, seeded))
+
+        listed = (await client.get("/api/admin/models?status=needs_price")).json()["items"]
+        assert str(model.id) in [entry["id"] for entry in listed]
+
+        app.state.control_http = httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(
+                    200, json={"data": [{"id": "tts-1", "task": "text-to-speech"}]}
+                )
+            )
+        )
+        found = await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        assert found.status_code == 200, found.text
+        offered = next(m for m in found.json()["available"] if m["upstream_model"] == "tts-1")
+        assert offered["price_source"] is None
+        assert offered["blocked_reason"]
+        imported = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={"models": [{"upstream_model": "tts-1"}]},
+        )
+        assert imported.json()["results"][0]["imported"] is False, imported.text
+
+
+@pytest.mark.parametrize(
+    "entry, kind",
+    [
+        ({"output_modalities": ["text"]}, ModelKind.CHAT),
+        ({"input_modalities": ["text"], "output_modalities": ["audio", "text"]}, ModelKind.CHAT),
+        ({"input_modalities": ["audio", "text"]}, ModelKind.CHAT),
+        ({"input_modalities": ["text"], "output_modalities": ["audio"]}, ModelKind.SPEECH),
+        ({}, ModelKind.SPEECH),
+    ],
+)
+def test_the_bare_speech_tag_yields_to_the_modalities(
+    entry: dict[str, object], kind: ModelKind
+) -> None:
+    assert _kind_of({"id": "model", "tags": ["speech"], **entry}) is kind
+    # The unambiguous tags do not yield.
+    assert _kind_of({"id": "model", "tags": ["tts"], **entry}) is ModelKind.SPEECH
+
+
+@pytest.mark.parametrize(
+    "extra, priced",
+    [
+        ({"completion": "12"}, False),
+        ({"completion": "12", "per_mchar": "15"}, True),
+        ({"completion": "0"}, True),
+    ],
+)
+def test_a_speech_entry_billing_audio_output_is_unpriced(
+    extra: dict[str, str], priced: bool
+) -> None:
+    prices, unparsable = parse_catalogue(
+        {
+            "data": [
+                {"id": "v", "tags": ["tts"], "pricing": {"prompt": "1", "currency": "EUR", **extra}}
+            ]
+        }
+    )
+    assert [p.model_id for p in prices] == (["v"] if priced else [])
+    assert unparsable == ([] if priced else ["v"])

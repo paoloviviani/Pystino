@@ -214,7 +214,7 @@ async def list_models(
                     is_active=model.is_active,
                     provider_is_active=model.provider.is_active,
                     self_hosted=hosted,
-                    cost_reported=_cost_is_reported(model.provider),
+                    cost_reported=_cost_is_reported(model.provider, model.kind),
                 ),
                 hosted,
             )
@@ -968,14 +968,12 @@ async def discover_models(
     # unpriced kind still says so and stays refused — an unpriced chat model
     # serves happily and records a cost of zero, which is a quiet way to give
     # away money.
-    prices_optional = bool(
-        getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
-    )
     for upstream_id in sorted(set(unpriced) - ANONYMOUS_UNPARSABLE):
         if upstream_id in our_upstream_ids or upstream_id in by_upstream:
             continue
         kind = kinds.get(upstream_id, ModelKind.CHAT)
         known = facts.get(upstream_id) or {}
+        prices_optional = _price_is_optional(provider.plugin, kind)
         available.append(
             DiscoveredModel(
                 upstream_model=upstream_id,
@@ -1489,14 +1487,25 @@ _RATE_PHRASES: dict[str, str] = {
 }
 
 
-def _cost_is_reported(provider: Provider) -> bool:
+def _price_is_optional(plugin_name: str | None, kind: ModelKind) -> bool:
+    """Whether a model of *kind* on this plugin needs no price of its own.
+
+    Another Pystino reports what it charged, except for speech: the reply is
+    audio and carries no figure, so a speech model needs a typed price.
+    """
+    if not getattr(plugin_registry.resolve(plugin_name), "prices_optional", False):
+        return False
+    return kind is not ModelKind.SPEECH or plugin_registry.reports_speech_cost(plugin_name)
+
+
+def _cost_is_reported(provider: Provider, kind: ModelKind) -> bool:
     """Whether this provider's models are billed from the cost it reports, with no price needed.
 
     Pass-through billing on a type that says a price is optional for it (another
     Pystino, whose reported charge is the cost): a typed price is the fallback.
     """
-    return provider.billing_mode is BillingMode.PROVIDER_REPORTED and bool(
-        getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
+    return provider.billing_mode is BillingMode.PROVIDER_REPORTED and _price_is_optional(
+        provider.plugin, kind
     )
 
 
@@ -1757,7 +1766,10 @@ async def import_models(
             item.manual_price is None
             and price is None
             and item.upstream_model in listed_unpriced
-            and getattr(plugin_registry.resolve(provider.plugin), "prices_optional", False)
+            and _price_is_optional(
+                provider.plugin,
+                chosen_kind or kinds.get(item.upstream_model, ModelKind.CHAT),
+            )
             and kinds.get(item.upstream_model, ModelKind.CHAT) is not ModelKind.SEARCH
         ):
             # Another gateway that reports what it charged: the model needs no

@@ -130,6 +130,8 @@ Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and
 {"voices": [{"id": "af_heart", "name": null}], "default_voice": null}
 ```
 
+The voice list of an alias comes from its first target, so leave the voice empty on an alias that mixes providers.
+
 `name` and `default_voice` are `null` when the provider gives none. A provider with no voice list (it answers 404 or 405, as OpenAI does) gives an empty list; type a voice id it documents.
 
 ### Redaction
@@ -138,7 +140,11 @@ Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and
 
 ### Price of speech
 
-Give a speech model one of two rates. It counts as priced with either.
+Give a speech model one of two rates. It counts as priced with either. On a provider that is not a server you run, a model whose price has neither is refused (400 `no_speech_price`), unless the provider is billed as **provider reported** and states what speech cost (Eden AI).
+
+A speech model served through **another Pystino** needs a price typed here: the audio reply carries no charge, so there is nothing to bill from. Without one it shows as needing a price and is refused.
+
+A provider that bills audio output (a catalogue price with an output token rate and none per character) is imported without a price; type one.
 
 | Rate | Billed on |
 |---|---|
@@ -146,6 +152,8 @@ Give a speech model one of two rates. It counts as priced with either.
 | **input per million tokens** | the gateway's own estimate of those tokens: the provider returns audio and no counts |
 
 With both set, both are charged; set the input rate to 0 when you price by the character.
+
+A provider set to pass-through can still charge for a reply that the gateway refuses as unusable.
 
 OpenAI and ElevenLabs count spaces. **Eden AI does not**, so the computed figure can be a little above its bill; a provider set to **provider reported** billing is charged the exact amount Eden AI states ([Eden AI](#eden-ai)). Audio output is not priced: for a provider that charges for it, use pass-through billing, or set a rate that approximates the charge.
 
@@ -166,4 +174,4 @@ With another provider that has OpenAI's `/audio/speech` route, add it under its 
 - **Formats.** Choose the format the model supports. A reply is named after the format that came back (Gemini answers WAV to an `mp3` request), and a WAV with no header (`amazon/neural` with `wav` sends bare audio) is refused with a 502.
 - **Models priced on audio tokens** (the Gemini ones) are not offered by discovery: the gateway cannot count them. To use one, add it by hand on a provider with **provider reported** billing and a fallback rate.
 
-Discovery recognises a model tagged `speech`, `TTS` or `text-to-speech`, one with the `text-to-speech` task, or one that takes only text and returns only audio. A transcription tag wins over a speech tag. Otherwise choose **Speech** when you import.
+Discovery recognises a model tagged `TTS` or `text-to-speech` (a bare `speech` tag only when the model returns no text and takes no audio), one with the `text-to-speech` task, or one that takes only text and returns only audio. A transcription tag wins over a speech tag. Otherwise choose **Speech** when you import.

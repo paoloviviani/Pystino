@@ -5,7 +5,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 ## Unreleased
 
 - **Text to speech (gateway, console).** New `POST /v1/audio/speech` and `GET /v1/audio/voices`, a `speech` model kind, and a **Kokoro** provider type for Kokoro-FastAPI; other providers with OpenAI's speech route work under their usual type. The text (`input` and `instructions`) goes through the privacy rules, quotas and accounting. Other fields are not forwarded. A WAV reply with no header is refused, and the file name follows the format that came back. Optional settings: `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) and `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300). See docs/speech.md.
-- **Speech can be priced per million characters.** New price field `per_mchar` (migration `0101`), counted on the text sent, spaces included. A speech model needs it or an input token rate.
+- **Speech can be priced per million characters.** New price field `per_mchar` (migration `0101`), counted on the text sent, spaces included. A speech model needs it or an input token rate; on a paid provider one with no rate is refused (400 `no_speech_price`), and one served through another Pystino needs a typed price, since an audio reply carries no charge.
 - **Eden AI text to speech.** Discovery offers its speech models with their price per character (token-priced ones, the Gemini ones, are left out), voices are listed per model, and its stated charge is recorded and, with pass-through billing, billed.
 - **Speech screen in the console.** Administrators can synthesize text there with a model they are granted; their default group pays. See docs/console.md.
 
