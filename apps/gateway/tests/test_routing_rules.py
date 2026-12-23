@@ -124,6 +124,23 @@ class TestCheapest:
         ]
         assert names(await Cheapest().order(candidates, ctx())) == ["cheap", "mid", "dear"]
 
+    async def test_speech_is_ranked_on_one_unit(self) -> None:
+        """Characters and tokens on one scale, at four characters a token."""
+
+        def speech(name: str, position: int, input_rate: str, per_mchar: str | None) -> Candidate:
+            candidate = cand(name, position, price=(input_rate, "0", "EUR"))
+            candidate.target.kind = ModelKind.SPEECH
+            if per_mchar is not None:
+                candidate.target.prices[0].per_mchar = Decimal(per_mchar)
+            return candidate
+
+        candidates = [
+            speech("characters", 0, "0", "15"),  # 60
+            speech("tokens", 1, "50", None),  # 50
+            speech("both", 2, "10", "5"),  # 30
+        ]
+        assert names(await Cheapest().order(candidates, ctx())) == ["both", "tokens", "characters"]
+
     async def test_the_alias_weights_input_against_output(self) -> None:
         # Long prompts, short answers: at 10:1 the cheap-input target wins even
         # though its plain input + output sum is the higher one.

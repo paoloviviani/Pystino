@@ -46,7 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from gateway.accounting.cost import select_price
 from gateway.catalogue import CatalogueFacts
 from gateway.fx import FXService
-from gateway.models import ApiSurface, ModelDef, RouteSession
+from gateway.models import ApiSurface, ModelDef, ModelKind, RouteSession
 from gateway.types import utcnow
 
 #: At most this many targets are tried for one request. Every failed attempt
@@ -228,6 +228,10 @@ class Weighted:
         return [c for _, c in sorted(keyed, key=lambda pair: pair[0], reverse=True)]
 
 
+#: Puts a speech model's rate per character on the scale of a rate per token.
+_CHARACTERS_PER_TOKEN = 4
+
+
 def list_price(
     model: ModelDef, input_weight: int = 1, output_weight: int = 1
 ) -> tuple[Decimal, str] | None:
@@ -236,17 +240,23 @@ def list_price(
     Input rate * ``input_weight`` plus output rate * ``output_weight``, per
     million tokens (the alias's weights; 1:1 adds them, 10:1 suits long prompts
     with short answers); or, for a model priced by the image, page, minute
-    or character instead, that rate, which the weights do not touch. Cache and
+    instead, that rate, which the weights do not touch. A speech model may be
+    priced per character, per input token or both, so it is ranked on one
+    figure: ``per_mchar * 4`` (about four characters to a token) plus the input
+    rate. Cache and
     search rates are left out: they depend on the request, and this is a ranking
     of list prices, not an estimate of a bill. ``None`` for a model with no price in force.
     """
     price = select_price(list(model.prices))
     if price is None:
         return None
+    if model.kind is ModelKind.SPEECH:
+        unit_price = (price.per_mchar or 0) * _CHARACTERS_PER_TOKEN + price.input_per_mtok
+        return (unit_price, price.currency) if unit_price > 0 else None
     tokens = price.input_per_mtok * input_weight + price.output_per_mtok * output_weight
     if tokens > 0:
         return tokens, price.currency
-    for unit in (price.per_image, price.per_page, price.per_minute, price.per_mchar):
+    for unit in (price.per_image, price.per_page, price.per_minute):
         if unit is not None and unit > 0:
             return unit, price.currency
     return None
