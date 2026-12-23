@@ -6709,6 +6709,7 @@
               "image",
               "ocr",
               "transcription",
+              "speech",
               "search",
               "decision",
               "rerank"
@@ -7346,6 +7347,7 @@
                   "image",
                   "ocr",
                   "transcription",
+                  "speech",
                   "search",
                   "decision",
                   "rerank"
@@ -14326,11 +14328,22 @@
       },
       "SpeechRequest": {
         "additionalProperties": true,
-        "description": "``POST /v1/audio/speech``: the OpenAI-compatible speech shape.\n\nKokoro-FastAPI and other compatible servers use the same fields. Extra\nfields remain allowed so a provider can add voice mixing or normalisation\noptions without a gateway release; the gateway only acts on the fields it\nneeds for redaction and accounting.",
+        "description": "``POST /v1/audio/speech``: the OpenAI-compatible speech shape.\n\nOnly the declared fields are forwarded. An undeclared one may carry text\nthat no privacy rule has screened, so it is ignored. ``extra=\"allow\"`` is\nthere only so the route can refuse ``stream`` by name and read the session\nidentifiers that routing uses.",
         "properties": {
           "input": {
             "title": "Input",
             "type": "string"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
           },
           "model": {
             "title": "Model",
@@ -14357,9 +14370,15 @@
             "type": "number"
           },
           "voice": {
-            "default": "af_heart",
-            "title": "Voice",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
           }
         },
         "required": [
@@ -26138,6 +26157,7 @@
     },
     "/v1/audio/voices": {
       "get": {
+        "description": "List the selected speech model's voices without creating a usage row.",
         "operationId": "list_speech_voices_v1_audio_voices_get",
         "parameters": [
           {
@@ -26172,7 +26192,7 @@
         },
         "summary": "List Speech Voices",
         "tags": [
-          "openapi"
+          "openai"
         ]
       }
     },

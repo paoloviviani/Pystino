@@ -53,6 +53,7 @@ const KNOWN_TITLES: Record<string, () => string> = {
   rerank: m["admin_models.section.rerank"],
   ocr: m["admin_models.section.ocr"],
   transcription: m["admin_models.section.transcription"],
+  speech: m["admin_models.section.speech"],
   decision: m["admin_models.section.decision"],
   image: m["admin_models.section.image"],
 };
@@ -65,6 +66,7 @@ const KNOWN_ENDPOINTS: Record<string, () => string> = {
   rerank: m["admin_models.endpoint.rerank"],
   ocr: m["admin_models.endpoint.ocr"],
   transcription: m["admin_models.endpoint.transcription"],
+  speech: m["admin_models.endpoint.speech"],
   decision: m["admin_models.endpoint.decision"],
   image: m["admin_models.endpoint.image"],
 };

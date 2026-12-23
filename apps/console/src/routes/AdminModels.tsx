@@ -1117,6 +1117,7 @@ const IMPORT_KINDS = [
   "rerank",
   "ocr",
   "transcription",
+  "speech",
   "decision",
   "image",
 ] as const;
@@ -1127,6 +1128,7 @@ const KIND_TITLES: Record<string, () => string> = {
   rerank: m["admin_models.section.rerank"],
   ocr: m["admin_models.section.ocr"],
   transcription: m["admin_models.section.transcription"],
+  speech: m["admin_models.section.speech"],
   decision: m["admin_models.section.decision"],
   image: m["admin_models.section.image"],
 };

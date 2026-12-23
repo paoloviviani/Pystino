@@ -3822,7 +3822,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Speech Voices */
+        /**
+         * List Speech Voices
+         * @description List the selected speech model's voices without creating a usage row.
+         */
         get: operations["list_speech_voices_v1_audio_voices_get"];
         put?: never;
         post?: never;
@@ -6746,7 +6749,7 @@ export interface components {
              * @default chat
              * @enum {string}
              */
-            kind?: "chat" | "embedding" | "image" | "ocr" | "transcription" | "search" | "decision" | "rerank";
+            kind?: "chat" | "embedding" | "image" | "ocr" | "transcription" | "speech" | "search" | "decision" | "rerank";
             /** Max Input Tokens */
             max_input_tokens?: number | null;
             /** Max Output Tokens */
@@ -6930,7 +6933,7 @@ export interface components {
             /** Is Public */
             is_public?: boolean | null;
             /** Kind */
-            kind?: ("chat" | "embedding" | "image" | "ocr" | "transcription" | "search" | "decision" | "rerank") | null;
+            kind?: ("chat" | "embedding" | "image" | "ocr" | "transcription" | "speech" | "search" | "decision" | "rerank") | null;
             /** Max Input Tokens */
             max_input_tokens?: number | null;
             /** Max Output Tokens */
@@ -9548,14 +9551,16 @@ export interface components {
          * SpeechRequest
          * @description ``POST /v1/audio/speech``: the OpenAI-compatible speech shape.
          *
-         *     Kokoro-FastAPI and other compatible servers use the same fields. Extra
-         *     fields remain allowed so a provider can add voice mixing or normalisation
-         *     options without a gateway release; the gateway only acts on the fields it
-         *     needs for redaction and accounting.
+         *     Only the declared fields are forwarded. An undeclared one may carry text
+         *     that no privacy rule has screened, so it is ignored. ``extra="allow"`` is
+         *     there only so the route can refuse ``stream`` by name and read the session
+         *     identifiers that routing uses.
          */
         SpeechRequest: {
             /** Input */
             input: string;
+            /** Instructions */
+            instructions?: string | null;
             /** Model */
             model: string;
             /**
@@ -9569,11 +9574,8 @@ export interface components {
              * @default 1
              */
             speed?: number;
-            /**
-             * Voice
-             * @default af_heart
-             */
-            voice?: string;
+            /** Voice */
+            voice?: string | null;
         } & {
             [key: string]: unknown;
         };

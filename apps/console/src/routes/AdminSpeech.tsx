@@ -21,7 +21,7 @@ import {
   type SynthesizedAudio,
 } from "../lib/speech";
 
-/** A browser-shaped Kokoro speech test: text, voice and pace in, an audio file out. */
+/** A speech test in the browser: text, voice and pace in, an audio file out. */
 export function AdminSpeech() {
   const models = useQuery({
     queryKey: ["speech", "models"],
@@ -30,7 +30,7 @@ export function AdminSpeech() {
   });
   const [model, setModel] = useState("");
   const [text, setText] = useState("");
-  const [voice, setVoice] = useState("af_heart");
+  const [voice, setVoice] = useState("");
   const [speed, setSpeed] = useState("1");
   const [format, setFormat] = useState<"mp3" | "wav">("mp3");
   const [busy, setBusy] = useState(false);
@@ -49,11 +49,14 @@ export function AdminSpeech() {
     retry: false,
   });
 
-  useEffect(() => {
-    if (!voices.data) return;
-    const ids = voices.data.map((entry) => entry.id);
-    if (!ids.includes(voice)) setVoice(voices.data[0]?.id ?? "af_heart");
-  }, [voice, voices.data]);
+  // With a list, what is sent is always one of its entries; without one, what
+  // was typed, or nothing.
+  const voiceList = voices.data?.voices ?? [];
+  const listed = (id: string | null | undefined) => voiceList.some((entry) => entry.id === id);
+  const fallback = listed(voices.data?.default_voice)
+    ? (voices.data?.default_voice ?? "")
+    : (voiceList[0]?.id ?? "");
+  const chosenVoice = voiceList.length ? (listed(voice) ? voice : fallback) : voice.trim();
 
   useEffect(() => {
     if (!audio) {
@@ -67,7 +70,9 @@ export function AdminSpeech() {
 
   const speedNumber = Number(speed);
   const speedValid = Number.isFinite(speedNumber) && speedNumber >= 0.25 && speedNumber <= 4;
-  const canSubmit = Boolean(model && text.trim() && voice.trim() && speedValid && !busy);
+  const canSubmit = Boolean(
+    model && text.trim() && !voices.isPending && speedValid && !busy,
+  );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -78,7 +83,7 @@ export function AdminSpeech() {
     const input: SpeechRequestInput = {
       model,
       input: text,
-      voice: voice.trim(),
+      ...(chosenVoice ? { voice: chosenVoice } : {}),
       speed: speedNumber,
       response_format: format,
     };
@@ -129,7 +134,11 @@ export function AdminSpeech() {
               <Select
                 label={m["admin_speech.model"]()}
                 value={model}
-                onChange={(event) => setModel(event.target.value)}
+                onChange={(event) => {
+                  setModel(event.target.value);
+                  // A voice belongs to its model.
+                  setVoice("");
+                }}
                 disabled={busy}
               >
                 {models.data.map((entry) => (
@@ -141,14 +150,14 @@ export function AdminSpeech() {
 
               {voices.isPending ? (
                 <Spinner label={m["admin_speech.voice_loading"]()} />
-              ) : voices.data && voices.data.length > 0 ? (
+              ) : voiceList.length > 0 ? (
                 <Select
                   label={m["admin_speech.voice"]()}
-                  value={voice}
+                  value={chosenVoice}
                   onChange={(event) => setVoice(event.target.value)}
                   disabled={busy}
                 >
-                  {voices.data.map((entry) => (
+                  {voiceList.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.name ? `${entry.name} (${entry.id})` : entry.id}
                     </option>
@@ -166,6 +175,7 @@ export function AdminSpeech() {
                     onChange={(event) => setVoice(event.target.value)}
                     disabled={busy}
                   />
+                  <p className={MUTED}>{m["admin_speech.voice_empty_hint"]()}</p>
                   {voices.isError ? (
                     <p className={MUTED}>
                       {/* i18n: server text — the API's own error message. */}

@@ -409,7 +409,7 @@ class OpenAICompatibleUpstream:
     ) -> UpstreamResponse:
         """Synthesize one non-streamed audio file.
 
-        Kokoro-FastAPI and compatible servers answer ``/audio/speech`` with
+        OpenAI-shaped speech servers answer ``/audio/speech`` with
         bytes, not JSON. The response is kept whole so the route can return it
         unchanged; JSON is parsed only to preserve a provider's error detail.
         A total deadline is necessary because the shared client deliberately

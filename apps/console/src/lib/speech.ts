@@ -10,10 +10,16 @@ export interface SpeechVoice {
   name?: string | null;
 }
 
+export interface SpeechVoices {
+  voices: SpeechVoice[];
+  default_voice: string | null;
+}
+
 export interface SpeechRequestInput {
   model: string;
   input: string;
-  voice: string;
+  /** Left out for the provider's default. */
+  voice?: string;
   speed: number;
   response_format: "mp3" | "wav";
 }
@@ -29,11 +35,8 @@ export async function speechModels(): Promise<SpeechModel[]> {
   return answer.data;
 }
 
-export async function speechVoices(model: string): Promise<SpeechVoice[]> {
-  const answer = await request<{ voices: SpeechVoice[] }>(
-    `/v1/audio/voices?model=${encodeURIComponent(model)}`,
-  );
-  return answer.voices;
+export async function speechVoices(model: string): Promise<SpeechVoices> {
+  return request<SpeechVoices>(`/v1/audio/voices?model=${encodeURIComponent(model)}`);
 }
 
 function filenameFrom(header: string | null, format: string): string {
