@@ -6043,11 +6043,6 @@ export interface components {
             /** Source */
             source: string;
             /**
-             * Subject Claim
-             * @default sub
-             */
-            subject_claim: string;
-            /**
              * Sync Adapter
              * @default none
              */

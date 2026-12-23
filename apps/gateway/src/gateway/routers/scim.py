@@ -12,8 +12,9 @@ The subset implemented is what those IdPs send: Users (list with a userName
 filter, get, create, replace, patch, delete) and Groups (list with a
 displayName filter, get, create, patch members, delete), plus the discovery
 documents. Users are keyed by `externalId` when the IdP sends one — map it to
-the OIDC subject (Entra: objectId, with the provider's subject_claim `oid`),
-so an account can exist before its first login — else by userName.
+the OIDC subject (`sub`), so an account can exist before its first login — else
+by userName. Entra's `sub` differs per application and cannot be mapped, so its
+pushed accounts never match a sign-in (docs/oidc-generic-provider.md).
 """
 
 from __future__ import annotations

@@ -2236,9 +2236,6 @@ class IdentityProvider(Base):
     )
     admin_claim: Mapped[str] = mapped_column(String(255), default="groups", server_default="groups")
     admin_values: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
-    # The claim that identifies a person here. `sub` everywhere except where a
-    # directory's `sub` is pairwise per application (Entra: use `oid`).
-    subject_claim: Mapped[str] = mapped_column(String(64), default="sub", server_default="sub")
     # Batch sync (ADR 0088): the adapter, its credentials (encrypted, ADR
     # 0027's box), its schedule, and what "gone from the directory" does.
     sync_adapter: Mapped[str] = mapped_column(String(32), default="none", server_default="none")

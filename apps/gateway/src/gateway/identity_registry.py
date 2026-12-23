@@ -93,7 +93,6 @@ class ProviderRecord:
     admin_source: str = "console"
     admin_claim: str = "groups"
     admin_values: tuple[str, ...] = ()
-    subject_claim: str = "sub"
     sync_adapter: str = "none"
     sync_interval_minutes: int = 60
     sync_deprovision: str = "disable"
@@ -160,7 +159,6 @@ def record_from_row(row: IdentityProvider, secrets: SecretBox) -> ProviderRecord
         admin_source=row.admin_source or "console",
         admin_claim=row.admin_claim or "groups",
         admin_values=tuple(row.admin_values or ()),
-        subject_claim=row.subject_claim or "sub",
         sync_adapter=row.sync_adapter or "none",
         sync_interval_minutes=row.sync_interval_minutes or 60,
         sync_deprovision=row.sync_deprovision or "disable",

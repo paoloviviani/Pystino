@@ -847,8 +847,7 @@ async def claim_pending_by_email(
     Each refusal logs a WARNING naming its own number, like `link_by_email`.
     Provider caveat, documented not solved: Entra ID sends no
     `email_verified`, so its email claim cannot be trusted for matching
-    (nOAuth-class risk) — for Entra, use SCIM (pre-created by `oid`), or
-    `approval`.
+    (nOAuth-class risk) — for Entra, use `approval`.
     """
     # Self-gating: the bundled path is `bind_bundled_login`.
     if record.kind == "authelia":
