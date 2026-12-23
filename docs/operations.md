@@ -29,7 +29,7 @@ The gateway must trust your proxy's forwarded headers; otherwise it believes req
 
 ## Upgrading safely
 
-Migrations only go forward: once upgraded, you cannot return to the old version without the old database. Take a [backup](deployment.md#backups) first.
+Migrations only go forward: once upgraded, you cannot return to the old version without the old database, unless the [changelog](changelog.md) of the release gives the steps. Take a [backup](deployment.md#backups) first.
 
 ## The live checks
 
