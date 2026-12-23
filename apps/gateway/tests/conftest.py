@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -113,9 +113,18 @@ class FakeUpstream:
 
         self._responder = responder
 
-    def set_raw(self, body: bytes, *, status: int, content_type: str = "application/json") -> None:
+    def set_raw(
+        self,
+        body: bytes,
+        *,
+        status: int,
+        content_type: str = "application/json",
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
         def responder(_: httpx.Request) -> httpx.Response:
-            return httpx.Response(status, content=body, headers={"content-type": content_type})
+            return httpx.Response(
+                status, content=body, headers={"content-type": content_type, **(headers or {})}
+            )
 
         self._responder = responder
 

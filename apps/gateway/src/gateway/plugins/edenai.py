@@ -67,7 +67,8 @@ Findings that drive the code:
   2026-12-19 with a sandbox key, whose mock model answered ``0``: the field is
   proven, the amounts, rounding and any Eden AI fee in it are not). It sits beside
   ``usage``, not in it, so the recorder hands it to ``read_reported_cost`` under
-  ``cost_beside_usage``. The default stays the configured prices; a provider whose
+  ``cost_beside_usage``. A speech reply has no body to carry it: see
+  ``read_speech_headers``. The default stays the configured prices; a provider whose
   billing mode is ``provider_reported`` is charged this figure, converted from USD.
   OCR polls and decisions carry a cost too and are not read here.
 """
@@ -77,6 +78,7 @@ from __future__ import annotations
 import base64
 import binascii
 import time
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -534,6 +536,15 @@ class EdenAIPlugin(GenericOpenAIPlugin):
                     "upstream_timeout",
                 )
             await anyio.sleep(self.ocr_poll_seconds)
+
+    def read_speech_headers(self, headers: Mapping[str, str]) -> tuple[str | None, str | None]:
+        """``(cost, serving provider)`` of a speech reply, which is raw audio.
+
+        There is no JSON body, so Eden AI puts the exact charge in USD in
+        ``x-edenai-cost`` and who spoke it in ``x-edenai-provider`` (observed
+        2026-12-23). The cost takes the same path as the one beside ``usage``.
+        """
+        return headers.get("x-edenai-cost"), headers.get("x-edenai-provider")
 
     def read_reported_cost(self, usage: dict[str, Any] | None) -> ReportedCost | None:
         """Eden AI's ``cost`` in USD, or nothing when it is absent or unreadable."""

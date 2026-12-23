@@ -492,6 +492,19 @@ class RequestAccounting:
         # through it until ADR 0032.
         self.observe_served_by(self._plugin.read_served_by(payload, headers or {}))
 
+        # Speech answers with audio, so what a counterparty says about the
+        # request is in headers only. Optional on a plugin, as
+        # `cost_beside_usage` is.
+        read_speech = getattr(self._plugin, "read_speech_headers", None)
+        if headers and read_speech and self._ctx.surface is ApiSurface.SPEECH:
+            cost, endpoint = read_speech(headers)
+            if cost is not None:
+                self._upstream_cost_beside_usage = cost
+            if endpoint:
+                from gateway.plugins.base import ServedBy
+
+                self.observe_served_by(ServedBy(endpoint=endpoint))
+
         # A body with no id (embeddings on some providers, a stream whose first
         # frame is a keepalive) may still carry one in a header. `x-request-id`
         # is skipped when it is only our own id echoed back: that would "match"

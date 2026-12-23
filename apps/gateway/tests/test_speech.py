@@ -10,6 +10,9 @@ from conftest import FakeUpstream, Seeded
 from fastapi import FastAPI
 from gateway.models import (
     ApiSurface,
+    BillingMode,
+    CostSource,
+    FXRate,
     GroupModelAccess,
     ModelDef,
     ModelKind,
@@ -20,6 +23,7 @@ from gateway.models import (
 from gateway.plugins import registry as plugin_registry
 from gateway.plugins.kokoro import KokoroPlugin
 from gateway.pricing import _kind_of
+from gateway.types import utcnow
 from gateway.upstream import UpstreamResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -595,6 +599,47 @@ class TestSpeech:
             await session.execute(select(ModelDef).where(ModelDef.upstream_model == "tts-1"))
         ).scalar_one()
         assert imported.kind is ModelKind.SPEECH
+
+    @pytest.mark.parametrize(
+        "mode, cost, source",
+        [
+            (BillingMode.OWN_PRICES, None, CostSource.OWN_PRICES),
+            (BillingMode.PROVIDER_REPORTED, Decimal("0.000184"), CostSource.PROVIDER_REPORTED),
+        ],
+    )
+    async def test_eden_reports_its_charge_and_who_served_in_headers(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        mode: BillingMode,
+        cost: Decimal | None,
+        source: CostSource,
+    ) -> None:
+        model = await add_speech_model(session, seeded, plugin="edenai")
+        await session.execute(
+            update(Provider).where(Provider.id == seeded.provider.id).values(billing_mode=mode)
+        )
+        session.add(FXRate(base="USD", quote="EUR", rate=Decimal("0.5"), fetched_at=utcnow()))
+        await session.commit()
+        fake_upstream.set_raw(
+            b"audio",
+            status=200,
+            content_type="audio/mpeg",
+            headers={"x-edenai-cost": "0.000368", "x-edenai-provider": "bedrock"},
+        )
+
+        response = await post_speech(client, seeded, model.name)
+
+        assert response.status_code == 200, response.text
+        assert "x-edenai-cost" not in response.headers
+        record = await latest_record(session)
+        assert record.upstream_cost == Decimal("0.000368")
+        assert record.upstream_cost_currency == "USD"
+        assert record.upstream_provider == "bedrock"
+        assert record.cost_source is source
+        assert record.cost == (cost if cost is not None else record.computed_cost)
 
     def test_kokoro_is_a_registered_provider_type(self) -> None:
         plugin = plugin_registry.resolve("kokoro")

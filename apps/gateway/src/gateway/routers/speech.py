@@ -140,6 +140,10 @@ async def synthesize_speech(
                 or error_payload("The upstream provider returned an error.", type_="api_error"),
             )
 
+        # Before the checks below: a reply that is refused as unusable was
+        # still charged by the provider, and the row should say what it cost.
+        metered.accounting.observe_payload({}, headers=response.headers)
+
         content_type = response.headers.get("content-type", "")
         if not response.raw or not (
             content_type.startswith("audio/") or content_type == "application/octet-stream"
