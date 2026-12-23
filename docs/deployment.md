@@ -76,7 +76,7 @@ Two limits:
 
 ## Upgrading
 
-[Back up](#backups) first: an upgrade changes the database, and an older version cannot read it afterwards. To go back you restore that backup. Read the [changelog](changelog.md) for anything to do by hand.
+[Back up](#backups) first: an upgrade changes the database, and an older version cannot read it afterwards. To go back you restore that backup, unless the changelog of the release gives a shorter way. Read the [changelog](changelog.md) for anything to do by hand.
 
 ```bash
 git pull
@@ -136,4 +136,4 @@ docker run --rm -v pystino_authelia-config:/c -v pystino_authelia-data:/d \
 docker compose up -d --wait
 ```
 
-Usage counters need no backup: the gateway rebuilds them from the database when it starts.
+Usage counters need no backup, but after restoring only the database they still show the later figures: press **Reconcile** under **Quotas**, [Health](quotas.md#quota-health-and-reconcile).

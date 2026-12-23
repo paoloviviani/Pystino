@@ -8,9 +8,16 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 Paired with Cerea 0.96.0.
 
-- The identity provider field `subject_claim` is gone from the database and from the console's API (`GET /api/admin/identity-providers`). Nothing reads it and nothing can set it any more: users are always matched by `sub`, as before. Migration 0100 drops the column; back up first, as for every upgrade.
+- The identity provider field `subject_claim` is gone from the database and from the console's API (`GET /api/admin/identity-providers`). Nothing reads it and nothing can set it any more: users are always matched by `sub`, as before. Migration 0100 drops the column; back up first, as for every upgrade. To go back to 0.46.1 without losing data, run this before you change the version (0.46.1 does not start on the new database):
 
-- **Many simultaneous requests no longer fail once the database connections run out (gateway).** Each `/v1` request kept a database connection from sign-in until its answer had been sent, and asked for a second one to open its usage row. With the default pool (30 connections per worker), about 60 chat requests arriving together blocked each other and most failed with a 500 after 30 seconds; 30 long answers at once held every connection of a worker. A request now gives its connection back before it waits on a provider, a privacy check, an upload or the identity provider checking its token, and no longer needs two at a time. `GET /v1/pystino/usage` and the users' quota pages had the same problem and are fixed the same way. No new setting. No migration.
+  ```bash
+  docker compose stop gateway
+  docker compose run --rm migrate alembic -c apps/gateway/alembic.ini downgrade 0099
+  ```
+
+  Then put the 0.46.1 files back and run `docker compose up -d --wait`.
+
+- **Many simultaneous requests no longer fail once the database connections run out (gateway).** Each `/v1` request kept a database connection from sign-in until its answer had been sent, and asked for a second one to open its usage row. With the default pool (30 connections per worker), about 60 chat requests arriving together blocked each other and many failed with a 500 after 30 seconds; 30 long answers at once held every connection of a worker. A request now gives its connection back before it waits on a provider, a privacy check, an upload or the identity provider checking its token, and no longer needs two at a time. `GET /v1/pystino/usage` and the users' quota pages had the same problem and are fixed the same way. No new setting.
 
 - With `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION=false`, the refusal of audio now follows the engine switched on or off in the console, for file uploads and live transcription.
 
