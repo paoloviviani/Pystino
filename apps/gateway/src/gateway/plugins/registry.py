@@ -34,6 +34,7 @@ from gateway.plugins.exa import ExaSearchPlugin
 from gateway.plugins.extractor import LocalExtractorPlugin
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.plugins.jina import JinaSearchPlugin
+from gateway.plugins.kokoro import KokoroPlugin
 from gateway.plugins.linkup import LinkupSearchPlugin
 from gateway.plugins.melious import MeliousPlugin
 from gateway.plugins.mistral import MistralPlugin
@@ -70,6 +71,7 @@ _BUILTIN: dict[str, PluginFactory] = {
     "cortecs": CortecsRouterPlugin,
     "openrouter": OpenRouterPlugin,
     "pystino": PystinoPlugin,
+    "kokoro": KokoroPlugin,
     # Self-hosted servers: OpenAI-compatible, so quirks and not a new type.
     "vllm": VllmPlugin,
     "sglang": SglangPlugin,

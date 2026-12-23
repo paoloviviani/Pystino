@@ -18,6 +18,7 @@ export const KIND_ORDER: CatalogueKind[] = [
   "rerank",
   "ocr",
   "transcription",
+  "speech",
   "decision",
   "image",
 ];
@@ -40,6 +41,8 @@ export function unitOf(kind: KindTab): PriceUnit {
       return "mtok";
     case "transcription":
       return "minute";
+    case "speech":
+      return "mtok";
     case "ocr":
       return "page";
     case "image":

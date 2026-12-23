@@ -102,6 +102,7 @@ export const KNOWN_INPUTS: readonly Vocabulary[] = [
 
 export const KNOWN_OUTPUTS: readonly Vocabulary[] = [
   { value: "text" },
+  { value: "audio" },
   { value: "image" },
   { value: "embeddings" },
 ];

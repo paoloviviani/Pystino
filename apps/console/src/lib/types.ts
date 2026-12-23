@@ -73,6 +73,7 @@ export type ModelKind =
   | "image"
   | "ocr"
   | "transcription"
+  | "speech"
   | "search"
   | "decision"
   | "rerank";

@@ -44,7 +44,7 @@ export class ForbiddenError extends ApiError {
   }
 }
 
-async function readError(response: Response): Promise<ApiError> {
+export async function readError(response: Response): Promise<ApiError> {
   let message = `${response.status} ${response.statusText}`;
   let code: string | null = null;
   try {

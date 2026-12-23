@@ -624,12 +624,14 @@ def _string_list(value: Any) -> tuple[str, ...]:
 _TRANSCRIPTION_TAGS = frozenset(
     {"transcription", "speech-to-text", "speech to text", "stt", "asr", "audio transcription"}
 )
+_SPEECH_TAGS = frozenset({"speech", "tts", "text-to-speech", "text to speech", "speech synthesis"})
 
 
 #: What a model list's own `task` field says a model is, for the servers that
 #: report one (speaches, Hugging Face-style lists). Hugging Face pipeline tags.
 _TASK_KINDS: dict[str, ModelKind] = {
     "automatic-speech-recognition": ModelKind.TRANSCRIPTION,
+    "text-to-speech": ModelKind.SPEECH,
     "feature-extraction": ModelKind.EMBEDDING,
     "sentence-similarity": ModelKind.EMBEDDING,
     "text-generation": ModelKind.CHAT,
@@ -692,6 +694,10 @@ def _kind_of(entry: dict[str, Any]) -> ModelKind:
         lowered_tags = {str(tag).strip().lower() for tag in tags}
         if "ocr" in lowered_tags:
             return ModelKind.OCR
+        # Text to speech reports audio out; the tag distinguishes it from a
+        # chat model that merely accepts audio.
+        if lowered_tags & _SPEECH_TAGS:
+            return ModelKind.SPEECH
         # Speech to text reports `text` out like a chat model, so the tag is
         # the unambiguous signal where there is one.
         if lowered_tags & _TRANSCRIPTION_TAGS:
@@ -718,13 +724,27 @@ def _kind_of(entry: dict[str, Any]) -> ModelKind:
         if "search" in lowered_tags:
             return ModelKind.SEARCH
 
+    inputs = entry.get("input_modalities")
+    outputs = entry.get("output_modalities")
+
+    # Text in, audio out: text to speech. Check this before the audio-input
+    # transcription case below, whose modalities are the reverse.
+    if isinstance(inputs, list) and isinstance(outputs, list):
+        lowered_in = {str(item).strip().lower() for item in inputs}
+        lowered_out = {str(item).strip().lower() for item in outputs}
+        if (
+            "text" in lowered_in
+            and not (lowered_in - {"text"})
+            and "audio" in lowered_out
+            and not (lowered_out - {"audio"})
+        ):
+            return ModelKind.SPEECH
+
     # Audio in, text out, and *no text in*: a speech-to-text model. A chat model
     # that accepts audio accepts text as well, which is what keeps this from
     # taking every multimodal chat model off the chat route; a model that is
     # audio-only on the way in has nothing but `/v1/audio/transcriptions` to be
     # called through.
-    inputs = entry.get("input_modalities")
-    outputs = entry.get("output_modalities")
     if isinstance(inputs, list) and isinstance(outputs, list):
         lowered_in = {str(item).strip().lower() for item in inputs}
         lowered_out = {str(item).strip().lower() for item in outputs}

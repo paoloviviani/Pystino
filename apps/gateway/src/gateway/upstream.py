@@ -400,6 +400,59 @@ class OpenAICompatibleUpstream:
             headers=dict(response.headers),
         )
 
+    async def speech(
+        self,
+        payload: Mapping[str, Any],
+        *,
+        timeout_seconds: float,
+        request_id: str | None = None,
+    ) -> UpstreamResponse:
+        """Synthesize one non-streamed audio file.
+
+        Kokoro-FastAPI and compatible servers answer ``/audio/speech`` with
+        bytes, not JSON. The response is kept whole so the route can return it
+        unchanged; JSON is parsed only to preserve a provider's error detail.
+        A total deadline is necessary because the shared client deliberately
+        has no read timeout for long-lived streams.
+        """
+        headers = self._headers(request_id=request_id)
+        headers["accept"] = "audio/*"
+        timeout = httpx.Timeout(
+            connect=self._client.timeout.connect,
+            read=timeout_seconds,
+            write=self._client.timeout.write,
+            pool=self._client.timeout.pool,
+        )
+        try:
+            with anyio.fail_after(timeout_seconds):
+                response = await self._client.post(
+                    f"{self._settings.base_url}/audio/speech",
+                    content=orjson.dumps(payload),
+                    headers=headers,
+                    timeout=timeout,
+                )
+        except TimeoutError as exc:
+            raise UpstreamError(
+                f"upstream took longer than {timeout_seconds:.0f}s to synthesize speech",
+                cause=exc,
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"upstream request failed: {exc}", cause=exc) from exc
+
+        raw = response.content
+        parsed: dict[str, Any] | None
+        try:
+            candidate = orjson.loads(raw) if raw else None
+            parsed = candidate if isinstance(candidate, dict) else None
+        except orjson.JSONDecodeError:
+            parsed = None
+        return UpstreamResponse(
+            status_code=response.status_code,
+            payload=parsed,
+            raw=raw,
+            headers=dict(response.headers),
+        )
+
     async def decisions(
         self, payload: Mapping[str, Any], *, path: str, request_id: str | None = None
     ) -> UpstreamResponse:

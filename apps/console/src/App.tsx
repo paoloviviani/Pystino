@@ -11,6 +11,7 @@ import { AdminModels } from "./routes/AdminModels";
 import { AdminRouting } from "./routes/AdminRouting";
 import { AdminProviders } from "./routes/AdminProviders";
 import { AdminSearch } from "./routes/AdminSearch";
+import { AdminSpeech } from "./routes/AdminSpeech";
 import { AdminQuotaUsage } from "./routes/AdminQuotaUsage";
 import { AdminQuotaHealth, AdminQuotas } from "./routes/AdminQuotas";
 import { AdminPrivacy } from "./routes/AdminPrivacy";
@@ -137,6 +138,14 @@ export function App() {
           element={
             <RequireAdmin me={me_}>
               <AdminModelDetail />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/speech"
+          element={
+            <RequireAdmin me={me_}>
+              <AdminSpeech />
             </RequireAdmin>
           }
         />

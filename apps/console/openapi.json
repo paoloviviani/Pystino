@@ -6959,6 +6959,7 @@
           "image",
           "ocr",
           "transcription",
+          "speech",
           "search",
           "decision",
           "rerank"
@@ -14321,6 +14322,51 @@
           "login"
         ],
         "title": "SignInCreateRequest",
+        "type": "object"
+      },
+      "SpeechRequest": {
+        "additionalProperties": true,
+        "description": "``POST /v1/audio/speech``: the OpenAI-compatible speech shape.\n\nKokoro-FastAPI and other compatible servers use the same fields. Extra\nfields remain allowed so a provider can add voice mixing or normalisation\noptions without a gateway release; the gateway only acts on the fields it\nneeds for redaction and accounting.",
+        "properties": {
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "response_format": {
+            "default": "mp3",
+            "enum": [
+              "mp3",
+              "wav",
+              "opus",
+              "flac",
+              "aac",
+              "pcm"
+            ],
+            "title": "Response Format",
+            "type": "string"
+          },
+          "speed": {
+            "default": 1.0,
+            "maximum": 4.0,
+            "minimum": 0.25,
+            "title": "Speed",
+            "type": "number"
+          },
+          "voice": {
+            "default": "af_heart",
+            "title": "Voice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "input"
+        ],
+        "title": "SpeechRequest",
         "type": "object"
       },
       "SyncConfigRequest": {
@@ -25909,6 +25955,45 @@
         ]
       }
     },
+    "/v1/audio/speech": {
+      "post": {
+        "operationId": "synthesize_speech_v1_audio_speech_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Synthesize Speech",
+        "tags": [
+          "openai"
+        ]
+      }
+    },
     "/v1/audio/transcriptions": {
       "post": {
         "operationId": "transcribe_v1_audio_transcriptions_post",
@@ -26048,6 +26133,46 @@
         "summary": "Translate",
         "tags": [
           "openai"
+        ]
+      }
+    },
+    "/v1/audio/voices": {
+      "get": {
+        "operationId": "list_speech_voices_v1_audio_voices_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "title": "Model",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Speech Voices",
+        "tags": [
+          "openapi"
         ]
       }
     },

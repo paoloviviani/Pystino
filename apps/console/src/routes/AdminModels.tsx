@@ -533,6 +533,7 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <option value="rerank">{m["admin_models.kind.rerank"]()}</option>
           <option value="image">{m["admin_models.kind.image"]()}</option>
           <option value="transcription">{m["admin_models.kind.transcription"]()}</option>
+          <option value="speech">{m["admin_models.kind.speech"]()}</option>
           {/* A decision model is the deployment's own machinery; the gateway
               refuses it for a private provider, so it is not offered. */}
           {!mine && <option value="decision">{m["admin_models.kind.decision"]()}</option>}

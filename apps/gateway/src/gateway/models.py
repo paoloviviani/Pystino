@@ -238,6 +238,9 @@ class ApiSurface(enum.StrEnum):
     #: one WebSocket session, one row, metered by the audio seconds received.
     #: No DDL: the column is VARCHAR(32) with no CHECK (see migration 0075).
     TRANSCRIPTION_REALTIME = "transcription_realtime"
+    #: Text to speech, `POST /v1/audio/speech`. The input text is metered like
+    #: a prompt; the provider returns an audio file rather than a JSON usage body.
+    SPEECH = "speech"
     #: A web search this gateway ran itself, `POST /v1/search`. The only
     #: surface metered by a count first: `own_search_requests`, for the reasons
     #: on `LimitMetric.OWN_SEARCH_REQUESTS`. It is billed per request too, at the
@@ -947,6 +950,9 @@ class ModelKind(enum.StrEnum):
     #: of audio rather than per token. `POST /v1/audio/transcriptions`. The
     #: audio cannot be screened before it leaves (docs/redaction.md).
     TRANSCRIPTION = "transcription"
+    #: Text to speech: text in, an audio file out, served by
+    #: `POST /v1/audio/speech`. Priced on the input text, like a prompt.
+    SPEECH = "speech"
     #: A web search, served by one of this deployment's own search backends.
     #: A "model" here is a **backend at a tier** — `upstream_model` carries
     #: Linkup's `depth` or Exa's `type` — which is what makes the tier a grant

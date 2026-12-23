@@ -1460,6 +1460,8 @@ _KIND_RATES: dict[ModelKind, tuple[str, ...]] = {
     ModelKind.IMAGE: ("input_per_mtok",),
     ModelKind.OCR: ("per_page",),
     ModelKind.TRANSCRIPTION: ("per_minute",),
+    # Speech is priced on the text sent to the synthesizer.
+    ModelKind.SPEECH: ("input_per_mtok",),
     # Metered on input tokens, and a provider may quote an output rate (zero
     # on every decision model seen), so both are required: a rate of zero is
     # accepted, an absent one is not (ADR 0100).

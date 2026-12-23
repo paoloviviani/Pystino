@@ -625,6 +625,33 @@ class ImageGenerationRequest(BaseModel):
         return payload
 
 
+class SpeechRequest(BaseModel):
+    """``POST /v1/audio/speech``: the OpenAI-compatible speech shape.
+
+    Kokoro-FastAPI and other compatible servers use the same fields. Extra
+    fields remain allowed so a provider can add voice mixing or normalisation
+    options without a gateway release; the gateway only acts on the fields it
+    needs for redaction and accounting.
+    """
+
+    model_config = ConfigDict(extra="allow", protected_namespaces=())
+
+    model: str
+    input: str
+    voice: str = "af_heart"
+    speed: float = Field(default=1.0, ge=0.25, le=4.0)
+    response_format: Literal["mp3", "wav", "opus", "flac", "aac", "pcm"] = "mp3"
+
+    def upstream_payload(
+        self, outcome: RedactionOutcomeLike, *, upstream_model: str
+    ) -> dict[str, Any]:
+        payload = self.model_dump()
+        payload["model"] = upstream_model
+        first = outcome.messages[0] if outcome.messages else {}
+        payload["input"] = str(first.get("content") or "")
+        return payload
+
+
 class OcrCapability(ResponseModel):
     """What ``POST /v1/ocr`` does with one OCR model.
 

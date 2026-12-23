@@ -434,7 +434,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
  */
 /**
  * What each kind usually accepts and produces. Choosing a kind ticks these, so
- * a speech model arrives accepting audio and producing text without the
+ * a transcription model arrives accepting audio and producing text without the
  * administrator knowing the vocabulary. Only boxes still at the previous
  * kind's usual values are replaced: a hand-edited set is left alone.
  */
@@ -444,6 +444,7 @@ const KIND_DEFAULTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   rerank: { inputs: ["text"], outputs: ["text"] },
   image: { inputs: ["text"], outputs: ["image"] },
   transcription: { inputs: ["audio"], outputs: ["text"] },
+  speech: { inputs: ["text"], outputs: ["audio"] },
   decision: { inputs: ["text"], outputs: ["text"] },
 };
 
@@ -640,6 +641,7 @@ function Describe({ model }: { model: AdminModel }) {
           <option value="transcription">
             {m["model_detail.kind.transcription"]()}
           </option>
+          <option value="speech">{m["model_detail.kind.speech"]()}</option>
           <option value="decision">{m["model_detail.kind.decision"]()}</option>
         </Select>
 
