@@ -48,14 +48,13 @@ class KokoroPlugin(GenericOpenAIPlugin):
         Kokoro-FastAPI lists bare ids (``kokoro``, ``tts-1``), which discovery
         would otherwise offer as chat models.
         """
-        from gateway.pricing import fetch_catalogue
+        from gateway.pricing import _catalogue_entries, fetch_catalogue
 
         payload = await fetch_catalogue(http, url, api_key)
-        listed = payload.get("data") if isinstance(payload, dict) else None
         return {
             "data": [
                 {**entry, "task": "text-to-speech"}
-                for entry in (listed if isinstance(listed, list) else [])
+                for entry in _catalogue_entries(payload)
                 if isinstance(entry, dict)
             ]
         }

@@ -312,8 +312,10 @@ def _with_wav_lengths(raw: bytes) -> bytes:
         start = position + 8
         if raw[position : position + 4] == b"data":
             actual = len(raw) - start
-            if size <= actual:
+            stated = int.from_bytes(raw[4:8], "little")
+            if size <= actual and stated <= len(raw) - 8:
                 return raw
+            actual = min(size, actual)
             return b"".join(
                 (
                     b"RIFF",

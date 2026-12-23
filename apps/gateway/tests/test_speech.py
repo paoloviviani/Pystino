@@ -463,14 +463,14 @@ class TestSpeech:
         assert response.status_code == 200, response.text
         assert response.headers["content-disposition"] == f'inline; filename="speech.{extension}"'
 
-    @pytest.mark.parametrize("stated", [0xFFFFFFFF, None])
+    @pytest.mark.parametrize("stated", [(0xFFFFFFFF, 0xFFFFFFFF), (0xFFFFFFFF, 4800), None])
     async def test_placeholder_wav_lengths_are_filled_in(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
         session: AsyncSession,
         fake_upstream: FakeUpstream,
-        stated: int | None,
+        stated: tuple[int, int] | None,
     ) -> None:
         """Kokoro-FastAPI leaves 0xFFFFFFFF, and puts a LIST chunk before the data."""
         samples = b"\x01\x00" * 2400
@@ -483,7 +483,7 @@ class TestSpeech:
             return head + b"data" + struct.pack("<I", data) + samples
 
         correct = wav(total, len(samples))
-        sent = correct if stated is None else wav(stated, stated)
+        sent = correct if stated is None else wav(*stated)
         model = await add_speech_model(session, seeded)
         fake_upstream.set_raw(sent, status=200, content_type="audio/wav")
 

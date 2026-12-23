@@ -159,7 +159,7 @@ OpenAI and ElevenLabs count spaces. **Eden AI does not**, so the computed figure
 
 ### Set it up
 
-With [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), add a [provider](providers.md) of type **Kokoro** with the service's `/v1` address (for example `http://kokoro:8880/v1`); a key is optional. Then import `kokoro` with *Discover from providers* on **Models** (or add a model of kind **Speech** with that upstream name), set its input rate (0 if it costs you nothing) and grant it. On a processor without a graphics card, 10,000 characters can take a few minutes; `GATEWAY_SPEECH__TIMEOUT_SECONDS` is the limit. The gateway loads no Kokoro runtime itself, and asks Kokoro for the whole file rather than a stream.
+With [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), add a [provider](providers.md) of type **Kokoro** with the service's `/v1` address (for example `http://kokoro:8880/v1`); a key is optional. Then import `kokoro` with *Discover from providers* on **Models** and grant it. It is imported at a price of zero; set a rate on the model afterwards if you want to charge for it. On a processor without a graphics card, 10,000 characters can take a few minutes; `GATEWAY_SPEECH__TIMEOUT_SECONDS` is the limit. The gateway loads no Kokoro runtime itself, and asks Kokoro for the whole file rather than a stream.
 
 With another provider that has OpenAI's `/audio/speech` route, add it under its usual type, then a model of kind **Speech** with the provider's model name.
 
