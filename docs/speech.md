@@ -151,4 +151,15 @@ With [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), add a [provider
 
 With another provider that has OpenAI's `/audio/speech` route, add it under its usual type, then a model of kind **Speech** with the provider's model name.
 
+### Eden AI
+
+1. Add a [provider](providers.md) of type **Eden AI** with your key.
+2. On **Models**, *Discover from providers*, import its speech models (`provider/model`, for example `openai/tts-1`). Each comes with Eden's price per million characters.
+3. Grant them.
+
+- **Voices** are listed for the model you choose, with their languages.
+- **Cost.** Eden states the exact charge of each request. It is recorded as `upstream_cost`, and billed as it is when the provider's billing mode is **provider reported**. Eden does not count spaces; the gateway's own figure does, so it can be a little higher.
+- **Formats.** Choose the format the model supports. A reply is named after the format that came back (Gemini answers WAV to an `mp3` request), and a WAV with no header (`amazon/neural` with `wav` sends bare audio) is refused with a 502.
+- **Models priced on audio tokens** (the Gemini ones) are not offered by discovery: the gateway cannot count them. To use one, add it by hand on a provider with **provider reported** billing and a fallback rate.
+
 Discovery recognises a model tagged `speech`, `TTS` or `text-to-speech`, one with the `text-to-speech` task, or one that takes only text and returns only audio. A transcription tag wins over a speech tag. Otherwise choose **Speech** when you import.

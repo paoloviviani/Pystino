@@ -130,7 +130,34 @@ TRANSCRIPTION_LIST: dict[str, Any] = {
         }
     ],
 }
+# As GET /v3/audio/speech/models answers (2026-12-23): most models price per
+# character, the Gemini ones per token with audio output.
+SPEECH_TTS = {
+    "id": "openai/tts-1",
+    "object": "model",
+    "max_input_tokens": None,
+    "capabilities": {"input_modalities": ["text"], "output_modalities": ["text"]},
+    "pricing": {"input_cost_per_character": 0.000015},
+}
+SPEECH_GEMINI = {
+    "id": "google/gemini-tts",
+    "object": "model",
+    "capabilities": {"input_modalities": ["text"], "output_modalities": ["audio"]},
+    "pricing": {
+        "input_cost_per_token": 5e-07,
+        "output_cost_per_token": 1e-05,
+        "output_cost_per_audio_token": 1e-05,
+    },
+}
+SPEECH_LIST: dict[str, Any] = {
+    "object": "list",
+    "data": [
+        {"id": "tts-1", "object": "model", "endpoints": [SPEECH_TTS]},
+        {"id": "gemini-tts", "object": "model", "endpoints": [SPEECH_GEMINI]},
+    ],
+}
 LISTS = {
+    "/v3/audio/speech/models": SPEECH_LIST,
     "/v3/models": CHAT_LIST,
     "/v3/embeddings/models": EMBEDDING_LIST,
     "/v3/audio/transcriptions/models": TRANSCRIPTION_LIST,
@@ -195,6 +222,7 @@ class TestDiscovery:
             "https://api.eu.edenai.run/v3/embeddings/models",
             "https://api.eu.edenai.run/v3/audio/transcriptions/models",
             "https://api.eu.edenai.run/v3/alpha/decisions/models",
+            "https://api.eu.edenai.run/v3/audio/speech/models",
             "https://api.eu.edenai.run/v3/info/ocr/ocr_async",
         ]
 
@@ -206,6 +234,7 @@ class TestDiscovery:
             "google/gemini-4-hydrogen",
             "nebius/Qwen/Qwen3-Embedding-8B",
             "mistral/voxtral-mini-transcribe-latest",
+            "openai/tts-1",
         }
 
     async def test_per_token_usd_prices_become_per_million_each_at_its_own_rate(self) -> None:
@@ -265,6 +294,18 @@ class TestDiscovery:
         assert by_id["nebius/Qwen/Qwen3-Embedding-8B"].output_per_mtok == 0
         # 0.0000583333 per second.
         assert by_id["mistral/voxtral-mini-transcribe-latest"].per_minute == Decimal("0.003499998")
+
+    async def test_speech_models_are_priced_per_character(self) -> None:
+        payload, _ = await discovered(url="https://api.edenai.run/v3/models?routed=true")
+        prices, _unparsable = parse_catalogue(payload)
+        speech = {p.model_id: p for p in prices if p.kind is ModelKind.SPEECH}
+        # The token-priced one is not offered, under either name: the gateway
+        # cannot count audio tokens.
+        assert set(speech) == {"openai/tts-1", "tts-1"}
+        price = speech["openai/tts-1"]
+        assert price.per_mchar == Decimal("15")
+        assert (price.input_per_mtok, price.output_per_mtok) == (Decimal(0), Decimal(0))
+        assert price.currency == "USD"
 
     async def test_a_failing_side_list_leaves_its_models_out(self) -> None:
         payload, _ = await discovered(fail=frozenset({"/v3/embeddings/models"}))

@@ -32,7 +32,8 @@ Any OpenAI-compatible server's listed kinds, features and limits are read, with 
 `https://api.edenai.run/v3`, a gateway to many vendors. Set the **EU endpoint** (`https://api.eu.edenai.run/v3`) to restrict it to EU-cleared providers.
 
 - **Models** are offered as `provider/model` with their own price. Add `?routed=true` to the catalogue URL to list Eden's own names too; they are priced at the most expensive endpoint, so you never bill less than Eden charges. Models without a usable price are left out.
-- **Billing** uses your prices by default. Since Eden reports a cost in USD on chat, you may choose **provider reported** instead. OCR and decisions always use your prices. Eden's checkout fee is not included in any figure.
+- **Text to speech** models are offered with Eden's price per million characters. Models Eden prices on output or audio tokens (the Gemini ones) are **not** offered: the gateway cannot count them, so it would bill a wrong amount that looks exact. See [Speech](speech.md#eden-ai) for how to add one by hand.
+- **Billing** uses your prices by default. Since Eden reports a cost in USD on chat and speech, you may choose **provider reported** instead. OCR and decisions always use your prices. Eden's checkout fee is not included in any figure.
 - Eden stores no content by default; upstream policies apply, and zero data retention is an Eden setting.
 - Embeddings, transcription, rerank and images have not been tried against Eden.
 
