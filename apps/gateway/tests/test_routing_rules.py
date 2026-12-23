@@ -246,6 +246,12 @@ class TestSessionKey:
         assert affinity_key({}, body) == "pck"
         assert affinity_key({}, SimpleNamespace(model_extra={"user": "u"})) == "u"
 
+    def test_x_affinity_is_the_last_header_and_beats_the_body(self) -> None:
+        body = SimpleNamespace(model_extra={"prompt_cache_key": "pck"})
+        assert affinity_key({"x-affinity": "vibe"}, body) == "vibe"
+        both = {"x-session-affinity": "aff", "x-affinity": "vibe"}
+        assert affinity_key(both, body) == "aff"
+
     def test_a_declared_field_counts_as_much_as_an_extra(self) -> None:
         assert affinity_key({}, SimpleNamespace(model_extra=None, user="declared")) == "declared"
 

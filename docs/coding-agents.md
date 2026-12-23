@@ -82,7 +82,7 @@ The script is served without authentication at `/opencode/install.sh`. The proxy
 - A bearer token for the client `opencode-enrollment`, refreshed by galopin; opencode never holds it.
 - `x-bill-to`: the group chosen at enrolment (`--group`). With `galopin enroll --default-group` (or `galopin auth group --default`) the machine sends none and follows your console default. `galopin auth group NAME` switches ([Billing groups](billing-groups.md)).
 - `x-pystino-tag`: the coding session, so the chat can show [its cost](your-usage.md#usage-tags-a-sessions-own-cost).
-- `x-session-id` or `x-session-affinity`, which keep a routed alias [on one target](model-aliases.md#2-session-stickiness).
+- `x-session-id`, `x-session-affinity` or `x-affinity`, which keep a routed alias [on one target](model-aliases.md#2-session-stickiness).
 - An account without `code_agents` is refused on every route with 403 `agents_not_allowed` ([capabilities](groups.md#capabilities)). The chat keeps working.
 
 ## What the IdP side needs

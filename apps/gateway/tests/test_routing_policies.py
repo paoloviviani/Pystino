@@ -665,10 +665,11 @@ class TestStickiness:
         [
             ({"x-session-id": "k"}, {}),
             ({"x-session-affinity": "k"}, {}),
+            ({"x-affinity": "k"}, {}),
             ({}, {"prompt_cache_key": "k"}),
             ({}, {"user": "k"}),
         ],
-        ids=["x-session-id", "x-session-affinity", "prompt_cache_key", "user"],
+        ids=["x-session-id", "x-session-affinity", "x-affinity", "prompt_cache_key", "user"],
     )
     async def test_every_documented_key_pins(
         self,
