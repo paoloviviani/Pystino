@@ -12,7 +12,7 @@ If your [privacy pipelines](privacy-routing.md#scope) guard remote providers, le
 ## Self-hosted servers: vLLM, SGLang, llama.cpp
 
 - **Free.** Every model imports with a price of 0 (*free (self-hosted)*). Tokens are still counted, so quotas and reports work. A price you add with a blank unit stores 0 for it. Paid providers cannot import unpriced models.
-- **Kinds.** Where the server lists a model's `task`, discovery uses it (speech recognition is transcription, feature extraction embedding, text generation chat, text-to-image image). Other tasks are not offered.
+- **Kinds.** Where the server lists a model's `task`, discovery uses it (speech recognition is transcription, text to speech is speech, feature extraction embedding, text generation chat, text-to-image image). Other tasks are not offered.
 
 ### Flags each server needs
 

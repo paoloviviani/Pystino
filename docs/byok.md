@@ -14,7 +14,7 @@ Without the capability, your providers stay saved and stop working until it retu
 
 What you can add:
 
-- language-model providers only, with models of kind chat, embedding, image or transcription;
+- language-model providers only, with models of kind chat, embedding, image, transcription or speech;
 - at most 25 providers and 500 models;
 - never shared, public, or a target of an alias.
 
@@ -28,7 +28,7 @@ Your administrator's redaction rules apply to these requests as to any other.
 
 ## Naming on `/v1`
 
-Use a private model as **`my/<name>`** on the `/v1` routes for chat, responses, messages, embeddings, images and file transcription (not live transcription), with an API key or a token. `GET /v1/models` lists yours with `"byok": true`; nobody else sees them.
+Use a private model as **`my/<name>`** on the `/v1` routes for chat, responses, messages, embeddings, images, speech and file transcription (not live transcription), with an API key or a token. `GET /v1/models` lists yours with `"byok": true`; nobody else sees them.
 
 ## Usage
 

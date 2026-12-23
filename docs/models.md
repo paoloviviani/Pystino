@@ -8,7 +8,7 @@ For administrators. The list of models is an allowlist: **a model is invisible u
 
 A model's **name** (`id`) is what requests send, and what grants, prices and chats refer to, so it is set once and cannot be renamed. The **display name** is the label pickers show and can change any time.
 
-Kinds are chat, embedding, rerank, image, transcription, OCR, decision and search. A model serves only its kind's routes.
+Kinds are chat, embedding, rerank, image, transcription, speech, OCR, decision and search. A model serves only its kind's routes.
 
 ## Adding models
 

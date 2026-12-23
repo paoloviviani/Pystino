@@ -1,8 +1,8 @@
 # Speech
 
-For developers, and for administrators who add speech models. Two routes turn speech into text: a file upload, and a live WebSocket.
+For developers, and for administrators who add speech models. Two routes turn speech into text: a file upload, and a live WebSocket. One turns [text into speech](#text-to-speech-v1audiospeech).
 
-**Redaction does not apply to audio.** The recording reaches the provider as it is; see [Audio is not screened](redaction.md#audio-is-not-screened).
+**Redaction does not apply to recorded audio.** The recording reaches the provider as it is; see [Audio is not screened](redaction.md#audio-is-not-screened). The text sent for speech synthesis is screened.
 
 ## Speech to text: `/v1/audio/transcriptions`
 
@@ -100,3 +100,46 @@ On the first, second and sixth, buffered audio is still transcribed before the c
 ### Cost
 
 One usage record per session, billed on the **audio received**. The first 60 seconds are reserved against your quotas before the socket opens, then 60 more at a time. A refused top-up ends the session. A transcript is never logged.
+
+## Text to speech: `/v1/audio/speech`
+
+`POST /v1/audio/speech` serves models of kind **speech**, with OpenAI's JSON body, and answers one audio file.
+
+| Field | Meaning |
+|---|---|
+| `model` | a speech model you are granted, required |
+| `input` | the text to speak, required |
+| `instructions` | style directions in words, optional |
+| `voice` | a voice id of at most 200 characters, optional. Without it, none is sent and the provider's default applies; a provider that requires a voice refuses the request |
+| `speed` | 0.25 to 4, default 1 |
+| `response_format` | `mp3` (default), `wav`, `opus`, `flac`, `aac`, `pcm` |
+
+**Any other field is ignored, not forwarded**, because it may carry text that nothing screened. Provider extensions such as voice mixing options therefore do not work, apart from what fits in `voice`.
+
+Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. A reply that is empty or not audio is a 502.
+
+### Voices
+
+`GET /v1/audio/voices?model=<model>` lists a speech model's voices and writes no usage record:
+
+```json
+{"voices": [{"id": "af_heart", "name": null}], "default_voice": null}
+```
+
+`name` and `default_voice` are `null` when the provider gives none. A provider with no voice list (it answers 404 or 405, as OpenAI does) gives an empty list; type a voice id it documents.
+
+### Redaction
+
+`input` and `instructions` are screened by your [privacy rules](privacy.md) like any other text, and the provider receives the redacted form. The audio is made from that form, so **a hidden name is spoken as its placeholder**; nothing restores it in the audio. A rule that blocks refuses the request.
+
+### Price of speech
+
+Speech is billed on **input tokens only**, at the model's input rate per million tokens. The tokens are the gateway's own estimate of `input` and `instructions`, since the provider returns audio and no token counts. Providers that charge per character or for audio output are therefore not priced exactly: set an input rate that approximates their charge.
+
+### Set it up
+
+With [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), add a [provider](providers.md) of type **Kokoro** with the service's `/v1` address (for example `http://kokoro:8880/v1`); a key is optional. Then add a model of kind **Speech** with the upstream name `kokoro`, set its input rate (0 if it costs you nothing) and grant it. The gateway loads no Kokoro runtime itself, and asks Kokoro for the whole file rather than a stream.
+
+With another provider that has OpenAI's `/audio/speech` route, add it under its usual type, then a model of kind **Speech** with the provider's model name.
+
+Discovery recognises a model tagged `speech`, `TTS` or `text-to-speech`, one with the `text-to-speech` task, or one that takes only text and returns only audio. A transcription tag wins over a speech tag. Otherwise choose **Speech** when you import.

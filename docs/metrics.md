@@ -64,7 +64,7 @@ Counters appear in the page with a `_total` suffix and histograms as
 | `pystino_process_start_time_seconds` | gauge | none | When the oldest live worker started. Uptime is `time() - pystino_process_start_time_seconds`. |
 | `process_*` | | | CPU, memory and open files of the worker that answered the scrape, not of all of them. |
 
-`surface` is the API route (`chat_completions`, `responses`, `messages`, `embeddings`, `images`, `ocr`, `transcription`, `search`, `rerank`, `v1_other`; also `api`, `auth`, `console`, `scim`, `other` on the in-flight gauge). `status` is `completed`, `upstream_error`, `client_disconnected`, `blocked`, `privacy_refused`, `quota_exceeded`, `quota_unavailable`, `privacy_undecidable` or `auth_failed`. `model` and `provider` are catalogue names; a user's own provider shows as `byok`, and a request refused at sign-in (`auth_failed`) as `none`.
+`surface` is the API route (`chat_completions`, `responses`, `messages`, `embeddings`, `images`, `ocr`, `transcription`, `speech`, `search`, `rerank`, `v1_other`; also `api`, `auth`, `console`, `scim`, `other` on the in-flight gauge). `status` is `completed`, `upstream_error`, `client_disconnected`, `blocked`, `privacy_refused`, `quota_exceeded`, `quota_unavailable`, `privacy_undecidable` or `auth_failed`. `model` and `provider` are catalogue names; a user's own provider shows as `byok`, and a request refused at sign-in (`auth_failed`) as `none`.
 
 ### What is never in it
 
