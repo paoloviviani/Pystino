@@ -870,7 +870,7 @@
   "admin_providers.type.generic_openai": "[ÓþéńÁÍ-ćóḿþáťíƀľé (ǧéńéŕíć)]",
   "admin_providers.group.own_server": "[Ýóúŕ óŵń śéŕǚéŕ (ńó þŕíćé ľíśť)]",
   "admin_providers.group.hosted": "[Ȟóśťéď śéŕǚíćéś]",
-  "admin_providers.field.generic_hint": "[Ƒóŕ á śéŕǚéŕ ýóú ŕúń ýóúŕśéľƒ, ćȟóóśé ǚĹĹḾ, ŚǦĹáńǧ óŕ ľľáḿá.ćþþ áƀóǚé: íťś ḿóďéľś íḿþóŕť ƒŕéé.]",
+  "admin_providers.field.generic_hint": "[Ƒóŕ á śéŕǚéŕ ýóú ŕúń ýóúŕśéľƒ, ćȟóóśé ǚĹĹḾ, ŚǦĹáńǧ, ľľáḿá.ćþþ óŕ Ķóķóŕó áƀóǚé: íťś ḿóďéľś íḿþóŕť ƒŕéé.]",
   "admin_providers.type.generic_anthropic": "[Áńťȟŕóþíć (ǧéńéŕíć)]",
   "admin_providers.type.legacy": "[{plugin} (ľéǧáćý, ÓþéńÁÍ-ćóḿþáťíƀľé)]",
   "admin_providers.field.provider": "[Þŕóǚíďéŕ]",
@@ -2541,7 +2541,7 @@
   "admin_models.discover.kind.bulk": "[Śéť ťȟé ķíńď óƒ áľľ śéľéćťéď ḿóďéľś]",
   "admin_models.discover.kind.bulk_choose": "[Ćȟóóśé á ķíńď…]",
   "admin_models.discover.own_server.title": "[Íś ťȟíś á śéŕǚéŕ ýóú ŕúń ýóúŕśéľƒ?]",
-  "admin_models.discover.own_server.body": "[Íťś ḿóďéľś ŵóúľď íḿþóŕť ƒŕéé, ŵíťȟ ńó þŕíćé ťó éńťéŕ, íƒ ťȟé þŕóǚíďéŕ'ś ťýþé íś ǚĹĹḾ, ŚǦĹáńǧ óŕ ľľáḿá.ćþþ. Ćȟáńǧé ťȟé ťýþé óń ťȟé Þŕóǚíďéŕś śćŕééń áńď óþéń ťȟíś ľíśť áǧáíń.]",
+  "admin_models.discover.own_server.body": "[Íťś ḿóďéľś ŵóúľď íḿþóŕť ƒŕéé, ŵíťȟ ńó þŕíćé ťó éńťéŕ, íƒ ťȟé þŕóǚíďéŕ'ś ťýþé íś ǚĹĹḾ, ŚǦĹáńǧ, ľľáḿá.ćþþ óŕ Ķóķóŕó. Ćȟáńǧé ťȟé ťýþé óń ťȟé Þŕóǚíďéŕś śćŕééń áńď óþéń ťȟíś ľíśť áǧáíń.]",
   "admin_models.discover.own_server.link": "[Þŕóǚíďéŕś]",
   "admin_models.discover.manual_rate.field_problem": [
     {

@@ -870,7 +870,7 @@
   "admin_providers.type.generic_openai": "OpenAI-compatible (generic)",
   "admin_providers.group.own_server": "Your own server (no price list)",
   "admin_providers.group.hosted": "Hosted services",
-  "admin_providers.field.generic_hint": "For a server you run yourself, choose vLLM, SGLang or llama.cpp above: its models import free.",
+  "admin_providers.field.generic_hint": "For a server you run yourself, choose vLLM, SGLang, llama.cpp or Kokoro above: its models import free.",
   "admin_providers.type.generic_anthropic": "Anthropic (generic)",
   "admin_providers.type.legacy": "{plugin} (legacy, OpenAI-compatible)",
   "admin_providers.field.provider": "Provider",
@@ -2541,7 +2541,7 @@
   "admin_models.discover.kind.bulk": "Set the kind of all selected models",
   "admin_models.discover.kind.bulk_choose": "Choose a kind…",
   "admin_models.discover.own_server.title": "Is this a server you run yourself?",
-  "admin_models.discover.own_server.body": "Its models would import free, with no price to enter, if the provider's type is vLLM, SGLang or llama.cpp. Change the type on the Providers screen and open this list again.",
+  "admin_models.discover.own_server.body": "Its models would import free, with no price to enter, if the provider's type is vLLM, SGLang, llama.cpp or Kokoro. Change the type on the Providers screen and open this list again.",
   "admin_models.discover.own_server.link": "Providers",
   "admin_models.discover.manual_rate.field_problem": [
     {
