@@ -1600,6 +1600,7 @@ describe("AdminModels: the catalogue view (P45)", () => {
     ["transcription", ["Per minute"], price({ per_minute: "0.0053" }), ["€0.0053"]],
     ["speech", ["Price"], price({ input_per_mtok: "0", per_mchar: "15" }), ["€15.00"]],
     ["speech", ["Price"], price({ input_per_mtok: "0.02" }), ["€0.02"]],
+    ["speech", ["Price"], price({ input_per_mtok: "0.03", per_mchar: "0" }), ["€0.03"]],
     ["ocr", ["Per page"], price({ per_page: "0.001" }), ["€0.001"]],
     ["image", ["Per image"], price({ per_image: "0.004" }), ["€0.004"]],
   ] as const)(

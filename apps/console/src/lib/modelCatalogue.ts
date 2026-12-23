@@ -210,7 +210,9 @@ export function ratesFor(kind: KindTab, price: RateSource | null, selfHosted = f
       // Priced by either rate, as the gateway judges it (`model_status`). Both
       // set means both are charged.
       const token = !isZero(input) ? input : null;
-      if (price.per_mchar != null) {
+      // A zero left beside a token rate (a self-hosted server's blank unit) is
+      // not a price by the character.
+      if (price.per_mchar != null && !(isZero(price.per_mchar) && token !== null)) {
         return { primary: price.per_mchar, secondary: token, perToken: false, perCharacter: true };
       }
       return { ...none, primary: token ?? (selfHosted ? (input ?? "0") : null) };
