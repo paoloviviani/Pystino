@@ -21,6 +21,8 @@ from gateway.catalogue import (
 )
 from gateway.config import Settings
 from gateway.main import create_app, init_app_state
+from gateway.plugins import registry as plugin_registry
+from gateway.plugins.base import ProviderKind
 
 
 def write(directory: Path, name: str, body: str) -> Path:
@@ -81,6 +83,26 @@ class TestShippedCatalogue:
         # No base_url in the entry; the Cortecs plugin knows its own.
         entry = load_catalogue().entries["cortecs"]
         assert entry.effective_base_url == "https://api.cortecs.ai/v1"
+
+    def test_every_inference_provider_type_can_be_picked_in_the_console(self) -> None:
+        """The Providers form offers catalogue entries, not plugins.
+
+        A type with no entry works through the API and cannot be chosen on the
+        screen, which is how Kokoro first shipped. An installed third-party
+        plugin brings its own entry, so only the built-in ones are checked.
+        """
+        listed = {entry.plugin for entry in load_catalogue(override_dir=None).ordered()}
+        unlisted = {
+            name
+            for name in plugin_registry._BUILTIN
+            # Other tests register types of their own.
+            if type(plugin_registry.resolve(name)).__module__.startswith("gateway.")
+            and plugin_registry.resolve(name).kind in (ProviderKind.PROVIDER, ProviderKind.ROUTER)
+        } - listed
+        # `generic` is the form's own "OpenAI-compatible" option. The extractor
+        # is created by the gateway, and search backends have their own screen,
+        # which lists types: neither is of these two kinds.
+        assert unlisted == {"generic"}
 
 
 #: Router entries: their location and retention are the routed upstream's.

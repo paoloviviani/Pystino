@@ -76,7 +76,7 @@ A bad file **stops the gateway**, naming the file and every problem. Unknown key
 
 ## The built-in entries
 
-OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, Tensorix, Cortecs, OpenRouter, Pystino, vLLM, SGLang and llama.cpp.
+OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, Tensorix, Cortecs, OpenRouter, Pystino, vLLM, SGLang, llama.cpp and Kokoro.
 
 ## Built-in facts: what they claim
 
@@ -89,7 +89,7 @@ Region and retention record only what each provider states on its own pages, wit
 | Anthropic, Nebius | `global` | published |
 | Melious | none (router) | published |
 | Cortecs, OpenRouter, Eden AI | none (routers) | `various`: the upstream decides |
-| vLLM, SGLang, llama.cpp, Pystino | `not-published` | `not_published` |
+| vLLM, SGLang, llama.cpp, Kokoro, Pystino | `not-published` | `not_published` |
 
 Re-read the sources before relying on them for compliance, and correct a value with an override.
 

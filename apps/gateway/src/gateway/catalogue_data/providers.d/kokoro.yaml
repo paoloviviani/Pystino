@@ -1,0 +1,28 @@
+# Self-hosted text to speech. The type is the OpenAI-compatible protocol with
+# Kokoro's voice list (plugins/kokoro.py). There is no endpoint to pre-fill: the
+# administrator types their own server's address.
+providers:
+  - id: kokoro
+    name: Kokoro
+    plugin: kokoro
+    base_url_example: http://host:8880/v1
+    description: >-
+      A Kokoro-FastAPI text-to-speech server you run yourself. Its models are of
+      kind Speech and free to the gateway (no price) until you set a rate.
+    region: not-published
+    region_note: >-
+      Your own server: it runs wherever you host it, which the gateway cannot
+      know. Residency rules treat it as unknown unless you set a region in a
+      catalogue override.
+    retention:
+      status: not_published
+      note: >-
+        Self-hosted: what is kept is whatever your own server, its logs and its
+        host keep. Nothing leaves it unless you route it elsewhere.
+    notes:
+      - "Speech only: it serves no chat models."
+      - "Without a graphics card a long text can take minutes. GATEWAY_SPEECH__TIMEOUT_SECONDS (default 300) is the limit."
+    sources:
+      - url: https://github.com/remsky/Kokoro-FastAPI
+        retrieved: 2026-12-23
+        covers: speech and voices routes, default port
