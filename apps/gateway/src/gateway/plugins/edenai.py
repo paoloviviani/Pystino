@@ -168,9 +168,7 @@ def _routed(group: dict[str, Any]) -> dict[str, Any] | None:
             "output_cost_per_audio_token",
         )
         # A per-character rate bounds the charge only if every endpoint has one.
-        if (
-            key != "input_cost_per_character" or all(q.get(key) is not None for q in quotes)
-        )
+        if (key != "input_cost_per_character" or all(q.get(key) is not None for q in quotes))
         and (top := _top([q.get(key) for q in quotes])) is not None
     }
     caps: list[dict[str, Any]] = [

@@ -236,9 +236,9 @@ def list_price(
     Input rate * ``input_weight`` plus output rate * ``output_weight``, per
     million tokens (the alias's weights; 1:1 adds them, 10:1 suits long prompts
     with short answers); or, for a model priced by the image, page, minute
-    or character instead, that rate, which the weights do not touch. Cache and search rates are left out:
-    they depend on the request, and this is a ranking of list prices, not an
-    estimate of a bill. ``None`` for a model with no price in force.
+    or character instead, that rate, which the weights do not touch. Cache and
+    search rates are left out: they depend on the request, and this is a ranking
+    of list prices, not an estimate of a bill. ``None`` for a model with no price in force.
     """
     price = select_price(list(model.prices))
     if price is None:

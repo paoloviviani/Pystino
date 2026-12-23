@@ -399,9 +399,7 @@ async def console_speech_models(
         _as_principal(user), session, control_http, settings, include=ModelKind.SPEECH.value
     )
     return SpeechModelChoices(
-        data=[
-            SpeechModelChoice(id=card.id, display_name=card.display_name) for card in listed.data
-        ]
+        data=[SpeechModelChoice(id=card.id, display_name=card.display_name) for card in listed.data]
     )
 
 
