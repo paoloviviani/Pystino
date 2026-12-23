@@ -28,13 +28,19 @@ For each request the alias orders its available targets, keeps a conversation on
 
 ### 2. Session stickiness
 
-A conversation should stay on one upstream, where its prompt cache is. The session key is the first present of: `x-session-id`, `x-session-affinity` (sent by opencode), `prompt_cache_key`, `user`. With none, every request is routed fresh.
+A conversation should stay on one upstream, where its prompt cache is. The session key is the first present of: `x-session-id`, `x-session-affinity` (sent by opencode), `x-affinity` (sent by Mistral Vibe), `prompt_cache_key`, `user`. With none, every request is routed fresh. Cerea sends one `x-session-id` per chat.
 
 - The key is stored hashed with your user id, so nobody can reach another's session.
-- The window is 60 minutes by default, renewed by use; `0` turns stickiness off.
+- The window is 60 minutes by default; `0` turns stickiness off. Use renews it once less than half is left, so a session lapses 30 to 60 minutes after its last request.
 - If the pinned target fails or is refused, the session moves to the one that serves and stays there.
 
 Only aliases with more than one target are sticky.
+
+**When you change the targets** (`first_available`):
+
+- A new target put first gets new sessions at once. An active session moves only if its target fails or is removed or unavailable, or its pin lapses.
+- An alias with one target remembers no session. Add a second and put it first, and everyone moves at their next request.
+- To avoid that, add it in second place and move it up later. Sessions used in between stay where they are.
 
 ## Quotas and aliases
 

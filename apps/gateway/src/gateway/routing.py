@@ -23,9 +23,9 @@ Rules never see quota, health or stickiness. Those are applied around them
 move on to the next), so a rule written later cannot forget to honour them.
 
 **The session key** (:func:`affinity_key`) is the first of, in order: the
-``x-session-id`` header, the ``x-session-affinity`` header, the body's
-``prompt_cache_key``, the body's ``user``. No key means no stickiness for that
-request, not a shared bucket.
+``x-session-id`` header, the ``x-session-affinity`` header, the
+``x-affinity`` header, the body's ``prompt_cache_key``, the body's ``user``.
+No key means no stickiness for that request, not a shared bucket.
 """
 
 from __future__ import annotations
@@ -59,9 +59,10 @@ MAX_ATTEMPTS = 3  # the default; configurable (`route_policy`)
 DEFAULT_RULE = "first_available"
 
 #: Headers that carry an explicit session id, in priority order. ``x-session-id``
-#: is ours; ``x-session-affinity`` is the name coding agents use for the same
-#: idea, so they stick without configuration.
-SESSION_HEADERS = ("x-session-id", "x-session-affinity")
+#: is ours; ``x-session-affinity`` (opencode) and ``x-affinity`` (Mistral Vibe)
+#: are the names coding agents use for the same idea, so they stick without
+#: configuration.
+SESSION_HEADERS = ("x-session-id", "x-session-affinity", "x-affinity")
 #: Body fields that identify a conversation or a person, in priority order.
 #: ``prompt_cache_key`` is OpenAI's own affinity key and is a per-conversation
 #: id by design; ``user`` is the end-user id, coarser but better than nothing.
