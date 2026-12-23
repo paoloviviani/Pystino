@@ -4,9 +4,9 @@ Revision ID: 0100
 Revises: 0099
 Create Date: 2026-12-23
 
-``subject_claim`` came with 0044 and was never read: users are matched by ``sub``.
-Nothing could set it either, so no value is lost. The downgrade adds the column
-back with its old default.
+``subject_claim`` came with 0044. Nothing reads it, since users are matched by
+``sub``, and nothing can set it any more: a value left by the old edit route had no
+effect. The downgrade adds the column back with its old default.
 """
 
 from __future__ import annotations
