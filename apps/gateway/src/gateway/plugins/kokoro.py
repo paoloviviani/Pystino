@@ -33,12 +33,32 @@ class KokoroPlugin(GenericOpenAIPlugin):
     requires_api_key = False
 
     def prepare_payload(self, payload: dict[str, Any], *, surface: ApiSurface) -> dict[str, Any]:
-        """Ask for the whole file: Kokoro-FastAPI streams unless told not to,
-        and a streamed WAV carries placeholder lengths in its header."""
+        """Ask for the whole file: Kokoro-FastAPI streams unless told not to, and
+        a stream that fails part way has already answered 200."""
         payload = super().prepare_payload(payload, surface=surface)
         if surface is ApiSurface.SPEECH:
             payload["stream"] = False
         return payload
+
+    async def fetch_catalogue(
+        self, http: httpx.AsyncClient, url: str, api_key: str | None
+    ) -> dict[str, Any]:
+        """The service's models, each stated to be text to speech.
+
+        Kokoro-FastAPI lists bare ids (``kokoro``, ``tts-1``), which discovery
+        would otherwise offer as chat models.
+        """
+        from gateway.pricing import fetch_catalogue
+
+        payload = await fetch_catalogue(http, url, api_key)
+        listed = payload.get("data") if isinstance(payload, dict) else None
+        return {
+            "data": [
+                {**entry, "task": "text-to-speech"}
+                for entry in (listed if isinstance(listed, list) else [])
+                if isinstance(entry, dict)
+            ]
+        }
 
     async def probe(
         self, upstream: OpenAICompatibleUpstream, client: httpx.AsyncClient

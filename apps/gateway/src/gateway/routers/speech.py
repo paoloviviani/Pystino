@@ -2,8 +2,9 @@
 
 The OpenAI speech shape is forwarded through the same resolve, redaction,
 quota and accounting pipeline as the other model routes. The successful response
-is binary audio, so it is returned unchanged with a filename; there is no JSON
-usage body to rewrite.
+is binary audio, returned with a filename and otherwise as it came, except that
+placeholder lengths in a WAV header are filled in; there is no JSON usage body to
+rewrite.
 
 ``/v1`` takes a key or a token only, so the console's Speech screen, which has a
 session cookie, has its own routes under ``/api/admin/speech``. They run the same
@@ -219,7 +220,7 @@ async def _synthesize(
         extension = _EXTENSIONS.get(_media_type(content_type), body.response_format)
         filename = f"speech.{extension}"
         return Response(
-            content=response.raw,
+            content=_with_wav_lengths(response.raw),
             status_code=response.status_code,
             media_type=content_type or "application/octet-stream",
             headers={"content-disposition": f'inline; filename="{filename}"'},
@@ -294,6 +295,37 @@ def _unplayable_wav(content_type: str, requested: str, raw: bytes) -> bool:
         requested == "wav" and media == "application/octet-stream"
     )
     return claims_wav and not raw.startswith(b"RIFF")
+
+
+def _with_wav_lengths(raw: bytes) -> bytes:
+    """The same WAV with its real lengths, where the header overstates them.
+
+    An encoder that cannot seek back leaves ``0xFFFFFFFF`` in the RIFF and
+    ``data`` sizes, and a player then shows a clip of many hours. Kokoro-FastAPI
+    v0.10.0 does so even with ``stream: false``. Anything else is left alone.
+    """
+    if raw[:4] != b"RIFF" or raw[8:12] != b"WAVE":
+        return raw
+    position = 12
+    while position + 8 <= len(raw):
+        size = int.from_bytes(raw[position + 4 : position + 8], "little")
+        start = position + 8
+        if raw[position : position + 4] == b"data":
+            actual = len(raw) - start
+            if size <= actual:
+                return raw
+            return b"".join(
+                (
+                    b"RIFF",
+                    (len(raw) - 8).to_bytes(4, "little"),
+                    raw[8 : position + 4],
+                    actual.to_bytes(4, "little"),
+                    raw[start:],
+                )
+            )
+        # Chunks are padded to an even length.
+        position = start + size + size % 2
+    return raw
 
 
 #: How many of a voice's languages are named beside it.

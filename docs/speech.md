@@ -118,7 +118,7 @@ One usage record per session, billed on the **audio received**. The first 60 sec
 
 Administrators can try a speech model on the console's [**Speech** screen](console.md#administration).
 
-The reply's file name takes the extension of the format that came back. A reply that says it is WAV but has no WAV header is a 502, since no player can open it.
+The reply's file name takes the extension of the format that came back. A reply that says it is WAV but has no WAV header is a 502, since no player can open it. A WAV whose header holds placeholder lengths, as Kokoro sends, gets the real ones.
 
 Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. A reply that is empty or not audio is a 502.
 
@@ -159,7 +159,7 @@ OpenAI and ElevenLabs count spaces. **Eden AI does not**, so the computed figure
 
 ### Set it up
 
-With [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), add a [provider](providers.md) of type **Kokoro** with the service's `/v1` address (for example `http://kokoro:8880/v1`); a key is optional. Then add a model of kind **Speech** with the upstream name `kokoro`, set its input rate (0 if it costs you nothing) and grant it. The gateway loads no Kokoro runtime itself, and asks Kokoro for the whole file rather than a stream.
+With [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), add a [provider](providers.md) of type **Kokoro** with the service's `/v1` address (for example `http://kokoro:8880/v1`); a key is optional. Then import `kokoro` with *Discover from providers* on **Models** (or add a model of kind **Speech** with that upstream name), set its input rate (0 if it costs you nothing) and grant it. On a processor without a graphics card, 10,000 characters can take a few minutes; `GATEWAY_SPEECH__TIMEOUT_SECONDS` is the limit. The gateway loads no Kokoro runtime itself, and asks Kokoro for the whole file rather than a stream.
 
 With another provider that has OpenAI's `/audio/speech` route, add it under its usual type, then a model of kind **Speech** with the provider's model name.
 

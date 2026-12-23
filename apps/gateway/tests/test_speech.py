@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import io
+import struct
+import wave
 from decimal import Decimal
 
 import httpx
@@ -27,7 +30,7 @@ from gateway.models import (
 from gateway.oidc import issue_session_token
 from gateway.plugins import registry as plugin_registry
 from gateway.plugins.kokoro import KokoroPlugin
-from gateway.pricing import _kind_of, parse_catalogue
+from gateway.pricing import _kind_of, is_callable_entry, parse_catalogue
 from gateway.types import utcnow
 from gateway.upstream import UpstreamResponse
 from sqlalchemy import delete, select, update
@@ -460,6 +463,37 @@ class TestSpeech:
         assert response.status_code == 200, response.text
         assert response.headers["content-disposition"] == f'inline; filename="speech.{extension}"'
 
+    @pytest.mark.parametrize("stated", [0xFFFFFFFF, None])
+    async def test_placeholder_wav_lengths_are_filled_in(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        stated: int | None,
+    ) -> None:
+        """Kokoro-FastAPI leaves 0xFFFFFFFF, and puts a LIST chunk before the data."""
+        samples = b"\x01\x00" * 2400
+        fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 24000, 48000, 2, 16)
+        note = b"LIST" + struct.pack("<I", 5) + b"INFOx\x00"
+        total = 4 + len(fmt) + len(note) + 8 + len(samples)
+
+        def wav(riff: int, data: int) -> bytes:
+            head = b"RIFF" + struct.pack("<I", riff) + b"WAVE" + fmt + note
+            return head + b"data" + struct.pack("<I", data) + samples
+
+        correct = wav(total, len(samples))
+        sent = correct if stated is None else wav(stated, stated)
+        model = await add_speech_model(session, seeded)
+        fake_upstream.set_raw(sent, status=200, content_type="audio/wav")
+
+        response = await post_speech(client, seeded, model.name, response_format="wav")
+
+        assert response.status_code == 200, response.text
+        assert response.content == correct
+        with wave.open(io.BytesIO(response.content)) as audio:
+            assert audio.getnframes() == 2400
+
     @pytest.mark.parametrize(
         "content_type, requested",
         [("audio/wav", "mp3"), ("application/octet-stream", "wav")],
@@ -788,6 +822,23 @@ class TestSpeech:
         result = await KokoroPlugin().probe(Upstream(), None)
         assert result.ok is True
         assert result.sample == ("af_heart", "am_michael")
+
+    @pytest.mark.asyncio
+    async def test_listed_models_are_speech_models(self) -> None:
+        # Kokoro-FastAPI v0.10.0 lists ids and nothing that says what they do.
+        listing = {
+            "object": "list",
+            "data": [
+                {"id": "tts-1", "object": "model", "owned_by": "kokoro"},
+                {"id": "kokoro", "object": "model", "owned_by": "kokoro"},
+            ],
+        }
+        transport = httpx.MockTransport(lambda _request: httpx.Response(200, json=listing))
+        async with httpx.AsyncClient(transport=transport) as http:
+            payload = await KokoroPlugin().fetch_catalogue(http, "http://kokoro/v1/models", None)
+        assert [entry["id"] for entry in payload["data"]] == ["tts-1", "kokoro"]
+        assert all(is_callable_entry(entry) for entry in payload["data"])
+        assert {_kind_of(entry) for entry in payload["data"]} == {ModelKind.SPEECH}
 
 
 async def sign_in(
