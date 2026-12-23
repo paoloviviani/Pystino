@@ -24,6 +24,7 @@ from gateway.models import (
     Provider,
     UsageRecord,
 )
+from gateway.oidc import issue_session_token
 from gateway.plugins import registry as plugin_registry
 from gateway.plugins.kokoro import KokoroPlugin
 from gateway.pricing import _kind_of
@@ -786,6 +787,125 @@ class TestSpeech:
         result = await KokoroPlugin().probe(Upstream(), None)
         assert result.ok is True
         assert result.sample == ("af_heart", "am_michael")
+
+
+async def sign_in(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    seeded: Seeded,
+    *,
+    admin: bool,
+) -> None:
+    """A real session cookie, as the browser holds after signing in."""
+    user = await make_admin(session_factory, seeded, admin=admin)
+    settings = app.state.settings
+    client.cookies.set(
+        settings.session_cookie_name,
+        issue_session_token(
+            user.id, secret=settings.session_secret.get_secret_value(), ttl_seconds=600
+        ),
+    )
+
+
+class TestConsoleSpeech:
+    """The console's Speech screen: a session cookie, no key, and `/v1`'s rules."""
+
+    async def test_it_synthesizes_and_bills_the_admins_group(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        await sign_in(app, client, session_factory, seeded, admin=True)
+
+        listed = await client.get("/api/admin/speech/models")
+        assert listed.status_code == 200, listed.text
+        assert listed.json() == {"data": [{"id": model.name, "display_name": None}]}
+
+        fake_upstream.set_json({"voices": ["af_heart"]})
+        voices = await client.get(f"/api/admin/speech/voices?model={model.name}")
+        assert voices.json() == {
+            "voices": [{"id": "af_heart", "name": None}],
+            "default_voice": None,
+        }
+
+        fake_upstream.set_raw(b"audio", status=200, content_type="audio/mpeg")
+        response = await client.post("/api/admin/speech", json=speech_body(model.name))
+
+        assert response.status_code == 200, response.text
+        assert response.content == b"audio"
+        record = await latest_record(session)
+        assert record.api_surface is ApiSurface.SPEECH
+        assert record.status == "completed"
+        assert record.user_id == seeded.user.id
+        assert record.group_id == seeded.group.id
+        assert record.api_key_id is None
+        assert record.cost > 0
+
+    async def test_v1_still_takes_no_session_cookie(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        await sign_in(app, client, session_factory, seeded, admin=True)
+
+        response = await client.post("/v1/audio/speech", json=speech_body(model.name))
+
+        assert response.status_code == 401
+
+    @pytest.mark.parametrize("signed_in, status", [(False, 401), (True, 403)])
+    async def test_only_an_administrator_may(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        fake_upstream: FakeUpstream,
+        signed_in: bool,
+        status: int,
+    ) -> None:
+        model = await add_speech_model(session, seeded)
+        if signed_in:
+            await sign_in(app, client, session_factory, seeded, admin=False)
+
+        answers = [
+            await client.get("/api/admin/speech/models"),
+            await client.get(f"/api/admin/speech/voices?model={model.name}"),
+            await client.post("/api/admin/speech", json=speech_body(model.name)),
+        ]
+
+        assert [a.status_code for a in answers] == [status] * 3
+        assert fake_upstream.bodies == []
+
+    async def test_an_ungranted_model_is_refused(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_speech_model(session, seeded, name="private", grant=False)
+        await sign_in(app, client, session_factory, seeded, admin=True)
+
+        assert (await client.get("/api/admin/speech/models")).json() == {"data": []}
+        voices = await client.get(f"/api/admin/speech/voices?model={model.name}")
+        response = await client.post("/api/admin/speech", json=speech_body(model.name))
+
+        assert (voices.status_code, response.status_code) == (404, 404)
+        assert fake_upstream.bodies == []
+        assert (await session.execute(select(UsageRecord))).first() is None
 
 
 @pytest.mark.parametrize(

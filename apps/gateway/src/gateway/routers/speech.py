@@ -1,9 +1,15 @@
-"""``POST /v1/audio/speech`` and ``GET /v1/audio/voices``.
+"""``POST /v1/audio/speech`` and ``GET /v1/audio/voices``, and their console twins.
 
 The OpenAI speech shape is forwarded through the same resolve, redaction,
 quota and accounting pipeline as the other model routes. The successful response
 is binary audio, so it is returned unchanged with a filename; there is no JSON
 usage body to rewrite.
+
+``/v1`` takes a key or a token only, so the console's Speech screen, which has a
+session cookie, has its own routes under ``/api/admin/speech``. They run the same
+two functions with a principal built for the signed-in administrator and their
+default billing group, so quotas, privacy rules, grants and accounting apply
+exactly as on ``/v1``.
 """
 
 from __future__ import annotations
@@ -14,28 +20,39 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from gateway.accounting import TokenCounts
+from gateway.accounting import TokenCounts, TokenEstimator
+from gateway.config import Settings
 from gateway.db import release_connection
 from gateway.deps import (
+    AdminUserDep,
+    ControlHttpDep,
     EstimatorDep,
+    Principal,
     PrincipalDep,
     ProvidersDep,
     QuotaDep,
     RedactorDep,
     SessionDep,
     SettingsDep,
+    principal_for,
 )
 from gateway.errors import BadRequestError, UpstreamUnavailableError, error_payload
-from gateway.models import ApiSurface
+from gateway.models import ApiSurface, ModelKind, User
+from gateway.providers import ProviderRegistry
+from gateway.quota import QuotaEngine
+from gateway.redaction import Redactor
 from gateway.routers import _metered
+from gateway.routers.models import list_models
 from gateway.routing import affinity_key
-from gateway.schemas import SpeechRequest
+from gateway.schemas import SpeechModelChoice, SpeechModelChoices, SpeechRequest
 from gateway.upstream import UpstreamError
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1", tags=["openai"])
+admin_router = APIRouter(prefix="/api/admin/speech", tags=["admin"])
 SURFACE = ApiSurface.SPEECH
 
 
@@ -50,6 +67,31 @@ async def synthesize_speech(
     redactor: RedactorDep,
     providers: ProvidersDep,
     estimator: EstimatorDep,
+) -> Response:
+    return await _synthesize(
+        request,
+        body,
+        principal=principal,
+        session=session,
+        settings=settings,
+        quota=quota,
+        redactor=redactor,
+        providers=providers,
+        estimator=estimator,
+    )
+
+
+async def _synthesize(
+    request: Request,
+    body: SpeechRequest,
+    *,
+    principal: Principal,
+    session: AsyncSession,
+    settings: Settings,
+    quota: QuotaEngine,
+    redactor: Redactor,
+    providers: ProviderRegistry,
+    estimator: TokenEstimator,
 ) -> Response:
     stream = getattr(body, "stream", False)
     if stream is True or (isinstance(stream, str) and stream.strip().lower() == "true"):
@@ -286,6 +328,25 @@ async def list_speech_voices(
     providers: ProvidersDep,
 ) -> Response:
     """List the selected speech model's voices without creating a usage row."""
+    return await _voices(
+        request,
+        model,
+        principal=principal,
+        session=session,
+        settings=settings,
+        providers=providers,
+    )
+
+
+async def _voices(
+    request: Request,
+    model: str,
+    *,
+    principal: Principal,
+    session: AsyncSession,
+    settings: Settings,
+    providers: ProviderRegistry,
+) -> Response:
     if not model.strip():
         raise BadRequestError("'model' must not be empty.")
     resolved = await _metered.resolve_model(session, model, principal=principal, surface=SURFACE)
@@ -316,3 +377,73 @@ async def list_speech_voices(
     if not isinstance(raw, list):
         raise UpstreamUnavailableError("The speech provider returned an invalid voice list.")
     return JSONResponse(content=_voice_list(raw, payload.get("default_voice")))
+
+
+# -- the console's Speech screen ----------------------------------------------
+
+
+def _as_principal(user: User) -> Principal:
+    """The signed-in administrator as a ``/v1`` caller billing their default group."""
+    return principal_for(user, pinned=None)
+
+
+@admin_router.get("/models", response_model=SpeechModelChoices)
+async def console_speech_models(
+    user: AdminUserDep,
+    session: SessionDep,
+    control_http: ControlHttpDep,
+    settings: SettingsDep,
+) -> SpeechModelChoices:
+    """The speech models this administrator may use: what ``/v1/models`` would list."""
+    listed = await list_models(
+        _as_principal(user), session, control_http, settings, include=ModelKind.SPEECH.value
+    )
+    return SpeechModelChoices(
+        data=[
+            SpeechModelChoice(id=card.id, display_name=card.display_name) for card in listed.data
+        ]
+    )
+
+
+@admin_router.get("/voices", response_model=None)
+async def console_speech_voices(
+    request: Request,
+    model: str,
+    user: AdminUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    providers: ProvidersDep,
+) -> Response:
+    return await _voices(
+        request,
+        model,
+        principal=_as_principal(user),
+        session=session,
+        settings=settings,
+        providers=providers,
+    )
+
+
+@admin_router.post("", response_model=None)
+async def console_synthesize_speech(
+    request: Request,
+    body: SpeechRequest,
+    user: AdminUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    quota: QuotaDep,
+    redactor: RedactorDep,
+    providers: ProvidersDep,
+    estimator: EstimatorDep,
+) -> Response:
+    return await _synthesize(
+        request,
+        body,
+        principal=_as_principal(user),
+        session=session,
+        settings=settings,
+        quota=quota,
+        redactor=redactor,
+        providers=providers,
+        estimator=estimator,
+    )

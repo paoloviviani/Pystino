@@ -670,6 +670,17 @@ class SpeechRequest(BaseModel):
         return payload
 
 
+class SpeechModelChoice(ResponseModel):
+    """A speech model the console's Speech screen may offer."""
+
+    id: str
+    display_name: str | None = None
+
+
+class SpeechModelChoices(ResponseModel):
+    data: list[SpeechModelChoice]
+
+
 class OcrCapability(ResponseModel):
     """What ``POST /v1/ocr`` does with one OCR model.
 

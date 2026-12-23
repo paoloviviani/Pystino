@@ -27,6 +27,7 @@ The **Exact figures** toggle in your account menu shows every decimal.
 | add a provider, mark it healthy, refresh prices | **Providers** | [Providers](providers.md) |
 | see and hold users' own providers | **Private providers** | [Users' own providers](byok-admin.md) |
 | add models, prices and access | **Models** | [Models](models.md), [Prices](prices.md) |
+| try a speech model: type text, pick a voice, play or download the audio | **Speech** | [Text to speech](speech.md#text-to-speech-v1audiospeech) |
 | offer one name over several models | **Routing** | [Aliases](model-aliases.md), [Failover](failover.md) |
 | choose search backends, prices and who may search | **Web search** | [Web search](search.md) |
 | hide or block content | **Privacy** (**Pipelines**, **Redaction policies**, **Classifiers**, **Detectors**, **Test**) | [Privacy](privacy.md) |
@@ -35,6 +36,8 @@ The **Exact figures** toggle in your account menu shows every decimal.
 | set who may join, defaults for new groups and mail | **Settings** | [Identity](identity.md) |
 | see what administrators changed | **Audit log** | [below](#the-administrator-audit-log) |
 | see one account's history | **Users → Edit → Activity** | [The audit trail](accounts-recovery.md#the-audit-trail) |
+
+**Speech** offers the speech models you are granted. What you synthesize there is an ordinary request of yours: your default billing group pays, your quotas and the privacy rules apply, and it appears in **Requests**. It uses your console session, not an API key (routes `/api/admin/speech`).
 
 **Settings** has four tabs: **Sign-in**, **Capabilities**, **Email** and **About this server**. The identity provider is read-only there, because it comes from `.env` ([Identity](identity.md)). Email is set by the server's environment.
 

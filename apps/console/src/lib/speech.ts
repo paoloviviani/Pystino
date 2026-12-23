@@ -31,12 +31,12 @@ export interface SynthesizedAudio {
 }
 
 export async function speechModels(): Promise<SpeechModel[]> {
-  const answer = await request<{ data: SpeechModel[] }>("/v1/models?include=speech");
+  const answer = await request<{ data: SpeechModel[] }>("/api/admin/speech/models");
   return answer.data;
 }
 
 export async function speechVoices(model: string): Promise<SpeechVoices> {
-  return request<SpeechVoices>(`/v1/audio/voices?model=${encodeURIComponent(model)}`);
+  return request<SpeechVoices>(`/api/admin/speech/voices?model=${encodeURIComponent(model)}`);
 }
 
 function filenameFrom(header: string | null, format: string): string {
@@ -48,7 +48,7 @@ function filenameFrom(header: string | null, format: string): string {
 export async function synthesizeSpeech(
   input: SpeechRequestInput,
 ): Promise<SynthesizedAudio> {
-  const response = await fetch("/v1/audio/speech", {
+  const response = await fetch("/api/admin/speech", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },

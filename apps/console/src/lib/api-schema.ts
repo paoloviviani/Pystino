@@ -2194,6 +2194,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Console Synthesize Speech */
+        post: operations["console_synthesize_speech_api_admin_speech_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/speech/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Console Speech Models
+         * @description The speech models this administrator may use: what ``/v1/models`` would list.
+         */
+        get: operations["console_speech_models_api_admin_speech_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/speech/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Console Speech Voices */
+        get: operations["console_speech_voices_api_admin_speech_voices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/usage": {
         parameters: {
             query?: never;
@@ -9560,6 +9614,21 @@ export interface components {
             login: string;
         };
         /**
+         * SpeechModelChoice
+         * @description A speech model the console's Speech screen may offer.
+         */
+        SpeechModelChoice: {
+            /** Display Name */
+            display_name: string | null;
+            /** Id */
+            id: string;
+        };
+        /** SpeechModelChoices */
+        SpeechModelChoices: {
+            /** Data */
+            data: components["schemas"]["SpeechModelChoice"][];
+        };
+        /**
          * SpeechRequest
          * @description ``POST /v1/audio/speech``: the OpenAI-compatible speech shape.
          *
@@ -13576,6 +13645,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchPriceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    console_synthesize_speech_api_admin_speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    console_speech_models_api_admin_speech_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechModelChoices"];
+                };
+            };
+        };
+    };
+    console_speech_voices_api_admin_speech_voices_get: {
+        parameters: {
+            query: {
+                model: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

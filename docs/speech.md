@@ -116,11 +116,15 @@ One usage record per session, billed on the **audio received**. The first 60 sec
 
 **Any other field is ignored, not forwarded**, because it may carry text that nothing screened. Provider extensions such as voice mixing options therefore do not work, apart from what fits in `voice`.
 
+Administrators can try a speech model on the console's [**Speech** screen](console.md#administration).
+
+The reply's file name takes the extension of the format that came back. A reply that says it is WAV but has no WAV header is a 502, since no player can open it.
+
 Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. A reply that is empty or not audio is a 502.
 
 ### Voices
 
-`GET /v1/audio/voices?model=<model>` lists a speech model's voices and writes no usage record:
+`GET /v1/audio/voices?model=<model>` lists a speech model's voices and writes no usage record. The gateway asks the provider for that model's voices, adds up to three languages to a voice's name where the provider gives them (`Amy (en-GB)`), and takes the default from the provider's `default_voice` or the voice it marks as default:
 
 ```json
 {"voices": [{"id": "af_heart", "name": null}], "default_voice": null}

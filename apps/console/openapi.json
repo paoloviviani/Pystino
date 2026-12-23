@@ -14407,6 +14407,48 @@
         "title": "SignInCreateRequest",
         "type": "object"
       },
+      "SpeechModelChoice": {
+        "description": "A speech model the console's Speech screen may offer.",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "SpeechModelChoice",
+        "type": "object"
+      },
+      "SpeechModelChoices": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechModelChoice"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "SpeechModelChoices",
+        "type": "object"
+      },
       "SpeechRequest": {
         "additionalProperties": true,
         "description": "``POST /v1/audio/speech``: the OpenAI-compatible speech shape.\n\nOnly the declared fields are forwarded. An undeclared one may carry text\nthat no privacy rule has screened, so it is ignored. ``extra=\"allow\"`` is\nthere only so the route can refuse ``stream`` by name and read the session\nidentifiers that routing uses.",
@@ -21811,6 +21853,107 @@
         "summary": "Create Search Price",
         "tags": [
           "administration"
+        ]
+      }
+    },
+    "/api/admin/speech": {
+      "post": {
+        "operationId": "console_synthesize_speech_api_admin_speech_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Console Synthesize Speech",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/speech/models": {
+      "get": {
+        "description": "The speech models this administrator may use: what ``/v1/models`` would list.",
+        "operationId": "console_speech_models_api_admin_speech_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechModelChoices"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Console Speech Models",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/speech/voices": {
+      "get": {
+        "operationId": "console_speech_voices_api_admin_speech_voices_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "title": "Model",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Console Speech Voices",
+        "tags": [
+          "admin"
         ]
       }
     },
