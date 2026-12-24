@@ -185,7 +185,8 @@ class TestUnauthenticatedListing:
         # `search` arrived with the unified
         # search API (ADR 0136): null on everything but a search backend, whose
         # card (listed only with `?include=search`) says what the route does
-        # with it; it holds no price and no grant.
+        # with it; it holds no price and no grant. `is_public` says only whether
+        # every signed-in user may use the name, not who else holds a grant.
         assert set(card) == {
             "id",
             "object",
@@ -207,6 +208,7 @@ class TestUnauthenticatedListing:
             "supported_features",
             "local",
             "byok",
+            "is_public",
         }
 
     async def test_a_caller_with_no_grant_sees_nothing_once_authenticated(

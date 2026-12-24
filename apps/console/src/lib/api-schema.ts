@@ -6749,6 +6749,11 @@ export interface components {
             /** Input Modalities */
             input_modalities: string[];
             /**
+             * Is Public
+             * @default false
+             */
+            is_public: boolean;
+            /**
              * Kind
              * @default chat
              */

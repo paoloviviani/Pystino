@@ -151,6 +151,46 @@ class TestPublicAccess:
         assert "billing group" in response.json()["error"]["message"].lower()
 
 
+class TestCardSaysWhetherPublic:
+    """``is_public`` on the /v1/models card: may every signed-in user use this name."""
+
+    async def test_a_public_model_says_so(
+        self, client: httpx.AsyncClient, public_model, outsider: tuple[User, str]
+    ) -> None:
+        _, secret = outsider
+        headers = {"authorization": f"Bearer {secret}"}
+        listing = await client.get("/v1/models", headers=headers)
+        assert [m["is_public"] for m in listing.json()["data"]] == [True]
+        card = await client.get("/v1/models/test-model", headers=headers)
+        assert card.json()["is_public"] is True
+
+    async def test_a_model_held_by_grant_is_not_public(
+        self, client: httpx.AsyncClient, seeded
+    ) -> None:
+        listing = await client.get("/v1/models", headers=seeded.auth)
+        assert [m["is_public"] for m in listing.json()["data"]] == [False]
+        card = await client.get("/v1/models/test-model", headers=seeded.auth)
+        assert card.json()["is_public"] is False
+
+    async def test_the_unauthenticated_list_says_which_are_public(
+        self, client: httpx.AsyncClient, seeded, session: AsyncSession
+    ) -> None:
+        session.add(
+            ModelDef(
+                name="shared",
+                upstream_model="upstream/shared",
+                provider_id=seeded.provider.id,
+                is_public=True,
+            )
+        )
+        await session.commit()
+        listing = await client.get("/v1/models")
+        assert {m["id"]: m["is_public"] for m in listing.json()["data"]} == {
+            "shared": True,
+            "test-model": False,
+        }
+
+
 class TestAdminToggle:
     async def test_flag_round_trips_through_the_admin_api(
         self,

@@ -298,8 +298,8 @@ def _card(
     """The card for one catalogue row, or None if it must not be listed.
 
     An alias's card is **assembled from two rows and names only one of them**
-    (ADR 0101, decision 6): the name, `display_name` and `description` are the
-    alias's own — they are what an administrator wrote for this name and what a
+    (ADR 0101, decision 6): the name, `display_name`, `description` and
+    `is_public` are the alias's own — they are what an administrator wrote for this name and what a
     caller must see — while every capability is the target's, because the target
     is what will actually run the request and a card that under-promises is a
     request that 400s. The target's own name, id and provider are absent from the
@@ -317,6 +317,8 @@ def _card(
         return ModelCard(
             id=model.api_name,
             byok=model.is_private,
+            # The owner test guards a flag no route writes on a private row.
+            is_public=model.is_public and not model.is_private,
             created=int(model.created_at.timestamp()),
             owned_by=model.provider.name if model.provider is not None else "gateway",
             context_window=model.context_window,
@@ -350,6 +352,7 @@ def _card(
         created=int(model.created_at.timestamp()),
         # Never the target's provider name: see the docstring.
         owned_by="gateway",
+        is_public=model.is_public,
         context_window=target.context_window,
         max_output_tokens=target.max_output_tokens,
         max_input_tokens=target.max_input_tokens,
