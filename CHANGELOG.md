@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.48.0 — 2026-12-24
+
+Paired with Cerea 0.97.0.
+
 - **Going back to 0.47.0 takes a step first.** Migration `0101` is new, and 0.47.0 does not start on the new database. It also cannot read a speech model (`GET /api/admin/models` answers 500) and has no Kokoro provider type, so first delete speech models and aliases, and Kokoro providers, in the console. Users' own ones are listed under *Private providers* and can only be deleted by their owner, who needs the `byok` capability, or with the user. Then run this before you change the version; prices per million characters are lost:
 
   ```bash
