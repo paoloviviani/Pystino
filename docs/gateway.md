@@ -41,7 +41,7 @@ With authentication, `GET /v1/models` lists exactly what a request would accept:
 
 Each entry carries `id`, `display_name`, `kind`, `context_window`, `max_input_tokens`, `max_output_tokens`, `input_modalities`, `output_modalities` and `supported_features`. These are extra fields that OpenAI clients ignore.
 
-- `is_public` is `true` when every signed-in user may use the name; an alias says its own setting, not its target's, and a `my/<name>` model is always `false`.
+- `is_public` is `true` when every user with a group to bill may use the name; an alias says its own setting, not its target's, and a `my/<name>` model is always `false`.
 - `supported_features` includes `tool_images` for a vision model that can be shown images returned by a tool, and `realtime_transcription` for [streaming transcription](speech.md#streaming-transcription-v1realtime).
 - `max_input_tokens` is enforced by the gateway: a longer prompt is a 400 `prompt_too_long`. Empty means no local limit.
 - OCR models carry `ocr.page_selection` ([Documents](documents.md)).
