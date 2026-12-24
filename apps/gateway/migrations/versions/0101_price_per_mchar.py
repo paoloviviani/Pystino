@@ -8,6 +8,10 @@ Additive, one nullable column. ``model_prices.per_mchar`` is what most speech
 providers charge by. Nullable, like ``per_minute``, because a zero would read as
 "characters are free" rather than "this model is not priced by the character".
 No usage column: the charge is in ``cost``, and nothing reports characters.
+
+The downgrade refuses while there are speech models or Kokoro providers: 0.47.0
+cannot read a model of kind ``speech`` (its model list answers 500) and has no
+``kokoro`` provider type. They are the operator's to delete, not a migration's.
 """
 
 from __future__ import annotations
@@ -29,5 +33,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    speech = bind.scalar(sa.text("SELECT count(*) FROM models WHERE kind = 'speech'"))
+    kokoro = bind.scalar(sa.text("SELECT count(*) FROM providers WHERE plugin = 'kokoro'"))
+    if speech or kokoro:
+        raise RuntimeError(
+            f"Cannot go back with {speech} speech model(s) and {kokoro} Kokoro provider(s): "
+            "delete them in the console first (users' own ones are deleted by their owners), "
+            "then run the downgrade again."
+        )
     with op.batch_alter_table("model_prices", schema=None) as batch_op:
         batch_op.drop_column("per_mchar")

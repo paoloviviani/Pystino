@@ -1706,6 +1706,14 @@ class SpeechSettings(BaseModel):
     #: (``GATEWAY_SPEECH__TIMEOUT_SECONDS``).
     timeout_seconds: float = Field(default=300.0, gt=0)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _empty_means_default(cls, data: object) -> object:
+        """A variable set to "" (a compose passthrough of an unset one) is not set."""
+        if isinstance(data, dict):
+            return {name: value for name, value in data.items() if value != ""}
+        return data
+
 
 class RequestLimitSettings(BaseModel):
     """How large a request body may be, refused with 413 before it is parsed.

@@ -1,6 +1,6 @@
 # Model aliases
 
-For administrators. An alias is a model name **you** choose that resolves to one model or several. Callers send it like any other name and do not see what is behind it. Retargeting is one edit, effective on the next request. Manage them on **Routing**.
+For administrators. An alias is a model name **you** choose that resolves to one model or several. Callers send it like any other name and do not see what is behind it, except in a quota refusal, which names the model or provider whose quota is used up. Retargeting is one edit, effective on the next request. Manage them on **Routing**.
 
 ## What access to an alias does and does not give
 
@@ -32,7 +32,7 @@ A conversation should stay on one upstream, where its prompt cache is. The sessi
 
 - The key is stored hashed with your user id, so nobody can reach another's session.
 - The window is 60 minutes by default; `0` turns stickiness off. Use renews it once less than half is left, so a session lapses 30 to 60 minutes after its last request.
-- If the pinned target fails, the session moves to the one that serves and stays there. If the pinned model's or provider's quota is used up, a session held away from the rule's first choice goes on to that choice, as a new session would; a pin on the first choice itself is refused ([below](#quotas-and-aliases)). Under `weighted`, the rule's choice is that request's own draw.
+- If the pinned target fails, the session moves to the one that serves and stays there. If the pinned model's or provider's quota is used up, a session held away from the rule's first choice goes on to that choice, as a new session would; a pin on the first choice itself is refused ([below](#quotas-and-aliases)). Under `weighted`, the rule's choice is that request's own draw, so a request whose draw lands on the used-up target is still refused.
 
 Only aliases with more than one target are sticky.
 
