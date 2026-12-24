@@ -85,6 +85,29 @@ def test_the_downgrade_refuses_on_sqlite(tmp_path: Path, row: str, table: str, f
     assert down.returncode == 0, down.stderr[-2000:]
 
 
+def test_the_downgrade_leaves_no_unfinished_request_the_older_release_cannot_read(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "m.db"
+    url = f"sqlite+aiosqlite:///{path}"
+    assert _alembic(url, "upgrade", "0101").returncode == 0
+    for request, status in (("cut", "in_progress"), ("done", "completed")):
+        _execute(
+            path,
+            "INSERT INTO usage_records (id, request_id, status, model_name, streamed, "  # noqa: S608
+            "prompt_tokens, completion_tokens, total_tokens, cached_prompt_tokens, "
+            "reasoning_tokens, usage_source, cost, currency, redacted_entity_count, "
+            f"api_surface, created_at, updated_at) VALUES ('{uuid.uuid4().hex}', '{request}', "
+            f"'{status}', 'm', 0, 0, 0, 0, 0, 0, 'unavailable', 0, 'EUR', 0, 'speech', "
+            f"'{T0}', '{T0}')",
+        )
+    down = _alembic(url, "downgrade", "0100")
+    assert down.returncode == 0, down.stderr[-2000:]
+    with closing(sqlite3.connect(path)) as conn:
+        rows = dict(conn.execute("SELECT request_id, api_surface FROM usage_records").fetchall())
+    assert rows == {"cut": "transcription", "done": "speech"}
+
+
 @pytest.mark.skipif(not _PG, reason="TEST_DATABASE_URL is not set")
 def test_the_downgrade_refuses_on_postgres(
     scratch_postgres: Callable[[str], str],  # noqa: F811

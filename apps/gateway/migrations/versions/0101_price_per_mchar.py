@@ -12,6 +12,7 @@ No usage column: the charge is in ``cost``, and nothing reports characters.
 The downgrade refuses while there are speech models or Kokoro providers: 0.47.0
 cannot read a model of kind ``speech`` (its model list answers 500) and has no
 ``kokoro`` provider type. They are the operator's to delete, not a migration's.
+Speech requests left unfinished are filed as transcriptions, so that 0.47.0 can close them.
 """
 
 from __future__ import annotations
@@ -40,7 +41,13 @@ def downgrade() -> None:
         raise RuntimeError(
             f"Cannot go back with {speech} speech model(s) and {kokoro} Kokoro provider(s): "
             "delete them in the console first (users' own ones are deleted by their owners), "
-            "then run the downgrade again."
+            "then run the downgrade again. Nothing was changed."
         )
+    # A speech request cut off with the gateway: the older release's clean-up of abandoned requests
+    # cannot read its surface and would fail as a whole. Under the nearest surface it closes the row.
+    op.execute(
+        "UPDATE usage_records SET api_surface = 'transcription' "
+        "WHERE api_surface = 'speech' AND status = 'in_progress'"
+    )
     with op.batch_alter_table("model_prices", schema=None) as batch_op:
         batch_op.drop_column("per_mchar")

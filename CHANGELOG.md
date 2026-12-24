@@ -4,14 +4,14 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
-- **Going back to 0.47.0 takes a step first.** Migration `0101` is new, and 0.47.0 does not start on the new database. It also cannot read a speech model (`GET /api/admin/models` answers 500) and has no Kokoro provider type, so first delete speech models and aliases, and Kokoro providers, in the console (users' own ones are deleted by their owners; the downgrade refuses while any are left). Then run this before you change the version; prices per million characters are lost:
+- **Going back to 0.47.0 takes a step first.** Migration `0101` is new, and 0.47.0 does not start on the new database. It also cannot read a speech model (`GET /api/admin/models` answers 500) and has no Kokoro provider type, so first delete speech models and aliases, and Kokoro providers, in the console. Users' own ones are listed under *Private providers* and can only be deleted by their owner, who needs the `byok` capability, or with the user. Then run this before you change the version; prices per million characters are lost:
 
   ```bash
   docker compose stop gateway
   docker compose run --rm migrate alembic -c apps/gateway/alembic.ini downgrade 0100
   ```
 
-  Then put the 0.47.0 files back and run `docker compose up -d --wait`.
+  The downgrade refuses, changing nothing, while something is left that 0.47.0 cannot read, and says what: run `docker compose start gateway`, remove it, and repeat. Then put the 0.47.0 files back and run `docker compose up -d --wait`.
 
 - **The opencode setup script installs opencode 2.5.1 (gateway).** It was 1.19.3, so `--install-opencode` on a machine with opencode 1 moves it to opencode 2; the config file is read as is, though with `--key-in-env` a running opencode 2 service may need `opencode service restart`. Text-only models no longer claim image input in opencode 2 (run the script again to refresh existing entries), and a version already installed is no longer reinstalled.
 - **Mistral Vibe sessions stay on one target of a routed alias (gateway).** Its `x-affinity` header now counts as a session key, after `x-session-id` and `x-session-affinity`. No new setting.
