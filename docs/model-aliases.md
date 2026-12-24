@@ -32,7 +32,7 @@ A conversation should stay on one upstream, where its prompt cache is. The sessi
 
 - The key is stored hashed with your user id, so nobody can reach another's session.
 - The window is 60 minutes by default; `0` turns stickiness off. Use renews it once less than half is left, so a session lapses 30 to 60 minutes after its last request.
-- If the pinned target fails, the session moves to the one that serves and stays there. A used-up quota on the pinned model or its provider refuses the request instead, even while another target could serve ([below](#quotas-and-aliases)).
+- If the pinned target fails, the session moves to the one that serves and stays there. If the pinned model's or provider's quota is used up, a session held away from the rule's first choice goes on to that choice, as a new session would; a pin on the first choice itself is refused ([below](#quotas-and-aliases)). With one attempt per request, the pinned target is the only one tried.
 
 Only aliases with more than one target are sticky.
 
@@ -44,7 +44,7 @@ Only aliases with more than one target are sticky.
 
 ## Quotas and aliases
 
-A quota cannot name an alias; write it against the target model or provider. A [provider or model quota](quotas.md#limiting-a-rule-to-one-provider-or-one-model) that is used up **refuses** the request instead of moving to the next target. A requests quota counts every attempt.
+A quota cannot name an alias; write it against the target model or provider. A [provider or model quota](quotas.md#limiting-a-rule-to-one-provider-or-one-model) that is used up on the rule's first choice **refuses** the request instead of moving to the next target; a [session pinned](#2-session-stickiness) elsewhere goes back to that choice first. A requests quota counts every attempt.
 
 ## Records
 

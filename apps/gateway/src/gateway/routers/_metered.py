@@ -172,6 +172,10 @@ class ResolvedModel:
     #: Whether this came through an alias with several targets, i.e. whether the
     #: ledger should number the attempt.
     routed: bool = False
+    #: Whether a provider or model quota that refuses this attempt ends the
+    #: request. True on the first attempt, unless a session's pin put that
+    #: target in front of the rule's own choice; a later attempt moves on.
+    quota_final: bool = True
     #: The error-handling, attempt and breaker settings this attempt runs under
     #: (`route_policy`): the alias's, over the target's, over the deployment's.
     #: Only read when ``routed``; a direct call relays every error.
@@ -422,6 +426,7 @@ async def resolve_plan(
     # are up: a session pinned to B while A was down must still be on B when A
     # comes back, which is the whole point of pinning it.
     sticky: _Sticky | None = None
+    displaced = False
     if len(rows) > 1 and affinity and model.route_sticky_ttl_seconds > 0:
         key_hash = session_key_hash(principal.user.id, affinity)
         hit = await recall(session, model.id, key_hash)
@@ -434,6 +439,7 @@ async def resolve_plan(
         if hit is not None:
             pinned = [c for c in ordered if c.target.id == hit.target_model_id]
             if pinned:
+                displaced = pinned[0] is not ordered[0]
                 ordered = pinned + [c for c in ordered if c is not pinned[0]]
 
     await release_connection(session)  # as for a direct call, above
@@ -448,6 +454,7 @@ async def resolve_plan(
                 attempt=index + 1,
                 last=index == len(chosen) - 1,
                 routed=routed,
+                quota_final=index == 0 and not displaced,
                 policy=route_policy.policy_for(model),
             )
             for index, target in enumerate(chosen)
@@ -615,7 +622,11 @@ async def serve_with_failover[ResponseT: Response](
     on top of an answer the caller already has.
     """
     failure: AttemptFailed | None = None
+    as_new_session = False
     for resolved in plan.attempts:
+        if as_new_session:
+            resolved = replace(resolved, quota_final=True)
+            as_new_session = False
         try:
             response = await serve(resolved)
         except AttemptFailed as failed:
@@ -626,6 +637,14 @@ async def serve_with_failover[ResponseT: Response](
                 failed.reason,
             )
             failure = failed
+            # A pin that displaced the rule's choice and was only refused by
+            # quota: nothing upstream has failed, so the rule's own first choice
+            # comes next and is treated as for a new session.
+            as_new_session = (
+                failed.reason == "quota_exceeded"
+                and resolved.attempt == 1
+                and not resolved.quota_final
+            )
             if resolved.routed and not resolved.model.is_private:
                 failover_notice.TALLY.record(
                     resolved.model.id,
@@ -1212,17 +1231,19 @@ async def _admit(
             code="quota_exceeded",
             headers={"retry-after": str(exc.retry_after_seconds)},
         )
-        if not resolved.last and not (exc.names_provider_or_model and resolved.attempt == 1):
+        if not resolved.last and not (exc.names_provider_or_model and resolved.quota_final):
             # Admission is per attempt: a rule that names this target (or this
             # target's provider) can refuse here while the next target is fine.
             # No ledger row exists for a refusal, so nothing else to undo.
             #
-            # Not when a provider or model limit refuses the *first* attempt:
-            # that is the owner's "refuse, do not move the request to another
-            # provider", so the caller gets the 429 naming the provider instead
-            # of a quiet detour. After an earlier target already failed upstream
-            # the request has moved on regardless, so the next target is tried
-            # rather than the whole alias ending on this one's cap.
+            # Not when a provider or model limit refuses the rule's own first
+            # choice (`quota_final`): that is the owner's "refuse, do not move
+            # the request to another provider", so the caller gets the 429
+            # naming the provider instead of a quiet detour. A session pinned
+            # to a later target may still go on to the rule's choice, and after
+            # an earlier target already failed upstream the request has moved on
+            # regardless, so the next target is tried rather than the whole
+            # alias ending on this one's cap.
             raise AttemptFailed("quota_exceeded", response=refusal) from exc
         return refusal
     except QuotaUnavailable as exc:
