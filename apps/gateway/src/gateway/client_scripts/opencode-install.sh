@@ -34,7 +34,7 @@ set -euo pipefail
 # Cerea's agent/packaging/opencode-version (the version galopin is tested
 # against); keep this in step when that file moves. The environment variable
 # is an escape hatch, not a setting anyone should need.
-opencode_pin="${PYSTINO_OPENCODE_VERSION:-1.19.3}"
+opencode_pin="${PYSTINO_OPENCODE_VERSION:-2.5.1}"
 
 # The gateway replaces the next line with the validated origin of the request
 # that fetched this script. Empty when the file is run from a checkout.
@@ -95,6 +95,21 @@ def has(values, wanted):
     return any(isinstance(v, str) and v.lower() == wanted for v in values)
 
 
+def input_modalities(values):
+    """The card's input modalities that opencode's config schema accepts.
+
+    The schema is an enum and one unknown value rejects the whole file, so
+    anything else is dropped; "file" is what opencode calls "pdf". Same as
+    galopin's opencodeInputModalities.
+    """
+    out = []
+    for value in values if isinstance(values, list) else []:
+        value = "pdf" if value == "file" else value
+        if value in ("text", "audio", "image", "video", "pdf") and value not in out:
+            out.append(value)
+    return out
+
+
 def build_models(cards):
     """opencode's models map from GET /v1/models cards.
 
@@ -125,9 +140,14 @@ def build_models(cards):
         # `attachment` lets opencode's Read tool put an image into the prompt
         # instead of answering "this model does not support image input".
         # The catalogue, not this script, decides which models see images.
+        # opencode 2 assumes a model with no stated modalities takes images,
+        # so every other model states what it does take.
+        accepted = input_modalities(card.get("input_modalities"))
         if has(card.get("input_modalities"), "image"):
             entry["attachment"] = True
-            entry["modalities"] = {"input": list(card["input_modalities"])}
+        else:
+            accepted = accepted or ["text"]
+        entry["modalities"] = {"input": accepted}
         models[model_id] = entry
     return models
 
@@ -137,6 +157,7 @@ def placeholder_models():
         PLACEHOLDER_ID: {
             "name": "Replace with a model id from GET /v1/models",
             "limit": {"context": DEFAULT_CONTEXT, "output": DEFAULT_OUTPUT},
+            "modalities": {"input": ["text"]},
         }
     }
 
@@ -402,6 +423,8 @@ def back_up(path):
 
 
 def install_opencode(version):
+    if version.startswith("v"):
+        version = version[1:]
     found = shutil.which("opencode")
     if found:
         try:
@@ -410,6 +433,10 @@ def install_opencode(version):
             ).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             have = ""
+        # 1.x prints "1.19.3", 2.x "opencode v2.5.1": keep the release number.
+        for prefix in ("opencode ", "v"):
+            if have.startswith(prefix):
+                have = have[len(prefix) :]
         if have == version:
             say("opencode %s is already installed (%s)" % (version, found))
             return
@@ -534,7 +561,8 @@ def main():
     if args.print_block:
         block = provider_block(base_url, ENV_REF, models)
         print(json.dumps({"provider": {"pystino": block}}, indent=2, ensure_ascii=False))
-        say("(the key is a reference to $PYSTINO_API_KEY; export it where opencode starts)")
+        say("(the key is a reference to $PYSTINO_API_KEY; export it where opencode starts; "
+            "for opencode 2, then run `opencode service restart`)")
         return
 
     secret_inside = not args.key_in_env
@@ -548,6 +576,8 @@ def main():
     say("  key: %s" % (
         "written into the file (mode 600)" if secret_inside
         else "NOT written; the file refers to $PYSTINO_API_KEY, export it before starting opencode"))
+    if args.key_in_env:
+        say("  if opencode 2's service is already running, run `opencode service restart` from that shell")
 
     if args.dry_run:
         say("dry run: nothing written")

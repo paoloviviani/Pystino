@@ -198,7 +198,12 @@ def test_models_map_like_galopin(run: Run, gateway: FakeGateway) -> None:
         },
         # Unknown limits become defaults, never omissions: opencode refuses a
         # model entry without both keys.
-        "plain-chat": {"name": "plain-chat", "limit": {"context": 64000, "output": 16384}},
+        # opencode 2 assumes a model with no stated modalities takes images.
+        "plain-chat": {
+            "name": "plain-chat",
+            "limit": {"context": 64000, "output": 16384},
+            "modalities": {"input": ["text"]},
+        },
     }
     assert gateway.seen[0][0] == "/v1/models"
 
@@ -217,6 +222,44 @@ def test_non_chat_kinds_are_skipped_and_missing_kind_counts_as_chat(
     }
 
 
+@pytest.mark.parametrize(
+    ("stated", "written"),
+    [
+        (None, ["text"]),
+        ([], ["text"]),
+        ("image", ["text"]),
+        (["bogus", 7], ["text"]),
+        (["text", "audio"], ["text", "audio"]),
+        # "file" is opencode's "pdf"; values outside its enum reject the file.
+        (["text", "file", "bogus", "text"], ["text", "pdf"]),
+    ],
+)
+def test_a_model_without_image_input_states_what_it_takes(
+    run: Run, gateway: FakeGateway, stated: Any, written: list[str]
+) -> None:
+    gateway.cards = [{**card("m"), "input_modalities": stated}]
+    run(gateway.origin)
+    entry = pystino_block(run.global_config)["models"]["m"]
+    assert entry["modalities"] == {"input": written}
+    assert "attachment" not in entry
+
+
+def test_a_card_with_no_modalities_field_states_text(run: Run, gateway: FakeGateway) -> None:
+    bare = card("m")
+    del bare["input_modalities"]
+    gateway.cards = [bare]
+    run(gateway.origin)
+    assert pystino_block(run.global_config)["models"]["m"]["modalities"] == {"input": ["text"]}
+
+
+def test_image_input_is_filtered_to_what_opencode_accepts(run: Run, gateway: FakeGateway) -> None:
+    gateway.cards = [card("m", input_modalities=["text", "image", "file", "bogus", "image"])]
+    run(gateway.origin)
+    entry = pystino_block(run.global_config)["models"]["m"]
+    assert entry["attachment"] is True
+    assert entry["modalities"] == {"input": ["text", "image", "pdf"]}
+
+
 def test_nonsense_limits_fall_back_to_defaults(run: Run, gateway: FakeGateway) -> None:
     gateway.cards = [
         {**card("m"), "context_window": -5, "max_output_tokens": "lots"},
@@ -232,7 +275,9 @@ def test_a_key_that_sees_no_chat_models_gets_a_placeholder(run: Run, gateway: Fa
     gateway.cards = [card("embedder", kind="embedding")]
     result = run(gateway.origin)
     assert result.returncode == 0
-    assert list(pystino_block(run.global_config)["models"]) == ["REPLACE-WITH-MODEL-ID"]
+    models = pystino_block(run.global_config)["models"]
+    assert list(models) == ["REPLACE-WITH-MODEL-ID"]
+    assert models["REPLACE-WITH-MODEL-ID"]["modalities"] == {"input": ["text"]}
 
 
 # --- where it writes, and what it keeps -------------------------------------
@@ -335,6 +380,7 @@ def test_dry_run_and_print_write_nothing(run: Run, gateway: FakeGateway) -> None
     block = json.loads(printed.stdout)["provider"]["pystino"]
     assert block["options"]["apiKey"] == "{env:PYSTINO_API_KEY}"
     assert KEY not in printed.stdout + printed.stderr
+    assert "opencode service restart" in printed.stderr
     assert not run.global_config.exists()
 
 
@@ -413,6 +459,8 @@ def test_key_in_env_writes_a_reference_not_the_key(run: Run, gateway: FakeGatewa
     )
     assert KEY not in text
     assert "NOT written" in result.stderr
+    # opencode 2's background service resolves the reference in its own environment.
+    assert "opencode service restart" in result.stderr
     # It still used the key to discover the catalogue.
     assert gateway.seen[0][1] == f"Bearer {KEY}"
 
@@ -657,8 +705,40 @@ def test_install_opencode_runs_the_pinned_installer_without_the_key(
     assert result.returncode == 0, result.stderr
     text = log.read_text()
     assert "curl -fsSL https://opencode.ai/install" in text
-    assert "installer args: --version 1.19.3" in text
+    assert "installer args: --version 2.5.1" in text
     assert "key in env: no" in text
+
+
+@pytest.mark.parametrize(
+    ("wanted", "printed", "installs"),
+    [
+        ("2.5.1", "2.5.1", False),  # the bare form opencode 1 prints
+        ("2.5.1", "opencode v2.5.1", False),  # the form opencode 2 prints
+        ("v2.5.1", "opencode v2.5.1", False),  # the override written as a tag
+        ("2.5.1", "1.19.3", True),
+        ("2.5.1", "opencode v2.4.0", True),
+    ],
+)
+def test_install_opencode_skips_a_version_already_there(
+    run: Run, gateway: FakeGateway, tmp_path: Path, wanted: str, printed: str, installs: bool
+) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    log = tmp_path / "curl.log"
+    (fake_bin / "opencode").write_text(f"#!/bin/sh\necho '{printed}'\n")
+    (fake_bin / "curl").write_text(f'#!/bin/sh\necho "curl $*" >> {log}\n')
+    for name in ("opencode", "curl"):
+        (fake_bin / name).chmod(0o755)
+    result = run(
+        gateway.origin,
+        "--install-opencode",
+        "--dry-run",
+        PATH=f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
+        PYSTINO_OPENCODE_VERSION=wanted,
+    )
+    assert result.returncode == 0, result.stderr
+    assert log.exists() is installs
+    assert ("opencode 2.5.1 is already installed" in result.stderr) is not installs
 
 
 def test_the_pin_is_a_version_and_matches_cerea_when_it_is_checked_out() -> None:

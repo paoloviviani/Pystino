@@ -37,7 +37,7 @@ It needs `bash` and `python3`. To read it first: `curl -fsSL "$GATEWAY_BASE_URL/
 
 One block, `provider.pystino`, in `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json`, with the address, key and your chat models with their limits, image input and reasoning levels. Embedding, OCR and image models are left out.
 
-- Other settings and your default `model` stay. The old file is saved as `opencode.json.bak-<timestamp>`. Run it again to refresh the model list.
+- Other settings and your default `model` stay. The old file is saved as `opencode.json.bak-<timestamp>`. Run it again to refresh the model list; entries written by an earlier version of the script do not mark text-only models, so opencode 2 offers them images until you do.
 - **A file with comments is never rewritten.** If the config is not strict JSON, or only `opencode.jsonc` exists, the script stops and changes nothing. Use `--print` to get the block to paste in yourself, or `--output` to write a separate file.
 - `--output ./opencode.json` configures one project; `--dry-run` shows the result only.
 
@@ -49,7 +49,7 @@ The key is never a command-line argument. It comes from `PYSTINO_API_KEY` or the
 curl -fsSL "$GATEWAY_BASE_URL/opencode/install.sh" | PYSTINO_API_KEY=gwk_… bash
 ```
 
-By default the key is written into the file (mode 600). With `--key-in-env` the file holds `{env:PYSTINO_API_KEY}` instead, so export the variable wherever you start opencode (a desktop launcher does not see one set only in your shell):
+By default the key is written into the file (mode 600). With `--key-in-env` the file holds `{env:PYSTINO_API_KEY}` instead, so export the variable wherever you start opencode (a desktop launcher does not see one set only in your shell). opencode 2 reads it in its background service, so if that is already running without it, run `opencode service restart` from a shell that has it:
 
 ```bash
 curl -fsSL "$GATEWAY_BASE_URL/opencode/install.sh" | bash -s -- --key-in-env
@@ -63,7 +63,7 @@ Pass them after `bash -s --`.
 |---|---|
 | `<address>` or `--base-url` | the gateway's address, if not the one the script came from |
 | `--model <id>` | make `pystino/<id>` the default model |
-| `--install-opencode` | install opencode first, at the tested version 1.19.3 (`PYSTINO_OPENCODE_VERSION` overrides) |
+| `--install-opencode` | install opencode first, at the tested version 2.5.1 (`PYSTINO_OPENCODE_VERSION` overrides) |
 | `--no-discover` | do not query the gateway; write a placeholder model |
 | `--yes` | do not ask |
 

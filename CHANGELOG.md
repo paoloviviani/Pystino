@@ -4,6 +4,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **The opencode setup script installs opencode 2.5.1 (gateway).** It was 1.19.3, so `--install-opencode` on a machine with opencode 1 moves it to opencode 2; the config file is read as is, though with `--key-in-env` a running opencode 2 service may need `opencode service restart`. Text-only models no longer claim image input in opencode 2 (run the script again to refresh existing entries), and a version already installed is no longer reinstalled.
 - **Mistral Vibe sessions stay on one target of a routed alias (gateway).** Its `x-affinity` header now counts as a session key, after `x-session-id` and `x-session-affinity`. No new setting.
 - **A pinned session is no longer refused when only its target's quota is used up (gateway).** A chat held away from an alias's first choice now goes on to that choice, as a new chat would, when the pinned model's or provider's quota is used up, and is then pinned there. A used-up quota on the first choice still refuses. No new setting.
 - **Quota refusals are no longer mailed as hidden upstream errors (gateway).** When an alias moves past a used-up quota, administrators no longer get "Upstream errors hidden from users" for it.
