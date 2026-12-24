@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# generated from Cerea kit v0.96.0 — do not edit
+# generated from Cerea kit v0.97.0 — do not edit
 # (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
 """Keep compose.yaml's pins and config labels in step with the repository.
 
