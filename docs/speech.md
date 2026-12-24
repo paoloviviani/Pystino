@@ -140,9 +140,9 @@ The voice list of an alias comes from its first target, so leave the voice empty
 
 ### Price of speech
 
-Give a speech model one of two rates. It counts as priced with either. On a provider that is not a server you run, a model whose price has neither is refused (400 `no_speech_price`), unless the provider is billed as **provider reported** and states what speech cost (Eden AI). A model with no price at all is served and recorded at no cost, except on a provider billed as **provider reported** that states none.
+Give a speech model one of two rates. It counts as priced with either. On a provider that is not a server you run, a model whose price has neither is refused (400 `no_speech_price`), unless the provider is billed as **provider reported** and states what speech cost (Eden AI). With no price at all, it depends on the provider's billing. With your own prices, the model is served and recorded at no cost, so type a price before you grant it. With **provider reported**, it is charged what the provider states, and refused if the provider states nothing for speech.
 
-A speech model served through **another Pystino** needs a price typed here: the audio reply carries no charge, so there is nothing to bill from. Without one it shows as needing a price and is refused.
+A speech model served through **another Pystino** needs a price typed here: the audio reply carries no charge, so there is nothing to bill from. Without one it shows as needing a price, and with **provider reported** billing (the default for this type) it is refused.
 
 A provider that bills audio output (a catalogue price with an output token rate and none per character) is imported without a price; type one.
 

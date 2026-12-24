@@ -23,7 +23,7 @@ The kind is fixed when a pipeline is saved.
 | Extract | `/v1/ocr` | file name, type, whether it is a scan; never the text |
 | Content | chat, responses, messages, embeddings, rerank, decisions, images, speech synthesis, web search | what policies find; a classifier's verdict |
 
-Content pipelines can be limited to a **model type**: chat, embedding, rerank, or any. Decisions, images, speech synthesis and web search count as chat.
+Content pipelines can be limited to a **model type**: chat, embedding, rerank, or any. Decisions, images, speech synthesis and web search count as chat. As a target, the console lists only chat, embedding and rerank models; to cover another kind, target its provider or everything.
 
 ## Scope
 
