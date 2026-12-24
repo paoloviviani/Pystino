@@ -64,10 +64,10 @@ deploy kit (`kit/` in the Cerea repository); `deploy/` here runs Pystino alone.
   or your own issuer, with groups from claims, directory sync or SCIM. To
   combine several sources of users, federate them in your own IdP. Programs
   use revocable API keys or OIDC access tokens.
-- **More than chat.** Embeddings, image generation, document extraction
-  (OCR, or a local reader that keeps documents inside the deployment) and web
-  search across several backends, each recorded in the ledger like any other
-  call.
+- **More than chat.** Embeddings, reranking, decision models, image
+  generation, speech to text and text to speech, document extraction (OCR, or a
+  local reader that keeps documents inside the deployment) and web search
+  across several backends, each recorded in the ledger like any other call.
 - **Coding agents on the same footing.** One script points opencode at the
   gateway ([docs/coding-agents.md](docs/coding-agents.md)), so an agent's
   calls are billed and limited like a user's.
@@ -128,6 +128,7 @@ is off by default.
 | Reranking | `POST /v1/rerank` |
 | Decisions | `POST /v1/decisions` |
 | Speech to text, file and live | `POST /v1/audio/transcriptions`, `GET /v1/realtime` |
+| Text to speech | `POST /v1/audio/speech`, `GET /v1/audio/voices` |
 | Image generation | `POST /v1/images/generations` |
 | Document extraction (OCR) | `POST /v1/ocr` |
 | Web search, priced per search | `POST /v1/search` |

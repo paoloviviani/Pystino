@@ -120,7 +120,7 @@ Administrators can try a speech model on the console's [**Speech** screen](conso
 
 The reply's file name takes the extension of the format that came back. A reply that says it is WAV but has no WAV header is a 502, since no player can open it. A WAV whose header holds placeholder lengths, as Kokoro sends, gets the real ones.
 
-Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. A reply that is empty or not audio is a 502.
+Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. Set either in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list). A reply that is empty or not audio is a 502.
 
 ### Voices
 
@@ -140,9 +140,9 @@ The voice list of an alias comes from its first target, so leave the voice empty
 
 ### Price of speech
 
-Give a speech model one of two rates. It counts as priced with either. On a provider that is not a server you run, a model whose price has neither is refused (400 `no_speech_price`), unless the provider is billed as **provider reported** and states what speech cost (Eden AI).
+Give a speech model one of two rates. It counts as priced with either. On a provider that is not a server you run, a model whose price has neither is refused (400 `no_speech_price`), unless the provider is billed as **provider reported** and states what speech cost (Eden AI). With no price at all, it depends on the provider's billing. With your own prices, the model is served and recorded at no cost, so type a price before you grant it. With **provider reported**, it is charged what the provider states, and refused if the provider states nothing for speech.
 
-A speech model served through **another Pystino** needs a price typed here: the audio reply carries no charge, so there is nothing to bill from. Without one it shows as needing a price and is refused.
+A speech model served through **another Pystino** needs a price typed here: the audio reply carries no charge, so there is nothing to bill from. Without one it shows as needing a price, and with **provider reported** billing (the default for this type) it is refused.
 
 A provider that bills audio output (a catalogue price with an output token rate and none per character) is imported without a price; type one.
 

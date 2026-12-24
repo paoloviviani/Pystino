@@ -74,7 +74,7 @@ Scope lives on the pipeline: **who** (all, users, billing groups, keys) and **ta
 
 ## What redaction covers
 
-Message text and tool results, embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts and web search queries. A search sent through a backend's own API ([`/v1/search/{backend}`](search.md)) is **not** redacted.
+Message text and tool results, embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts, the `input` and `instructions` of [speech synthesis](speech.md#redaction) and web search queries. A search sent through a backend's own API ([`/v1/search/{backend}`](search.md)) is **not** redacted.
 
 **Not** tool definitions, `response_format` schemas, `metadata`, `user`, images or image URLs, because a changed name or enum would break a call. Do not put personal data there.
 
@@ -84,7 +84,7 @@ Text extracted from a document (`/v1/ocr`) comes back to the caller unredacted: 
 
 ## Audio is not screened
 
-Audio reaches the provider as recorded, and transcripts are returned as the provider wrote them. `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION` (default `true`) controls callers that redaction rules cover: set `false` to refuse them (403 `transcription_not_allowed_under_redaction`). Rules that are `off` or `detect only` do not count. **A block that depends on what the text says cannot stop audio.** Leave it `true` only if you accept unscreened recordings; otherwise set it to `false`, or do not grant speech models to those groups. Which callers are covered follows the engine that is running, including one switched on or off in the console.
+Audio reaches the provider as recorded, and transcripts are returned as the provider wrote them. `GATEWAY_TRANSCRIPTION__ALLOWED_UNDER_REDACTION` (default `true`) controls callers that redaction rules cover: set `false` to refuse them (403 `transcription_not_allowed_under_redaction`). Rules that are `off` or `detect only` do not count. **A block that depends on what the text says cannot stop audio.** Leave it `true` only if you accept unscreened recordings; otherwise set it to `false`, or do not grant transcription models to those groups. Which callers are covered follows the engine that is running, including one switched on or off in the console.
 
 ## Deploying less of it
 

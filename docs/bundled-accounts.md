@@ -31,7 +31,7 @@ Each row shows the user and, for bundled logins, `sign-in: <login>`, the name th
 | **Activity** | this user's history |
 | **Merge into…** | [merge accounts](accounts-recovery.md#merging-and-deleting-accounts) |
 
-**Disable** cuts access everywhere, including the login, within about a minute, and erases nothing. **Enable** lets the user sign in again and their API keys work again; agent machines must be paired again. **Delete** erases the user everywhere, chat included, and is only possible [when a chat is connected](accounts-recovery.md#merging-and-deleting-accounts).
+**Disable** cuts access everywhere, including the login, within about a minute, and erases nothing. **Enable** lets the user sign in again and their API keys work again; agent machines must be paired again. **Delete** erases the user everywhere, chat included. With a chat that the gateway cannot call, a user who has signed in [cannot be deleted](accounts-recovery.md#merging-and-deleting-accounts).
 
 ### Signing in and resetting a password
 
@@ -39,4 +39,4 @@ Users reset their own password from the sign-in page once mail is set up: fill i
 
 ### With an external provider
 
-The page still lists, disables and enables users, and offers **Invite** instead: email plus groups, with a ready-to-paste invitation (also sent by mail if configured). The first sign-in claims it by verified email. It expires after 14 days; **Re-invite**, in the row's menu once it has expired, issues it again. Some providers do not send a verified email, and [their users cannot claim an invitation](oidc-generic-provider.md#email_verified-by-provider-and-what-it-means-for-invitations). With the approval [join mode](identity.md#who-may-join), new users wait under *Awaiting approval*: **Approve** them, or **Delete** to reject (without a chat, leave them disabled). [User sync](oidc-generic-provider.md#user-sync) creates users in advance.
+The page still lists, disables and enables users, and offers **Invite** instead: email plus groups, with a ready-to-paste invitation (also sent by mail if configured). The first sign-in claims it by verified email. It expires after 14 days; **Re-invite**, in the row's menu once it has expired, issues it again. Some providers do not send a verified email, and [their users cannot claim an invitation](oidc-generic-provider.md#email_verified-by-provider-and-what-it-means-for-invitations). With the approval [join mode](identity.md#who-may-join), new users wait under *Awaiting approval*: **Approve** them, or **Delete** the request. A deleted user who signs in again waits here again; to keep them out, leave them unapproved. [User sync](oidc-generic-provider.md#user-sync) creates users in advance.

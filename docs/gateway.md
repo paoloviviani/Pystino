@@ -29,7 +29,7 @@ Sign-in routes are under `/auth`, the console's management API under `/api` (you
 `/v1` is for programs. Send `Authorization: Bearer …` with either:
 
 - an **API key** (`gwk_…`), created in the console and shown once. It bills the group it was created for. Revoking it takes effect at once.
-- an **OIDC access token** from your identity provider, accepted when `GATEWAY_OIDC__ACCESS_TOKEN_AUDIENCE` names an audience. It may choose the group to bill with `x-bill-to`; a key may not.
+- an **OIDC access token** from your identity provider, issued for the audience in `OIDC_AUDIENCE` (default `pystino-api`) to an [accepted application](identity.md). It may choose the group to bill with `x-bill-to`; a key may not.
 
 `/api` is for the console and reads only its session cookie. Its lists answer `{items, total, limit, offset}`; `limit` is at most 200. There is no password sign-in.
 
@@ -45,7 +45,7 @@ Each entry carries `id`, `display_name`, `kind`, `context_window`, `max_input_to
 - `max_input_tokens` is enforced by the gateway: a longer prompt is a 400 `prompt_too_long`. Empty means no local limit.
 - OCR models carry `ocr.page_selection` ([Documents](documents.md)).
 - Search models carry a `search` object ([Web search](search.md)); decision models `decision_forms`.
-- `?include=ocr`, `?include=rerank` or `?include=search` filters the list.
+- `?include=<kind>` (comma-separated, such as `ocr` or `speech`) filters the list. Search models appear only with `search`, and the built-in document reader only with `ocr`.
 
 `id` is what you send and never changes. `display_name` is a label that can ([Models](models.md)).
 
@@ -58,7 +58,7 @@ Every response to an authenticated caller carries what this gateway charged, in 
           "cost": 0.000451, "cost_currency": "EUR"}
 ```
 
-It appears on chat completions (the body, or the final usage chunk of a stream when you asked for usage), embeddings, images, transcription (`json` and `verbose_json`), rerank, search, decisions, non-streamed Responses and Messages, and as `usage_info` on OCR. It does not appear on a streamed Responses or Messages reply, a `text`, `srt` or `vtt` transcription, or the search passthrough.
+It appears on chat completions (the body, or the final usage chunk of a stream when you asked for usage), embeddings, images, transcription (`json` and `verbose_json`), rerank, search, decisions, non-streamed Responses and Messages, and as `usage_info` on OCR. It does not appear on a streamed Responses or Messages reply, a `text`, `srt` or `vtt` transcription, synthesized speech (the reply is audio), or the search passthrough.
 
 No `cost` means the request was refused, had no price, or ran on your own provider key. A priced free model reports `0`. The provider's own cost figures are removed from the reply.
 
@@ -92,4 +92,4 @@ Audio uploads have their own limit ([Speech](speech.md)). The bundled `compose.y
 | 503 `alias_unavailable` | the [alias](model-aliases.md) has no working target |
 | 403 `api_keys_not_allowed`, `agents_not_allowed`, `outside_access_groups` | your account lacks that [capability](groups.md) or required group |
 
-`/docs` and `/openapi.json` are off by default. Set `GATEWAY_DOCS_ENABLED=true` on a development gateway.
+`/docs` and `/openapi.json` are off by default. Set `GATEWAY_DOCS_ENABLED=true` on a development gateway, in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).

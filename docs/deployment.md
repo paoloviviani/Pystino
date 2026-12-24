@@ -72,7 +72,7 @@ Two limits:
 - **One chat client.** `OIDC_CHAT_CLIENT_ID` is a single value, and chat sign-in (`/v1/session/announce`) refuses tokens of any other client. All satellite chats share that client id, with each chat's redirect URI registered on it. `OIDC_ACCEPTED_CLIENTS` names the clients whose tokens `/v1` accepts at all; left empty, it includes that one.
 - **Deleting a user erases one chat.** `GATEWAY_CHAT__ERASURE_URL` (with `GATEWAY_CHAT__ERASURE_TOKEN`) is a single address, and without it a user who has signed in [cannot be deleted](accounts-recovery.md#merging-and-deleting-accounts). Data on any other chat must be erased by its operator.
 
-`GATEWAY_CHAT__ENABLED` (default `false`) says this gateway serves a chat; the deploy kit sets it. When `false`, the code-agent and local-connector settings are hidden in the console and refused by the API, and neither limit applies to machines. The `GATEWAY_CHAT__…` settings go in [`compose.override.yaml`](#settings-that-envexample-does-not-list).
+`GATEWAY_CHAT__ENABLED` (default `false`) says this gateway serves a chat; the deploy kit sets it. When `false`, the code-agent and local-connector settings are hidden in the console and refused by the API, and those two capabilities do not restrict agent machines. The `GATEWAY_CHAT__…` settings go in [`compose.override.yaml`](#settings-that-envexample-does-not-list).
 
 ## Upgrading
 
