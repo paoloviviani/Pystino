@@ -21,9 +21,9 @@ The kind is fixed when a pipeline is saved.
 | Kind | Endpoints | A rule can see |
 |---|---|---|
 | Extract | `/v1/ocr` | file name, type, whether it is a scan; never the text |
-| Content | chat, responses, messages, embeddings, rerank | what policies find; a classifier's verdict |
+| Content | chat, responses, messages, embeddings, rerank, decisions, images, speech synthesis, web search | what policies find; a classifier's verdict |
 
-Content pipelines can be limited to a **model type**: chat, embedding, rerank, or any.
+Content pipelines can be limited to a **model type**: chat, embedding, rerank, or any. Decisions, images, speech synthesis and web search count as chat.
 
 ## Scope
 

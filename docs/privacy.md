@@ -12,7 +12,7 @@ For administrators: an overview of what may leave for a model provider and how t
 
 ## How a request is handled
 
-1. The endpoint gives the **kind**: extracting a file (`/v1/ocr`) or content (chat, embeddings, rerank).
+1. The endpoint gives the **kind**: extracting a file (`/v1/ocr`) or content (chat, embeddings, rerank, decisions, image prompts, speech synthesis and web search).
 2. Every rule of every pipeline in scope is evaluated, administrators' first, then the user's. There is no first match.
 3. A rule that **blocks** refuses the request (403 naming the rule, never the content). Otherwise each matching rule hides what its policies find, and **the first rule to hide a piece of text decides how**. An extract rule may choose the extractor.
 4. What is left goes to the provider.
@@ -36,4 +36,4 @@ Users have their own [pipelines and log](your-privacy.md).
 
 ## Not covered
 
-Redaction does not inspect [audio](redaction.md#audio-is-not-screened), images, tool definitions or schemas. See [what redaction covers](redaction.md#what-redaction-covers).
+Redaction does not inspect [recorded audio](redaction.md#audio-is-not-screened), images, tool definitions or schemas. See [what redaction covers](redaction.md#what-redaction-covers).

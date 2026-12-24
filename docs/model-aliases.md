@@ -16,7 +16,7 @@ If no target can serve (deleted, inactive or behind an inactive provider), reque
 
 ## Routing: several targets per alias
 
-For each request the alias orders its available targets, keeps a conversation on one, and [falls back](failover.md) when a target fails. Up to 16 targets, each once, all the same kind; an alias cannot target an alias. Routing works on chat, responses, messages, embeddings, decisions and images; OCR and search use the first choice and do not fall back.
+For each request the alias orders its available targets, keeps a conversation on one, and [falls back](failover.md) when a target fails. Up to 16 targets, each once, all the same kind; an alias cannot target an alias. Routing works on chat, responses, messages, embeddings, rerank, decisions, images and speech synthesis; OCR, search and transcription use the first choice and do not fall back.
 
 ### 1. The selection rule
 

@@ -27,7 +27,7 @@ If an administrator changes the [placeholder key](redaction.md#what-happens-to-a
 | Field | Meaning |
 |---|---|
 | `query` | required |
-| `documents` | 1 to 1000 strings or `{"text": …}` objects (`GATEWAY_RERANK__MAX_DOCUMENTS`); query and documents together at most 2 MiB (`GATEWAY_RERANK__MAX_TOTAL_BYTES`) |
+| `documents` | 1 to 1000 strings or `{"text": …}` objects (`GATEWAY_RERANK__MAX_DOCUMENTS`); query and documents together at most 2 MiB (`GATEWAY_RERANK__MAX_TOTAL_BYTES`); set both in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list) |
 | `top_n` | optional, cuts the results |
 | `return_documents` | optional, default `false`; returns your own document text |
 | other fields | passed to the provider |

@@ -41,7 +41,7 @@ A client's choice of model decides. `EXTRACTOR_ENGINE` and `EXTRACTOR_OCR` apply
 | `EXTRACTOR_TIMEOUT_SECONDS` | time budget per document (300), checked between pages |
 | `EXTRACTOR_MAX_BYTES` | largest document (32 MiB). Set it on the `extractor` service in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list), and raise the 64 MiB [`/v1` body limit](gateway.md#request-size-limits) with it |
 
-Text is capped at 2,000,000 characters. The gateway waits `GATEWAY_EXTRACTOR__TIMEOUT_SECONDS` (180); raise it for `docling` on a small CPU (the deploy kit sets 900). Nothing is downloaded at runtime.
+Text is capped at 2,000,000 characters. The gateway waits `GATEWAY_EXTRACTOR__TIMEOUT_SECONDS` (180); raise it for `docling` on a small CPU (`./configure --extractor docling` in the deploy kit sets 900). Nothing is downloaded at runtime.
 
 ## Building the images
 

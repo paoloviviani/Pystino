@@ -16,7 +16,7 @@ Kinds are chat, embedding, rerank, image, transcription, speech, OCR, decision a
 
 Discovery reads each model's context window and output limit. `max_input_tokens` is yours to set; the catalogue never fills it.
 
-**A model the provider lists without a price cannot be imported**, because it would be served free. Type a price on its row: input and output per million tokens (decision and chat need both; embedding and rerank need input), a page rate for OCR, a per-minute rate for audio, per image or input rate for images, optional cache rates. A price in another currency than the gateway's is refused. Search tiers are priced on **Web search**. A price the provider publishes wins over a typed one, and the result says so. History records where each price came from (`catalogue`, `community`, `manual`).
+**A model the provider lists without a price cannot be imported**, because it would be served free. Type a price on its row: input and output per million tokens (decision and chat need both; embedding and rerank need input), a page rate for OCR, a per-minute rate for transcription, per million characters or an input rate for speech, per image or input rate for images, optional cache rates. A price in another currency than the gateway's is refused. Search tiers are priced on **Web search**. A price the provider publishes wins over a typed one, and the result says so. History records where each price came from (`catalogue`, `community`, `manual`).
 
 Self-hosted servers import free ([Self-hosted servers](self-hosted.md)). A model can also be added by hand.
 

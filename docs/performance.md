@@ -39,7 +39,7 @@ A few thousand interactive chat users fit on one modest machine. Agent traffic (
 
 1. The upstream connection limit of 200 (long streams hold connections).
 2. The usage records table: two writes per request; reports aggregate it.
-3. The database pool: 10 plus 20 overflow per worker.
+3. The database pool: 10 plus 20 overflow per worker (`GATEWAY_DATABASE_POOL_SIZE`, `GATEWAY_DATABASE_MAX_OVERFLOW`, set in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list)). A request holds no connection while it waits for a provider.
 4. Valkey: if lost, quotas fall back to the database.
 5. Memory: the detector about 750 MB, the gateway about 240 MB.
 
