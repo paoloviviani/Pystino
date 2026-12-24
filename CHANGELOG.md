@@ -4,9 +4,18 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Going back to 0.47.0 takes a step first.** Migration `0101` is new, and 0.47.0 does not start on the new database. It also cannot read a speech model (`GET /api/admin/models` answers 500) and has no Kokoro provider type, so first delete speech models and aliases, and Kokoro providers, in the console. Users' own ones are listed under *Private providers* and can only be deleted by their owner, who needs the `byok` capability, or with the user. Then run this before you change the version; prices per million characters are lost:
+
+  ```bash
+  docker compose stop gateway
+  docker compose run --rm migrate alembic -c apps/gateway/alembic.ini downgrade 0100
+  ```
+
+  The downgrade refuses, changing nothing, while something is left that 0.47.0 cannot read, and says what: run `docker compose start gateway`, remove it, and repeat. Then put the 0.47.0 files back and run `docker compose up -d --wait`.
+
 - **The opencode setup script installs opencode 2.5.1 (gateway).** It was 1.19.3, so `--install-opencode` on a machine with opencode 1 moves it to opencode 2; the config file is read as is, though with `--key-in-env` a running opencode 2 service may need `opencode service restart`. Text-only models no longer claim image input in opencode 2 (run the script again to refresh existing entries), and a version already installed is no longer reinstalled.
 - **Mistral Vibe sessions stay on one target of a routed alias (gateway).** Its `x-affinity` header now counts as a session key, after `x-session-id` and `x-session-affinity`. No new setting.
-- **A pinned session is no longer refused when only its target's quota is used up (gateway).** A chat held away from an alias's first choice now goes on to that choice, as a new chat would, when the pinned model's or provider's quota is used up, and is then pinned there. A used-up quota on the first choice still refuses. No new setting.
+- **A pinned session is no longer refused when only its target's quota is used up (gateway).** A chat held away from an alias's first choice now goes on to that choice, as a new chat would, when the pinned model's or provider's quota is used up, and is then pinned there. A used-up quota on the first choice still refuses; on a `weighted` alias that is the request's own draw, so a draw that lands on the used-up target is refused. No new setting.
 - **Quota refusals are no longer mailed as hidden upstream errors (gateway).** When an alias moves past a used-up quota, administrators no longer get "Upstream errors hidden from users" for it.
 - **Text to speech (gateway, console).** New `POST /v1/audio/speech` and `GET /v1/audio/voices`, a `speech` model kind, and a **Kokoro** provider type for Kokoro-FastAPI; other providers with OpenAI's speech route work under their usual type. The text (`input` and `instructions`) goes through the privacy rules, quotas and accounting. Other fields are not forwarded. A WAV reply with no header is refused, one with placeholder lengths gets the real ones, and the file name follows the format that came back. Optional settings: `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) and `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300). See docs/speech.md.
 - **Speech can be priced per million characters.** New price field `per_mchar` (migration `0101`), counted on the text sent, spaces included. A speech model needs it or an input token rate; on a paid provider one with no rate is refused (400 `no_speech_price`), and one served through another Pystino needs a typed price, since an audio reply carries no charge.

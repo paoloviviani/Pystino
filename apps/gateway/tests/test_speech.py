@@ -11,6 +11,7 @@ import httpx
 import pytest
 from conftest import FakeUpstream, Seeded
 from fastapi import FastAPI
+from gateway.config import Settings, SpeechSettings
 from gateway.model_status import has_rate_for_kind
 from gateway.models import (
     ApiSurface,
@@ -1178,3 +1179,9 @@ def test_a_speech_entry_billing_audio_output_is_unpriced(
     )
     assert [p.model_id for p in prices] == (["v"] if priced else [])
     assert unparsable == ([] if priced else ["v"])
+
+
+@pytest.mark.parametrize("name", ["MAX_INPUT_CHARACTERS", "TIMEOUT_SECONDS"])
+def test_an_empty_setting_means_the_default(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(f"GATEWAY_SPEECH__{name}", "")
+    assert Settings().speech == SpeechSettings()
