@@ -12,7 +12,7 @@ Quota exceeded. global per user limit of 20 cost per month on Anthropic exceeded
 
 A quota can be passed by the request that crosses it: the *next* one is refused. A calendar quota frees up at the period's end; a rolling one as old usage leaves the window. An administrator can reset one.
 
-A refusal about a provider or model limit is final, even for an [alias](model-aliases.md) with other targets.
+A refusal about a provider or model limit is normally final, even for an [alias](model-aliases.md) with other targets ([exceptions](model-aliases.md#quotas-and-aliases)).
 
 ## Limit yourself
 

@@ -9,7 +9,7 @@ For administrators: what happens when a target of an [alias](model-aliases.md) f
 | connection error, timeout, `5xx` (incl. 529), `408`, `429` | yes |
 | `401`, `402`, or `403` about credentials, billing or quota (ours, not the caller's) | yes, logged |
 | unreadable provider credential | yes |
-| the attempt is refused by quota | yes, except a provider or model quota |
+| the attempt is refused by quota | yes, except a provider or model quota on the rule's first choice (unless a target already failed upstream) |
 | other `4xx` | no: shown to the caller |
 | blocked by redaction | no |
 | quota state unavailable | no (503) |
@@ -35,7 +35,7 @@ A deployment default is under **Failover defaults** on **Routing** (`GET`/`PATCH
 | Setting | Default | Range |
 |---|---|---|
 | Upstream errors (`error_mode`) | `standard` | `standard`, `passthrough`, `all` |
-| Targets tried per request (`max_attempts`) | 3 | 1 to 8 |
+| Targets tried per request (`max_attempts`), not counting a [pinned](model-aliases.md#2-session-stickiness) one refused by quota | 3 | 1 to 8 |
 | Failures before a target is skipped (`breaker_failures`) | 3 | 1 to 100 |
 | Seconds skipped (`breaker_cooldown_seconds`) | 30 | 1 to 86,400 |
 | Seconds to wait for a stream's first byte (`breaker_first_byte_seconds`) | 300 | 1 to 3,600 |

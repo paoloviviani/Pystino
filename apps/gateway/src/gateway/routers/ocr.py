@@ -309,6 +309,7 @@ async def _reader_model(
         attempt=template.attempt,
         last=template.last,
         routed=template.routed,
+        quota_final=template.quota_final,
     )
 
 
