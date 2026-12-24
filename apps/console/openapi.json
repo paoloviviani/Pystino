@@ -6551,6 +6551,11 @@
             "title": "Input Modalities",
             "type": "array"
           },
+          "is_public": {
+            "default": false,
+            "title": "Is Public",
+            "type": "boolean"
+          },
           "kind": {
             "default": "chat",
             "title": "Kind",
@@ -6663,7 +6668,8 @@
           "ocr",
           "search",
           "local",
-          "byok"
+          "byok",
+          "is_public"
         ],
         "title": "ModelCard",
         "type": "object"

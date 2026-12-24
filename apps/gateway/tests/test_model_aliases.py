@@ -611,6 +611,28 @@ class TestTheCatalogue:
         assert "upstream/test-model" not in body
         assert str(seeded.model.id) not in body
 
+    @pytest.mark.parametrize(("alias_public", "target_public"), [(True, False), (False, True)])
+    async def test_is_public_is_the_aliass_own_flag_never_the_targets(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        alias_public: bool,
+        target_public: bool,
+    ) -> None:
+        """Access is decided on the name sent (ADR 0101), so the card says that row's."""
+        async with session_factory() as session:
+            model = await session.get(ModelDef, seeded.model.id)
+            model.is_public = target_public
+            await session.commit()
+        await make_alias(session_factory, public=alias_public, group_ids=[seeded.group.id])
+
+        card = await client.get("/v1/models/fast", headers=seeded.auth)
+        assert card.json()["is_public"] is alias_public
+        listing = await client.get("/v1/models", headers=seeded.auth)
+        by_id = {c["id"]: c["is_public"] for c in listing.json()["data"]}
+        assert by_id == {"fast": alias_public, "test-model": target_public}
+
     async def test_a_null_display_name_serialises_as_json_null(
         self,
         client: httpx.AsyncClient,

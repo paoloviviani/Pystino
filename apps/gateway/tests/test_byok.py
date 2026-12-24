@@ -444,6 +444,26 @@ class TestIsolation:
         assert (await client.get("/v1/models/my/bob-one", headers=alice.auth)).status_code == 404
         assert (await client.get("/v1/models/bob-one", headers=alice.auth)).status_code == 404
 
+    async def test_a_private_models_card_is_never_public(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        seeded: Seeded,
+        alice: Member,
+    ) -> None:
+        mine = await own(app, client, session_factory, alice, "alice-one")
+        # A flag forced onto the row (no route writes it) must not be reported:
+        # nobody but the owner can use a private model.
+        async with session_factory() as db:
+            row = await db.get(ModelDef, uuid.UUID(mine.model["id"]))
+            row.is_public = True
+            await db.commit()
+        listing = (await client.get("/v1/models", headers=alice.auth)).json()["data"]
+        assert {m["id"]: m["is_public"] for m in listing}["my/alice-one"] is False
+        card = await client.get("/v1/models/my/alice-one", headers=alice.auth)
+        assert card.json()["is_public"] is False
+
     async def test_another_users_model_cannot_be_used(
         self,
         app: FastAPI,

@@ -766,6 +766,11 @@ class ModelCard(ResponseModel):
     # `my/<name>`. Never true for another caller's: a private model is listed
     # to its owner only. Read with `.nullish()` by older clients.
     byok: bool = False
+    # Whether every signed-in user may use this name (ADR 0045), so a client can
+    # offer an administrator only models all their users can use. An alias says
+    # its own flag, never the target's: access is decided on the name sent (ADR
+    # 0101). Always false for a private (`my/...`) model.
+    is_public: bool = False
 
 
 class ModelList(ResponseModel):
