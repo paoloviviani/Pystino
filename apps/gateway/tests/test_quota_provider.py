@@ -21,17 +21,20 @@ share of one provider. Pinned here:
 
 from __future__ import annotations
 
+import random
 import sqlite3
 import uuid
 from contextlib import closing
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
 from conftest import UPSTREAM_BASE, FakeUpstream, Seeded
+from gateway import failover_notice
 from gateway.models import (
     GroupModelAccess,
     LimitAppliesTo,
@@ -57,6 +60,7 @@ from gateway.quota import (
     WindowQuery,
 )
 from gateway.quota.engine import QuotaEngine, rule_matches_target
+from gateway.routers import _metered
 from gateway.secrets import SecretBox
 from helpers import completion_body
 from sqlalchemy import select
@@ -818,13 +822,26 @@ class TestPinnedTargetUsedUp:
         await self._pinned_to_b(client, seeded, session_factory, upstreams, "t-a", "t-b", "t-c")
         await self._use_up(session_factory, "t-a")
         upstreams.set("up-t-b", 503)
+        failover_notice.TALLY.reset()  # A's real failure, from pinning
 
         response = await post(client, seeded, chat(), **{"x-session-id": "s"})
 
         assert response.status_code == 200, response.text
         assert upstreams.calls == ["up-t-b", "up-t-c"]
+        # B failed upstream and is reported; A was only over its quota.
+        assert [entry.model for _, entry in failover_notice.TALLY.due()] == ["t-b"]
 
-    async def test_with_one_attempt_allowed_the_pin_is_refused(
+    async def _max_attempts(
+        self, session_factory: async_sessionmaker[AsyncSession], attempts: int
+    ) -> None:
+        async with session_factory() as db:
+            alias = (
+                await db.execute(select(ModelDef).where(ModelDef.name == "routed"))
+            ).scalar_one()
+            alias.route_max_attempts = attempts
+            await db.commit()
+
+    async def test_the_refused_pin_does_not_use_up_the_only_attempt(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
@@ -833,18 +850,136 @@ class TestPinnedTargetUsedUp:
     ) -> None:
         upstreams = Upstreams(fake_upstream)
         await self._pinned_to_b(client, seeded, session_factory, upstreams)
-        async with session_factory() as db:
-            alias = (
-                await db.execute(select(ModelDef).where(ModelDef.name == "routed"))
-            ).scalar_one()
-            alias.route_max_attempts = 1
-            await db.commit()
+        await self._max_attempts(session_factory, 1)
         await self._use_up(session_factory, "t-b")
 
         response = await post(client, seeded, chat(), **{"x-session-id": "s"})
 
+        assert response.status_code == 200, response.text
+        assert upstreams.calls == ["up-t-a"]
+        assert await self._pinned_name(session_factory) == "t-a"
+
+    async def test_with_one_attempt_a_used_up_first_choice_still_refuses(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        upstreams = Upstreams(fake_upstream)
+        await self._pinned_to_b(client, seeded, session_factory, upstreams)
+        await self._max_attempts(session_factory, 1)
+        await self._use_up(session_factory, "t-b")
+        await self._use_up(session_factory, "t-a")
+
+        response = await post(client, seeded, chat(), **{"x-session-id": "s"})
+
         assert response.status_code == 429, response.text
+        assert "on t-a exceeded" in response.json()["error"]["message"]
         assert upstreams.calls == []
+
+    async def test_the_refused_pin_leaves_a_new_sessions_attempts(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        upstreams = Upstreams(fake_upstream)
+        await make_route(session_factory, seeded, ("t-a", 1), ("t-b", 1), ("t-c", 1))
+        upstreams.set("up-t-a", 503, 200)
+        upstreams.set("up-t-b", 503, 200)
+        assert (await post(client, seeded, chat(), **{"x-session-id": "s"})).status_code == 200
+        assert await self._pinned_name(session_factory) == "t-c"
+        upstreams.calls.clear()
+        await self._max_attempts(session_factory, 2)
+        await self._use_up(session_factory, "t-c")
+        upstreams.set("up-t-a", 503)
+
+        response = await post(client, seeded, chat(), **{"x-session-id": "s"})
+
+        assert response.status_code == 200, response.text
+        assert upstreams.calls == ["up-t-a", "up-t-b"]
+
+    @pytest.mark.parametrize("metric", [LimitMetric.REQUESTS, LimitMetric.COST])
+    @pytest.mark.parametrize("attempts", [1, 3])
+    async def test_a_users_own_used_up_quota_ends_as_for_a_new_session(
+        self,
+        attempts: int,
+        metric: LimitMetric,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        upstreams = Upstreams(fake_upstream)
+        await self._pinned_to_b(client, seeded, session_factory, upstreams)
+        await self._max_attempts(session_factory, attempts)
+        async with session_factory() as db:
+            await add_filtered_rule(
+                db,
+                scope=LimitScope.USER,
+                scope_id=seeded.user.id,
+                metric=metric,
+                limit="0",
+                name="my cap",
+            )
+
+        pinned = await post(client, seeded, chat(), **{"x-session-id": "s"})
+        new = await post(client, seeded, chat(), **{"x-session-id": "other"})
+
+        assert pinned.status_code == new.status_code == 429, pinned.text
+        assert pinned.json()["error"] == new.json()["error"]
+        assert upstreams.calls == []
+
+    async def test_a_used_up_quota_is_not_mailed_as_a_hidden_upstream_error(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        upstreams = Upstreams(fake_upstream)
+        await self._pinned_to_b(client, seeded, session_factory, upstreams)
+        await self._use_up(session_factory, "t-b")
+        failover_notice.TALLY.reset()  # A's real failure, from pinning
+
+        response = await post(client, seeded, chat(), **{"x-session-id": "s"})
+
+        assert response.status_code == 200, response.text
+        assert failover_notice.TALLY.due() == []
+
+    async def test_under_weighted_the_pin_gives_way_to_this_requests_draw(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        upstreams = Upstreams(fake_upstream)
+        # One draw per target, in list order; the largest goes first.
+        draws: list[float] = []
+
+        class Drawn(random.Random):
+            def random(self) -> float:
+                return draws.pop(0)
+
+        monkeypatch.setattr(_metered, "random", SimpleNamespace(Random=Drawn))
+        await make_route(
+            session_factory, seeded, ("t-a", 1), ("t-b", 1), ("t-c", 1), rule="weighted"
+        )
+        draws[:] = [0.1, 0.9, 0.5]
+        assert (await post(client, seeded, chat(), **{"x-session-id": "s"})).status_code == 200
+        assert upstreams.calls == ["up-t-b"]
+        upstreams.calls.clear()
+        await self._use_up(session_factory, "t-b")
+        draws[:] = [0.1, 0.5, 0.9]
+
+        response = await post(client, seeded, chat(), **{"x-session-id": "s"})
+
+        assert response.status_code == 200, response.text
+        assert upstreams.calls == ["up-t-c"]
 
 
 class TestAdminApi:

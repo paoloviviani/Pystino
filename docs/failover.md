@@ -9,7 +9,7 @@ For administrators: what happens when a target of an [alias](model-aliases.md) f
 | connection error, timeout, `5xx` (incl. 529), `408`, `429` | yes |
 | `401`, `402`, or `403` about credentials, billing or quota (ours, not the caller's) | yes, logged |
 | unreadable provider credential | yes |
-| the attempt is refused by quota | yes, except a provider or model quota on the rule's first choice |
+| the attempt is refused by quota | yes, except a provider or model quota on the rule's first choice (unless a target already failed upstream) |
 | other `4xx` | no: shown to the caller |
 | blocked by redaction | no |
 | quota state unavailable | no (503) |

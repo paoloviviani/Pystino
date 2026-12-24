@@ -225,8 +225,9 @@ class QuotaExceeded(Exception):
     def names_provider_or_model(self) -> bool:
         """Whether a provider or model limit refused the request.
 
-        Such a refusal is final: the owner's rule is "refuse, do not move the
-        request to another provider", which an alias's failover would do.
+        Such a refusal is final on a routing rule's first choice, unless a
+        target already failed upstream: the owner's rule is "refuse, do not move
+        the request to another provider", which an alias's failover would do.
         """
         return any(
             v.rule.provider_id is not None or v.rule.model_id is not None for v in self.violations

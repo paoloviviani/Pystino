@@ -46,7 +46,7 @@ Create a user rule with **Overrides everyone's ceiling**. For that user it **rep
 Any rule can name a provider, a model or both (a model rule is just the model). It counts requests **served** by it, through aliases too. "OpenAI at most €500 a month" or "this CI key at most 1,000 requests a day on one model" are one rule each.
 
 - A rule cannot name an alias or a user's own provider or model.
-- With an alias, an exhausted provider or model rule on the rule's first choice **refuses**; it does not move to the next target. A session pinned to another target [goes on to that choice](model-aliases.md#quotas-and-aliases).
+- With an alias, an exhausted provider or model rule on the rule's first choice **refuses**; it does not move to the next target (unless one already failed upstream). A session pinned to another target [goes on to that choice](model-aliases.md#quotas-and-aliases).
 - Web search count and cost belong to the request that made it, so these filters do not apply to the search metric or backends. Limit standalone searches with a search-count rule.
 - The filter cannot be changed later. Deleting a model or provider a rule names is refused (409).
 
