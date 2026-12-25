@@ -35,9 +35,9 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # Matches the placeholders emitted by placeholder_for(). Used to find them again
 # in model output during restoration.
@@ -224,6 +224,10 @@ class CustomLabel(BaseModel):
 
 MAX_CUSTOM_LABELS = 30
 
+# Between the field names of a path in `DetectionRequest.keys`: a control character,
+# because names themselves hold spaces, dots and slashes.
+KEY_SEPARATOR: Final = "\x1f"
+
 
 class DetectionRequest(BaseModel):
     """Batch detection request sent to the detection service.
@@ -249,6 +253,17 @@ class DetectionRequest(BaseModel):
     # natural-language label the model is asked for. Ignored by spaCy, and named
     # in `unsupported_types` there.
     custom_labels: list[CustomLabel] | None = Field(default=None, max_length=MAX_CUSTOM_LABELS)
+    # The JSON field names each text was found under, parallel to `texts`, for a
+    # value sent alone out of its document (a tool call's argument): the names from
+    # the root down, joined by KEY_SEPARATOR (U+001F). Null when no text has one.
+    # A detector may ignore it.
+    keys: list[Annotated[str, Field(max_length=1000)] | None] | None = None
+
+    @model_validator(mode="after")
+    def _one_key_per_text(self) -> DetectionRequest:
+        if self.keys is not None and len(self.keys) != len(self.texts):
+            raise ValueError("keys must have one entry per text")
+        return self
 
 
 class DetectionResponse(BaseModel):

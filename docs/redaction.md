@@ -17,7 +17,7 @@ A **policy** holds what to look for.
 
 When something fails, the request is **refused**, never sent unscreened.
 
-- **Built-in formats:** email, IBAN, card, phone, Italian identifiers and others, as the service reports them.
+- **Built-in formats:** email, IBAN, card, phone, Italian identifiers and others, as the service reports them. An Italian VAT number is hidden only when a word such as "P.IVA", "partita IVA", "codice fiscale" or "VAT" is near it, in its column header (Markdown, CSV, tab-separated and psql-style tables, not HTML or space-aligned ones) or in its field name, or it follows such a number in a list with nothing but separators between them, because file sizes and other 11-digit numbers often pass its check digit. A bare one is not hidden; use a regular expression if you need that.
 - **Regular expressions** run in the gateway under RE2, so no backreferences or lookaround (refused when saved). Templates exist for credentials and common identifiers.
 - **Keyword lists:** whole words, any spacing or punctuation between the words of a phrase; accents and case ignored unless case-sensitive; up to 1,000 entries of up to 100 characters and six words.
 - **Entities** have a confidence threshold each. A policy picks its engine ([spaCy or GLiNER](redaction-service.md#ner-engines-spacy-and-gliner)) or the default.

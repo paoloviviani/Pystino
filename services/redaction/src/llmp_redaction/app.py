@@ -29,7 +29,7 @@ from llmp_shared import (
 )
 from pydantic import BaseModel, Field
 
-from llmp_redaction import gliner_engine
+from llmp_redaction import gliner_engine, vat
 from llmp_redaction.detector import (
     Detector,
     EngineBusyError,
@@ -122,6 +122,8 @@ def _configured_languages() -> list[str]:
 # matchers, so the language tag has no bearing on whether they match; registering
 # them under the loaded language is what makes the claim true rather than merely
 # plausible. Their context words stay Italian, which only affects score boosting.
+# The VAT number is the exception: its checksum passes by chance too often, so its
+# recogniser is replaced by one that requires a VAT word nearby (llmp_redaction.vat).
 EXTRA_PATTERN_RECOGNIZERS = (
     "ItFiscalCodeRecognizer",
     "ItVatCodeRecognizer",
@@ -202,6 +204,9 @@ def _assemble_analyzer(
                 registry.remove_recognizer(type(existing).__name__)
     for gliner_recognizer in gliner_recognizers or []:
         registry.add_recognizer(gliner_recognizer)
+    # Presidio has already registered its own VAT recogniser for `it`, which
+    # accepts a bare number and so would undo the rule of ours.
+    registry.remove_recognizer("ItVatCodeRecognizer")
     for name in EXTRA_PATTERN_RECOGNIZERS:
         recognizer_class = getattr(recognizers, name, None)
         if recognizer_class is None:
@@ -210,6 +215,8 @@ def _assemble_analyzer(
             # is strictly worse than one missing a national identifier.
             logger.warning("recogniser %s is not in this Presidio version; skipping", name)
             continue
+        if name == "ItVatCodeRecognizer":
+            recognizer_class = vat.make_recognizer_class()
         for language in languages:
             registry.add_recognizer(recognizer_class(supported_language=language))
 
@@ -586,6 +593,7 @@ def create_app(detector: Detector | None = None) -> FastAPI:
                     entity_types=servable,
                     engine=request.ner_engine,
                     custom_labels=customs if custom_served else None,
+                    keys=request.keys,
                 )
             except EngineBusyError as busy:
                 raise HTTPException(

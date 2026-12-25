@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **A bare Italian VAT number is no longer hidden (redaction).** Any 11 digits whose check digit passed were hidden as `IT_VAT_CODE`, including about one in ten file sizes. Now they are hidden only when a word such as "P.IVA", "partita IVA", "codice fiscale" or "VAT" is near them, in their column header or in their field name, or when they follow such a number in a list. A VAT number with none of these now reaches the provider; use a regular expression if it must not. Update the gateway and the redaction service together: with an older gateway, field names in tool-call arguments are not seen. No new setting.
+
 ## v0.49.0 — 2026-12-25
 
 Paired with Cerea 0.99.0.
