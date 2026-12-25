@@ -378,7 +378,7 @@ class KeyReader:
         self.seen: list[tuple[str, str | None]] = []
 
     def get_supported_entities(self, language: str | None = None) -> list[str]:
-        return ["IT_VAT_CODE"]
+        return ["IT_VAT_CODE_IN_CONTEXT"]
 
     def analyze(self, text: str, language: str, **kwargs: Any) -> list[Any]:
         self.seen.append((text, TEXT_KEY.get()))

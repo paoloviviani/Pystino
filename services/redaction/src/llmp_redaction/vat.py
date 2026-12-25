@@ -1,12 +1,12 @@
-"""An Italian VAT number counts only when something nearby says it is one.
+"""``IT_VAT_CODE_IN_CONTEXT``: an Italian VAT number that something nearby says is one.
 
-The stock ``ItVatCodeRecognizer`` accepts any 11 digits whose check digit passes, at
-score 1.0, so about one in ten file sizes, counters and identifiers was hidden as a VAT
-number. Here 11 digits are one only with a VAT word near them in the text, in the header
-of their table column or in a row of that table with the wrong number of cells, in the
-JSON field name they arrived under, or in a list after one that was accepted. A bare
-number with none of these is let through: that is the price. In every other doubtful
-case the number is hidden.
+Presidio's ``ItVatCodeRecognizer`` (``IT_VAT_CODE``, left as it is) accepts any 11 digits
+whose check digit passes, at score 1.0, so about one in ten file sizes, counters and
+identifiers is one too. This is a second type for a policy to choose instead: 11 digits
+are one only with a VAT word near them in the text, in the header of their table column
+or in a row of that table with the wrong number of cells, in the JSON field name they
+arrived under, or in a list after one that was accepted. A bare number with none of these
+is not reported: that is the price. In every other doubtful case the number is.
 
 The words are read from the raw text, not from Presidio's context enhancer: the image
 without a language model has no lemmas, and the checksum has already set the score to
@@ -26,6 +26,8 @@ from itertools import pairwise
 from typing import Any, NamedTuple
 
 from llmp_shared import KEY_SEPARATOR
+
+ENTITY = "IT_VAT_CODE_IN_CONTEXT"
 
 #: The path of JSON field names the text being analysed was found under, if any.
 TEXT_KEY: ContextVar[str | None] = ContextVar("vat_text_key", default=None)
@@ -281,13 +283,15 @@ def vat_numbers(
 
 
 def make_recognizer_class() -> type:
-    """Presidio's recogniser plus the rule above, imported on first use."""
+    """Presidio's pattern and checksum plus the rule above, imported on first use."""
     from presidio_analyzer.predefined_recognizers import ItVatCodeRecognizer
 
-    class NearWordItVatCodeRecognizer(ItVatCodeRecognizer):  # type: ignore[misc,unused-ignore]
+    class ItVatInContextRecognizer(ItVatCodeRecognizer):  # type: ignore[misc,unused-ignore]
         def __init__(self, *args: Any, **kwargs: Any) -> None:
-            # Keeps the stock name: it is what findings and the registry call it.
-            kwargs.setdefault("name", "ItVatCodeRecognizer")
+            # Not the stock name: the registry removes recognisers by name, and
+            # neither of the two may take the other with it.
+            kwargs.setdefault("name", "ItVatInContextRecognizer")
+            kwargs.setdefault("supported_entity", ENTITY)
             super().__init__(*args, **kwargs)
 
         def analyze(self, text: str, *args: Any, **kwargs: Any) -> list[Any]:
@@ -297,4 +301,4 @@ def make_recognizer_class() -> type:
             kept = vat_numbers(text, [(r.start, r.end) for r in results], TEXT_KEY.get())
             return [r for r in results if (r.start, r.end) in kept]
 
-    return NearWordItVatCodeRecognizer
+    return ItVatInContextRecognizer

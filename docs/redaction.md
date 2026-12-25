@@ -17,7 +17,7 @@ A **policy** holds what to look for.
 
 When something fails, the request is **refused**, never sent unscreened.
 
-- **Built-in formats:** email, IBAN, card, phone, Italian identifiers and others, as the service reports them. An Italian VAT number is hidden only when a word such as "P.IVA", "partita IVA", "codice fiscale" or "VAT" is near it, in its column header (Markdown, CSV, tab-separated and psql-style tables, not HTML or space-aligned ones) or in its field name, or it follows such a number in a list with nothing but separators between them, because file sizes and other 11-digit numbers often pass its check digit. A bare one is not hidden; use a regular expression if you need that.
+- **Built-in formats:** email, IBAN, card, phone, Italian identifiers and others, as the service reports them. Italian VAT numbers have [two types](#italian-vat-numbers-two-types), and phone numbers [limits](#phone-numbers).
 - **Regular expressions** run in the gateway under RE2, so no backreferences or lookaround (refused when saved). Templates exist for credentials and common identifiers.
 - **Keyword lists:** whole words, any spacing or punctuation between the words of a phrase; accents and case ignored unless case-sensitive; up to 1,000 entries of up to 100 characters and six words.
 - **Entities** have a confidence threshold each. A policy picks its engine ([spaCy or GLiNER](redaction-service.md#ner-engines-spacy-and-gliner)) or the default.
@@ -27,6 +27,17 @@ A policy has its thresholds, allow-list (values this policy never hides: whole v
 **New policy from template** offers secrets, personal and banking data, government ids, contact, network and health examples; anything the service cannot find is skipped and named. Nothing is seeded.
 
 API: send both `formats` and `entities`; a body with only `entities` is split by name.
+
+### Italian VAT numbers: two types
+
+- **`IT_VAT_CODE`:** any 11 digits with a valid check digit, except when `IT` is written directly before them (`IT00743110157`; with a space they are found). About 1 in 10 file sizes and other 11-digit numbers pass it, so they are hidden too.
+- **`IT_VAT_CODE_IN_CONTEXT`:** those 11 digits only when a word such as "P.IVA", "partita IVA", "codice fiscale" or "VAT" is near them, in their column header (Markdown, CSV, tab-separated and psql-style tables, not HTML or space-aligned ones) or in their field name, or they follow such a number in a list with nothing but separators between them. A bare VAT number is sent to the provider.
+
+Everything the second type finds, the first finds too, so hiding both gives the same result as hiding `IT_VAT_CODE` alone: when one rule hides both, the number is hidden as `IT_VAT_CODE`. It can still make sense to only record one and hide the other. With both in a policy, one number counts as two items in a condition such as "finds at least 2 items". A policy that hides `IT_VAT_CODE` keeps doing so until its administrator changes it. `IT_VAT_CODE_IN_CONTEXT` needs the updated redaction service, and reading field names needs the updated gateway.
+
+### Phone numbers
+
+A number is taken for a phone number when it is valid in a country the service checks, so some file sizes and counters are hidden too. With spaCy, most phone numbers score below the default threshold and are **not** hidden unless you lower it. [Which countries, how often, and what to set](redaction-service.md#phone-numbers-and-countries).
 
 ## What happens to a detected entity: the rule mode
 

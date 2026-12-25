@@ -458,6 +458,10 @@ class TestBuild:
         gliner = detector.slot("gliner")
         assert gliner.available and gliner.custom_labels
         assert gliner.languages == ["en", "it"]
+        # Both VAT types are pattern types whichever engine screens.
+        for slot in detector.slots:
+            pattern = detector.capabilities_of(slot).pattern_entities
+            assert {"IT_VAT_CODE", "IT_VAT_CODE_IN_CONTEXT"} <= set(pattern)
         assert "MEDICAL_CONDITION" in gliner.ner_entities
         assert gliner.ms_per_token is not None  # timed once at startup
         assert model.calls  # and that run also warmed the model

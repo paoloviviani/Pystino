@@ -67,6 +67,29 @@ That image is about 4.8 GB (1.3 GB without). GLiNER loads at start (about 20 s) 
 
 **Custom types** (GLiNER only): an `UPPER_SNAKE` name and a phrase such as "project code name", at most 30 per request, 64 and 80 characters.
 
+## Phone numbers and countries
+
+The service takes a number for a phone number when it is valid, with that country's prefixes and lengths, in any of the countries it checks: Italy, US, UK, Germany, France, Spain, Switzerland and Austria. Nothing in the digits tells a mobile number from a file size: `37957422886` fits an Italian mobile prefix. Measured on 3,000 random numbers of each length, taken for a phone number:
+
+| Digits | All eight countries | Italy alone |
+|---|---|---|
+| 9 | 48% | 11% |
+| 10 | 46% | 12% |
+| 11 | 13% | 8% |
+
+`REDACTION_PHONE_REGIONS`, a variable of the `redaction` container set in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list), narrows the countries, for example to `IT`:
+
+```yaml
+services:
+  redaction:
+    environment:
+      REDACTION_PHONE_REGIONS: IT
+```
+
+Numbers written with `+` and a country code are still found for every country. Foreign numbers written without it, such as `212-555-0123`, no longer are.
+
+**With spaCy, most phone numbers are not hidden at the default threshold of 0.5.** They score 0.4, and 0.75 only near one of the English words "phone", "number", "telephone", "cell", "cellphone", "mobile" or "call"; "telefono" does not count. To hide them, set the threshold of `PHONE_NUMBER` in the policy to 0.4 or lower. Without a language model, and with GLiNER, they always score 0.75.
+
 ## Screening time limit
 
 `GATEWAY_REDACTION__TIMEOUT_SECONDS` (default 30). Screening large tool results can take seconds. On timeout the request is **refused** (`redaction_timeout`; `redaction_unreachable` if the service is down); the log names the size and engine, never the text. `GATEWAY_REDACTION__FAIL_OPEN=true` forwards the text **unredacted** instead and logs it loudly. `deploy/compose.yaml` fixes it at `false`; changing it takes [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).

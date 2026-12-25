@@ -47,6 +47,7 @@ const ENTITIES: Record<string, EntityInfo> = {
   IT_FISCAL_CODE: { label: m["entity_type.it_fiscal_code"], source: "pattern" },
   IT_DRIVER_LICENSE: { label: m["entity_type.it_driver_license"], source: "pattern" },
   IT_VAT_CODE: { label: m["entity_type.it_vat_code"], source: "pattern" },
+  IT_VAT_CODE_IN_CONTEXT: { label: m["entity_type.it_vat_code_in_context"], source: "pattern" },
   IT_PASSPORT: { label: m["entity_type.it_passport"], source: "pattern" },
   IT_IDENTITY_CARD: { label: m["entity_type.it_identity_card"], source: "pattern" },
   ES_NIF: { label: m["entity_type.es_nif"], source: "pattern" },
