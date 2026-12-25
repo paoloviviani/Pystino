@@ -4,6 +4,12 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.49.0 — 2026-12-25
+
+Paired with Cerea 0.99.0.
+
+- **Going back to 0.48.0** needs no database step: put its files back and run `docker compose up -d --wait`.
+- **The two text-to-speech settings reach the gateway (standalone `deploy/`).** `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` and `GATEWAY_SPEECH__TIMEOUT_SECONDS` in `.env` had no effect in 0.48.0's compose file. If you set them there, they take effect when you update.
 - **`GET /v1/models` cards say whether a model is public (gateway).** New field `is_public` on every card, also from `GET /v1/models/{name}` and the unauthenticated list: `true` when every user with a group to bill may use the name. An alias reports its own setting, not its target's, and a `my/<name>` model is always `false`. A client can use it to offer only models all users can use. No migration.
 
 ## v0.48.0 — 2026-12-24
