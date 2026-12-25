@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 
 import pytest
@@ -58,3 +59,31 @@ def test_one_vat_recogniser_per_language(detector: Detector) -> None:
     counts = Counter(r.supported_language for r in recognizers if r.name == "ItVatCodeRecognizer")
     assert counts == dict.fromkeys(detector.capabilities().languages, 1)
     assert "IT_VAT_CODE" in detector.capabilities().pattern_entities
+
+
+NUMBERS = ["00743110157", "10000000009", "12345670785"]
+SIZE = "10747890290"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Come richiesto, ecco le partite IVA:\n" + ",\n".join(NUMBERS),
+        json.dumps({"data": {"partite_iva": NUMBERS}}, indent=4),
+        "Partite IVA:\n" + "".join(f"{i}. {n}\n" for i, n in enumerate(NUMBERS, 1)),
+        " name | P.I.V.A. | size\n------+----------+------\n"
+        + "".join(f" a much longer customer name | {n} | {SIZE}\n" for n in NUMBERS),
+    ],
+    ids=["comma-lines", "json", "numbered", "psql"],
+)
+def test_every_number_of_a_list_or_column(detector: Detector, text: str) -> None:
+    spans = detector.analyse_one(
+        text,
+        language=detector.capabilities().languages[0],
+        score_threshold=0.5,
+        entity_types=["IT_VAT_CODE"],
+    )
+    hidden = [text[span.start : span.end].strip() for span in spans]
+    assert [n for n in hidden if n != SIZE] == NUMBERS
+    # Only the first row is near enough the header for its size to be "near" the word.
+    assert hidden.count(SIZE) <= 1

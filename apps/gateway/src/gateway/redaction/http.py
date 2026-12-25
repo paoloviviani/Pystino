@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx
 from llmp_shared import (
+    KEY_SEPARATOR,
     MAX_CUSTOM_LABELS,
     CustomLabel,
     DetectionRequest,
@@ -280,7 +281,9 @@ def _json_leaves(
 ) -> None:
     """Every string value in a decoded JSON document (keys are not values).
 
-    *path* is the dict keys above *node*, space separated; a list's items keep it.
+    *path* is the dict keys above *node*, joined by ``KEY_SEPARATOR``; a list's items
+    keep it. Keys and path are cut short, or one huge key over many leaves would be
+    copied for each, and a lone surrogate, which cannot be posted, is replaced.
     """
     if isinstance(node, dict):
         children: Any = list(node.keys())
@@ -290,7 +293,10 @@ def _json_leaves(
         return
     for key in children:
         value = node[key]
-        below = f"{path} {key}".lstrip() if isinstance(node, dict) else path
+        below = path
+        if isinstance(node, dict):
+            name = key[:100].encode("utf-8", "replace").decode()
+            below = f"{path}{KEY_SEPARATOR}{name}"[-200:] if path else name
         if isinstance(value, str):
             if value:
                 out.append(_Target(node, key, document, source, below))

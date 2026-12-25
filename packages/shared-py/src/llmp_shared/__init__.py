@@ -2,6 +2,7 @@
 
 from llmp_shared.documents import ExtractionKind, ExtractionResponse, PageImage
 from llmp_shared.redaction import (
+    KEY_SEPARATOR,
     MAX_CUSTOM_LABELS,
     PLACEHOLDER_RE,
     SAME_LENGTH_MIN,
@@ -20,6 +21,7 @@ from llmp_shared.redaction import (
 )
 
 __all__ = [
+    "KEY_SEPARATOR",
     "MAX_CUSTOM_LABELS",
     "PLACEHOLDER_RE",
     "SAME_LENGTH_MIN",

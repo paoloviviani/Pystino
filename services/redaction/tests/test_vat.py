@@ -22,10 +22,17 @@ SIZE = "10747890290"  # a byte count whose check digit happens to pass
 FAR = "x " * 80
 
 
+def checksum_passes(run: str) -> bool:
+    digits = [int(c) for c in run if c.isdigit()]
+    total = sum(digits[0:10:2]) + sum(d * 2 - 9 * (d > 4) for d in digits[1:10:2])
+    return any(digits) and (10 - total % 10) % 10 == digits[10]
+
+
 def found(text: str, key: str | None = None) -> list[str]:
-    """The accepted numbers, every 11-digit run being a candidate."""
-    candidates = [match.span() for match in re.finditer(r"(?<!\d)\d{11}(?!\d)", text)]
-    return [text[start:end] for start, end in sorted(vat_numbers(text, candidates, key))]
+    """The accepted numbers, the candidates being what Presidio would offer."""
+    pattern = re.compile(r"\b([0-9][ _]?){11}\b", re.IGNORECASE | re.MULTILINE | re.DOTALL)
+    candidates = [m.span() for m in pattern.finditer(text) if checksum_passes(m.group())]
+    return [text[start:end].strip() for start, end in sorted(vat_numbers(text, candidates, key))]
 
 
 @pytest.mark.parametrize(
@@ -98,14 +105,14 @@ def test_a_json_tool_result() -> None:
     assert found(json.dumps({"partita_iva": VAT})) == [VAT]
 
 
-@pytest.mark.parametrize("separator", [", ", "\n", "\n- ", ";\n", " | ", ",\n", "\\n"])
+@pytest.mark.parametrize("separator", [", ", "\n", "\n- ", ";\n", " | ", ",\n", "\\n "])
 def test_a_list_of_any_length(separator: str) -> None:
     numbers = [VAT] * 40
     assert found("Partite IVA: " + separator.join(numbers)) == numbers
 
 
 def test_a_list_stops_at_a_word() -> None:
-    text = f"Partite IVA: {VAT}{FAR}{VAT}, {VAT}"
+    text = f"Partite IVA: {VAT} {FAR}{VAT}, {VAT}"
     assert found(text) == [VAT]
     assert found(f"Partite IVA: {VAT}, size {FAR}{SIZE}") == [VAT]
 
@@ -152,8 +159,8 @@ def test_a_column_headed_by_a_short_form(header: str) -> None:
 
 def test_the_field_name() -> None:
     assert found(VAT, "partita_iva") == [VAT]
-    assert found(VAT, "customer vatNumber") == [VAT]
-    assert found(VAT, "cliente cf") == [VAT]
+    assert found(VAT, "customer\x1fvatNumber") == [VAT]
+    assert found(VAT, "cliente\x1fcf") == [VAT]
     assert found(VAT, "pi") == [VAT]
     assert found(SIZE, "size") == []
     assert found(VAT, "private") == []
@@ -171,6 +178,197 @@ def test_large_texts_are_quick() -> None:
     assert found(one_line) == []
     assert found(wide)[-1] == VAT
     assert time.perf_counter() - started < 10
+
+
+# Forty different numbers, all passing the check digit, and as many sizes that do too.
+def valid(prefix: str) -> list[str]:
+    runs = (f"{prefix}{i:05d}" for i in range(100_000 // 100))
+    return [run + str(d) for run in runs for d in range(10) if checksum_passes(run + str(d))][:40]
+
+
+NUMBERS = valid("01234")
+SIZES = valid("10747")
+PAIRS = list(zip(NUMBERS, SIZES, strict=True))
+
+
+def test_the_sample_numbers() -> None:
+    assert checksum_passes(VAT) and checksum_passes(SIZE)
+    assert len(set(NUMBERS)) == len(set(SIZES)) == 40
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Partita I.V.A.",
+        "P.I.V.A.",
+        "P. I.V.A.:",
+        "I.V.A.",
+        "cod. fiscale",
+        "cod fiscale",
+        "codfiscale",
+        "cod_fiscale",
+        "codFiscale",
+        "C.Fisc.",
+        "tax code",
+        "tax_code",
+        "taxCode",
+        "fiscal code",
+        "fiscalCode",
+        "vat1",
+        "partitaIva2",
+        "C.F. n.",
+        "P.I. n\u00b0",
+        "C.F. nr.",
+        "PI no.",
+        "CF num.",
+        "C.F. IT",
+        "P.I. n. IT",
+    ],
+)
+def test_more_spellings(words: str) -> None:
+    assert found(f"{words} {VAT}") == [VAT]
+
+
+@pytest.mark.parametrize("word", ["private", "oliva", "elevator", "innovative", "Vatican"])
+def test_look_alikes(word: str) -> None:
+    assert found(f"{word} {VAT}") == []
+    assert found(VAT, word) == []
+
+
+@pytest.mark.parametrize("path", ["cf", "P.I.", "data\x1fpi", "cf\x1fvalue", "cf1", "vat1"])
+def test_a_whole_path_segment(path: str) -> None:
+    assert found(VAT, path) == [VAT]
+
+
+@pytest.mark.parametrize("path", ["cf_ray", "pi_id", "derivative", "data\x1fpi_id", "the cf of"])
+def test_a_short_form_inside_a_name(path: str) -> None:
+    assert found(VAT, path) == []
+
+
+def test_a_short_form_inside_a_column_name() -> None:
+    padding = "a much longer customer name here,-\n" * 5
+    for header in ("cf_ray", "pi_id"):
+        assert found(f"name,{header}\n{padding}Rossi,{VAT}") == []
+
+
+@pytest.mark.parametrize("indent", [2, 4])
+@pytest.mark.parametrize("depth", [1, 2, 3])
+def test_an_indented_json_list(indent: int, depth: int) -> None:
+    document: Any = {"partite_iva": NUMBERS}
+    for _ in range(depth - 1):
+        document = {"a much longer name of the thing that holds it": document}
+    assert found(json.dumps(document, indent=indent)) == NUMBERS
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Come richiesto, ecco le partite IVA:\n" + ",\n".join(NUMBERS),
+        "Come richiesto, ecco le partite IVA\n" + ",\n".join(NUMBERS),
+        "Partite IVA:\n" + "".join(f"{i}. {n}\n" for i, n in enumerate(NUMBERS, 1)),
+        "Partite IVA:\n" + "".join(f"{i}) {n}\n" for i, n in enumerate(NUMBERS, 1)),
+    ],
+    ids=["commas", "no-colon", "dots", "brackets"],
+)
+def test_a_written_list(text: str) -> None:
+    assert found(text) == NUMBERS
+
+
+def test_a_list_passes_over_a_mistyped_number() -> None:
+    wrong = [VAT[:-1] + "0"] * 2
+    assert not checksum_passes(wrong[0])
+    lines = [*NUMBERS[:20], *wrong, *NUMBERS[20:]]
+    assert found("Partite IVA:\n" + "\n".join(lines)) == NUMBERS
+
+
+def table(header: str, row: str, before: str = "") -> str:
+    return before + header + "".join(row.format(i=i, v=v, s=s) for i, (v, s) in enumerate(PAIRS))
+
+
+TABLES = {
+    "csv": table("name,piva,size\n", "Cliente {i},{v},{s}\n"),
+    "tsv": table("name\tpiva\tsize\n", "Cliente {i}\t{v}\t{s}\n"),
+    "psql": table(
+        "   name    |    piva     |    size\n-----------+-------------+------------\n",
+        " Cliente {i} | {v} | {s}\n",
+    )
+    + "(40 rows)\n",
+    "mysql": table(
+        "+---+---+---+\n| name | piva | size |\n+---+---+---+\n", "| c{i} | {v} | {s} |\n"
+    ),
+    "markdown": table("| name | piva | size |\n|---|---|---|\n", "| c{i} | {v} | {s} |\n"),
+    "prose-first": table(
+        "name,piva,size\n", "c{i},{v},{s}\n", "Ciao, ecco, le partite IVA\nA, B, C\n"
+    ),
+    "json-quoted": json.dumps(
+        {"output": table("name,piva,size\n", '"Rossi, Mario {i}",{v},{s}\n')}
+    ),
+    "json-quoted-field": json.dumps({"output": table("name,piva,size\n", 'c{i},"{v}","{s}"\n')}),
+}
+
+
+@pytest.mark.parametrize("text", TABLES.values(), ids=TABLES.keys())
+def test_a_table_keeps_its_other_columns(text: str) -> None:
+    hidden = found(text)
+    assert [n for n in hidden if n in NUMBERS] == NUMBERS
+    # Sizes near the header are near its word; far from it they stay.
+    assert not set(hidden) & set(SIZES[5:])
+
+
+def test_one_ragged_row_is_hidden_whole() -> None:
+    lines = TABLES["csv"].split("\n")
+    lines[30] += ",extra"
+    hidden = found("\n".join(lines))
+    assert [n for n in hidden if n in NUMBERS] == NUMBERS
+    assert set(hidden) & set(SIZES[5:]) == {SIZES[29]}
+
+
+def test_one_blank_line_does_not_end_a_table() -> None:
+    lines = TABLES["csv"].split("\n")
+    lines.insert(20, "")
+    hidden = found("\n".join(lines))
+    assert [n for n in hidden if n in NUMBERS] == NUMBERS
+    assert not set(hidden) & set(SIZES[5:])
+
+
+@pytest.mark.parametrize("cells", ["x,Rossi,,none", "x,Rossi,IVA esente,none"])
+def test_a_row_without_a_number_does_not_end_a_table(cells: str) -> None:
+    lines = TABLES["csv"].split("\n")
+    lines.insert(8, cells)
+    hidden = found("\n".join(lines))
+    assert [n for n in hidden if n in NUMBERS] == NUMBERS
+    assert not set(hidden) & set(SIZES[12:])  # nearer ones are close to a word
+
+
+@pytest.mark.parametrize(
+    "after",
+    ["\nFiles:\n", "\n\nname,size,kind\n"],
+    ids=["a line of text", "a header of labels after a blank line"],
+)
+def test_where_a_table_ends(after: str) -> None:
+    rows = "".join(f"a much longer file name {i},{s},bin\n" for i, s in enumerate(SIZES))
+    text = TABLES["csv"] + FAR + after + rows
+    assert found(text)[-1] == NUMBERS[-1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "".join(f"-rw-r--r-- 1 u u {s} Jan  1 f{i}.bin\n" for i, s in enumerate(SIZES)),
+        json.dumps([{"name": f"f{i}", "size": int(s)} for i, s in enumerate(SIZES)], indent=2),
+        "name,size\n" + "".join(f"f{i},{s}\n" for i, s in enumerate(SIZES)),
+    ],
+    ids=["ls", "json", "csv"],
+)
+def test_sizes_alone_stay_visible(text: str) -> None:
+    assert found(text) == []
+
+
+def test_a_huge_header_line_is_read_once() -> None:
+    text = "P.IVA V\n" + "x" * 400_000 + ",b\n" + f"zz,{SIZE}\n" * 4000
+    started = time.perf_counter()
+    assert found(text) == []
+    assert time.perf_counter() - started < 3
 
 
 class KeyReader:

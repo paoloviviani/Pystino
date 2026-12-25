@@ -6,6 +6,7 @@ which it rightly ignores unless it is told what field they were in.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -37,7 +38,7 @@ async def test_keys_reach_the_detector(message: dict[str, Any]) -> None:
     outcome = await detector.redactor().redact_request([message])
     [request] = detector.requests
     assert request["texts"] == [VAT, VAT]
-    assert request["keys"] == ["customer partita_iva", "customer codes"]
+    assert request["keys"] == ["customer\x1fpartita_iva", "customer\x1fcodes"]
     assert VAT not in str(outcome.messages)
 
 
@@ -66,9 +67,30 @@ async def test_the_cache_keeps_keys_apart() -> None:
 async def test_the_pipelines_texts_keep_their_keys() -> None:
     detector = FakeDetector()
     await detector.redactor().detect(screened_texts([SURFACES["chat"]]))
-    assert detector.requests[0]["keys"] == ["customer partita_iva", "customer codes"]
+    assert detector.requests[0]["keys"] == ["customer\x1fpartita_iva", "customer\x1fcodes"]
 
 
 def test_keys_must_match_the_texts() -> None:
     with pytest.raises(ValidationError):
         DetectionRequest(texts=["a", "b"], keys=["x"])
+
+
+async def call(detector: FakeDetector, arguments: str) -> None:
+    message = {"role": "assistant", "tool_calls": [{"function": {"arguments": arguments}}]}
+    await detector.redactor().redact_request([message])
+
+
+async def test_a_huge_key_is_not_copied_for_every_leaf() -> None:
+    detector = FakeDetector()
+    leaves = {f"leaf{i}": f"v{i}" for i in range(5000)}
+    await call(detector, json.dumps({"k" * 200_000: {"deep" * 100: leaves}}))
+    keys = [key for request in detector.requests for key in request["keys"]]
+    assert len(keys) == 5000
+    assert max(map(len, keys)) <= 200
+    assert keys[0].endswith("\x1fleaf0")
+
+
+async def test_a_lone_surrogate_in_a_key_is_posted() -> None:
+    detector = FakeDetector()
+    await call(detector, '{"\\ud800": "hello"}')
+    assert detector.requests[0]["keys"] == ["?"]

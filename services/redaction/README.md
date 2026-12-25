@@ -121,9 +121,9 @@ each loaded language.
 `IT_VAT_CODE` is stricter than Presidio's own recogniser, which `build_detector`
 replaces (`llmp_redaction/vat.py`). About one in ten 11-digit numbers passes the
 check digit, so one counts only when a VAT word ("P.IVA", "partita IVA", "codice
-fiscale", "VAT"...) is near it, in its column header or in its JSON field name (the
-`keys` of a `/detect` request), or when it follows an accepted one in a list. A bare
-VAT number is not detected.
+fiscale", "VAT"...) is near it, in its column header (or in a ragged row under one) or
+in its JSON field name (the `keys` of a `/detect` request), or when it follows an
+accepted one in a list. A bare VAT number is not detected.
 
 Two other defaults needed adjusting for a European
 deployment, both live-tested and both configurable:

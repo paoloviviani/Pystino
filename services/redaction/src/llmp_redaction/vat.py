@@ -3,9 +3,10 @@
 The stock ``ItVatCodeRecognizer`` accepts any 11 digits whose check digit passes, at
 score 1.0, so about one in ten file sizes, counters and identifiers was hidden as a VAT
 number. Here 11 digits are one only with a VAT word near them in the text, in the header
-of their table column, in the JSON field name they arrived under, or in a list after one
-that was accepted. A bare number with none of these is let through: that is the price.
-In every other doubtful case the number is hidden.
+of their table column or in a row of that table with the wrong number of cells, in the
+JSON field name they arrived under, or in a list after one that was accepted. A bare
+number with none of these is let through: that is the price. In every other doubtful
+case the number is hidden.
 
 The words are read from the raw text, not from Presidio's context enhancer: the image
 without a language model has no lemmas, and the checksum has already set the score to
@@ -21,26 +22,36 @@ import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from contextvars import ContextVar
-from typing import Any
+from itertools import pairwise
+from typing import Any, NamedTuple
 
-#: The JSON field names the text being analysed was found under, when it has any.
+from llmp_shared import KEY_SEPARATOR
+
+#: The path of JSON field names the text being analysed was found under, if any.
 TEXT_KEY: ContextVar[str | None] = ContextVar("vat_text_key", default=None)
 
 _BEFORE = 100
 _AFTER = 40
-#: The most characters between two numbers of one list.
+#: The most characters between two numbers of one list, a run of spaces counting as one,
+#: and the most before that collapse (deeply indented JSON).
 _LIST_GAP = 10
+_RAW_LIST_GAP = 200
 
+# A few trailing digits are part of a field name: "vat1", "partitaIva2".
 _WORD = re.compile(
-    r"\b(?:(?:partit[ae]|p)?iva|vat(?:id|nr|no|number|code|in)?|v\.a\.t"
-    r"|codic[ei]\s*fiscal[ei]|cod\.?\s*fisc)\b",
+    r"\b(?:(?:partit[ae]|p)?iva|i\.v\.a|vat(?:id|nr|no|number|code|in)?|v\.a\.t"
+    r"|(?:codic[ei]|cod\.?|c\.)\s*fisc(?:al[ei])?|(?:tax|fiscal)\s*codes?)(?=\d{0,3}\b)",
     re.IGNORECASE,
 )
-# Too short to mean anything at a distance: directly before the number, or a whole
-# field name or column header.
-_SHORT = r"(?:c\.?\s?f|p\.?\s?i)\b\.?"
-_SHORT_BEFORE = re.compile(rf"\b{_SHORT}\W{{0,6}}$", re.IGNORECASE)
-_SHORT_WORD = re.compile(rf"\b{_SHORT}", re.IGNORECASE)
+# Too short to mean anything at a distance: directly before the number ("C.F. n. IT"),
+# or a whole field name or column header, so that "cf_ray" and "pi_id" are not one.
+_SHORT = r"(?:c\.?\s?f|p\.?\s?i)"
+_SHORT_BEFORE = re.compile(
+    rf"\b{_SHORT}\b\.?\W{{0,6}}(?:n(?:r|o|um)?[.°º]?\W{{0,4}})?(?:it\W{{0,3}})?$", re.IGNORECASE
+)
+_SHORT_LABEL = re.compile(rf"{_SHORT}\.?\d{{0,3}}", re.IGNORECASE)
+# A quote also bounds a label: the first cell of a CSV inside a JSON string.
+_LABEL_BOUND = re.compile(rf'["{KEY_SEPARATOR}]')
 
 _ESCAPE = re.compile(r"\\[ntr]")
 _LOWER_UPPER = re.compile(r"(?<=[a-z])(?=[A-Z])")
@@ -50,7 +61,10 @@ _ACRONYM = re.compile(r"(?<=[A-Z])(?=[A-Z][a-z]{2})")
 _BREAK = re.compile(r"\r?\n|(?:\\r)?\\n")
 _DELIMITERS = ("|", "\t", ";", ",")
 _QUOTED_DELIMITERS = (";", ",")
-_ELEVEN_DIGITS = re.compile(r"(?:\d[ _]?){11}")
+# Presidio's own pattern: what it offers, and what it would if the checksum passed.
+_RUN = re.compile(r"\b(?:[0-9][ _]?){11}\b")
+_SPACES = re.compile(r"\s+")
+_ORDINAL = re.compile(r"(?<!\w)\d{1,3}[.)](?!\w)")
 
 
 def _readings(fragment: str) -> tuple[str, ...]:
@@ -65,8 +79,11 @@ def _readings(fragment: str) -> tuple[str, ...]:
 
 
 def has_vat_word(label: str) -> bool:
-    """Whether a field name or a column header says VAT number (a bare ``cf`` or ``pi`` does)."""
-    return any(_WORD.search(r) or _SHORT_WORD.search(r) for r in _readings(label))
+    """Whether a field path or a column header says VAT number."""
+    parts = _LABEL_BOUND.split(label)
+    if any(_SHORT_LABEL.fullmatch(part.strip(" *\\\r")) for part in parts):
+        return True
+    return any(_WORD.search(reading) for reading in _readings(label))
 
 
 def near_vat_word(text: str, start: int, end: int) -> bool:
@@ -91,13 +108,15 @@ def _delimiter_positions(line: str, delimiter: str) -> list[int]:
         return [match.start() for match in re.finditer(re.escape(delimiter), line)]
     found: list[int] = []
     quoted = False
-    for match in re.finditer(rf'""|"|{re.escape(delimiter)}', line):
+    # \" is a quote of a CSV that is itself inside a JSON string.
+    for match in re.finditer(rf'\\"\\"|""|\\?"|{re.escape(delimiter)}', line):
         mark, at = match.group(), match.start()
+        quote = mark in ('"', '\\"')
         if quoted:
-            quoted = mark != '"'
+            quoted = not quote
         elif mark == delimiter:
             found.append(at)
-        elif mark == '"':
+        elif quote:
             # A quote opens a field only at its start. Without this, a CSV inside a
             # JSON string would be one quoted field and have no columns at all.
             before = at - 1
@@ -107,12 +126,55 @@ def _delimiter_positions(line: str, delimiter: str) -> list[int]:
     return found
 
 
-class _Tables:
-    """The delimiter-separated tables of one text, read once, in linear time.
+class _Row(NamedTuple):
+    positions: list[int]  # of the delimiter
+    width: int  # the header's number of cells
+    vat_columns: frozenset[int]
+    filled: int  # cells that are not empty
 
-    A table is a run of consecutive lines with the same non-zero number of one
-    delimiter, and its first line is the header.
+
+def _rows(lines: list[str], delimiter: str) -> dict[int, _Row]:
+    """The lines that lie under a VAT column header, for one delimiter, in one pass.
+
+    A header stays in force past blank lines and borders, until a line of text without
+    the delimiter, or a line of two or more labels and no digits after a blank line
+    takes its place. With no blank line that is as likely a row with an empty VAT cell, so it
+    can only add columns.
     """
+    rows: dict[int, _Row] = {}
+    header: tuple[int, frozenset[int]] | None = None
+    began = -1  # a header right under this line replaces it: prose above the table
+    for index, line in enumerate(lines):
+        positions = _delimiter_positions(line, delimiter) if delimiter in line else []
+        if not positions:
+            if header and any(character.isalnum() for character in line):
+                header = None
+            continue
+        bounds = [-1, *positions, len(line)]
+        cells = [line[a + 1 : b] for a, b in pairwise(bounds)]
+        labels = sum(any(c.isalpha() for c in cell) for cell in cells)
+        replaces = labels > 1 and not any(character.isdigit() for character in line)
+        if header is None or replaces:
+            # A line ending in ":" introduces a list, and one with a number is data.
+            columns: frozenset[int] = frozenset()
+            if not line.rstrip().endswith(":") and not _RUN.search(line):
+                columns = frozenset(i for i, cell in enumerate(cells) if has_vat_word(cell))
+            if header and began != index - 1 and lines[index - 1].strip():
+                if len(cells) == header[0]:
+                    header = header[0], header[1] | columns
+                continue
+            header = (len(cells), columns) if columns else None
+            began = index
+            if columns:
+                continue
+        if header:
+            filled = sum(bool(cell.strip()) for cell in cells)
+            rows[index] = _Row(positions, *header, filled)
+    return rows
+
+
+class _Tables:
+    """The delimiter-separated tables of one text, each delimiter read once."""
 
     def __init__(self, text: str) -> None:
         self._starts = [0]
@@ -122,63 +184,34 @@ class _Tables:
             self._starts.append(match.end())
         ends.append(len(text))
         self._lines = [text[a:b] for a, b in zip(self._starts, ends, strict=True)]
-        self._positions: dict[str, list[list[int]]] = {}
-        self._headers: dict[str, list[int]] = {}
-        for delimiter in _DELIMITERS:
-            positions = [_delimiter_positions(line, delimiter) for line in self._lines]
-            headers: list[int] = []
-            for index, found in enumerate(positions):
-                same = index and found and len(found) == len(positions[index - 1])
-                headers.append(headers[-1] if same else index)
-            self._positions[delimiter] = positions
-            self._headers[delimiter] = headers
-        self._columns: dict[tuple[str, int], set[int]] = {}
+        self._rows = {d: _rows(self._lines, d) for d in _DELIMITERS if d in text}
 
-    def under_vat_header(self, start: int) -> bool:
-        line = bisect_right(self._starts, start) - 1
-        offset = start - self._starts[line]
-        for delimiter in _DELIMITERS:
-            header = self._headers[delimiter][line]
-            if header == line:
-                continue
-            column = bisect_left(self._positions[delimiter][line], offset)
-            if column in self._vat_columns(delimiter, header):
-                return True
-        return False
+    def look_up(self, start: int) -> tuple[bool, bool]:
+        """Whether the column of *start* hides it, and whether it rules out a list.
 
-    def in_labelled_row(self, start: int) -> bool:
-        """Whether *start* is a data row under a header of labels (one with no numbers).
-
-        There the column decides: a comma between two cells is not a list, or the
-        size column beside the VAT column would be taken with it.
+        A row with more or fewer cells than the header is hidden: which column is
+        which cannot be told. In a row with other cells, a comma between two of them
+        is not a list, or the size beside the VAT column would be taken with it.
         """
         line = bisect_right(self._starts, start) - 1
-        return any(
-            self._headers[d][line] != line
-            and not _ELEVEN_DIGITS.search(self._lines[self._headers[d][line]])
-            for d in _DELIMITERS
-        )
-
-    def _vat_columns(self, delimiter: str, header: int) -> set[int]:
-        found = self._columns.get((delimiter, header))
-        if found is None:
-            line = self._lines[header]
-            bounds = [-1, *self._positions[delimiter][header], len(line)]
-            found = set()
-            for column in range(len(bounds) - 1):
-                cell = line[bounds[column] + 1 : bounds[column + 1]]
-                short = _SHORT_WORD.fullmatch(cell.strip(' "*'))
-                if short or any(_WORD.search(r) for r in _readings(cell)):
-                    found.add(column)
-            self._columns[(delimiter, header)] = found
-        return found
+        offset = start - self._starts[line]
+        hidden = in_row = False
+        for rows in self._rows.values():
+            row = rows.get(line)
+            if row:
+                column = bisect_left(row.positions, offset)
+                ragged = len(row.positions) + 1 != row.width
+                hidden = hidden or ragged or column in row.vat_columns
+                in_row = in_row or row.filled > 1
+        return hidden, in_row
 
 
 def _only_separators(text: str, begin: int, end: int) -> bool:
-    """Whether nothing but punctuation and space lies between two numbers of a list."""
-    if end - begin > 2 * _LIST_GAP:  # not sliced: the distance can be the whole text
+    """Whether nothing but punctuation, space and item numbers lies between two numbers."""
+    if end - begin > _RAW_LIST_GAP:  # not sliced: the distance can be the whole text
         return False
-    gap = _ESCAPE.sub(" ", text[begin:end])
+    gap = _SPACES.sub(" ", _ESCAPE.sub(" ", text[begin:end]))
+    gap = _ORDINAL.sub("", gap)
     return len(gap) <= _LIST_GAP and not any(character.isalnum() for character in gap)
 
 
@@ -189,15 +222,22 @@ def vat_numbers(
     if key and has_vat_word(key):
         return set(candidates)
     accepted: set[tuple[int, int]] = set()
+    offered = dict(candidates)
+    # Every 11-digit run, so that one mistyped number does not end a list.
+    runs = {match.start(): match.end() for match in _RUN.finditer(text)} | offered
     tables: _Tables | None = None
-    previous: int | None = None  # where the last accepted number ended
-    for start, end in sorted(candidates):
+    previous: int | None = None  # where the list so far ends
+    for start, end in sorted(runs.items()):
+        listed = previous is not None and _only_separators(text, previous, start)
+        if start not in offered:
+            if listed:
+                previous = end
+            continue
         keep = near_vat_word(text, start, end)
         if not keep:
             tables = tables or _Tables(text)
-            keep = tables.under_vat_header(start)
-            if not keep and previous is not None and not tables.in_labelled_row(start):
-                keep = _only_separators(text, previous, start)
+            hidden, in_row = tables.look_up(start)
+            keep = hidden or (listed and not in_row)
         if keep:
             accepted.add((start, end))
             previous = end
