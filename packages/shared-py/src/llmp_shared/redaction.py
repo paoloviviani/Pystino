@@ -37,7 +37,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Final, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # Matches the placeholders emitted by placeholder_for(). Used to find them again
 # in model output during restoration.
@@ -249,6 +249,16 @@ class DetectionRequest(BaseModel):
     # natural-language label the model is asked for. Ignored by spaCy, and named
     # in `unsupported_types` there.
     custom_labels: list[CustomLabel] | None = Field(default=None, max_length=MAX_CUSTOM_LABELS)
+    # The JSON field names each text was found under, parallel to `texts`, for a
+    # value sent alone out of its document (a tool call's argument). Null when no
+    # text has one. A detector may ignore it.
+    keys: list[str | None] | None = None
+
+    @model_validator(mode="after")
+    def _one_key_per_text(self) -> DetectionRequest:
+        if self.keys is not None and len(self.keys) != len(self.texts):
+            raise ValueError("keys must have one entry per text")
+        return self
 
 
 class DetectionResponse(BaseModel):

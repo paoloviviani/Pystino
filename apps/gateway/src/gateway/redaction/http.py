@@ -103,6 +103,11 @@ class EngineUnavailableError(Exception):
         self.reason = reason
 
 
+def _field_of(text: str) -> str | None:
+    """The JSON field names *text* was found under, if it was (see ``_KeyedText``)."""
+    return text.key if isinstance(text, _KeyedText) else None
+
+
 class _Cache:
     """Bounded LRU over detection results, keyed by a hash of the text.
 
@@ -131,6 +136,7 @@ class _Cache:
         ner: bool | None,
         engine: str | None = None,
         labels: tuple[tuple[str, str], ...] = (),
+        json_field: str | None = None,
     ) -> str:
         # JSON, not a joined string: it keeps None apart from [] (``types=None``
         # is "everything the detector knows", ``[]`` is "nothing enabled", and
@@ -140,7 +146,7 @@ class _Cache:
         # The engine and the labels are part of the question: the same text asked of
         # spaCy and of GLiNER, or with another label, is another answer.
         parts = json.dumps(
-            [language, threshold, types, pattern_matching, ner, text, engine, labels]
+            [language, threshold, types, pattern_matching, ner, text, engine, labels, json_field]
         )
         return hashlib.sha256(parts.encode()).hexdigest()
 
@@ -216,6 +222,22 @@ class _JsonText:
             self.holder[self.key] = json.dumps(self.root, ensure_ascii=False)
 
 
+class _KeyedText(str):
+    """A JSON string value that remembers the field names it sits under.
+
+    Sent for detection alone, ``{"partita_iva": "00743110157"}`` is eleven bare
+    digits. A ``str`` so that it passes wherever the plain text does, including
+    into the privacy pipelines, and arrives at ``detect`` with its key.
+    """
+
+    key: str
+
+    def __new__(cls, text: str, key: str) -> _KeyedText:
+        value = super().__new__(cls, text)
+        value.key = key
+        return value
+
+
 class _Target:
     """One string that is sent for detection, and where it lives."""
 
@@ -227,10 +249,11 @@ class _Target:
         key: Any,
         document: _JsonText | None = None,
         source: str = SOURCE_MESSAGE,
+        path: str = "",
     ) -> None:
         self.holder = holder
         self.key = key
-        self.text: str = holder[key]
+        self.text: str = _KeyedText(holder[key], path) if path else holder[key]
         self.document = document
         #: Where the string came from, for the redaction log only.
         self.source = source
@@ -253,8 +276,12 @@ def _json_leaves(
     document: _JsonText | None,
     out: list[_Target],
     source: str = SOURCE_MESSAGE,
+    path: str = "",
 ) -> None:
-    """Every string value in a decoded JSON document (keys are not values)."""
+    """Every string value in a decoded JSON document (keys are not values).
+
+    *path* is the dict keys above *node*, space separated; a list's items keep it.
+    """
     if isinstance(node, dict):
         children: Any = list(node.keys())
     elif isinstance(node, list):
@@ -263,11 +290,12 @@ def _json_leaves(
         return
     for key in children:
         value = node[key]
+        below = f"{path} {key}".lstrip() if isinstance(node, dict) else path
         if isinstance(value, str):
             if value:
-                out.append(_Target(node, key, document, source))
+                out.append(_Target(node, key, document, source, below))
         else:
-            _json_leaves(value, document, out, source)
+            _json_leaves(value, document, out, source, below)
 
 
 def _json_text_targets(
@@ -947,6 +975,7 @@ class HttpDetectionRedactor:
                 ner_on,
                 ask.engine,
                 ask.labels,
+                _field_of(text),
             )
             for text in texts
         ]
@@ -956,9 +985,11 @@ class HttpDetectionRedactor:
         if not pending:
             return [spans or [] for spans in results]
 
+        fields = [_field_of(texts[index]) for index in pending]
         try:
             request = DetectionRequest(
                 texts=[texts[index] for index in pending],
+                keys=fields if any(fields) else None,
                 language=settings.language,
                 score_threshold=floor,
                 entity_types=wanted,

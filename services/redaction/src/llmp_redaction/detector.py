@@ -29,6 +29,7 @@ from typing import Any, Literal, Protocol
 from llmp_shared import CustomLabel, EntitySpan
 
 from llmp_redaction.gliner_engine import CUSTOM_LABELS
+from llmp_redaction.vat import TEXT_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -367,6 +368,7 @@ class Detector:
         entity_types: list[str] | None,
         engine: str | None = None,
         custom_labels: Mapping[str, str] | None = None,
+        key: str | None = None,
     ) -> list[EntitySpan]:
         """Synchronous, single text. Called on a worker thread.
 
@@ -388,6 +390,7 @@ class Detector:
             builtin = [t for t in entities if t.upper() not in custom_entities]
             entities = builtin or [next(iter(slot.ner_entities), "PERSON")]
         token = CUSTOM_LABELS.set(extra or None)
+        key_token = TEXT_KEY.set(key)
         try:
             results = slot.analyzer.analyze(
                 text=text,
@@ -397,6 +400,7 @@ class Detector:
             )
         finally:
             CUSTOM_LABELS.reset(token)
+            TEXT_KEY.reset(key_token)
         spans = [
             EntitySpan(
                 start=result.start,
@@ -423,6 +427,7 @@ class Detector:
         entity_types: list[str] | None,
         engine: str | None = None,
         custom_labels: list[CustomLabel] | None = None,
+        keys: list[str | None] | None = None,
     ) -> list[list[EntitySpan]]:
         """Analyse a batch off the event loop.
 
@@ -441,6 +446,7 @@ class Detector:
             entity_types=entity_types,
             engine=engine,
             custom_labels=self.label_map(custom_labels, entity_types),
+            keys=keys,
         )
         if slot.name == "gliner":
             # Bounded: GLiNER runs one batch at a time, so a queue of long texts would
@@ -483,6 +489,7 @@ class Detector:
         entity_types: list[str] | None,
         engine: str | None = None,
         custom_labels: Mapping[str, str] | None = None,
+        keys: list[str | None] | None = None,
     ) -> list[list[EntitySpan]]:
         return [
             self.analyse_one(
@@ -492,8 +499,9 @@ class Detector:
                 entity_types=entity_types,
                 engine=engine,
                 custom_labels=custom_labels,
+                key=key,
             )
-            for text in texts
+            for text, key in zip(texts, keys or [None] * len(texts), strict=True)
         ]
 
     def calibrate(self) -> None:
