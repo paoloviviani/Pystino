@@ -30,14 +30,14 @@ API: send both `formats` and `entities`; a body with only `entities` is split by
 
 ### Italian VAT numbers: two types
 
-- **`IT_VAT_CODE`:** any 11 digits with a valid check digit. About 1 in 10 file sizes and other 11-digit numbers pass it, so they are hidden too.
+- **`IT_VAT_CODE`:** any 11 digits with a valid check digit, except when `IT` is written directly before them (`IT00743110157`; with a space they are found). About 1 in 10 file sizes and other 11-digit numbers pass it, so they are hidden too.
 - **`IT_VAT_CODE_IN_CONTEXT`:** those 11 digits only when a word such as "P.IVA", "partita IVA", "codice fiscale" or "VAT" is near them, in their column header (Markdown, CSV, tab-separated and psql-style tables, not HTML or space-aligned ones) or in their field name, or they follow such a number in a list with nothing but separators between them. A bare VAT number is sent to the provider.
 
-Choose one or both. Both together hide what either finds, so choosing both gains nothing over `IT_VAT_CODE` alone; a number both find is treated as `IT_VAT_CODE`, with that type's mode and placeholder. A policy that hides `IT_VAT_CODE` keeps doing so until its administrator changes it. `IT_VAT_CODE_IN_CONTEXT` needs the updated redaction service, and reading field names needs the updated gateway.
+Everything the second type finds, the first finds too, so hiding both gives the same result as hiding `IT_VAT_CODE` alone: when one rule hides both, the number is hidden as `IT_VAT_CODE`. It can still make sense to only record one and hide the other. With both in a policy, one number counts as two items in a condition such as "finds at least 2 items". A policy that hides `IT_VAT_CODE` keeps doing so until its administrator changes it. `IT_VAT_CODE_IN_CONTEXT` needs the updated redaction service, and reading field names needs the updated gateway.
 
 ### Phone numbers
 
-A plain number is hidden when it is a valid number in a country the service checks, so some file sizes and counters are hidden too. [Which countries, how often, and how to narrow them](redaction-service.md#phone-numbers-and-countries).
+A number is taken for a phone number when it is valid in a country the service checks, so some file sizes and counters are hidden too. With spaCy, most phone numbers score below the default threshold and are **not** hidden unless you lower it. [Which countries, how often, and what to set](redaction-service.md#phone-numbers-and-countries).
 
 ## What happens to a detected entity: the rule mode
 

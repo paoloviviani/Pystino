@@ -69,7 +69,7 @@ That image is about 4.8 GB (1.3 GB without). GLiNER loads at start (about 20 s) 
 
 ## Phone numbers and countries
 
-The service hides a plain number when it is a valid number, with that country's prefixes and lengths, in any of the countries it checks: Italy, US, UK, Germany, France, Spain, Switzerland and Austria. Nothing in the digits tells a mobile number from a file size: `37957422886` fits an Italian mobile prefix. Measured on 3,000 random numbers of each length, taken for a phone number:
+The service takes a number for a phone number when it is valid, with that country's prefixes and lengths, in any of the countries it checks: Italy, US, UK, Germany, France, Spain, Switzerland and Austria. Nothing in the digits tells a mobile number from a file size: `37957422886` fits an Italian mobile prefix. Measured on 3,000 random numbers of each length, taken for a phone number:
 
 | Digits | All eight countries | Italy alone |
 |---|---|---|
@@ -87,6 +87,8 @@ services:
 ```
 
 Numbers written with `+` and a country code are still found for every country. Foreign numbers written without it, such as `212-555-0123`, no longer are.
+
+**With spaCy, most phone numbers are not hidden at the default threshold of 0.5.** They score 0.4, and 0.75 only near one of the English words "phone", "number", "telephone", "cell", "cellphone", "mobile" or "call"; "telefono" does not count. To hide them, set the threshold of `PHONE_NUMBER` in the policy to 0.4 or lower. Without a language model, and with GLiNER, they always score 0.75.
 
 ## Screening time limit
 

@@ -523,16 +523,8 @@ def eligible_for(
 
 
 def resolve_overlaps(text: str, eligible: list[EntitySpan]) -> list[EntitySpan]:
-    """Keep the highest-scoring, then the longest, of any overlapping spans.
-
-    A tie goes to the first type name. Two types can name the same characters at the same
-    score (IT_VAT_CODE and IT_VAT_CODE_IN_CONTEXT), and the detector returns them in an
-    order that varies between its processes, so the placeholder would change with it.
-    """
-    ordered = sorted(
-        eligible,
-        key=lambda span: (span.start, -span.score, -(span.end - span.start), span.entity_type),
-    )
+    """Keep the highest-scoring, then the longest, of any overlapping spans."""
+    ordered = sorted(eligible, key=lambda span: (span.start, -span.score, -(span.end - span.start)))
     chosen: list[EntitySpan] = []
     for span in ordered:
         if span.start >= span.end or span.end > len(text):
@@ -950,7 +942,13 @@ class HttpDetectionRedactor:
                     held = merged[index].get(key)
                     if held is None or span.score > held.score:
                         merged[index][key] = span
-        return [sorted(found.values(), key=lambda s: (s.start, s.end)) for found in merged]
+        # The type settles a tie: two of them can name the same characters at the same score
+        # (IT_VAT_CODE and IT_VAT_CODE_IN_CONTEXT) and the service answers in no fixed order,
+        # so a number's placeholder would change from one turn to the next.
+        return [
+            sorted(found.values(), key=lambda s: (s.start, s.end, s.entity_type))
+            for found in merged
+        ]
 
     async def _detect_ask(
         self, texts: list[str], ask: NerAsk, floor: float, strict: bool

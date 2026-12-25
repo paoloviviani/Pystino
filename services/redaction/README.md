@@ -120,7 +120,7 @@ each loaded language.
 
 There are two Italian VAT types. `IT_VAT_CODE` is Presidio's own recogniser: any 11
 digits with a valid check digit, which about one in ten file sizes and other 11-digit
-numbers have. `IT_VAT_CODE_IN_CONTEXT` (`llmp_redaction/vat.py`) takes the same
+numbers have, but not with `IT` directly before them (`IT00743110157`). `IT_VAT_CODE_IN_CONTEXT` (`llmp_redaction/vat.py`) takes the same
 digits only when a VAT word ("P.IVA", "partita IVA", "codice fiscale", "VAT"...) is
 near them, in their column header (or in a ragged row under one) or in their JSON field
 name (the `keys` of a `/detect` request), or when they follow an accepted one in a
@@ -134,9 +134,9 @@ deployment, both live-tested and both configurable:
   `US,GB,DE,FR,IL,IN,CA,BR`, so `+39 011 227 6543` was returned as a `PERSON`.
   Default here: `IT,US,GB,DE,FR,ES,CH,AT`.
 * Phone numbers score 0.4 from Presidio's recogniser. Without a language model (the
-  published image) the service gives them 0.75 instead (`app.py`), so they are hidden
-  at the gateway's default `score_threshold` of 0.5. With a language model they score
-  0.4, below the threshold, unless a word Presidio knows is nearby ("phone", "number",
+  published image) and with GLiNER the service gives them 0.75 instead (`app.py`), so
+  they are hidden at the gateway's default `score_threshold` of 0.5. With spaCy they
+  score 0.4, below the threshold, unless a word Presidio knows is nearby ("phone", "number",
   "telephone", "cell", "cellphone", "mobile", "call"), which lifts them to 0.75. There,
   lower `GATEWAY_REDACTION__SCORE_THRESHOLD` if phone numbers matter more than false
   positives do.
