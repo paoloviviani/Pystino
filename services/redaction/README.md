@@ -101,7 +101,7 @@ cannot change a placeholder already shown to a user.
 does and does not cost:
 
 * Still detected in Italian text: `IT_FISCAL_CODE`, `IT_VAT_CODE`,
-  `IT_DRIVER_LICENSE`, `IT_IDENTITY_CARD`, `IT_PASSPORT`, plus IBAN, credit card,
+  `IT_VAT_CODE_IN_CONTEXT`, `IT_DRIVER_LICENSE`, `IT_IDENTITY_CARD`, `IT_PASSPORT`, plus IBAN, credit card,
   email, phone, URL, IP. All of these are pattern, context and checksum
   recognisers and need no model at all.
 * **Not reliably detected: Italian personal names and place names.** The English
@@ -118,12 +118,14 @@ a recogniser tagged `it` disappears in an English-only deployment. Pattern
 recognisers do not care about language, so `build_detector` re-registers them under
 each loaded language.
 
-`IT_VAT_CODE` is stricter than Presidio's own recogniser, which `build_detector`
-replaces (`llmp_redaction/vat.py`). About one in ten 11-digit numbers passes the
-check digit, so one counts only when a VAT word ("P.IVA", "partita IVA", "codice
-fiscale", "VAT"...) is near it, in its column header (or in a ragged row under one) or
-in its JSON field name (the `keys` of a `/detect` request), or when it follows an
-accepted one in a list. A bare VAT number is not detected.
+There are two Italian VAT types. `IT_VAT_CODE` is Presidio's own recogniser: any 11
+digits with a valid check digit, which about one in ten file sizes and other 11-digit
+numbers have. `IT_VAT_CODE_IN_CONTEXT` (`llmp_redaction/vat.py`) takes the same
+digits only when a VAT word ("P.IVA", "partita IVA", "codice fiscale", "VAT"...) is
+near them, in their column header (or in a ragged row under one) or in their JSON field
+name (the `keys` of a `/detect` request), or when they follow an accepted one in a
+list; a bare VAT number is not this type. Each is found on its own, so asking for both
+gives everything `IT_VAT_CODE` finds, with a second span where the context is there.
 
 Two other defaults needed adjusting for a European
 deployment, both live-tested and both configurable:
@@ -131,9 +133,13 @@ deployment, both live-tested and both configurable:
 * `REDACTION_PHONE_REGIONS` — Presidio's default phone regions are
   `US,GB,DE,FR,IL,IN,CA,BR`, so `+39 011 227 6543` was returned as a `PERSON`.
   Default here: `IT,US,GB,DE,FR,ES,CH,AT`.
-* Phone numbers score ~0.4, below the gateway's default `score_threshold` of 0.5.
-  Lower `GATEWAY_REDACTION__SCORE_THRESHOLD` if phone numbers matter more than
-  false positives do.
+* Phone numbers score 0.4 from Presidio's recogniser. Without a language model (the
+  published image) the service gives them 0.75 instead (`app.py`), so they are hidden
+  at the gateway's default `score_threshold` of 0.5. With a language model they score
+  0.4, below the threshold, unless a word Presidio knows is nearby ("phone", "number",
+  "telephone", "cell", "cellphone", "mobile", "call"), which lifts them to 0.75. There,
+  lower `GATEWAY_REDACTION__SCORE_THRESHOLD` if phone numbers matter more than false
+  positives do.
 
 To accept the non-commercial obligation and add the model:
 

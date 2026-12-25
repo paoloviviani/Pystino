@@ -56,6 +56,7 @@ PATTERN_ONLY_ENTITIES = frozenset(
         "IT_FISCAL_CODE",
         "IT_DRIVER_LICENSE",
         "IT_VAT_CODE",
+        "IT_VAT_CODE_IN_CONTEXT",
         "IT_PASSPORT",
         "IT_IDENTITY_CARD",
         "ES_NIF",

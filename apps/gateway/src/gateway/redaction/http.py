@@ -523,8 +523,16 @@ def eligible_for(
 
 
 def resolve_overlaps(text: str, eligible: list[EntitySpan]) -> list[EntitySpan]:
-    """Keep the highest-scoring, then the longest, of any overlapping spans."""
-    ordered = sorted(eligible, key=lambda span: (span.start, -span.score, -(span.end - span.start)))
+    """Keep the highest-scoring, then the longest, of any overlapping spans.
+
+    A tie goes to the first type name. Two types can name the same characters at the same
+    score (IT_VAT_CODE and IT_VAT_CODE_IN_CONTEXT), and the detector returns them in an
+    order that varies between its processes, so the placeholder would change with it.
+    """
+    ordered = sorted(
+        eligible,
+        key=lambda span: (span.start, -span.score, -(span.end - span.start), span.entity_type),
+    )
     chosen: list[EntitySpan] = []
     for span in ordered:
         if span.start >= span.end or span.end > len(text):

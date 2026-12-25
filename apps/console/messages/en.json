@@ -510,6 +510,7 @@
   "entity_type.it_fiscal_code": "Italian tax code",
   "entity_type.it_driver_license": "Italian driving licence",
   "entity_type.it_vat_code": "Italian VAT number",
+  "entity_type.it_vat_code_in_context": "Italian VAT number, near a VAT word",
   "entity_type.it_passport": "Italian passport number",
   "entity_type.it_identity_card": "Italian identity card",
   "entity_type.es_nif": "Spanish tax number",

@@ -242,6 +242,7 @@ class TestCapabilities:
         for entity in (
             "IT_FISCAL_CODE",
             "IT_VAT_CODE",
+            "IT_VAT_CODE_IN_CONTEXT",
             "IT_DRIVER_LICENSE",
             "IT_IDENTITY_CARD",
             "IT_PASSPORT",
