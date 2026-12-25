@@ -34,7 +34,7 @@ set -euo pipefail
 # Cerea's agent/packaging/opencode-version (the version galopin is tested
 # against); keep this in step when that file moves. The environment variable
 # is an escape hatch, not a setting anyone should need.
-opencode_pin="${PYSTINO_OPENCODE_VERSION:-2.5.1}"
+opencode_pin="${PYSTINO_OPENCODE_VERSION:-2.6.0}"
 
 # The gateway replaces the next line with the validated origin of the request
 # that fetched this script. Empty when the file is run from a checkout.
@@ -433,7 +433,7 @@ def install_opencode(version):
             ).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             have = ""
-        # 1.x prints "1.19.3", 2.x "opencode v2.5.1": keep the release number.
+        # 1.x prints "1.19.3", 2.x "opencode v2.6.0": keep the release number.
         for prefix in ("opencode ", "v"):
             if have.startswith(prefix):
                 have = have[len(prefix) :]
