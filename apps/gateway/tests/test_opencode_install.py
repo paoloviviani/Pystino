@@ -705,18 +705,18 @@ def test_install_opencode_runs_the_pinned_installer_without_the_key(
     assert result.returncode == 0, result.stderr
     text = log.read_text()
     assert "curl -fsSL https://opencode.ai/install" in text
-    assert "installer args: --version 2.5.1" in text
+    assert "installer args: --version 2.6.0" in text
     assert "key in env: no" in text
 
 
 @pytest.mark.parametrize(
     ("wanted", "printed", "installs"),
     [
-        ("2.5.1", "2.5.1", False),  # the bare form opencode 1 prints
-        ("2.5.1", "opencode v2.5.1", False),  # the form opencode 2 prints
-        ("v2.5.1", "opencode v2.5.1", False),  # the override written as a tag
-        ("2.5.1", "1.19.3", True),
-        ("2.5.1", "opencode v2.4.0", True),
+        ("2.6.0", "2.6.0", False),  # the bare form opencode 1 prints
+        ("2.6.0", "opencode v2.6.0", False),  # the form opencode 2 prints
+        ("v2.6.0", "opencode v2.6.0", False),  # the override written as a tag
+        ("2.6.0", "1.19.3", True),
+        ("2.6.0", "opencode v2.4.0", True),
     ],
 )
 def test_install_opencode_skips_a_version_already_there(
@@ -738,7 +738,7 @@ def test_install_opencode_skips_a_version_already_there(
     )
     assert result.returncode == 0, result.stderr
     assert log.exists() is installs
-    assert ("opencode 2.5.1 is already installed" in result.stderr) is not installs
+    assert ("opencode 2.6.0 is already installed" in result.stderr) is not installs
 
 
 def test_the_pin_is_a_version_and_matches_cerea_when_it_is_checked_out() -> None:

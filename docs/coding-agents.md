@@ -63,7 +63,7 @@ Pass them after `bash -s --`.
 |---|---|
 | `<address>` or `--base-url` | the gateway's address, if not the one the script came from |
 | `--model <id>` | make `pystino/<id>` the default model |
-| `--install-opencode` | install opencode first, at the tested version 2.5.1 (`PYSTINO_OPENCODE_VERSION` overrides) |
+| `--install-opencode` | install opencode first, at the tested version 2.6.0 (`PYSTINO_OPENCODE_VERSION` overrides) |
 | `--no-discover` | do not query the gateway; write a placeholder model |
 | `--yes` | do not ask |
 
