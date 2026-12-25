@@ -399,3 +399,53 @@ async def test_the_service_hands_each_text_its_key() -> None:
         assert short.status_code == 422
     assert analyzer.seen == [("a", "piva"), ("b", None), ("c", None)]
     assert TEXT_KEY.get() is None
+
+
+FILES = [f"backup-of-the-database-{i}.tar" for i in range(len(SIZES))]
+
+
+@pytest.mark.parametrize("header", ["nome,citta,piva", "nome;citta;piva", "nome\tcitta\tpiva"])
+@pytest.mark.parametrize("empty", ["", "n/a"])
+def test_a_first_row_without_a_number_keeps_the_header(header: str, empty: str) -> None:
+    cut = header[4]
+    rows = [cut.join((f"Fornitore Numero {i} srl", "Milano", n)) for i, n in enumerate(NUMBERS)]
+    assert found("\n".join([header, cut.join(("Acme GmbH", "Berlin", empty)), *rows])) == NUMBERS
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2025-01-01 10:00:00,118 INFO boot\n2025-01-01 10:00:00,119 INFO loaded vat_check\n"
+        + "2025-01-01 10:00:00,120 INFO starting the backup of everything\n" * 2
+        + "".join(
+            f"2025-01-01 10:00:00,100 INFO wrote {f} bytes={s}\n"
+            for f, s in zip(FILES, SIZES, strict=True)
+        ),
+        "The importer reads the VAT number, the name and the address.\n\n"
+        + "".join(f"{f}, {s} bytes, owner root\n" for f, s in zip(FILES, SIZES, strict=True)),
+        "I prezzi sono IVA esclusa, salvo diversa indicazione.\n\n"
+        + "".join(
+            f"{i}. {f}: {s} bytes, ok\n" for i, (f, s) in enumerate(zip(FILES, SIZES, strict=True))
+        ),
+        '{\n  "vat_included": false,\n'
+        + "".join(f'  "{f}": {s},\n' for f, s in zip(FILES, SIZES, strict=True)),
+        "nome,vat\nAcme,"
+        + NUMBERS[0]
+        + "\n\nfile_name,sha256,bytes\n"
+        + "".join(f"{f},ab{i},{s}\n" for i, (f, s) in enumerate(zip(FILES, SIZES, strict=True))),
+    ],
+    ids=["log", "sentence", "numbered list", "json", "second table"],
+)
+def test_a_vat_word_far_above_does_not_hide_sizes(text: str) -> None:
+    assert not set(found(text)) & set(SIZES[4:])
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "C.F. e n. iscrizione Registro Imprese di Milano",
+        "C.F. e iscrizione al Registro delle Imprese di Milano n.",
+    ],
+)
+def test_the_company_register(words: str) -> None:
+    assert found(f"Acme srl - {words} {NUMBERS[0]}") == NUMBERS[:1]

@@ -53,6 +53,11 @@ _SHORT_LABEL = re.compile(rf"{_SHORT}\.?\d{{0,3}}", re.IGNORECASE)
 # A quote also bounds a label: the first cell of a CSV inside a JSON string.
 _LABEL_BOUND = re.compile(rf'["{KEY_SEPARATOR}]')
 
+# The company register's number is the codice fiscale: "C.F. e n. iscrizione al Registro
+# delle Imprese di Milano".
+_REGISTER_BEFORE = re.compile(rf"\b{_SHORT}\b.{{0,60}}\bimprese\b\D{{0,30}}$", re.I | re.S)
+_NOT_HEADER = re.compile(r"(?::|[a-z]{5}\.)$")
+
 _ESCAPE = re.compile(r"\\[ntr]")
 _LOWER_UPPER = re.compile(r"(?<=[a-z])(?=[A-Z])")
 _ACRONYM = re.compile(r"(?<=[A-Z])(?=[A-Z][a-z]{2})")
@@ -98,7 +103,7 @@ def near_vat_word(text: str, start: int, end: int) -> bool:
         while high > end and text[high - 1].isalnum():
             high -= 1
     before = _readings(text[low:start])
-    if any(_SHORT_BEFORE.search(reading) for reading in before):
+    if any(_SHORT_BEFORE.search(r) or _REGISTER_BEFORE.search(r) for r in before):
         return True
     return any(_WORD.search(reading) for reading in (*before, *_readings(text[end:high])))
 
@@ -133,17 +138,42 @@ class _Row(NamedTuple):
     filled: int  # cells that are not empty
 
 
+def _header_columns(line: str, cells: list[str], delimiter: str) -> frozenset[int]:
+    """The columns a line of labels heads as VAT numbers; empty when it is not a header.
+
+    A sentence or a log line can hold a VAT word and a comma too, and taken as a header
+    it would hide every size after it: labels are short, do not start with a digit, and
+    do not end in a full stop. ":" introduces a list, and one filled cell is a JSON line
+    with its trailing comma.
+    """
+    if (
+        _NOT_HEADER.search(line.rstrip()[-6:])
+        or _RUN.search(line)
+        or any(map(_starts_with_digit, cells))
+    ):
+        return frozenset()
+    if delimiter != "|" and sum(bool(cell.strip()) for cell in cells) < 2:
+        return frozenset()
+    return frozenset(
+        i for i, cell in enumerate(cells) if len(cell.split()) <= 5 and has_vat_word(cell)
+    )
+
+
+def _starts_with_digit(cell: str) -> bool:
+    return cell.lstrip(' "')[:1].isdigit()
+
+
 def _rows(lines: list[str], delimiter: str) -> dict[int, _Row]:
     """The lines that lie under a VAT column header, for one delimiter, in one pass.
 
     A header stays in force past blank lines and borders, until a line of text without
-    the delimiter, or a line of two or more labels and no digits after a blank line
-    takes its place. With no blank line that is as likely a row with an empty VAT cell, so it
-    can only add columns.
+    the delimiter, or a line of labels after a blank line, which starts another table.
+    With no blank line that is as likely a row with an empty VAT cell.
     """
     rows: dict[int, _Row] = {}
     header: tuple[int, frozenset[int]] | None = None
-    began = -1  # a header right under this line replaces it: prose above the table
+    began = -1
+    fits = numbers = False  # whether a row had the header's number of cells, or 11 digits
     for index, line in enumerate(lines):
         positions = _delimiter_positions(line, delimiter) if delimiter in line else []
         if not positions:
@@ -152,23 +182,29 @@ def _rows(lines: list[str], delimiter: str) -> dict[int, _Row]:
             continue
         bounds = [-1, *positions, len(line)]
         cells = [line[a + 1 : b] for a, b in pairwise(bounds)]
-        labels = sum(any(c.isalpha() for c in cell) for cell in cells)
-        replaces = labels > 1 and not any(character.isdigit() for character in line)
-        if header is None or replaces:
-            # A line ending in ":" introduces a list, and one with a number is data.
-            columns: frozenset[int] = frozenset()
-            if not line.rstrip().endswith(":") and not _RUN.search(line):
-                columns = frozenset(i for i, cell in enumerate(cells) if has_vat_word(cell))
-            if header and began != index - 1 and lines[index - 1].strip():
-                if len(cells) == header[0]:
-                    header = header[0], header[1] | columns
-                continue
-            header = (len(cells), columns) if columns else None
-            began = index
-            if columns:
-                continue
+        columns = _header_columns(line, cells, delimiter)
         if header:
-            filled = sum(bool(cell.strip()) for cell in cells)
+            labels = sum(any(c.isalpha() for c in cell) for cell in cells)
+            other = labels > 1 and not any(map(_starts_with_digit, cells))
+            # A line above the real header is not one: nothing under it had a number.
+            if (
+                (other and not lines[index - 1].strip())
+                or (columns and not numbers)
+                or (other and began == index - 1 and len(cells) != header[0])
+            ):
+                header = None
+            elif columns and len(cells) == header[0]:
+                header = header[0], header[1] | columns
+        if header is None:
+            if columns:
+                header, began = (len(cells), columns), index
+                fits = numbers = False
+            continue
+        filled = sum(bool(cell.strip()) for cell in cells)
+        same = len(cells) == header[0]
+        numbers = numbers or bool(_RUN.search(line))
+        fits = fits or (same and any(character.isalnum() for character in line))
+        if same or fits:
             rows[index] = _Row(positions, *header, filled)
     return rows
 
@@ -189,8 +225,8 @@ class _Tables:
     def look_up(self, start: int) -> tuple[bool, bool]:
         """Whether the column of *start* hides it, and whether it rules out a list.
 
-        A row with more or fewer cells than the header is hidden: which column is
-        which cannot be told. In a row with other cells, a comma between two of them
+        A row with more or fewer cells than the header, once one has fitted, is hidden:
+        which column is which cannot be told. In a row with other cells, a comma between two of them
         is not a list, or the size beside the VAT column would be taken with it.
         """
         line = bisect_right(self._starts, start) - 1
