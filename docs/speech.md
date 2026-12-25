@@ -120,7 +120,7 @@ Administrators can try a speech model on the console's [**Speech** screen](conso
 
 The reply's file name takes the extension of the format that came back. A reply that says it is WAV but has no WAV header is a 502, since no player can open it. A WAV whose header holds placeholder lengths, as Kokoro sends, gets the real ones.
 
-Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. Set either in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list). A reply that is empty or not audio is a 502.
+Streaming is refused (`stream: true` is a 400 `stream_unsupported`). `input` and `instructions` together may hold at most `GATEWAY_SPEECH__MAX_INPUT_CHARACTERS` (default 10000) characters; longer is a 400 `input_too_long`. `GATEWAY_SPEECH__TIMEOUT_SECONDS` (default 300) bounds the provider call. Set either in `.env`. A reply that is empty or not audio is a 502.
 
 ### Voices
 
