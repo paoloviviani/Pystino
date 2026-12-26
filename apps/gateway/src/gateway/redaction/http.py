@@ -733,8 +733,8 @@ def _message_targets(message: dict[str, Any], found: _Collected | None = None) -
     role, kind = message.get("role"), message.get("type")
     # A role that is not a string is not a key of any set (a list would raise).
     role = role if isinstance(role, str) else None
-    # A message is read whatever its role says. An item of another type (``compaction``, ``program``) takes no
-    # message fields unless it names a role.
+    # A message is read whatever its role says. An item of another type
+    # (``compaction``, ``program``) takes no message fields unless it names a role.
     if (
         kind is None
         or kind == "message"
