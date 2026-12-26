@@ -15,8 +15,6 @@ One address serves the `/v1` API, the management API and the console at `/consol
 ![The Pystino console overview](screenshot.webp#only-light){ .hero-shot }
 ![The Pystino console overview](screenshot-dark.webp#only-dark){ .hero-shot }
 
-<!-- shot: the current Overview page: quotas, groups and API keys, light and dark -->
-
 ## Where to go next
 
 **Start**

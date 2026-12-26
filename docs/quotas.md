@@ -4,8 +4,6 @@ For administrators. Quotas are limits on requests, tokens, cost or web searches,
 
 ![The Quotas page.](screenshots/quotas.webp)
 
-<!-- shot: the Quotas page with its Rules, Usage and resets and Health tabs -->
-
 ## How it works
 
 - Before a request goes to the provider, the gateway **reserves** its estimated use. When the answer ends, the real figure replaces the estimate. This way, requests running at the same time cannot all slip under a limit.
