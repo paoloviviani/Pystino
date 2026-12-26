@@ -59,6 +59,19 @@ Slot = tuple[int, str]
 #: are restored differently (the original is written JSON-escaped).
 ARGUMENTS = "args"
 
+#: Slots whose field starts with this are a custom tool's input: free text, restored
+#: as tool input but not as JSON.
+CUSTOM_INPUT = "custom"
+
+
+def is_custom_input(slot: Slot) -> bool:
+    return slot[1].startswith(CUSTOM_INPUT)
+
+
+def is_tool_input(slot: Slot) -> bool:
+    """Arguments or free-text input: what a tool is handed."""
+    return is_arguments(slot) or is_custom_input(slot)
+
 
 def is_arguments(slot: Slot) -> bool:
     return slot[1].startswith(ARGUMENTS)
@@ -160,6 +173,10 @@ class SurfaceProtocol(Protocol):
         """
         ...
 
+    def rewrite_custom_inputs(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
+        """Rewrite every complete custom tool input, which is plain text."""
+        ...
+
     def shift_citations(self, payload: dict[str, Any], shift: Shift) -> bool:
         """Move any character offsets this frame holds into the assistant's text.
 
@@ -253,11 +270,14 @@ class ChatCompletionsReader:
                 if isinstance(thought := delta.get(field), str) and thought:
                     out.append(((index, field), thought))
             for call in delta.get("tool_calls") or []:
-                function = call.get("function") if isinstance(call, dict) else None
-                if not isinstance(function, dict):
+                if not isinstance(call, dict):
                     continue
-                if isinstance(arguments := function.get("arguments"), str) and arguments:
-                    out.append(((index, _call_field(call)), arguments))
+                for key, name, prefix in _CALL_INPUTS:
+                    holder = call.get(key)
+                    if not isinstance(holder, dict):
+                        continue
+                    if isinstance(piece := holder.get(name), str) and piece:
+                        out.append(((index, _call_field(call, prefix)), piece))
         return out
 
     def set_stream_text(self, payload: dict[str, Any], slot: Slot, text: str) -> None:
@@ -278,13 +298,14 @@ class ChatCompletionsReader:
                 if isinstance(parts, list) and position < len(parts):
                     parts[position]["text"] = text
                 continue
-            if not field.startswith(ARGUMENTS):
+            if not is_tool_input(slot):
                 delta[field] = text
                 continue
             for call in delta.get("tool_calls") or []:
-                function = call.get("function") if isinstance(call, dict) else None
-                if isinstance(function, dict) and _call_field(call) == field:
-                    function["arguments"] = text
+                for key, name, prefix in _CALL_INPUTS:
+                    holder = call.get(key) if isinstance(call, dict) else None
+                    if isinstance(holder, dict) and _call_field(call, prefix) == field:
+                        holder[name] = text
 
     def shift_citations(self, payload: dict[str, Any], shift: Shift) -> bool:
         """``annotations`` hangs off the message, and off the delta when streamed.
@@ -364,6 +385,23 @@ class ChatCompletionsReader:
                     changed = True
         return changed
 
+    def rewrite_custom_inputs(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
+        changed = False
+        for choice in payload.get("choices") or []:
+            if not isinstance(choice, dict):
+                continue
+            message = choice.get("message")
+            for call in (message.get("tool_calls") if isinstance(message, dict) else None) or []:
+                custom = call.get("custom") if isinstance(call, dict) else None
+                if (
+                    isinstance(custom, dict)
+                    and isinstance(text := custom.get("input"), str)
+                    and (new := rewrite(text)) != text
+                ):
+                    custom["input"] = new
+                    changed = True
+        return changed
+
     def is_terminal(self, payload: dict[str, Any]) -> bool:
         return any(
             isinstance(choice, dict) and choice.get("finish_reason")
@@ -389,7 +427,7 @@ class ChatCompletionsReader:
         content counts only in a frame without reasoning: ending the reasoning at
         each piece would cut a placeholder that spans two of them.
         """
-        if is_arguments(slot):
+        if is_tool_input(slot):
             return False
         for choice in payload.get("choices") or []:
             if not isinstance(choice, dict):
@@ -412,9 +450,10 @@ class ChatCompletionsReader:
 
     def synthesise(self, template: dict[str, Any] | None, slot: Slot, text: str) -> dict[str, Any]:
         index, field = slot
-        if field.startswith(ARGUMENTS):
-            _, _, number = field.partition(":")
-            call: dict[str, Any] = {"function": {"arguments": text}}
+        if is_tool_input(slot):
+            prefix, _, number = field.partition(":")
+            key, name = next((k, n) for k, n, p in _CALL_INPUTS if p == prefix)
+            call: dict[str, Any] = {key: {name: text}}
             if number.isdigit():
                 call["index"] = int(number)
             # Otherwise a continuation with neither index nor id, which is how a
@@ -448,7 +487,11 @@ def _content_text(content: Any) -> str:
     return "".join(text for text in texts if isinstance(text, str))
 
 
-def _call_field(call: dict[str, Any]) -> str:
+#: Where a chat tool call carries its input: the object, the field in it, the slot.
+_CALL_INPUTS = (("function", "arguments", ARGUMENTS), ("custom", "input", CUSTOM_INPUT))
+
+
+def _call_field(call: dict[str, Any], prefix: str) -> str:
     """Which tool call a streamed fragment belongs to, as a slot field.
 
     The declared ``index`` when there is one, which is what every provider that
@@ -459,10 +502,10 @@ def _call_field(call: dict[str, Any]) -> str:
     """
     declared = call.get("index")
     if isinstance(declared, int):
-        return f"{ARGUMENTS}:{declared}"
+        return f"{prefix}:{declared}"
     if isinstance(identifier := call.get("id"), str) and identifier:
-        return f"{ARGUMENTS}:id:{identifier}"
-    return f"{ARGUMENTS}:last"
+        return f"{prefix}:id:{identifier}"
+    return f"{prefix}:last"
 
 
 class ResponsesReader:
@@ -537,12 +580,14 @@ class ResponsesReader:
         "response.reasoning_summary_text.delta": "reasoning_summary",
         "response.reasoning_text.delta": "reasoning",
         "response.function_call_arguments.delta": ARGUMENTS,
+        "response.custom_tool_call_input.delta": CUSTOM_INPUT,
     }
     _DELTA_TYPE: ClassVar[dict[str, str]] = {
         "text": "response.output_text.delta",
         "reasoning_summary": "response.reasoning_summary_text.delta",
         "reasoning": "response.reasoning_text.delta",
         ARGUMENTS: "response.function_call_arguments.delta",
+        CUSTOM_INPUT: "response.custom_tool_call_input.delta",
     }
 
     def stream_texts(self, payload: dict[str, Any]) -> list[tuple[Slot, str]]:
@@ -627,6 +672,15 @@ class ResponsesReader:
                 changed |= self._rewrite_key(item, "arguments", rewrite)
         return changed
 
+    def rewrite_custom_inputs(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
+        changed = False
+        if payload.get("type") == "response.custom_tool_call_input.done":
+            changed |= self._rewrite_key(payload, "input", rewrite)
+        for item in self._items(payload):
+            if item.get("type") == "custom_tool_call":
+                changed |= self._rewrite_key(item, "input", rewrite)
+        return changed
+
     #: Events after which no more text arrives for what they close.
     _CLOSERS: ClassVar[frozenset[str]] = frozenset(
         {
@@ -634,6 +688,7 @@ class ResponsesReader:
             "response.reasoning_summary_text.done",
             "response.reasoning_text.done",
             "response.function_call_arguments.done",
+            "response.custom_tool_call_input.done",
             "response.content_part.done",
             "response.output_item.done",
             "response.completed",
@@ -770,6 +825,10 @@ class MessagesReader:
         """Nothing: a thinking block is signed over its own text."""
         return False
 
+    def rewrite_custom_inputs(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
+        """Nothing: this surface has no free-text tool input."""
+        return False
+
     def rewrite_arguments(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
         """``tool_use`` blocks carry their arguments as an object, not as text.
 
@@ -853,6 +912,9 @@ class _NoStreamedExtras:
         return False
 
     def rewrite_arguments(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
+        return False
+
+    def rewrite_custom_inputs(self, payload: dict[str, Any], rewrite: Rewrite) -> bool:
         return False
 
 

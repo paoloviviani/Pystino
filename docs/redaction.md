@@ -58,10 +58,10 @@ Placeholders are stable across turns: the same value gets the same one, derived 
 
 ### Restoring the answer, and tool calls
 
-`anonymise_restore` restores the answer, streamed reasoning and tool-call **arguments**, so tools receive the real value. Thinking blocks on the Messages API are left as written, because they are signed. Only `anonymise_restore` placeholders are restored.
+`anonymise_restore` restores the answer, streamed reasoning and tool-call **arguments**, so tools receive the real value; a custom tool's free-text input is restored the same way, as plain text. Inputs of tools the provider runs itself (MCP, server tools) keep their placeholders, except in a streamed Messages reply, where they are restored like other arguments. Shell, apply patch and computer calls in a Responses reply are not restored. Thinking blocks on the Messages API are left as written, because they are signed. Only `anonymise_restore` placeholders are restored.
 
 - `GATEWAY_REDACTION__RESTORE_IN_RESPONSE` (default on): put values back at all.
-- `GATEWAY_REDACTION__RESTORE_IN_TOOL_ARGUMENTS` (default on): also in tool arguments.
+- `GATEWAY_REDACTION__RESTORE_IN_TOOL_ARGUMENTS` (default on): also in tool arguments and custom tool input.
 
 Set either in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).
 
@@ -99,7 +99,21 @@ Scope lives on the pipeline: **who** (all, users, billing groups, keys) and **ta
 
 ## What redaction covers
 
-Message text, tool results and the arguments of tool calls sent back in the history (strings and numbers, not property names), embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts, the `input` and `instructions` of [speech synthesis](speech.md#redaction) and web search queries. A search sent through a backend's own API ([`/v1/search/{backend}`](search.md)) is **not** redacted.
+Message text, tool results and the arguments of tool calls sent back in the history (strings and numbers), embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts, the `input` and `instructions` of [speech synthesis](speech.md#redaction) and web search queries. A search sent through a backend's own API ([`/v1/search/{backend}`](search.md)) is **not** redacted.
+
+In a conversation, that means on each surface:
+
+- **Chat completions:** content (text, refusals, file names; a string, parts or an object), reasoning, function and custom tool calls, the deprecated `function_call` and `function` role.
+- **Responses:** messages with their citations, reasoning text and summaries, and the calls and outputs of functions, custom tools, MCP, shell, apply patch, code interpreter, file and web search, computer typing, tool search, programs' results and image prompts as revised.
+- **Messages:** text and its citations, `tool_use`, `server_tool_use`, `mcp_tool_use`, tool results (including web fetch, code execution, bash, text editor, tool search and advisor results), `document` titles, context and text sources, and `search_result`.
+
+Limits:
+
+- JSON **property names** are not screened, only values. Do not put personal data in them.
+- Ids, names, types, signatures, encrypted fields, base64 data, file ids, media URLs, the page URLs of a provider's own web search and fetch, and thinking blocks are never rewritten.
+- Content the provider checks against a sealed value is left whole: `web_search_tool_result` and its citations, encrypted code execution results, compaction items and the code of a `program` item.
+- A kind of item or block the gateway does not know is forwarded as it is (its `text`, if it is a content block, is still screened).
+- Arguments that are not valid JSON, or that hold a number too large for a floating-point value, are screened as plain text.
 
 **Not** tool definitions, `response_format` schemas, `metadata`, `user`, images or image URLs, because a changed name or enum would break a call. Do not put personal data there.
 

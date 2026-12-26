@@ -81,7 +81,9 @@ _LEGACY_INERT = frozenset({"AGE", "ID", "EMAIL"})
 # Roles whose content is sent for detection. Everything the *user* side of the
 # conversation contributed, plus prior assistant turns — a name the model repeated
 # in turn 3 is still in the transcript the upstream receives in turn 4.
-_TEXT_ROLES = frozenset({"system", "user", "assistant", "tool", "developer"})
+_TEXT_ROLES = frozenset({"system", "user", "assistant", "tool", "developer", "function"})
+#: Roles whose content is what a tool returned. ``function`` is the deprecated one.
+_TOOL_ROLES = frozenset({"tool", "function"})
 
 
 class RedactionUnavailableError(GatewayError):
@@ -225,14 +227,6 @@ def _known_values(issued: dict[str, str]) -> re.Pattern[str] | None:
     return re.compile(rf"(?P<skip>{_PLACEHOLDER_SPAN})|(?<!\w)(?P<known>{alternatives})(?!\w)")
 
 
-#: Request items that are not messages and carry no role: the Responses API's
-#: function calls, their outputs and reasoning items.
-_ITEM_TYPES = frozenset({"function_call", "function_call_output", "reasoning"})
-
-#: Where a model's reasoning is replayed in a conversation history.
-_REASONING_KEYS = ("reasoning_content", "reasoning", "reasoning_text")
-
-
 class _JsonText:
     """A JSON document held as text, whose string values are redacted one by one.
 
@@ -368,71 +362,302 @@ def _json_leaves(
             _json_leaves(value, document, out, source, below, under)
 
 
+def _finite(text: str) -> float:
+    """A JSON number as a float, or ValueError if it does not fit one.
+
+    ``1e999`` reads as infinity, which would be written back as ``Infinity``: a
+    document holding one is screened as text instead.
+    """
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"not a finite number: {text[:32]}")
+    return value
+
+
 def _json_text_targets(
     holder: dict[str, Any],
     key: str,
     out: list[_Target],
     source: str = SOURCE_MESSAGE,
-    repeated: list[_JsonText] | None = None,
+    collect: _Collected | None = None,
 ) -> None:
     """Targets for a field that holds JSON as text, or plain text if it is not.
 
     Where an object names a key twice only the last value is decoded, and so
-    screened: such a document is added to *repeated*, to be written out again from
-    what was decoded.
+    screened: such a document is added to ``collect.repeated``, to be written out
+    again from what was decoded, and the values it drops to ``collect.shadowed``.
     """
     raw = holder.get(key)
     if not isinstance(raw, str) or not raw:
         return
+    shadowed: list[tuple[str, Any]] = []
     duplicated = False
 
     def members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         nonlocal duplicated
-        found = dict(pairs)
-        duplicated = duplicated or len(found) != len(pairs)
+        found: dict[str, Any] = {}
+        for name, value in pairs:
+            if name in found:
+                duplicated = True
+                shadowed.append((name, found[name]))
+            found[name] = value
         return found
 
     try:
-        root = json.loads(raw, object_pairs_hook=members)
+        root = json.loads(raw, object_pairs_hook=members, parse_float=_finite)
     except ValueError:
         root = None
     if isinstance(root, dict | list):
         document = _JsonText(holder, key, root)
-        if duplicated and repeated is not None:
-            repeated.append(document)
+        if duplicated and collect is not None:
+            collect.repeated.append(document)
+            collect.shadowed.extend(shadowed)
         _json_leaves(root, document, out, source)
         return
     # Not JSON (a model can emit a broken call): the text itself is screened.
     out.append(_Target(holder, key, source=source))
 
 
-def _content_targets(
-    holder: dict[str, Any], key: str, out: list[_Target], source: str = SOURCE_MESSAGE
-) -> None:
-    """A ``content``-like field: a string, or a list of blocks.
+# -- what is screened, by kind -------------------------------------------------
+#
+# Each kind of message, item and content block names the fields that carry the
+# caller's or a tool's text. Anything not named (ids, types, names, statuses,
+# signatures, ``encrypted_*``, base64 data, file ids, media URLs, the page URLs of a
+# provider's own search and fetch, which it wrote and may check,
+# ``cache_control``, thinking blocks, tool definitions) is left as it is, and so
+# is a kind not listed here.
 
-    Blocks may be text, a Messages ``tool_result`` (whose own ``content`` is a
-    string or more blocks) or a ``tool_use`` (whose ``input`` is an object).
-    """
-    value = holder.get(key)
-    if isinstance(value, str):
-        _text_targets(holder, key, out, source)
+#: A string, or each string of a list.
+_TEXT = "text"
+#: A string, or every value of an object or list (JSON object keys are not values).
+_DATA = "data"
+#: A tool call's arguments: JSON held as text, or the object itself.
+_ARGS = "args"
+#: A ``content``-like field: a string, a list of blocks, one block, or an object.
+_CONTENT = "content"
+
+
+@dataclass(frozen=True, slots=True)
+class _Result:
+    """What a tool returned: recorded as such in the redaction log."""
+
+    spec: Any
+
+
+@dataclass(frozen=True, slots=True)
+class _By:
+    """Fields that depend on a property of the object itself, usually its ``type``."""
+
+    key: str
+    specs: dict[str, Any]
+    default: Any = None
+
+
+_QUOTE = {"cited_text": _TEXT, "document_title": _TEXT}
+_CITATIONS = _By(
+    "type",
+    {
+        "char_location": _QUOTE,
+        "page_location": _QUOTE,
+        "content_block_location": _QUOTE,
+        "search_result_location": {"cited_text": _TEXT, "source": _TEXT, "title": _TEXT},
+        # A web search citation is bound to its ``encrypted_index``: left whole.
+    },
+)
+#: An assistant's answer sent back, with what it cited.
+_ANSWER = {
+    "citations": _CITATIONS,
+    "annotations": {"title": _TEXT, "filename": _TEXT},
+}
+_STREAMS = {"stdout": _TEXT, "stderr": _TEXT}
+
+#: Content blocks of the three surfaces, by ``type``. A block's ``text`` is read
+#: whatever its type.
+_BLOCKS: dict[str, dict[str, Any]] = {
+    "text": _ANSWER,
+    "output_text": _ANSWER,
+    "input_text": {},
+    "refusal": {"refusal": _TEXT},
+    "image": {},
+    "image_url": {},
+    "input_image": {},
+    "input_audio": {},
+    "file": {"file": {"filename": _TEXT}},
+    "input_file": {"filename": _TEXT},
+    "tool_use": {"input": _DATA},
+    "server_tool_use": {"input": _DATA},
+    "mcp_tool_use": {"input": _DATA},
+    "tool_result": {"content": _Result(_CONTENT)},
+    "mcp_tool_result": {"content": _Result(_CONTENT)},
+    "document": {
+        "title": _TEXT,
+        "context": _TEXT,
+        # Not ``base64``, ``url`` or ``file`` sources.
+        "source": _By("type", {"text": {"data": _TEXT}, "content": {"content": _CONTENT}}),
+    },
+    "search_result": {"title": _TEXT, "source": _TEXT, "content": _CONTENT},
+    "web_fetch_tool_result": {
+        "content": _Result(_By("type", {"web_fetch_result": {"content": _CONTENT}}))
+    },
+    # Not the encrypted variant, whose output the provider holds sealed.
+    "code_execution_tool_result": {
+        "content": _Result(_By("type", {"code_execution_result": _STREAMS}))
+    },
+    "bash_code_execution_tool_result": {
+        "content": _Result(_By("type", {"bash_code_execution_result": _STREAMS}))
+    },
+    "text_editor_code_execution_tool_result": {
+        "content": _Result(
+            _By(
+                "type",
+                {
+                    "text_editor_code_execution_view_result": _By(
+                        # An image or a PDF is viewed as data, not as text.
+                        "file_type",
+                        {"image": {}, "pdf": {}},
+                        default={"content": _TEXT},
+                    ),
+                    "text_editor_code_execution_str_replace_result": {"lines": _TEXT},
+                    "text_editor_code_execution_tool_result_error": {"error_message": _TEXT},
+                },
+            )
+        )
+    },
+    "tool_search_tool_result": {"content": _Result({"error_message": _TEXT})},
+    "advisor_tool_result": {"content": _Result({"text": _TEXT})},
+    # ``web_search_tool_result`` is absent: its titles and URLs travel beside
+    # ``encrypted_content`` that the provider checks them against.
+}
+
+#: A message with a role, on any surface.
+_MESSAGE: dict[str, Any] = {
+    "content": _CONTENT,
+    "refusal": _TEXT,
+    # Where a model's reasoning is replayed in a conversation history.
+    "reasoning_content": _TEXT,
+    "reasoning": _TEXT,
+    "reasoning_text": _TEXT,
+    "tool_calls": {"function": {"arguments": _ARGS}, "custom": {"input": _TEXT}},
+    "function_call": {"arguments": _ARGS},
+}
+
+#: The Responses API's input items, which mostly carry no role, by ``type``.
+_ITEMS: dict[str, dict[str, Any]] = {
+    "reasoning": {"summary": {"text": _TEXT}, "content": _CONTENT},
+    "function_call": {"arguments": _ARGS},
+    "function_call_output": {"output": _Result(_CONTENT)},
+    "custom_tool_call": {"input": _TEXT},
+    "custom_tool_call_output": {"output": _Result(_CONTENT)},
+    "tool_search_call": {"arguments": _ARGS},
+    "mcp_call": {
+        "arguments": _ARGS,
+        "output": _Result(_CONTENT),
+        "error": _Result({"message": _TEXT, "content": _CONTENT}),
+    },
+    "mcp_list_tools": {"error": _Result(_TEXT)},
+    "mcp_approval_request": {"arguments": _ARGS},
+    "mcp_approval_response": {"reason": _TEXT},
+    "local_shell_call": {
+        "action": {"command": _TEXT, "env": _DATA, "working_directory": _TEXT, "user": _TEXT}
+    },
+    "local_shell_call_output": {"output": _Result(_CONTENT)},
+    "shell_call": {"action": {"commands": _TEXT}},
+    "shell_call_output": {"output": _Result(_STREAMS)},
+    "apply_patch_call": {"operation": {"path": _TEXT, "diff": _TEXT}},
+    "apply_patch_call_output": {"output": _Result(_TEXT)},
+    "code_interpreter_call": {"code": _TEXT, "outputs": _Result({"logs": _TEXT})},
+    "file_search_call": {
+        "queries": _TEXT,
+        "results": _Result({"text": _TEXT, "filename": _TEXT, "attributes": _DATA}),
+    },
+    "web_search_call": {
+        "action": {
+            "query": _TEXT,
+            "queries": _TEXT,
+            "pattern": _TEXT,
+        },
+        "results": _Result(
+            {
+                "title": _TEXT,
+                "snippet": _TEXT,
+                "caption": _TEXT,
+            }
+        ),
+    },
+    "computer_call": {"action": {"text": _TEXT}, "actions": {"text": _TEXT}},
+    "image_generation_call": {"revised_prompt": _TEXT, "error": {"message": _TEXT}},
+    "program_output": {"result": _Result(_TEXT)},
+    "clock_call_output": {"output": _Result(_TEXT)},
+}
+
+
+@dataclass(slots=True)
+class _Collected:
+    """The targets of one walk, and what the walk found about repeated keys."""
+
+    targets: list[_Target] = field(default_factory=list)
+    #: Arguments that name a key twice.
+    repeated: list[_JsonText] = field(default_factory=list)
+    #: The values such a key loses to its last one, under their key.
+    shadowed: list[tuple[str, Any]] = field(default_factory=list)
+
+
+def _walk(holder: Any, key: Any, spec: Any, found: _Collected, source: str) -> None:
+    """Add to *found* what *spec* names in ``holder[key]``."""
+    value = holder[key]
+    if isinstance(spec, _Result):
+        _walk(holder, key, spec.spec, found, SOURCE_TOOL_RESULT)
+    elif isinstance(value, str):
+        if spec == _ARGS:
+            _json_text_targets(holder, key, found.targets, source, found)
+        elif value:
+            found.targets.append(_Target(holder, key, source=source))
+    elif spec == _TEXT:
+        if isinstance(value, list):
+            for index, item in enumerate(value):
+                if isinstance(item, str):
+                    _walk(value, index, _TEXT, found, source)
+    elif spec in (_DATA, _ARGS):
+        _json_leaves(value, None, found.targets, source)
+    elif spec == _CONTENT:
+        if isinstance(value, list):
+            for index, part in enumerate(value):
+                if isinstance(part, str):
+                    _walk(value, index, _TEXT, found, source)
+                elif isinstance(part, dict):
+                    _block(part, found, source)
+        elif isinstance(value, dict):
+            if value.get("type") in tuple(_BLOCKS):
+                _block(value, found, source)
+            else:
+                _json_leaves(value, None, found.targets, source)
+    elif isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict):
+                _fields(item, spec, found, source)
+    elif isinstance(value, dict):
+        _fields(value, spec, found, source)
+
+
+def _fields(node: dict[str, Any], spec: Any, found: _Collected, source: str) -> None:
+    while isinstance(spec, _By):
+        kind = node.get(spec.key)
+        spec = spec.specs.get(kind, spec.default) if isinstance(kind, str) else spec.default
+    if not spec:
         return
-    if not isinstance(value, list):
-        return
-    for part in value:
-        if not isinstance(part, dict):
-            continue
-        _text_targets(part, "text", out, source)
-        if part.get("type") == "tool_result":
-            _content_targets(part, "content", out, SOURCE_TOOL_RESULT)
-        if part.get("type") == "tool_use" and isinstance(part.get("input"), dict | list):
-            _json_leaves(part["input"], None, out, source)
+    for name, below in spec.items():
+        if name in node:
+            _walk(node, name, below, found, source)
 
 
-def _message_targets(
-    message: dict[str, Any], repeated: list[_JsonText] | None = None
-) -> list[_Target]:
+def _block(part: dict[str, Any], found: _Collected, source: str) -> None:
+    _fields(part, {"text": _TEXT}, found, source)
+    kind = part.get("type")
+    if isinstance(kind, str):
+        _fields(part, _BLOCKS.get(kind), found, source)
+
+
+def _message_targets(message: dict[str, Any], found: _Collected | None = None) -> list[_Target]:
     """Every string in *message* that must be screened before it is sent.
 
     The caller's own text, and also what *we* put there on an earlier turn: a
@@ -440,32 +665,19 @@ def _message_targets(
     those are restored on the way out, the echo carries the real values back in.
     Leaving them unscreened would send them to the provider.
     """
-    out: list[_Target] = []
-    kind = message.get("type")
-    if message.get("role") not in _TEXT_ROLES and kind not in _ITEM_TYPES:
-        return out
-    _content_targets(
-        message,
-        "content",
-        out,
-        SOURCE_TOOL_RESULT if message.get("role") == "tool" else SOURCE_MESSAGE,
-    )
-    for key in _REASONING_KEYS:
-        _text_targets(message, key, out)
-    for call in message.get("tool_calls") or []:
-        function = call.get("function") if isinstance(call, dict) else None
-        if isinstance(function, dict):
-            _json_text_targets(function, "arguments", out, repeated=repeated)
-    if kind == "function_call":
-        _json_text_targets(message, "arguments", out, repeated=repeated)
-    elif kind == "function_call_output":
-        _content_targets(message, "output", out, SOURCE_TOOL_RESULT)
-    elif kind == "reasoning":
-        for field in ("summary", "content"):
-            for block in message.get(field) or []:
-                if isinstance(block, dict):
-                    _text_targets(block, "text", out)
-    return out
+    found = _Collected() if found is None else found
+    start = len(found.targets)
+    role, kind = message.get("role"), message.get("type")
+    if role in _TEXT_ROLES:
+        _fields(
+            message,
+            _MESSAGE,
+            found,
+            SOURCE_TOOL_RESULT if role in _TOOL_ROLES else SOURCE_MESSAGE,
+        )
+    if isinstance(kind, str):
+        _fields(message, _ITEMS.get(kind), found, SOURCE_MESSAGE)
+    return found.targets[start:]
 
 
 @lru_cache(maxsize=4096)
@@ -1342,10 +1554,10 @@ class HttpDetectionRedactor:
         # still available to the caller. Deep, because tool calls and content
         # blocks are rewritten in place below.
         rewritten = copy.deepcopy(messages)
-        targets: list[_Target] = []
-        repeated: list[_JsonText] = []
+        collected = _Collected()
         for message in rewritten:
-            targets.extend(_message_targets(message, repeated))
+            _message_targets(message, collected)
+        targets, repeated = collected.targets, collected.repeated
         # Written out now: what is forwarded is then what was decoded and screened,
         # whether or not anything in it is hidden.
         for document in repeated:
@@ -1560,6 +1772,12 @@ def screened_texts(messages: list[dict[str, Any]]) -> list[str]:
 
     What the privacy pipelines classify (ADR 0113): the same strings redaction
     reads, so a verdict is about the text that would otherwise leave, and each
-    input is judged on its own and in full.
+    input is judged on its own and in full. Also the values a repeated key in a
+    call's arguments shadows, so that a refusing rule reads all the caller sent.
     """
-    return [target.text for message in messages for target in _message_targets(message)]
+    collected = _Collected()
+    for message in messages:
+        _message_targets(message, collected)
+    for name, value in collected.shadowed:
+        _json_leaves({name: value}, None, collected.targets)
+    return [target.text for target in collected.targets]

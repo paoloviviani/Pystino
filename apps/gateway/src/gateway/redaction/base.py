@@ -31,7 +31,15 @@ from llmp_shared import PlaceholderMap, Restored
 
 from gateway.config import EffectivePolicy
 from gateway.models import ApiSurface
-from gateway.protocols import ARGUMENTS, Slot, is_answer, is_arguments, reader_for
+from gateway.protocols import (
+    ARGUMENTS,
+    CUSTOM_INPUT,
+    Slot,
+    is_answer,
+    is_arguments,
+    is_tool_input,
+    reader_for,
+)
 from gateway.redaction.numbers import NumberFields, restore_arguments_text
 from gateway.sse.events import SSEEvent
 from gateway.sse.pipeline import StreamStage
@@ -116,6 +124,7 @@ def restore_reasoning_and_arguments(
     reader.rewrite_reasoning(payload, outcome.placeholder_map.restore)
     if outcome.restore_arguments:
         reader.rewrite_arguments(payload, outcome.restore_in_arguments)
+        reader.rewrite_custom_inputs(payload, outcome.placeholder_map.restore)
 
 
 @runtime_checkable
@@ -266,9 +275,11 @@ class TextRewriteStage(ABC):
 
     async def __call__(self, events: AsyncIterator[SSEEvent]) -> AsyncIterator[SSEEvent]:
         async for event in events:
-            # A keepalive says nothing about the text: what is held stays held, or a
-            # placeholder that straddles it would be released in two halves.
-            if event.is_comment_only():
+            # A frame without data (a keepalive comment, `event: ping`, `id:`,
+            # `retry:`, an empty `data:`) says nothing about the text: what is held
+            # stays held, or a placeholder that straddles it would be released in
+            # two halves.
+            if not event.data.strip():
                 yield event
                 continue
 
@@ -285,7 +296,7 @@ class TextRewriteStage(ABC):
             texts = [
                 (slot, text)
                 for slot, text in self._proto.stream_texts(payload)
-                if self._arguments or not is_arguments(slot)
+                if self._arguments or not is_tool_input(slot)
             ]
             # Reasoning, or an answer, that this frame shows to be over. What is
             # held of it goes out now: kept until the finish frame it would
@@ -387,8 +398,11 @@ class TextRewriteStage(ABC):
         changed = self._proto.rewrite_whole(payload, self._rewrite_settled)
         if self._proto.rewrite_reasoning(payload, self._rewrite_settled):
             changed = True
-        if self._arguments and self._proto.rewrite_arguments(payload, self._rewrite_arguments):
-            changed = True
+        if self._arguments:
+            if self._proto.rewrite_arguments(payload, self._rewrite_arguments):
+                changed = True
+            if self._proto.rewrite_custom_inputs(payload, self._rewrite_settled):
+                changed = True
         return changed
 
     def _advance(self, slot: Slot, text: str) -> str:
@@ -432,14 +446,18 @@ class TextRewriteStage(ABC):
         the tail of the first comes out inside the second.
         """
         index, field = wire
-        if field.startswith(f"{ARGUMENTS}:") and field.split(":")[1].isdigit():
+        kind, _, rest = field.partition(":")
+        if kind not in (ARGUMENTS, CUSTOM_INPUT):
+            return wire
+        if rest.isdigit():
             # A numbered call is the open one too: a provider may number the
             # first fragment and send the rest bare.
             self._open_call[index] = field
             return wire
-        if field == f"{ARGUMENTS}:last":
-            return (index, self._open_call.get(index, field))
-        if field.startswith(f"{ARGUMENTS}:id:"):
+        if rest == "last":
+            opened = self._open_call.get(index, field)
+            return (index, opened) if opened.startswith(f"{kind}:") else wire
+        if rest.startswith("id:"):
             previous = self._open_call.get(index)
             if previous is not None and previous != field:
                 held = self._drain((index, previous))
