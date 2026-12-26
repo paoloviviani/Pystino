@@ -280,7 +280,8 @@ async def test_a_document_with_a_repeated_key_is_written_again(shape: str) -> No
 async def test_screened_texts_leaves_the_messages_alone() -> None:
     message = chat('{"a": "x", "a": "y"}')
     before = json.dumps(message)
-    assert screened_texts([message]) == ["y"]
+    # The shadowed value is read too, after what is forwarded.
+    assert screened_texts([message]) == ["y", "x"]
     assert json.dumps(message) == before
 
 

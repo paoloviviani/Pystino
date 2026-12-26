@@ -58,14 +58,14 @@ Placeholders are stable across turns: the same value gets the same one, derived 
 
 ### Restoring the answer, and tool calls
 
-`anonymise_restore` restores the answer, streamed reasoning and tool-call **arguments**, so tools receive the real value. Thinking blocks on the Messages API are left as written, because they are signed. Only `anonymise_restore` placeholders are restored.
+`anonymise_restore` restores the answer, streamed reasoning and tool-call **arguments**, so tools receive the real value; a custom tool's free-text input is restored the same way, as plain text. Inputs of tools the provider runs itself (MCP, server tools) keep their placeholders, except in a streamed Messages reply, where they are restored like other arguments. Shell, apply patch, computer and tool search (`tool_search_call`) calls in a Responses reply are not restored. Thinking blocks on the Messages API are left as written, because they are signed. Only `anonymise_restore` placeholders are restored.
 
 - `GATEWAY_REDACTION__RESTORE_IN_RESPONSE` (default on): put values back at all.
-- `GATEWAY_REDACTION__RESTORE_IN_TOOL_ARGUMENTS` (default on): also in tool arguments.
+- `GATEWAY_REDACTION__RESTORE_IN_TOOL_ARGUMENTS` (default on): also in tool arguments and custom tool input.
 
 Set either in [a `compose.override.yaml`](deployment.md#settings-that-envexample-does-not-list).
 
-**Restored arguments reach the tools**, including external connectors. Turn the second off if a tool must never see a hidden value. What a client sends back (tool calls, reasoning, tool results, Responses `instructions`) is screened again.
+**Restored arguments reach the tools**, including external connectors. Turn the second off if a tool must never see a hidden value. What a client sends back (tool calls, reasoning, tool results, Responses `instructions`) is screened again, with one exception. On Messages, the inputs of `server_tool_use` and `mcp_tool_use` blocks are not sent for detection or matched against your patterns and keywords: only values already hidden elsewhere in the same request are replaced in them. What the model wrote there goes back unchanged, because newer Claude models refuse a conversation in which something before a thinking block has changed. So a rule, a blocking one included, does not act on a value found only there; privacy pipeline conditions still read these inputs.
 
 **Numbers in tool-call arguments** are screened like text:
 
@@ -99,7 +99,24 @@ Scope lives on the pipeline: **who** (all, users, billing groups, keys) and **ta
 
 ## What redaction covers
 
-Message text, tool results and the arguments of tool calls sent back in the history (strings and numbers, not property names), embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts, the `input` and `instructions` of [speech synthesis](speech.md#redaction) and web search queries. A search sent through a backend's own API ([`/v1/search/{backend}`](search.md)) is **not** redacted.
+Message text, tool results and the arguments of tool calls sent back in the history (strings and numbers), embedding and rerank input (the query and every document; rerank replies echo your own text), decision `input` and `state`, image prompts, the `input` and `instructions` of [speech synthesis](speech.md#redaction) and web search queries. A search sent through a backend's own API ([`/v1/search/{backend}`](search.md)) is **not** redacted.
+
+In a conversation, that means on each surface:
+
+- **Chat completions:** content (text, refusals, file names; a string, parts or an object), reasoning, function and custom tool calls, the deprecated `function_call` and `function` role.
+- **Responses:** messages with their citations, reasoning text and summaries, and the calls and outputs of functions, custom tools, MCP, shell, apply patch, code interpreter, file and web search, computer typing, tool search, programs' results, video read and metadata results given as text, and image prompts as revised.
+- **Messages:** text and its citations, `tool_use`, `server_tool_use` and `mcp_tool_use` (only values hidden elsewhere, see above), `tool_result` (including the tab titles, URLs and download details of a `browser_state`), `document` titles, context and text sources, and `search_result`.
+
+A file name (chat `file.filename`, Responses `input_file.filename`) is screened whole; if what is hidden takes a common extension such as `.pdf` or `.docx` with it, the extension is put back.
+
+Limits:
+
+- JSON **property names** are not screened, only values. Do not put personal data in them.
+- Ids, names, types, signatures, encrypted fields, base64 data, file ids, media URLs, the page URLs in results of a provider's own web search and fetch (on Responses, those in the calls too, which are left whole), and thinking blocks are never rewritten.
+- On Messages, the results of the tools the provider runs itself (MCP, web fetch, code execution, bash, text editor, advisor and tool search results) are left whole, because the provider wrote them and checks them. A conversation moved to another provider therefore carries them as they are. The same holds for a Messages compaction summary.
+- Content the provider checks against a sealed value is left whole: `web_search_tool_result` and its citations, encrypted code execution results, compaction items and the code of a `program` item.
+- A kind of item or block the gateway does not know is forwarded as it is (its `text`, if it is a content block, is still screened).
+- Arguments that are not valid JSON, or that hold a number too large for a floating-point value, are screened as plain text.
 
 **Not** tool definitions, `response_format` schemas, `metadata`, `user`, images or image URLs, because a changed name or enum would break a call. Do not put personal data there.
 
