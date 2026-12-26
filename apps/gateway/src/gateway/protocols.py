@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any, ClassVar, Protocol
 
 from gateway.accounting.cost import TokenCounts
@@ -269,16 +269,37 @@ class ChatCompletionsReader:
             for field in REASONING_FIELDS:
                 if isinstance(thought := delta.get(field), str) and thought:
                     out.append(((index, field), thought))
-            for call in delta.get("tool_calls") or []:
-                if not isinstance(call, dict):
-                    continue
-                for key, name, prefix in _CALL_INPUTS:
-                    holder = call.get(key)
-                    if not isinstance(holder, dict):
-                        continue
-                    if isinstance(piece := holder.get(name), str) and piece:
-                        out.append(((index, _call_field(call, prefix)), piece))
+            # One frame may carry several pieces of one call (Mistral ends its
+            # calls with `"` and `}` that way). They are one text, or the last
+            # of them would take the place of the others.
+            pieces: dict[str, str] = {}
+            for field, holder, name in self._call_pieces(delta):
+                pieces[field] = pieces.get(field, "") + holder[name]
+            out.extend(((index, field), piece) for field, piece in pieces.items())
         return out
+
+    @staticmethod
+    def _call_pieces(delta: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any], str]]:
+        """Each piece of a call's input in a delta: its field, its holder and the key there.
+
+        A piece with neither index nor id continues the call before it, in this
+        delta if there is one.
+        """
+        opened: dict[str, str] = {}
+        for call in delta.get("tool_calls") or []:
+            if not isinstance(call, dict):
+                continue
+            for key, name, prefix in _CALL_INPUTS:
+                holder = call.get(key)
+                if not isinstance(holder, dict):
+                    continue
+                field = _call_field(call, prefix)
+                if field == f"{prefix}:last":
+                    field = opened.get(prefix, field)
+                else:
+                    opened = {prefix: field}
+                if isinstance(piece := holder.get(name), str) and piece:
+                    yield field, holder, name
 
     def set_stream_text(self, payload: dict[str, Any], slot: Slot, text: str) -> None:
         index, field = slot
@@ -301,11 +322,11 @@ class ChatCompletionsReader:
             if not is_tool_input(slot):
                 delta[field] = text
                 continue
-            for call in delta.get("tool_calls") or []:
-                for key, name, prefix in _CALL_INPUTS:
-                    holder = call.get(key) if isinstance(call, dict) else None
-                    if isinstance(holder, dict) and _call_field(call, prefix) == field:
-                        holder[name] = text
+            # The whole text goes in the first of the call's pieces.
+            for found, holder, name in list(self._call_pieces(delta)):
+                if found == field:
+                    holder[name] = text
+                    text = ""
 
     def shift_citations(self, payload: dict[str, Any], shift: Shift) -> bool:
         """``annotations`` hangs off the message, and off the delta when streamed.

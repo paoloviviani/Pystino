@@ -103,6 +103,88 @@ class TestChatCompletions:
             )
             assert orjson.loads(streamed_arguments(events, 0)) == {"cf": CF, "keep": 1}, size
 
+    @pytest.mark.parametrize("numbered", [True, False])
+    @pytest.mark.parametrize("cut", [2, 6, 12])
+    async def test_several_pieces_of_one_call_in_the_last_frame_all_arrive(
+        self,
+        cut: int,
+        numbered: bool,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: Any,
+    ) -> None:
+        """How Mistral ends a call: ``"`` and ``}`` as two entries of the finish frame."""
+        install(app)
+        placeholder = await issued(app)
+        arguments = f'{{"cf": "{placeholder}"}}'
+        first, last = arguments[:-cut], arguments[-cut:]
+        opening = tool_chunk(first)
+        opening["choices"][0]["delta"]["tool_calls"][0]["id"] = "call_1"
+        ending = tool_chunk(last[:1], finish="tool_calls")
+        ending["choices"][0]["delta"]["tool_calls"].append({"function": {"arguments": last[1:]}})
+        for call in (
+            opening["choices"][0]["delta"]["tool_calls"]
+            + ending["choices"][0]["delta"]["tool_calls"]
+        ):
+            if numbered:
+                call["index"] = 0
+            else:
+                call.pop("index", None)
+        fake_upstream.set_stream(frames([opening, ending]))
+        events = await post_stream(
+            client,
+            "/v1/chat/completions",
+            {
+                "model": seeded.model.name,
+                "stream": True,
+                "messages": [{"role": "user", "content": f"code {CF}"}],
+            },
+            seeded,
+        )
+        got = "".join(
+            call["function"].get("arguments") or ""
+            for event in events
+            for choice in event.get("choices") or []
+            for call in choice.get("delta", {}).get("tool_calls") or []
+        )
+        assert orjson.loads(got) == {"cf": CF}
+
+    async def test_two_calls_without_a_number_in_one_frame_keep_their_own_pieces(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        install(app)
+        placeholder = await issued(app)
+        chunk = tool_chunk("", finish="tool_calls")
+        chunk["choices"][0]["delta"]["tool_calls"] = [
+            {"id": "a", "function": {"name": "f", "arguments": f'{{"a": "{placeholder}'}},
+            {"function": {"arguments": '"}'}},
+            {"id": "b", "function": {"name": "f", "arguments": f'{{"b": "{placeholder}'}},
+            {"function": {"arguments": '"}'}},
+        ]
+        fake_upstream.set_stream(frames([chunk]))
+        events = await post_stream(
+            client,
+            "/v1/chat/completions",
+            {
+                "model": seeded.model.name,
+                "stream": True,
+                "messages": [{"role": "user", "content": f"code {CF}"}],
+            },
+            seeded,
+        )
+        got: dict[str, str] = {}
+        opened = ""
+        for event in events:
+            for choice in event.get("choices") or []:
+                for call in choice.get("delta", {}).get("tool_calls") or []:
+                    opened = call.get("id") or opened
+                    got[opened] = got.get(opened, "") + (call["function"].get("arguments") or "")
+        assert {key: orjson.loads(text) for key, text in got.items()} == {
+            "a": {"a": CF},
+            "b": {"b": CF},
+        }
+
     async def test_two_interleaved_calls_do_not_share_a_buffer(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
     ) -> None:
