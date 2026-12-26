@@ -2,10 +2,13 @@
 
 Notable changes to Pystino for operators of the gateway, newest first. Each release is a git tag `vX.Y.Z`; "Paired with Cerea" names the Cerea release it was tested with. Versions before 0.24.0 were reconstructed from the project history.
 
-## Unreleased
+## v0.50.0 — 2026-12-26
 
+Paired with Cerea 0.100.0.
+
+- **Going back to 0.49.0** needs no database step: put its files back and run `docker compose up -d --wait`. First change policies that use the new `IT_VAT_CODE_IN_CONTEXT` back to `IT_VAT_CODE`: 0.49.0 does not know the new type and would not hide those numbers. Users who chose it in their own policies must change them too.
 - **A second Italian VAT type, for fewer false positives (redaction).** `IT_VAT_CODE` hides 11 digits whose check digit passes, including about one in ten file sizes. The new `IT_VAT_CODE_IN_CONTEXT` hides them only when a word such as "P.IVA", "partita IVA", "codice fiscale" or "VAT" is near them, in their column header or in their field name, or when they follow such a number in a list; a bare VAT number is then sent to the provider. Existing policies do not change: to use the new type, choose it in the policy in place of `IT_VAT_CODE`. It needs the updated redaction service, and field names in tool-call arguments need the updated gateway. No new setting.
-- **The opencode setup script installs opencode 2.6.0 (gateway).** It was 2.5.1; this is the version Cerea moves to. With 2.6.0 the agent waits at most 10 minutes for a command, even if it asks for more; the command then goes on in the background, and the agent is told when it ends. An opencode already set up changes only when the script is run again with `--install-opencode`.
+- **The opencode setup script installs opencode 2.6.0 (gateway).** It was 2.5.1, the version Cerea 0.100.0 was tested with; the next Cerea release moves to 2.6.0. With 2.6.0 the agent waits at most 10 minutes for a command, even if it asks for more; the command then goes on in the background, and the agent is told when it ends. An opencode already set up changes only when the script is run again with `--install-opencode`.
 
 ## v0.49.0 — 2026-12-25
 
