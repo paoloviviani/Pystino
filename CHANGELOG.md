@@ -6,7 +6,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 - **Numbers in tool-call arguments are screened too (redaction).** A hidden number reaches the provider as its placeholder, and where the tool takes a number it comes back to the tool as a number. No new setting.
 - A keepalive in the middle of a placeholder no longer leaves it unrestored in a streamed reply or tool call.
-- **Redaction reads more kinds of conversation item (gateway).** On chat completions, Responses and Messages, it screens the text of custom, MCP, server and built-in tool calls and their results, documents, search results and citations; a custom tool's input gets the real values back like other tool arguments. See docs/redaction.md for what is screened and its limits. No new setting.
+- **Redaction reads more kinds of conversation item (gateway).** On chat completions, Responses and Messages, it screens the text of custom, MCP and built-in tool calls, of tool results (on Messages, not the results of tools the provider runs itself), documents, search results and citations; in the inputs of server and MCP tools on Messages, only values hidden elsewhere in the request are replaced; a file name keeps its extension; a custom tool's input gets the real values back like other tool arguments. See docs/redaction.md for what is screened and its limits. A Claude conversation with thinking that is open during the update, and whose earlier tool calls hold a value that is now hidden, can be refused once with "bound to a different conversation": start a new conversation. No new setting.
 
 ## v0.50.0 — 2026-12-26
 
