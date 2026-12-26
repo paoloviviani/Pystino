@@ -188,6 +188,10 @@ class SurfaceProtocol(Protocol):
         """
         ...
 
+    def closes_call(self, payload: dict[str, Any], slot: Slot) -> bool:
+        """Whether this frame ends the tool call whose arguments are in *slot*."""
+        ...
+
     def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
         """True when this frame shows that *slot*, reasoning or answer, is over.
 
@@ -365,6 +369,16 @@ class ChatCompletionsReader:
             isinstance(choice, dict) and choice.get("finish_reason")
             for choice in payload.get("choices") or []
         )
+
+    def closes_call(self, payload: dict[str, Any], slot: Slot) -> bool:
+        """Its choice finished; another choice's calls stay open."""
+        for choice in payload.get("choices") or []:
+            if not isinstance(choice, dict) or not choice.get("finish_reason"):
+                continue
+            index = choice.get("index")
+            if (index if isinstance(index, int) else 0) == slot[0]:
+                return True
+        return False
 
     def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
         """Reasoning, answer and tool calls take turns, and nothing marks the change.
@@ -632,6 +646,18 @@ class ResponsesReader:
         # it would duplicate content the client already has.
         return payload.get("type") in self._CLOSERS
 
+    def closes_call(self, payload: dict[str, Any], slot: Slot) -> bool:
+        """Every call shares one slot here, so each must be closed by its own event."""
+        kind = payload.get("type")
+        if kind == "response.function_call_arguments.done":
+            return True
+        item = payload.get("item")
+        return (
+            kind == "response.output_item.done"
+            and isinstance(item, dict)
+            and item.get("type") == "function_call"
+        )
+
     def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
         """Never inferred: every part has its ``.done`` event."""
         return False
@@ -797,6 +823,9 @@ class MessagesReader:
     def is_terminal(self, payload: dict[str, Any]) -> bool:
         return payload.get("type") in ("content_block_stop", "message_delta", "message_stop")
 
+    def closes_call(self, payload: dict[str, Any], slot: Slot) -> bool:
+        return payload.get("type") == "content_block_stop" and payload.get("index") == slot[0]
+
     def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
         """Never inferred: every block has its ``content_block_stop``."""
         return False
@@ -813,6 +842,9 @@ class MessagesReader:
 
 class _NoStreamedExtras:
     """The readers for surfaces that carry no reasoning and no tool calls."""
+
+    def closes_call(self, payload: dict[str, Any], slot: Slot) -> bool:
+        return False
 
     def moved_past(self, payload: dict[str, Any], slot: Slot) -> bool:
         return False

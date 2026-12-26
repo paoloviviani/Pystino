@@ -15,6 +15,7 @@ arguments held under that name.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -28,9 +29,19 @@ _NAME_MAX = 100
 HOLD_MAX = 256
 
 _JSON_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+_WHOLE_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)")
+#: The whole numbers a frame can be written with, and the most characters one takes.
+_LOWEST, _HIGHEST, _WHOLE_MAX = -(2**63), 2**64 - 1, 20
 #: What can change the lexer's state outside a string, and inside one.
 _STRUCTURE = re.compile(r'["{}\[\]:,]')
 _STRING_STOP = re.compile(r'["\\]')
+
+
+def _can_be_written(number: str) -> bool:
+    """Whether the JSON number *number* fits the frames it is written back into."""
+    if _WHOLE_NUMBER.fullmatch(number):
+        return len(number) <= _WHOLE_MAX and _LOWEST <= int(number) <= _HIGHEST
+    return math.isfinite(float(number))
 
 
 def field_name(key: str) -> str:
@@ -248,7 +259,11 @@ class NumberLexer:
         if not found or not all(self._takes_number(name, p) for p in found):
             return None
         restored = self._pattern.sub(lambda match: self._restored(match.group()), value)
-        return restored if _JSON_NUMBER.fullmatch(restored) else None
+        # A value from the map's own text may be a dotted phone number or a code that
+        # reads as a fraction or an exponent: only a whole number is taken from it.
+        recorded = all(self._fields.literals.get(p) is not None for p in found)
+        shape = _JSON_NUMBER if recorded else _WHOLE_NUMBER
+        return restored if shape.fullmatch(restored) and _can_be_written(restored) else None
 
     def _takes_number(self, name: str, placeholder: str) -> bool:
         fields = self._fields

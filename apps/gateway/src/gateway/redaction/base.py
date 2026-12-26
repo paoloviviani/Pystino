@@ -266,17 +266,19 @@ class TextRewriteStage(ABC):
 
     async def __call__(self, events: AsyncIterator[SSEEvent]) -> AsyncIterator[SSEEvent]:
         async for event in events:
-            payload = event.json()
-
-            # Terminator and keepalives carry no text, but the terminator is the
-            # last chance to release what is still buffered.
-            if event.is_done() or not isinstance(payload, dict):
-                for extra in self._flush_all():
-                    yield extra
+            # A keepalive says nothing about the text: what is held stays held, or a
+            # placeholder that straddles it would be released in two halves.
+            if event.is_comment_only():
                 yield event
                 continue
 
-            if event.is_comment_only():
+            payload = event.json()
+
+            # The terminator carries no text, but it is the last chance to release
+            # what is still buffered.
+            if event.is_done() or not isinstance(payload, dict):
+                for extra in self._flush_all():
+                    yield extra
                 yield event
                 continue
 
@@ -314,6 +316,7 @@ class TextRewriteStage(ABC):
                     moved = True
                 if moved:
                     event.replace_json(payload)
+                self._close_calls(payload)
                 yield event
                 continue
 
@@ -365,11 +368,19 @@ class TextRewriteStage(ABC):
                 mutated = True
             if mutated:
                 event.replace_json(payload)
+            self._close_calls(payload)
             yield event
 
         # Stream ended without a terminator; do not lose the tail.
         for extra in self._flush_all():
             yield extra
+
+    def _close_calls(self, payload: dict[str, Any]) -> None:
+        """Forget what is kept about the tool calls this frame closes.
+
+        Called once what was held for them has been released. Nothing by default.
+        """
+        return None
 
     def _rewrite_complete(self, payload: dict[str, Any]) -> bool:
         """Rewrite the complete fields a frame carries: answer, reasoning, arguments."""

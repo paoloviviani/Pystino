@@ -418,14 +418,24 @@ class PlaceholderMap:
         # Rebuilt only when a placeholder has been added since.
         if self._json_cache is not None and self._json_cache[0] == len(self._to_original):
             return self._json_cache[1]
-        pieces = []
+        # The brackets the two generated shapes share are written once, so that a
+        # character that opens neither is passed over without trying every token.
+        tagged: list[str] = []
+        same_length: list[str] = []
+        others: list[str] = []
         for placeholder in sorted(self._to_original, key=len, reverse=True):
             if placeholder.startswith("<") and placeholder.endswith(">"):
-                pieces.append(
-                    r"(?:<|\\u003[cC])" + re.escape(placeholder[1:-1]) + r"(?:>|\\u003[eE])"
-                )
+                tagged.append(re.escape(placeholder[1:-1]))
+            elif len(placeholder) > 1 and placeholder[0] == placeholder[-1] == "#":
+                same_length.append(re.escape(placeholder[1:-1]))
             else:
-                pieces.append(re.escape(placeholder))
+                others.append(re.escape(placeholder))
+        pieces = []
+        if tagged:
+            pieces.append(r"(?:<|\\u003[cC])(?:" + "|".join(tagged) + r")(?:>|\\u003[eE])")
+        if same_length:
+            pieces.append("#(?:" + "|".join(same_length) + ")#")
+        pieces.extend(others)
         compiled = re.compile("|".join(pieces))
         self._json_cache = (len(self._to_original), compiled)
         return compiled

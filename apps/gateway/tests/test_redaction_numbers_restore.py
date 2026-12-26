@@ -477,3 +477,139 @@ def test_declarations_are_read_from_every_shape_and_never_fail() -> None:
     assert fields.number_names == {"d", "in_defs", "old", "tuple", "all", "both"}
     assert fields.string_names == {"one", "both"}
     fields.declare({"not": "a list"})
+
+
+@pytest.mark.parametrize(
+    "original",
+    ["333.1234567", "12e45678", "1e999", "9" * 40, str(2**64), str(-(2**63) - 1)],
+    ids=["dotted", "exponent", "infinite", "huge", "over-u64", "under-i64"],
+)
+def test_text_that_is_not_a_whole_number_stays_a_string(original: str) -> None:
+    placeholders = PlaceholderMap()
+    placeholders.add("PHONE", original, "<PHONE_ABCDEFGHIJ>")
+    text = '{"n": "<PHONE_ABCDEFGHIJ>"}'
+    out = restore_arguments_text(text, placeholders, NumberFields(number_names={"n"}))
+    assert out == f'{{"n": "{original}"}}'
+
+
+@pytest.mark.parametrize("original", [str(2**64 - 1), str(-(2**63))])
+def test_the_widest_whole_numbers_are_numbers(original: str) -> None:
+    placeholders = PlaceholderMap()
+    placeholders.add("PHONE", original, "<PHONE_ABCDEFGHIJ>")
+    fields = NumberFields(number_names={"n"})
+    out = restore_arguments_text('{"n": "<PHONE_ABCDEFGHIJ>"}', placeholders, fields)
+    assert out == f'{{"n": {original}}}'
+
+
+@pytest.mark.parametrize("literal", ["1e999", "9" * 40])
+def test_a_recorded_number_too_large_to_write_stays_a_string(literal: str) -> None:
+    placeholders = PlaceholderMap()
+    placeholders.add("PHONE", literal, "<PHONE_ABCDEFGHIJ>")
+    fields = NumberFields(number_names={"n"})
+    fields.record("<PHONE_ABCDEFGHIJ>", "n", literal)
+    out = restore_arguments_text('{"n": "<PHONE_ABCDEFGHIJ>"}', placeholders, fields)
+    assert out == f'{{"n": "{literal}"}}'
+
+
+def test_a_fraction_needs_a_recorded_literal_for_every_placeholder() -> None:
+    placeholders = PlaceholderMap()
+    placeholders.add("A", "12", "<A_ABCDEFGHIJ>")
+    placeholders.add("B", "34", "<B_ABCDEFGHIJ>")
+    fields = NumberFields(number_names={"n"})
+    fields.record("<A_ABCDEFGHIJ>", "n", "12")
+    text = '{"n": "<A_ABCDEFGHIJ>.<B_ABCDEFGHIJ>"}'
+    assert restore_arguments_text(text, placeholders, fields) == '{"n": "12.34"}'
+    fields.record("<B_ABCDEFGHIJ>", "n", "34")
+    assert restore_arguments_text(text, placeholders, fields) == '{"n": 12.34}'
+
+
+async def test_a_value_found_in_prose_comes_back_as_the_number_it_was(
+    app: Any, exchange: Any
+) -> None:
+    """12345 is too short to be asked about as a number; the known-values pass finds it."""
+    call = exchange("chat", prompt="pin 12345", earlier={"code": 12345})
+    fake = FakeDetector({"12345": "PIN"})
+    app.state.redactor = fake.redactor()
+    p = await call.placeholder("pin 12345")
+    p = p.removeprefix("pin ")
+    assert json.loads(await call.buffered(f'{{"code": "{p}"}}')) == {"code": 12345}
+
+
+async def test_a_name_declared_both_ways_goes_by_the_placeholder(app: Any, exchange: Any) -> None:
+    other = "987654321"
+    call = exchange(
+        "chat",
+        properties={"phone": {"anyOf": [NUMBER, STRING]}},
+        prompt=f"call {DIGITS} or {other}",
+        earlier={"phone": PHONE},
+    )
+    app.state.redactor = FakeDetector({DIGITS: "PHONE_NUMBER", other: "PHONE_NUMBER"}).redactor()
+    a, b = await call.placeholder(DIGITS), await call.placeholder(other)
+    assert json.loads(await call.buffered(f'{{"phone": "{a}"}}')) == {"phone": PHONE}
+    assert json.loads(await call.buffered(f'{{"phone": "{b}"}}')) == {"phone": other}
+    assert json.loads(await call.streamed(f'{{"phone": "{b}"}}', 4)) == {"phone": other}
+
+
+@pytest.mark.parametrize("closer", ["function_call_arguments.done", "output_item.done"])
+async def test_a_closed_call_does_not_affect_the_next(
+    closer: str,
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    fake_upstream: Any,
+    exchange: Any,
+) -> None:
+    call = exchange("responses", properties={"phone": NUMBER})
+    p = await call.placeholder()
+    cut, whole = '{"a": "x', f'{{"phone": "{p}"}}'
+    events: list[dict[str, Any]] = []
+    for index, arguments in enumerate((cut, whole)):
+        events.append(
+            {
+                "type": "response.function_call_arguments.delta",
+                "delta": arguments,
+                "output_index": index,
+            }
+        )
+        done: dict[str, Any] = {"type": f"response.{closer}", "output_index": index}
+        if closer == "output_item.done":
+            done["item"] = {"type": "function_call", "name": "f", "arguments": arguments}
+        else:
+            done["arguments"] = arguments
+        events.append(done)
+    fake_upstream.set_stream(event_frames(events))
+    got = await post_stream(client, call.path, {**call.body, "stream": True}, seeded)
+    second = "".join(
+        e["delta"]
+        for e in got
+        if e["type"] == "response.function_call_arguments.delta" and e["output_index"] == 1
+    )
+    assert second == f'{{"phone": {DIGITS}}}'
+
+
+async def test_one_choice_finishing_leaves_the_others_call_open(
+    client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any, exchange: Any
+) -> None:
+    call = exchange("chat", properties={"phone": NUMBER})
+    p = await call.placeholder()
+
+    def chunk(choice: int, arguments: str, finish: str | None = None) -> dict[str, Any]:
+        out = tool_chunk(arguments, finish=finish)
+        out["choices"][0]["index"] = choice
+        return out
+
+    # Choice 1 is inside a string that names a key when choice 0 finishes.
+    chunks = [
+        chunk(1, '{"pho'),
+        chunk(0, "{}", "tool_calls"),
+        chunk(1, f'ne": "{p}"}}', "tool_calls"),
+    ]
+    fake_upstream.set_stream(frames(chunks))
+    events = await post_stream(client, call.path, {**call.body, "stream": True}, seeded)
+    second = "".join(
+        c["function"].get("arguments") or ""
+        for e in events
+        for choice in e["choices"]
+        if choice["index"] == 1
+        for c in choice["delta"].get("tool_calls") or []
+    )
+    assert second == f'{{"phone": {DIGITS}}}'

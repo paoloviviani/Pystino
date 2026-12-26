@@ -134,11 +134,13 @@ def _worth_asking(text: str) -> bool:
     least six digits. The gateway's own patterns and the known-values pass read
     every number.
     """
-    if not is_bare_number(text):
-        return True
-    value = json.loads(text)
+    return not isinstance(text, _NumberText) or text.asked
+
+
+def _may_identify(value: int | float) -> bool:
+    """Whether a number is long and whole enough to be asked about."""
     whole = isinstance(value, int) or value.is_integer()
-    return bool(whole and abs(value) >= _MIN_NUMBER)
+    return whole and abs(value) >= _MIN_NUMBER
 
 
 class _Cache:
@@ -252,7 +254,10 @@ class _JsonText:
 
     def commit(self) -> None:
         if self.changed:
-            self.holder[self.key] = json.dumps(self.root, ensure_ascii=False)
+            text = json.dumps(self.root, ensure_ascii=False)
+            # Half a surrogate pair cannot be sent as UTF-8: it stays an escape.
+            whole = text.isascii() or text.encode("utf-8", "replace").decode() == text
+            self.holder[self.key] = text if whole else json.dumps(self.root)
 
 
 class _KeyedText(str):
@@ -274,6 +279,15 @@ class _KeyedText(str):
 class _NumberText(_KeyedText):
     """A JSON number's text. Its key is empty when it sits under no field."""
 
+    #: Whether the detection service is asked about it.
+    asked: bool
+
+    def __new__(cls, text: str, key: str, asked: bool) -> _NumberText:
+        value = str.__new__(cls, text)
+        value.key = key
+        value.asked = asked
+        return value
+
 
 class _Target:
     """One string or number that is sent for detection, and where it lives."""
@@ -294,7 +308,8 @@ class _Target:
         value = holder[key]
         self.text: str
         if not isinstance(value, str):
-            self.text = _NumberText(json.dumps(value), path)
+            # repr is what JSON writes for a finite number, without the encoder's cost.
+            self.text = _NumberText(repr(value), path, _may_identify(value))
         else:
             self.text = _KeyedText(value, path) if path else value
         self.document = document
@@ -354,18 +369,38 @@ def _json_leaves(
 
 
 def _json_text_targets(
-    holder: dict[str, Any], key: str, out: list[_Target], source: str = SOURCE_MESSAGE
+    holder: dict[str, Any],
+    key: str,
+    out: list[_Target],
+    source: str = SOURCE_MESSAGE,
+    repeated: list[_JsonText] | None = None,
 ) -> None:
-    """Targets for a field that holds JSON as text, or plain text if it is not."""
+    """Targets for a field that holds JSON as text, or plain text if it is not.
+
+    Where an object names a key twice only the last value is decoded, and so
+    screened: such a document is added to *repeated*, to be written out again from
+    what was decoded.
+    """
     raw = holder.get(key)
     if not isinstance(raw, str) or not raw:
         return
+    duplicated = False
+
+    def members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        nonlocal duplicated
+        found = dict(pairs)
+        duplicated = duplicated or len(found) != len(pairs)
+        return found
+
     try:
-        root = json.loads(raw)
+        root = json.loads(raw, object_pairs_hook=members)
     except ValueError:
         root = None
     if isinstance(root, dict | list):
-        _json_leaves(root, _JsonText(holder, key, root), out, source)
+        document = _JsonText(holder, key, root)
+        if duplicated and repeated is not None:
+            repeated.append(document)
+        _json_leaves(root, document, out, source)
         return
     # Not JSON (a model can emit a broken call): the text itself is screened.
     out.append(_Target(holder, key, source=source))
@@ -395,7 +430,9 @@ def _content_targets(
             _json_leaves(part["input"], None, out, source)
 
 
-def _message_targets(message: dict[str, Any]) -> list[_Target]:
+def _message_targets(
+    message: dict[str, Any], repeated: list[_JsonText] | None = None
+) -> list[_Target]:
     """Every string in *message* that must be screened before it is sent.
 
     The caller's own text, and also what *we* put there on an earlier turn: a
@@ -418,9 +455,9 @@ def _message_targets(message: dict[str, Any]) -> list[_Target]:
     for call in message.get("tool_calls") or []:
         function = call.get("function") if isinstance(call, dict) else None
         if isinstance(function, dict):
-            _json_text_targets(function, "arguments", out)
+            _json_text_targets(function, "arguments", out, repeated=repeated)
     if kind == "function_call":
-        _json_text_targets(message, "arguments", out)
+        _json_text_targets(message, "arguments", out, repeated=repeated)
     elif kind == "function_call_output":
         _content_targets(message, "output", out, SOURCE_TOOL_RESULT)
     elif kind == "reasoning":
@@ -884,6 +921,11 @@ class RestoreStage(TextRewriteStage):
         self._lexers: dict[Slot, NumberLexer] = {}
         self._unquotes = NumberLexer(placeholders, self._numbers).possible
 
+    def _close_calls(self, payload: dict[str, Any]) -> None:
+        # The next call on the same slot is a new document.
+        for slot in [s for s in self._lexers if self._proto.closes_call(payload, s)]:
+            del self._lexers[slot]
+
     def transform(self, text: str, *, final: bool) -> str:
         return self._placeholders.restore(text)
 
@@ -1049,8 +1091,18 @@ class HttpDetectionRedactor:
                 # The service would run its default engine: tell it not to run NER at all,
                 # so what needs it comes back unsupported and is refused below.
                 ner_on = False
-        keys = [
-            _Cache.key(
+        results: list[list[EntitySpan] | None] = [None] * len(texts)
+        # The same text under the same field is one question, however often it occurs.
+        questions: dict[tuple[str, str | None], list[int]] = {}
+        for index, text in enumerate(texts):
+            if _worth_asking(text):
+                questions.setdefault((text, _field_of(text)), []).append(index)
+            else:
+                results[index] = []
+        # For each question the cache cannot answer: its key, and where its text is.
+        pending: list[tuple[str, list[int]]] = []
+        for (text, under), indices in questions.items():
+            key = _Cache.key(
                 text,
                 settings.language,
                 floor,
@@ -1059,23 +1111,23 @@ class HttpDetectionRedactor:
                 ner_on,
                 ask.engine,
                 ask.labels,
-                _field_of(text),
+                under,
             )
-            for text in texts
-        ]
-        results: list[list[EntitySpan] | None] = [
-            self._cache.get(key) if _worth_asking(text) else []
-            for key, text in zip(keys, texts, strict=True)
-        ]
+            held = self._cache.get(key)
+            if held is None:
+                pending.append((key, indices))
+                continue
+            for index in indices:
+                results[index] = held
 
-        pending = [index for index, spans in enumerate(results) if spans is None]
         if not pending:
             return [spans or [] for spans in results]
 
-        fields = [_field_of(texts[index]) for index in pending]
+        asked = [texts[indices[0]] for _, indices in pending]
+        fields = [_field_of(text) for text in asked]
         try:
             request = DetectionRequest(
-                texts=[texts[index] for index in pending],
+                texts=asked,
                 keys=fields if any(fields) else None,
                 language=settings.language,
                 score_threshold=floor,
@@ -1096,16 +1148,17 @@ class HttpDetectionRedactor:
             ) from exc
         found, partial = await self._post(request, strict=strict)
 
-        for position, index in enumerate(pending):
+        for position, (key, indices) in enumerate(pending):
             spans = [] if found is None else found.get(position, [])
-            results[index] = spans
+            for index in indices:
+                results[index] = spans
             # A fail-open outage yields no findings, which must not be cached:
             # one outage would otherwise leave every text seen during it marked
             # "clean" for the life of the process.
             # Nor an answer that left types out (the engine could not serve them): a later
             # strict call must see the report again.
             if found is not None and not partial:
-                self._cache.put(keys[index], spans)
+                self._cache.put(key, spans)
 
         return [spans or [] for spans in results]
 
@@ -1290,8 +1343,14 @@ class HttpDetectionRedactor:
         # blocks are rewritten in place below.
         rewritten = copy.deepcopy(messages)
         targets: list[_Target] = []
+        repeated: list[_JsonText] = []
         for message in rewritten:
-            targets.extend(_message_targets(message))
+            targets.extend(_message_targets(message, repeated))
+        # Written out now: what is forwarded is then what was decoded and screened,
+        # whether or not anything in it is hidden.
+        for document in repeated:
+            document.changed = True
+            document.commit()
         texts = [target.text for target in targets]
 
         scope = policy.scope if policy is not None else None
@@ -1306,7 +1365,7 @@ class HttpDetectionRedactor:
         )
         if not texts:
             return RedactionOutcome(
-                messages=messages,
+                messages=rewritten if repeated else messages,
                 engine=self.name,
                 scope=scope,
                 rule_id=rule_id,
@@ -1336,7 +1395,15 @@ class HttpDetectionRedactor:
         findings: dict[str, EntityFinding] = {}
         numbers = NumberFields()
         hiding = policy.rules if policy is not None else ()
+        # Whether anything the gateway matches itself is in force. Without it a number
+        # the service found nothing in has nothing to hide, and there may be very many.
+        matches_here = bool(user_patterns) or any(
+            part.patterns or part.keywords
+            for part in (effective, *(part for rule in hiding for part in rule.parts))
+        )
         for target, spans in zip(targets, found, strict=True):
+            if not spans and not matches_here and is_bare_number(target.text):
+                continue
             here: dict[str, str] = {}
             try:
                 redacted, count = apply_spans(
@@ -1380,6 +1447,8 @@ class HttpDetectionRedactor:
                 current = target.holder[target.key]
                 if not isinstance(current, str):
                     current = target.text
+                if known.search(current) is None:
+                    continue
                 hits = 0
 
                 def swap(match: re.Match[str], at: _Target = target) -> str:

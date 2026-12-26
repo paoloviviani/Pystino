@@ -5,6 +5,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 ## Unreleased
 
 - **Numbers in tool-call arguments are screened too (redaction).** A hidden number reaches the provider as its placeholder, and where the tool takes a number it comes back to the tool as a number. No new setting.
+- A keepalive in the middle of a placeholder no longer leaves it unrestored in a streamed reply or tool call.
 
 ## v0.50.0 — 2026-12-26
 

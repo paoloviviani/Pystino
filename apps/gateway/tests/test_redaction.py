@@ -15,10 +15,13 @@ import re
 from collections.abc import AsyncIterator
 
 import orjson
+import pytest
 from gateway.redaction import RedactionOutcome, TextRewriteStage
+from gateway.redaction.http import RestoreStage
 from gateway.redaction.noop import NoOpRedactor
 from gateway.sse.events import SSEEvent
 from helpers import chunk
+from llmp_shared import PlaceholderMap
 
 
 async def stream_of(payloads: list[dict | str]) -> AsyncIterator[SSEEvent]:
@@ -196,6 +199,40 @@ class TestTextRewriteStage:
 
         events = [event async for event in stage(source())]
         assert any(event.is_comment_only() for event in events)
+
+    @pytest.mark.parametrize("field", ["content", "arguments"])
+    async def test_a_keepalive_inside_a_placeholder_does_not_split_it(self, field: str) -> None:
+        placeholders = PlaceholderMap()
+        placeholders.add("PERSON", "Mario", "<PERSON_ABCDEFGHIJ>")
+        stage = RestoreStage(placeholders, tail_size=18, arguments=True)
+
+        def part(text: str) -> SSEEvent:
+            if field == "content":
+                return SSEEvent.from_json(chunk(text))
+            call = {"index": 0, "function": {"arguments": text}}
+            payload = chunk("")
+            payload["choices"][0]["delta"] = {"tool_calls": [call]}
+            return SSEEvent.from_json(payload)
+
+        async def source() -> AsyncIterator[SSEEvent]:
+            yield part("hi <PERSON_")
+            yield SSEEvent(comments=[" ping"])
+            yield part("ABCDEFGHIJ> bye")
+            yield SSEEvent(data_lines=["[DONE]"])
+
+        events = [event async for event in stage(source())]
+        assert any(event.is_comment_only() for event in events)
+        out = ""
+        for event in events:
+            payload = event.json()
+            if isinstance(payload, dict):
+                delta = payload["choices"][0]["delta"]
+                if field == "content":
+                    out += delta.get("content") or ""
+                else:
+                    for call in delta.get("tool_calls") or []:
+                        out += call["function"]["arguments"]
+        assert out == "hi Mario bye"
 
     async def test_multiple_choices_are_buffered_independently(self) -> None:
         stage = UpperStage(tail_size=100)

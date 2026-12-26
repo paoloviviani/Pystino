@@ -19,11 +19,12 @@ from gateway.config import (
     EffectivePolicy,
     EntityMode,
     EntityPolicy,
+    KeywordList,
     RedactionPolicy,
 )
 from gateway.errors import ContentBlockedError
 from gateway.privacy.finds import ContentJudge, find_in
-from gateway.redaction.http import screened_texts
+from gateway.redaction.http import _Cache, screened_texts
 from helpers import completion_body
 from test_redaction_http import FakeDetector
 
@@ -209,3 +210,83 @@ async def test_a_number_is_hidden_on_the_way_to_the_provider(
     response = await client.post(path, json={"model": model, **body}, headers=seeded.auth)
     assert response.status_code == 200, response.text
     assert DIGITS not in orjson.dumps(fake_upstream.last_body).decode()
+
+
+async def test_each_distinct_text_and_field_is_posted_once() -> None:
+    fake = detector()
+    redactor = fake.redactor(cache_size=0)
+    value = {"phone": [PHONE, PHONE], "other": PHONE, "names": ["Mario", "Mario"]}
+    outcome = await redactor.redact_request([messages(value), messages(value)])
+    [request] = fake.requests
+    assert sorted(zip(request["texts"], request["keys"], strict=True)) == [
+        (DIGITS, "other"),
+        (DIGITS, "phone"),
+        ("Mario", "names"),
+    ]
+    for message in outcome.messages:
+        sent = arguments_of(message)
+        assert DIGITS not in json.dumps(sent)
+        assert "Mario" not in json.dumps(sent)
+
+
+async def test_no_key_is_built_for_a_number_that_is_not_asked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[str] = []
+    original = _Cache.key
+
+    def key(text: str, *args: Any, **kwargs: Any) -> str:
+        built.append(text)
+        return original(text, *args, **kwargs)
+
+    monkeypatch.setattr(_Cache, "key", staticmethod(key))
+    await detector().redactor().redact_request([chat(f'{{"n": [1, 2.5, {PHONE}]}}')])
+    assert built == [DIGITS]
+
+
+@pytest.mark.parametrize("kind", ["pattern", "keyword", "none"])
+async def test_a_short_number_is_still_read_by_patterns_and_keywords(kind: str) -> None:
+    items: dict[str, Any] = {}
+    if kind == "pattern":
+        items["patterns"] = [CustomPattern(name="PIN", regex="4242", mode=EntityMode.REDACT)]
+    if kind == "keyword":
+        items["keywords"] = [KeywordList(name="PIN", words=["4242"], mode=EntityMode.REDACT)]
+    policy = EffectivePolicy(policy=RedactionPolicy(**items))
+    outcome = await detector().redactor().redact_request([chat('{"n": 4242}')], policy=policy)
+    assert arguments_of(outcome.messages[0]) == {"n": 4242 if kind == "none" else "<PIN>"}
+    found = await find_in(
+        policy.policy,
+        screened_texts([chat('{"n": 4242}')]),
+        redactor=detector().redactor(),
+        default_threshold=0.0,
+    )
+    assert [item.value for item in found.items] == ([] if kind == "none" else ["4242"])
+
+
+@pytest.mark.parametrize("shape", ["chat", "responses"])
+async def test_a_document_with_a_repeated_key_is_written_again(shape: str) -> None:
+    make = chat if shape == "chat" else responses
+    for raw, expected in (
+        ('{"a": "Mario", "a": "y"}', {"a": "y"}),
+        ('{"a": "Mario", "a": true}', {"a": True}),
+        ('{"o": {"a": "Mario",  "a": 2}}', {"o": {"a": 2}}),
+    ):
+        outcome = await detector().redactor().redact_request([make(raw)])
+        sent = json.dumps(outcome.messages[0])
+        assert "Mario" not in sent, raw
+        assert arguments_of(outcome.messages[0]) == expected, raw
+
+
+async def test_screened_texts_leaves_the_messages_alone() -> None:
+    message = chat('{"a": "x", "a": "y"}')
+    before = json.dumps(message)
+    assert screened_texts([message]) == ["y"]
+    assert json.dumps(message) == before
+
+
+async def test_a_rewritten_document_with_half_a_surrogate_pair_can_be_sent() -> None:
+    arguments = '{"\\ud800": 1, "a": 2, "a": 3}'
+    message = {"role": "assistant", "tool_calls": [{"function": {"arguments": arguments}}]}
+    outcome = await FakeDetector().redactor().redact_request([message])
+    sent = outcome.messages[0]["tool_calls"][0]["function"]["arguments"]
+    assert sent.encode() == b'{"\\ud800": 1, "a": 3}'

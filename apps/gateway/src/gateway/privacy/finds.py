@@ -191,7 +191,10 @@ async def find_in(
                 )
 
     seen: dict[tuple[str, str], Item] = {}
+    matches_here = bool(policy.patterns or policy.keywords or user_patterns)
     for text, spans in zip(usable, detected, strict=True):
+        if not spans and not matches_here and is_bare_number(text):
+            continue
         eligible = eligible_for(text, spans, policy, default_threshold, user_patterns, acting=False)
         for item in distinct_items(text, eligible, policy):
             seen.setdefault((item.type, normalise_entity(item.type, item.value)), item)

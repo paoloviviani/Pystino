@@ -73,12 +73,13 @@ Set either in [a `compose.override.yaml`](deployment.md#settings-that-envexample
 - Your own patterns and keywords apply to every number, and so does a value already hidden elsewhere in the request.
 - A hidden number reaches the provider as a string holding the placeholder: `{"phone": 3331234567}` is sent as `{"phone": "<PHONE_NUMBER_…>"}`.
 
-When the model writes that placeholder into a new call, the restored value is **a number again where the tool takes one**: a property the request's `tools` declare as `number` or `integer`. For a property they do not declare, or declare as both number and string (`$ref` is not followed), it is a number when the same placeholder hid a number under the same name earlier in the request. Properties are told apart by name only, so one name declared as a number by one tool and as a string by another counts as both. A value that is not a valid JSON number, such as `00743110157` or `+39 333 1234567`, stays a string.
+When the model writes that placeholder into a new call, the restored value is **a number again where the tool takes one**: a property the request's `tools` declare as `number` or `integer`. For a property they do not declare, or declare as both number and string (`$ref` is not followed), it is a number when the same placeholder hid a number under the same name earlier in the request. Properties are told apart by name only, so one name declared as a number by one tool and as a string by another counts as both. A value hidden from a number gets that number's digits back; one known only from text becomes a number only if it is a whole number. Anything else, such as `00743110157` or `+39 333 1234567`, stays a string, and so does a number too large to write (a whole number outside -2^63 to 2^64-1, or one that is not finite).
 
 Limits:
 
 - A JSON number has no leading zeros, so an Italian VAT number that starts with 0, sent as a number, is not recognised. Send it as a string.
 - Fractional numbers, and whole numbers under six digits, are not sent to the detection service.
+- A whole number of 17 or more digits written with a decimal point (`….0`) is not recognised reliably.
 
 ### Telling the model what a placeholder is
 
