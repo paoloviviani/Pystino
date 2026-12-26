@@ -1,15 +1,15 @@
-"""Turn the PNGs of ``shoot.mjs`` into the WebP files under ``docs/``.
+"""Turn the PNGs of the last ``shoot.mjs`` run into the WebP files under ``docs/``.
 
-uv run --with pillow python scripts/docs-screenshots/finish.py [SHOTS_OUT]
+uv run --with pillow python scripts/docs-screenshots/finish.py
 """
 
-import sys
+import os
 from pathlib import Path
 
 from PIL import Image
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/var/tmp/pystino-shots")  # noqa: S108
+OUT = Path(os.environ.get("SHOTS_OUT", "/var/tmp/pystino-shots"))  # noqa: S108
 
 for source in sorted(OUT.glob("*.png")):
     folder = DOCS if source.stem.startswith("screenshot") else DOCS / "screenshots"

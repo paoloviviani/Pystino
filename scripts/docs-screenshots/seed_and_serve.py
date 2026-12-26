@@ -15,6 +15,7 @@ import asyncio
 import json
 import os
 import random
+import signal
 import sys
 import tempfile
 import uuid
@@ -62,7 +63,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PORT = int(os.environ.get("SHOTS_PORT", "8123"))
 SESSION_SECRET = "docs-screenshots-session-secret"  # noqa: S105 - of a throwaway database
 SECRET_KEY = "docs-screenshots-encryption-key"  # noqa: S105
-#: The same figures at every run.
+#: The same sequence at every run. The totals still depend on the day: the data runs up to now.
 RNG = random.Random(1843)  # noqa: S311
 
 GROUPS = {
@@ -410,8 +411,18 @@ async def main() -> None:
     console = ROOT / "apps" / "console" / "dist"
     if not (console / "index.html").exists():
         sys.exit("The console is not built: run `pnpm build` first.")
+    if datetime.now(UTC).day == 1:
+        sys.exit(
+            "The pictures show the month so far, which is empty today: run it later in the month."
+        )
+    # The deployment settings of whoever runs this must not end up in a picture.
+    for name in [name for name in os.environ if name.upper().startswith("GATEWAY_")]:
+        del os.environ[name]
+    # uvicorn raises the signal again once it has shut down. As an exit, it lets the directory go.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with tempfile.TemporaryDirectory(prefix="pystino-shots-") as folder:
         settings = Settings(
+            _env_file=None,
             environment="dev",
             database_url=f"sqlite+aiosqlite:///{folder}/gateway.db",
             valkey_url="",

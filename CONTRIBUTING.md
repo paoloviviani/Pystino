@@ -326,8 +326,8 @@ uv run --with pillow python scripts/docs-screenshots/finish.py
 
 It needs Playwright and its Chromium, which this repository does not install
 (`PLAYWRIGHT=<path of its index.js>` when Node does not find it), and the ports
-8123 and 8124 (`SHOTS_PORT` moves both). Look at every picture before you
-commit it.
+8123 and 8124 (`SHOTS_PORT` moves both). The figures are for the month so far, so
+take the pictures late in a month. Look at every picture before you commit it.
 
 ## Repository conventions
 

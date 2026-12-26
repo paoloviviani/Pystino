@@ -4,10 +4,11 @@
 //   node scripts/docs-screenshots/shoot.mjs [name...]
 //   uv run --with pillow python scripts/docs-screenshots/finish.py
 //
-// Needs Playwright with a Chromium: installed globally, or PLAYWRIGHT=<path of its index.js>. It is
-// not a dependency of this repository.
+// Needs Playwright with a Chromium, which is not a dependency of this repository. When Node does not
+// find it: PLAYWRIGHT=$(npm root -g)/playwright/index.js. SHOTS_OUT (for both scripts) is where the
+// PNGs go; those of an earlier run are deleted first, so finish.py only touches what was just taken.
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -32,6 +33,13 @@ const SHOTS = {
   privacy: ["/admin/privacy", "Hosted models"],
 };
 
+const unknown = only.filter((name) => !(name in SHOTS));
+if (unknown.length) {
+  console.error(`No such picture: ${unknown.join(", ")}. There are: ${Object.keys(SHOTS).join(", ")}`);
+  process.exit(1);
+}
+for (const file of readdirSync(OUT)) if (file.endsWith(".png")) rmSync(resolve(OUT, file));
+
 const server = spawn("uv", ["run", "python", resolve(here, "seed_and_serve.py")], {
   cwd: resolve(here, "../.."),
   stdio: ["ignore", "pipe", "inherit"],
@@ -45,6 +53,8 @@ const stop = () => {
   }
 };
 process.on("exit", stop);
+// `exit` does not fire on a signal, and the gateway is in a process group of its own.
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 
 try {
   const ready = await new Promise((ok, fail) => {
@@ -54,6 +64,8 @@ try {
     });
   });
   for (let i = 0; ; i++) {
+    // Something else may hold the port and answer in its place.
+    if (server.exitCode !== null) throw new Error(`the gateway ended (${server.exitCode})`);
     if (await fetch(`${ready.url}/healthz`).then((r) => r.ok, () => false)) break;
     if (i > 100) throw new Error("the gateway does not answer");
     await new Promise((r) => setTimeout(r, 200));
