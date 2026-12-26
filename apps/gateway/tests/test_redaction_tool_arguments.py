@@ -160,7 +160,7 @@ class TestChatCompletions:
             {"id": "a", "function": {"name": "f", "arguments": f'{{"a": "{placeholder}'}},
             {"function": {"arguments": '"}'}},
             {"id": "b", "function": {"name": "f", "arguments": f'{{"b": "{placeholder}'}},
-            {"function": {"arguments": '"}'}},
+            {"function": {"arguments": '", "z": 1}'}},
         ]
         fake_upstream.set_stream(frames([chunk]))
         events = await post_stream(
@@ -182,7 +182,7 @@ class TestChatCompletions:
                     got[opened] = got.get(opened, "") + (call["function"].get("arguments") or "")
         assert {key: orjson.loads(text) for key, text in got.items()} == {
             "a": {"a": CF},
-            "b": {"b": CF},
+            "b": {"b": CF, "z": 1},
         }
 
     async def test_two_interleaved_calls_do_not_share_a_buffer(
