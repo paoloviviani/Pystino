@@ -149,6 +149,39 @@ class TestProbability:
         assert outcome.probability is None
         assert "neither yes nor no" in (outcome.refusal or "")
 
+    @pytest.mark.parametrize(
+        ("tokens", "message", "expected"),
+        [
+            (["Yes"], {"content": "Yes"}, 1.0),
+            (["**", "No", "**"], {"content": "**No**"}, 0.0),
+            (["Answer", ":", " no"], {"content": "Answer: no"}, 0.0),
+            # Thinking the server returns apart, whose tokens it lists all the same.
+            (["I", " say", " yes", "/no", "no"], {"content": "no", "reasoning": "I say yes/no"}, 0),
+            (["I", " say", " yes"], {"content": None, "reasoning": "I say yes"}, None),
+            (["yes"], {"content": "", "reasoning_content": "yes"}, None),
+            # Thinking left in the answer.
+            (
+                ["<think>", " yes", "</think>", "\n", "no"],
+                {"content": "<think> yes</think>\nno"},
+                0,
+            ),
+            (["<think>", " yes"], {"content": "<think> yes"}, None),
+            (["yes", " or", " no", "</think>", "no"], {"content": "yes or no</think>no"}, 0),
+            (["I", " need", " yes", "/no"], {"content": "I need yes/no"}, None),
+        ],
+    )
+    async def test_thinking_is_not_the_answer(
+        self, tokens: list[str], message: dict[str, Any], expected: float | None
+    ) -> None:
+        completion = {
+            "choices": [
+                {"message": message, "logprobs": {"content": [_entry(t) for t in tokens]}},
+            ]
+        }
+        outcome = judge.judgement_of("mistral-5-nano", completion)
+        assert outcome.probability == expected
+        assert (outcome.refusal is None) == (expected is not None)
+
     async def test_a_server_that_returns_no_logprobs_says_so(
         self,
         client: httpx.AsyncClient,

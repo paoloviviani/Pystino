@@ -22,13 +22,15 @@ and scoring schema appended as the last user message, ``<no-think>`` mode); any
 other model gets a plain "answer yes or no" prompt. Nothing is configured: a
 model opts in by being of kind ``decision`` on an OpenAI-compatible provider.
 
-**The probability.** The first ``yes`` or ``no`` token of the answer (after
+**The probability.** The ``yes`` or ``no`` that opens the answer (after
 ``<score>`` for Granite, whose answer is ``<think></think><score> yes </score>``)
 and its ``top_logprobs``: P(yes) = sum of the probability of every variant of
 "yes" (``yes``, `` Yes``, ``YES``) divided by that sum plus the same for "no".
 Normalising over the two means a model that spreads mass elsewhere still gives a
 number in [0, 1] that reads as "yes against no". An answer whose top tokens hold
-neither word is a ``refusal`` for that question, not a guess.
+neither word is a ``refusal`` for that question, not a guess. What a model writes
+while it thinks is not its answer: a server that returns the thinking apart still
+lists its tokens first, and "I need respond one word yes/no" would read as a yes.
 
 **Metering.** One chat completion per question; the usage of all of them is
 summed into the ``input_tokens`` / ``output_tokens`` the decision route reads,
@@ -43,6 +45,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from gateway.errors import BadRequestError
+from gateway.protocols import REASONING_FIELDS
 
 #: Enough for Granite's ``<think>\n</think>\n<score> yes </score>`` and nothing
 #: that could ramble: the answer is read from the first yes/no token.
@@ -66,6 +69,9 @@ _RESPONSE_SCHEMA = (
 )
 
 _GRANITE_4 = re.compile(r"granite[-_ ]?guardian[-_ ]?4", re.IGNORECASE)
+_ONLY_THINKING = (
+    "the model was still thinking when its answer was due; use one that answers yes or no at once."
+)
 _YES = {"yes", "true"}
 _NO = {"no", "false"}
 
@@ -176,7 +182,8 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
     """P(yes) from a chat completion's logprobs, or a refusal saying what was missing."""
     choices = (payload or {}).get("choices")
     choice = choices[0] if isinstance(choices, list) and choices else None
-    logprobs = choice.get("logprobs") if isinstance(choice, dict) else None
+    choice = choice if isinstance(choice, dict) else {}
+    logprobs = choice.get("logprobs")
     content = logprobs.get("content") if isinstance(logprobs, dict) else None
     if not isinstance(content, list) or not content:
         return Judgement(
@@ -185,6 +192,11 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
         )
     granite = format_of(upstream_model) == "granite4"
     seen_score = not granite
+    if not granite:
+        start = _answer_start(choice.get("message"), content)
+        if start is None:
+            return Judgement(None, _ONLY_THINKING)
+        content = content[start:]
     for entry in content:
         if not isinstance(entry, dict):
             continue
@@ -195,6 +207,10 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
             seen_score = _opens_score(content, entry)
             continue
         if _word(token) not in _YES | _NO:
+            if not granite and re.search(r"\w", token) and _word(token) != "answer":
+                # Asked for one word, it wrote others: a yes further on is part of a
+                # sentence, or of thinking that the server did not set apart.
+                break
             continue
         alternatives = entry.get("top_logprobs")
         candidates = alternatives if isinstance(alternatives, list) and alternatives else [entry]
@@ -214,6 +230,33 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
             break
         return Judgement(yes / (yes + no))
     return Judgement(None, "the model's answer held neither yes nor no.")
+
+
+def _answer_start(message: Any, tokens: list[Any]) -> int | None:
+    """The index of the first token that is not thinking, None when all of them are."""
+    pieces = [str(t.get("token") or "") if isinstance(t, dict) else "" for t in tokens]
+    generated = "".join(pieces)
+    begin = 0
+    if isinstance(message, dict) and "content" in message:
+        answer = _text_of(message["content"])
+        if not answer.strip():
+            return None
+        found = generated.rfind(answer.strip())
+        if found >= 0:
+            begin = found
+        elif any(message.get(field) for field in REASONING_FIELDS):
+            return None
+    closed = generated.rfind("</think>")
+    if closed >= begin:
+        begin = closed + len("</think>")
+    elif "<think>" in generated[begin:]:
+        return None
+    seen = 0
+    for index, piece in enumerate(pieces):
+        seen += len(piece)
+        if seen > begin:
+            return index
+    return None
 
 
 def _opens_score(content: list[Any], upto: dict[str, Any]) -> bool:
