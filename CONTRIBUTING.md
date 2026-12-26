@@ -315,6 +315,20 @@ Write plainly and concretely: say what the thing does, name the setting, give th
 default. Check every claim that names a variable, a flag, a route, a label or a
 default against the code before you commit it.
 
+The console's pictures are taken by script, never by hand, from a gateway
+filled with made-up data:
+
+```bash
+pnpm build
+node scripts/docs-screenshots/shoot.mjs              # or only some: shoot.mjs quotas models
+uv run --with pillow python scripts/docs-screenshots/finish.py
+```
+
+It needs Playwright and its Chromium, which this repository does not install
+(`PLAYWRIGHT=<path of its index.js>` when Node does not find it), and the ports
+8123 and 8124 (`SHOTS_PORT` moves both). The figures are for the month so far, so
+take the pictures late in a month. Look at every picture before you commit it.
+
 ## Repository conventions
 
 - **`AGENTS.md`** is the context file for coding agents working on this
