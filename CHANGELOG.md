@@ -2,11 +2,14 @@
 
 Notable changes to Pystino for operators of the gateway, newest first. Each release is a git tag `vX.Y.Z`; "Paired with Cerea" names the Cerea release it was tested with. Versions before 0.24.0 were reconstructed from the project history.
 
-## Unreleased
+## v0.51.0 — 2026-12-27
 
-- **Numbers in tool-call arguments are screened too (redaction).** A hidden number reaches the provider as its placeholder, and where the tool takes a number it comes back to the tool as a number. No new setting.
+Paired with Cerea 0.101.0.
+
+- **Going back to 0.50.0** needs no database step: put its files back and run `docker compose up -d --wait`. Redaction then reads fewer parts of a request again.
+- **Numbers in tool-call arguments are screened too (redaction).** A hidden number reaches the provider as its placeholder, and where the tool takes a number it comes back to the tool as a number. A long number, such as an id of 9 to 11 digits or an epoch time, can be taken for a phone number, as in text. No new setting.
 - A keepalive in the middle of a placeholder no longer leaves it unrestored in a streamed reply or tool call.
-- **Redaction reads more kinds of conversation item (gateway).** On chat completions, Responses and Messages, it screens the text of custom, MCP and built-in tool calls, of tool results (on Messages, not the results of tools the provider runs itself), documents, search results and citations, a chat `prediction` and the variables of a Responses `prompt`; in the inputs of server and MCP tools on Messages, only values hidden elsewhere in the request are replaced; a file name keeps a common extension; a custom tool's input gets the real values back like other tool arguments. See docs/redaction.md for what is screened and its limits. A Claude conversation with thinking that is open during the update, and whose earlier tool calls hold a value that is now hidden, can be refused with "bound to a different conversation": start a new conversation. No new setting.
+- **Redaction reads more kinds of conversation item (gateway).** On chat completions, Responses and Messages, it screens the text of custom, MCP and built-in tool calls, of tool results (on Messages, not the results of tools the provider runs itself), documents, search results and citations, a chat `prediction` and the variables of a Responses `prompt`; in the inputs of server and MCP tools on Messages, only values hidden elsewhere in the request are replaced; a file name keeps a common extension; a custom tool's input gets the real values back like other tool arguments. See docs/redaction.md for what is screened and its limits. A Claude conversation with thinking that is open during the update, and whose earlier tool calls hold a value that is now hidden, can be refused with "bound to a different conversation": start a new conversation. The variables of a Responses `prompt` now count as input tokens. No new setting.
 
 ## v0.50.0 — 2026-12-26
 
