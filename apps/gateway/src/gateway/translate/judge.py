@@ -22,7 +22,7 @@ and scoring schema appended as the last user message, ``<no-think>`` mode); any
 other model gets a plain "answer yes or no" prompt. Nothing is configured: a
 model opts in by being of kind ``decision`` on an OpenAI-compatible provider.
 
-**The probability.** The ``yes`` or ``no`` that opens the answer (after
+**The probability.** The ``yes`` or ``no`` that is the answer (after
 ``<score>`` for Granite, whose answer is ``<think></think><score> yes </score>``)
 and its ``top_logprobs``: P(yes) = sum of the probability of every variant of
 "yes" (``yes``, `` Yes``, ``YES``) divided by that sum plus the same for "no".
@@ -45,10 +45,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from gateway.errors import BadRequestError
-from gateway.protocols import REASONING_FIELDS
 
 #: Enough for Granite's ``<think>\n</think>\n<score> yes </score>`` and nothing
-#: that could ramble: the answer is read from the first yes/no token.
+#: that could ramble: the answer is one word.
 MAX_TOKENS = 24
 #: vLLM's cap on ``top_logprobs`` is 20 by default; 20 covers every spelling of
 #: the two words that matter.
@@ -70,8 +69,19 @@ _RESPONSE_SCHEMA = (
 
 _GRANITE_4 = re.compile(r"granite[-_ ]?guardian[-_ ]?4", re.IGNORECASE)
 _ONLY_THINKING = (
-    "the model was still thinking when its answer was due; use one that answers yes or no at once."
+    "the model gave no answer apart from its thinking; use a model, or a reasoning "
+    "parser on its server, that answers yes or no at once."
 )
+_NEITHER = "the model's answer held neither yes nor no, or more than that one word."
+_THINK_OPEN = re.compile(r"<think>|\[THINK\]", re.IGNORECASE)
+_THINK_CLOSE = re.compile(r"</think>|\[/THINK\]", re.IGNORECASE)
+_VERDICT_WORD = r"(?P<word>\b(?:yes|no|true|false)\b)"
+#: Punctuation, markup and special tokens such as ``</s>`` may stand around the word.
+_AROUND = r"(?:<[^<>]*>|[\W_])*"
+_PLAIN_VERDICT = re.compile(
+    rf"{_AROUND}(?:answer{_AROUND})?{_VERDICT_WORD}{_AROUND}", re.IGNORECASE
+)
+_GRANITE_VERDICT = re.compile(rf"<score>\s*{_VERDICT_WORD}\s*(?:</score>|$)", re.IGNORECASE)
 _YES = {"yes", "true"}
 _NO = {"no", "false"}
 
@@ -190,27 +200,14 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
             None,
             "the model returned no log-probabilities; the server must serve logprobs.",
         )
-    granite = format_of(upstream_model) == "granite4"
-    seen_score = not granite
-    if not granite:
-        start = _answer_start(choice.get("message"), content)
-        if start is None:
-            return Judgement(None, _ONLY_THINKING)
-        content = content[start:]
-    for entry in content:
-        if not isinstance(entry, dict):
-            continue
-        token = str(entry.get("token") or "")
-        if not seen_score:
-            # Granite answers inside <score>..</score>; the opening tag may be one
-            # token or several pieces, so look at the text so far.
-            seen_score = _opens_score(content, entry)
-            continue
-        if _word(token) not in _YES | _NO:
-            if not granite and re.search(r"\w", token) and _word(token) != "answer":
-                # Asked for one word, it wrote others: a yes further on is part of a
-                # sentence, or of thinking that the server did not set apart.
-                break
+    pieces = [str(e.get("token") or "") if isinstance(e, dict) else "" for e in content]
+    start = _verdict_start(upstream_model, choice.get("message"), "".join(pieces))
+    if isinstance(start, str):
+        return Judgement(None, start)
+    seen = 0
+    for entry, piece in zip(content, pieces, strict=True):
+        seen += len(piece)
+        if seen <= start or _word(piece) not in _YES | _NO:
             continue
         alternatives = entry.get("top_logprobs")
         candidates = alternatives if isinstance(alternatives, list) and alternatives else [entry]
@@ -229,44 +226,32 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
         if yes + no <= 0:
             break
         return Judgement(yes / (yes + no))
-    return Judgement(None, "the model's answer held neither yes nor no.")
+    return Judgement(None, _NEITHER)
 
 
-def _answer_start(message: Any, tokens: list[Any]) -> int | None:
-    """The index of the first token that is not thinking, None when all of them are."""
-    pieces = [str(t.get("token") or "") if isinstance(t, dict) else "" for t in tokens]
-    generated = "".join(pieces)
-    begin = 0
-    if isinstance(message, dict) and "content" in message:
-        answer = _text_of(message["content"])
-        if not answer.strip():
-            return None
-        found = generated.rfind(answer.strip())
-        if found >= 0:
-            begin = found
-        elif any(message.get(field) for field in REASONING_FIELDS):
-            return None
-    closed = generated.rfind("</think>")
-    if closed >= begin:
-        begin = closed + len("</think>")
-    elif "<think>" in generated[begin:]:
-        return None
-    seen = 0
-    for index, piece in enumerate(pieces):
-        seen += len(piece)
-        if seen > begin:
-            return index
-    return None
+def _verdict_start(upstream_model: str, message: Any, generated: str) -> int | str:
+    """Where in *generated* the verdict begins, or why the text holds none.
 
-
-def _opens_score(content: list[Any], upto: dict[str, Any]) -> bool:
-    """Whether the generated text, through *upto*, has reached the ``<score>`` tag."""
-    text = ""
-    for entry in content:
-        text += str(entry.get("token") or "") if isinstance(entry, dict) else ""
-        if entry is upto:
-            break
-    return "<score>" in text
+    Strict on purpose: a verdict can let a command run without asking, and a yes
+    that is part of a sentence or of the model's thinking is not one.
+    """
+    closed = max((m.end() for m in _THINK_CLOSE.finditer(generated)), default=0)
+    if _THINK_OPEN.search(generated, closed):
+        return _ONLY_THINKING
+    if format_of(upstream_model) == "granite4":
+        found = _GRANITE_VERDICT.search(generated, closed)
+        return found.start("word") if found else _NEITHER
+    # The server lists the tokens of thinking it returned apart: the answer is the
+    # text of the message, and only where the tokens spell it.
+    answer = _text_of(message.get("content")).strip() if isinstance(message, dict) else ""
+    if not answer:
+        return _ONLY_THINKING
+    begin = generated.rfind(answer)
+    if begin < 0:
+        return "the model's answer could not be found among its log-probabilities."
+    begin = max(begin, closed)
+    found = _PLAIN_VERDICT.fullmatch(generated[begin:])
+    return begin + found.start("word") if found else _NEITHER
 
 
 def answers_payload(

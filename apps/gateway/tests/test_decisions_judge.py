@@ -168,6 +168,18 @@ class TestProbability:
             (["<think>", " yes"], {"content": "<think> yes"}, None),
             (["yes", " or", " no", "</think>", "no"], {"content": "yes or no</think>no"}, 0),
             (["I", " need", " yes", "/no"], {"content": "I need yes/no"}, None),
+            (["Answer", " yes", " or", " no"], {"content": "Answer yes or no"}, None),
+            (["Yes", " or", " no", "?"], {"content": "Yes or no?"}, None),
+            (["No", ",", " but"], {"content": "No, but"}, None),
+            (["[THINK]", "Yes", " or", " no"], {"content": "Yes or no"}, None),
+            # An answer the message does not hold, or that its tokens do not spell.
+            (["Yes"], {"reasoning_content": "Yes"}, None),
+            (
+                ["yes", " or", " no", "No", "\ufffd"],
+                {"content": "No👍", "thinking": "yes or no"},
+                None,
+            ),
+            (["Yes", "</s>"], {"content": "Yes"}, 1.0),
         ],
     )
     async def test_thinking_is_not_the_answer(
@@ -181,6 +193,21 @@ class TestProbability:
         outcome = judge.judgement_of("mistral-5-nano", completion)
         assert outcome.probability == expected
         assert (outcome.refusal is None) == (expected is not None)
+
+    @pytest.mark.parametrize(
+        "tokens",
+        [
+            ["<think>", " say", " <score>", " yes", " or", " no", "</score>"],
+            ["<score>", " yes", " or", " no", "</score>"],
+            ["<score>", "</score>", " say", " yes"],
+        ],
+    )
+    async def test_granites_thinking_is_not_its_score(self, tokens: list[str]) -> None:
+        completion = {"choices": [{"logprobs": {"content": [_entry(t) for t in tokens]}}]}
+        assert judge.judgement_of(GUARDIAN, completion).probability is None
+        closed = [*tokens, "</think>", "\n", "<score>", " no", " </score>"]
+        completion = {"choices": [{"logprobs": {"content": [_entry(t) for t in closed]}}]}
+        assert judge.judgement_of(GUARDIAN, completion).probability == 0
 
     async def test_a_server_that_returns_no_logprobs_says_so(
         self,
@@ -261,6 +288,7 @@ class TestWhatIsAsked:
             completion["choices"][0]["logprobs"]["content"] = [
                 _entry("yes", {"yes": 0.9, "no": 0.1})
             ]
+            completion["choices"][0]["message"]["content"] = "yes"
             return httpx.Response(200, json=completion)
 
         fake_upstream._responder = responder
