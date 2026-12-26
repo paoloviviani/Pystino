@@ -346,6 +346,7 @@ async def chat_completions(
             settings=settings,
             surface=SURFACE,
             request_id=request_id,
+            tools=(body.model_extra or {}).get("tools"),
         )
 
         # -- local counting and reservation estimate (steps 3-4) ----------------

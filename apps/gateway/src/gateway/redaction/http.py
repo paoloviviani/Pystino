@@ -17,6 +17,7 @@ import copy
 import hashlib
 import json
 import logging
+import math
 import re
 from collections import Counter, OrderedDict
 from collections.abc import Sequence
@@ -53,9 +54,16 @@ from gateway.config import (
 )
 from gateway.errors import ContentBlockedError, GatewayError, ServiceUnavailableError
 from gateway.models import ApiSurface
+from gateway.protocols import Slot, is_arguments
 from gateway.redaction.base import RedactionOutcome, TextRewriteStage
 from gateway.redaction.keywords import keyword_spans
 from gateway.redaction.note import system_note
+from gateway.redaction.numbers import (
+    NumberFields,
+    NumberLexer,
+    field_name,
+    restore_arguments_text,
+)
 from gateway.redaction.report import (
     SOURCE_MESSAGE,
     SOURCE_TOOL_RESULT,
@@ -106,7 +114,31 @@ class EngineUnavailableError(Exception):
 
 def _field_of(text: str) -> str | None:
     """The JSON field names *text* was found under, if it was (see ``_KeyedText``)."""
-    return text.key if isinstance(text, _KeyedText) else None
+    return (text.key or None) if isinstance(text, _KeyedText) else None
+
+
+def is_bare_number(text: str) -> bool:
+    """Whether *text* was a JSON number in a tool call's arguments, not a string."""
+    return isinstance(text, _NumberText)
+
+
+#: The shortest whole number the detection service is asked about. It finds nothing
+#: below six digits, and every text costs it time.
+_MIN_NUMBER = 100_000
+
+
+def _worth_asking(text: str) -> bool:
+    """Whether the detection service is asked about *text*.
+
+    Every string is; a number only if it could be an identifier: whole, and of at
+    least six digits. The gateway's own patterns and the known-values pass read
+    every number.
+    """
+    if not is_bare_number(text):
+        return True
+    value = json.loads(text)
+    whole = isinstance(value, int) or value.is_integer()
+    return bool(whole and abs(value) >= _MIN_NUMBER)
 
 
 class _Cache:
@@ -239,10 +271,14 @@ class _KeyedText(str):
         return value
 
 
-class _Target:
-    """One string that is sent for detection, and where it lives."""
+class _NumberText(_KeyedText):
+    """A JSON number's text. Its key is empty when it sits under no field."""
 
-    __slots__ = ("document", "holder", "key", "source", "text")
+
+class _Target:
+    """One string or number that is sent for detection, and where it lives."""
+
+    __slots__ = ("document", "holder", "key", "name", "source", "text")
 
     def __init__(
         self,
@@ -251,11 +287,19 @@ class _Target:
         document: _JsonText | None = None,
         source: str = SOURCE_MESSAGE,
         path: str = "",
+        name: str = "",
     ) -> None:
         self.holder = holder
         self.key = key
-        self.text: str = _KeyedText(holder[key], path) if path else holder[key]
+        value = holder[key]
+        self.text: str
+        if not isinstance(value, str):
+            self.text = _NumberText(json.dumps(value), path)
+        else:
+            self.text = _KeyedText(value, path) if path else value
         self.document = document
+        #: The immediate property name, an array's items taking the array's.
+        self.name = name
         #: Where the string came from, for the redaction log only.
         self.source = source
 
@@ -278,8 +322,9 @@ def _json_leaves(
     out: list[_Target],
     source: str = SOURCE_MESSAGE,
     path: str = "",
+    name: str = "",
 ) -> None:
-    """Every string value in a decoded JSON document (keys are not values).
+    """Every string and number value in a decoded JSON document (keys are not values).
 
     *path* is the dict keys above *node*, joined by ``KEY_SEPARATOR``; a list's items
     keep it. Keys and path are cut short, or one huge key over many leaves would be
@@ -293,15 +338,19 @@ def _json_leaves(
         return
     for key in children:
         value = node[key]
-        below = path
+        below, under = path, name
         if isinstance(node, dict):
-            name = key[:100].encode("utf-8", "replace").decode()
-            below = f"{path}{KEY_SEPARATOR}{name}"[-200:] if path else name
+            under = field_name(key)
+            below = f"{path}{KEY_SEPARATOR}{under}"[-200:] if path else under
         if isinstance(value, str):
             if value:
-                out.append(_Target(node, key, document, source, below))
+                out.append(_Target(node, key, document, source, below, under))
+        elif isinstance(value, int | float):
+            # A bool is an int to Python and a number to nobody.
+            if not isinstance(value, bool) and (isinstance(value, int) or math.isfinite(value)):
+                out.append(_Target(node, key, document, source, below, under))
         else:
-            _json_leaves(value, document, out, source, below)
+            _json_leaves(value, document, out, source, below, under)
 
 
 def _json_text_targets(
@@ -821,6 +870,7 @@ class RestoreStage(TextRewriteStage):
         tail_size: int,
         surface: ApiSurface = ApiSurface.CHAT_COMPLETIONS,
         arguments: bool = False,
+        numbers: NumberFields | None = None,
     ) -> None:
         super().__init__(
             tail_size=tail_size,
@@ -829,6 +879,10 @@ class RestoreStage(TextRewriteStage):
             arguments_slack=ESCAPED_ANGLE_SLACK if arguments else 0,
         )
         self._placeholders = placeholders
+        self._numbers = numbers or NumberFields()
+        # One per argument slot: each is its own stream of JSON.
+        self._lexers: dict[Slot, NumberLexer] = {}
+        self._unquotes = NumberLexer(placeholders, self._numbers).possible
 
     def transform(self, text: str, *, final: bool) -> str:
         return self._placeholders.restore(text)
@@ -841,6 +895,24 @@ class RestoreStage(TextRewriteStage):
         exactly as it can straddle two chunks of an answer.
         """
         return self._placeholders.restore_in_json(text)
+
+    def _rewrite_arguments(self, text: str) -> str:
+        return restore_arguments_text(text, self._placeholders, self._numbers) if text else text
+
+    def _advance(self, slot: Slot, text: str) -> str:
+        # Numbers are unquoted before the buffering, which only ever sees settled text.
+        if self._unquotes and is_arguments(slot):
+            lexer = self._lexers.get(slot)
+            if lexer is None:
+                lexer = self._lexers[slot] = NumberLexer(self._placeholders, self._numbers)
+            text = lexer.feed(text)
+        return super()._advance(slot, text)
+
+    def _drain(self, slot: Slot) -> str:
+        lexer = self._lexers.get(slot)
+        if lexer is not None and (held := lexer.finish()):
+            self._pending[slot] = self._pending.get(slot, "") + held
+        return super()._drain(slot)
 
     def edits_in(self, text: str) -> Restored:
         return self._placeholders.restore_with_edits(text)
@@ -991,7 +1063,10 @@ class HttpDetectionRedactor:
             )
             for text in texts
         ]
-        results: list[list[EntitySpan] | None] = [self._cache.get(key) for key in keys]
+        results: list[list[EntitySpan] | None] = [
+            self._cache.get(key) if _worth_asking(text) else []
+            for key, text in zip(keys, texts, strict=True)
+        ]
 
         pending = [index for index, spans in enumerate(results) if spans is None]
         if not pending:
@@ -1259,8 +1334,10 @@ class HttpDetectionRedactor:
         issued_types: dict[str, str] = {}
         issued_modes: dict[str, str] = {}
         findings: dict[str, EntityFinding] = {}
+        numbers = NumberFields()
         hiding = policy.rules if policy is not None else ()
         for target, spans in zip(targets, found, strict=True):
+            here: dict[str, str] = {}
             try:
                 redacted, count = apply_spans(
                     target.text,
@@ -1271,7 +1348,7 @@ class HttpDetectionRedactor:
                     default_threshold=self._settings.score_threshold,
                     scope=scope,
                     tally=tally,
-                    issued=issued,
+                    issued=here,
                     findings=findings,
                     source=target.source,
                     issued_types=issued_types,
@@ -1282,6 +1359,10 @@ class HttpDetectionRedactor:
             except ContentBlockedError as exc:
                 exc.findings = findings
                 raise
+            issued.update(here)
+            if is_bare_number(target.text):
+                for original, placeholder in here.items():
+                    numbers.record(placeholder, target.name, original)
             total += count
             if count:
                 target.write(redacted)
@@ -1297,9 +1378,11 @@ class HttpDetectionRedactor:
         if known is not None:
             for target in targets:
                 current = target.holder[target.key]
+                if not isinstance(current, str):
+                    current = target.text
                 hits = 0
 
-                def swap(match: re.Match[str], source: str = target.source) -> str:
+                def swap(match: re.Match[str], at: _Target = target) -> str:
                     nonlocal hits
                     original = match.group("known")
                     if original is None:
@@ -1310,8 +1393,10 @@ class HttpDetectionRedactor:
                         findings,
                         kind,
                         mode=issued_modes.get(original, effective.mode_for(kind).value),
-                        source=source,
+                        source=at.source,
                     )
+                    if is_bare_number(at.text):
+                        numbers.record(issued[original], at.name, original)
                     return issued[original]
 
                 swapped = known.sub(swap, current)
@@ -1343,6 +1428,7 @@ class HttpDetectionRedactor:
             active=in_force,
             detail=build_detail(findings, policy),
             values=values,
+            numbers=numbers,
         )
 
     def response_stage(
@@ -1357,6 +1443,7 @@ class HttpDetectionRedactor:
             tail_size=_longest_placeholder(outcome.placeholder_map),
             surface=surface,
             arguments=outcome.restore_arguments,
+            numbers=outcome.numbers,
         )
 
     async def restore_response(self, text: str, outcome: RedactionOutcome) -> Restored:

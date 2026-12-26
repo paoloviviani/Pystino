@@ -32,6 +32,7 @@ from gateway.redaction.http import (
     EngineUnavailableError,
     RedactionUnavailableError,
     eligible_for,
+    is_bare_number,
 )
 
 logger = logging.getLogger(__name__)
@@ -322,7 +323,9 @@ class ContentJudge:
         else:
             chunks: list[str] = []
             for text in texts:
-                chunks.extend(windows(text))
+                # A number alone has no topic, and each window is a paid call.
+                if not is_bare_number(text):
+                    chunks.extend(windows(text))
             if len(chunks) > MAX_CHUNKS:
                 chunks, verdict.incomplete = chunks[:MAX_CHUNKS], True
             try:

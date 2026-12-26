@@ -1519,6 +1519,7 @@ async def redact_or_block(
     request_id: str,
     kind: str = "chat",
     requested_name: str | None = None,
+    tools: Any = None,
 ) -> RedactionOutcome:
     """Run the privacy pipelines, then redact under what they chose; refuse and record on a block.
 
@@ -1535,6 +1536,9 @@ async def redact_or_block(
     session, and it is not a billing row: zero tokens, zero cost,
     ``status=blocked``. What it carries is who, when, which model, and which
     rule decided.
+
+    *tools* are the request's tool definitions. They are not screened: they say
+    which fields of a tool call take a number (:mod:`gateway.redaction.numbers`).
     """
     # Classifiers and the redaction service are both a wait on somebody else.
     await release_connection(session)
@@ -1625,6 +1629,8 @@ async def redact_or_block(
     if outcome.entity_count:
         metrics.privacy_action("content", "redacted")
     outcome.routing = routing
+    if outcome.placeholder_map:
+        outcome.numbers.declare(tools)
     if outcome.detail is not None or privacy_configured(request):
         outcome.detail = attribution.with_routing(outcome.detail, routing)
     return outcome
