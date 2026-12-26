@@ -1,4 +1,4 @@
-# generated from Cerea kit v0.99.0 — do not edit
+# generated from Cerea kit v0.100.0 — do not edit
 # (tools/gen-pystino-deploy in the Cerea repository: change the kit there and regenerate)
 #
 # Pystino, self-contained: the gateway and its console, no chat.
@@ -32,13 +32,13 @@ name: ${COMPOSE_PROJECT_NAME:-pystino}
 
 # The pins. tools/pin rewrites the defaults after `:-` on each release; .env
 # overrides them only for a local build or a private registry.
-x-gateway-image: &gateway-image ${GATEWAY_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-gateway:${PYSTINO_VERSION:-0.49.0}}
-x-redaction-image: &redaction-image ${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.49.0}-pattern}
+x-gateway-image: &gateway-image ${GATEWAY_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-gateway:${PYSTINO_VERSION:-0.50.0}}
+x-redaction-image: &redaction-image ${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.50.0}-pattern}
 # The document reader's image. Defaults to the redaction image, so a deployment
 # changes nothing; EXTRACTOR_IMAGE names a variant (-ocr: scans read with RapidOCR;
 # -docling: layout and tables too), which the redaction service has no use for
 # and so does not share.
-x-extractor-image: &extractor-image ${EXTRACTOR_IMAGE:-${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.49.0}-pattern}}
+x-extractor-image: &extractor-image ${EXTRACTOR_IMAGE:-${REDACTION_IMAGE:-${PYSTINO_REGISTRY:-ghcr.io/paoloviviani}/pystino-redaction:${PYSTINO_VERSION:-0.50.0}-pattern}}
 
 x-database-url: &database-url postgresql+asyncpg://${POSTGRES_USER:-gateway}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-gateway}
 
