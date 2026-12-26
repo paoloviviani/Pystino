@@ -14,6 +14,9 @@ from typing import Any
 import httpx
 import pytest
 from gateway.config import EntityMode, KeywordList, RedactionPolicy
+from gateway.errors import ContentBlockedError
+from gateway.models import ApiSurface
+from gateway.redaction import http as engine
 from gateway.redaction.http import RestoreStage, screened_texts
 from gateway.redaction.noop import NoOpRedactor
 from gateway.sse.events import SSEEvent
@@ -486,13 +489,14 @@ async def test_a_file_name_keeps_its_extension(holder: str, extension: str) -> N
         return str(block.get("file", block)["filename"])
 
     sent = part(f"{VALUE}{extension}")
-    # The detector takes the extension for part of the value if it is sent.
+    # A detector may take the extension for part of the value: it is put back.
     detector = FakeDetector({f"{VALUE}{extension}": PHONE, VALUE: PHONE})
     outcome = await detector.redactor().redact_request([sent])
     name = name_of(outcome.messages[0])
     assert VALUE not in name
     assert name.endswith(extension) and name != extension
-    assert VALUE in screened_texts([sent])
+    # The whole name is what is screened.
+    assert screened_texts([sent]) == [f"{VALUE}{extension}"]
 
     # The same stem found only elsewhere in the request is hidden too.
     mine = {"role": "user", "content": f"call {VALUE}"}
@@ -531,3 +535,208 @@ async def test_an_item_with_a_role_and_a_type_is_counted_once() -> None:
     assert screened_texts([item]) == [VALUE]
     outcome = await FakeDetector({VALUE: PHONE}).redactor().redact_request([item])
     assert outcome.entity_count == 1
+
+
+async def test_a_restored_provider_tool_input_is_echoed_as_the_model_wrote_it() -> None:
+    detector = FakeDetector({"Mario": "PERSON", "Wu": "PERSON"})
+    redactor = detector.redactor()
+    mine = {"role": "user", "content": "I am Mario, colleague Wu"}
+    outcome = await redactor.redact_request([mine])
+    by_value = {v["original"]: v["placeholder"] for v in outcome.values}
+    wrote = json.dumps({"q": f"user_{by_value['Mario']}", "w": by_value["Wu"]})
+
+    async def source() -> AsyncIterator[SSEEvent]:
+        frames: list[dict[str, Any]] = [
+            {
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {"type": "server_tool_use", "id": "t", "name": "f", "input": {}},
+            },
+            *(
+                {
+                    "type": "content_block_delta",
+                    "index": 0,
+                    "delta": {"type": "input_json_delta", "partial_json": wrote[i : i + 4]},
+                }
+                for i in range(0, len(wrote), 4)
+            ),
+            {"type": "content_block_stop", "index": 0},
+            {"type": "message_stop"},
+        ]
+        for frame in frames:
+            yield SSEEvent.from_json(frame)
+
+    stage = redactor.response_stage(outcome, surface=ApiSurface.MESSAGES)
+    got = [event.json() async for event in stage(source())]
+    restored = json.loads(
+        "".join(e["delta"]["partial_json"] for e in got if e["type"] == "content_block_delta")
+    )
+    assert restored == {"q": "user_Mario", "w": "Wu"}
+
+    turn = {
+        "role": "assistant",
+        "content": [{"type": "server_tool_use", "id": "t", "name": "f", "input": restored}],
+    }
+    again = await redactor.redact_request([mine, turn])
+    assert json.dumps(again.messages[1]["content"][0]["input"]) == wrote
+
+
+async def test_a_short_value_in_a_provider_tools_input_needs_word_boundaries() -> None:
+    detector = FakeDetector({"Wu": "PERSON"})
+    turn = {
+        "role": "assistant",
+        "content": [{"type": "server_tool_use", "id": "t", "name": "f", "input": {"q": "Wuhan"}}],
+    }
+    outcome = await detector.redactor().redact_request(
+        [{"role": "user", "content": "colleague Wu here"}, turn]
+    )
+    # The detector itself is not asked about the tool input, and "Wu" is no word in it.
+    assert outcome.messages[1] == turn
+
+
+ODD: list[Any] = [None, 7, 1.5, True, [], {}, ["x", 1, None, ["y"], {"z": 2}], {"a": {"b": [1]}}]
+
+
+def paths(spec: Any, at: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+    """Every place a table names, as ``(key, discriminator items)`` steps."""
+    if isinstance(spec, engine._Result | engine._EchoOnly):
+        return paths(spec.spec, at)
+    if isinstance(spec, engine._By):
+        out = [at]
+        for kind, below in spec.specs.items():
+            out += paths(below, (*at, (spec.key, kind)))
+        return out
+    if isinstance(spec, dict):
+        out = [at] if at else []
+        for key, below in spec.items():
+            out += paths(below, (*at, key))
+        return out
+    return [at]
+
+
+def build(path: tuple[Any, ...], leaf: Any) -> dict[str, Any]:
+    root: dict[str, Any] = {}
+    node = root
+    keys = [i for i, step in enumerate(path) if isinstance(step, str)]
+    for i, step in enumerate(path):
+        if isinstance(step, tuple):
+            node[step[0]] = step[1]
+        elif i == keys[-1]:
+            node[step] = leaf
+        else:
+            node[step] = node = {}
+    return root
+
+
+def every_place() -> list[Any]:
+    places: list[Any] = []
+    for path in paths(engine._MESSAGE):
+        places.append(("message", {"role": "user"}, path))
+    for kind, spec in engine._ITEMS.items():
+        for path in paths(spec):
+            places.append((kind, {"type": kind}, path))
+    for kind, spec in engine._BLOCKS.items():
+        for path in [("text",), *paths(spec)]:
+            places.append((f"block {kind}", {"block": kind}, path))
+    return [
+        pytest.param(base, path, id=f"{name}:{path}")
+        for name, base, path in places
+        if any(isinstance(step, str) for step in path)
+    ]
+
+
+@pytest.mark.parametrize(("base", "path"), every_place())
+async def test_an_odd_value_anywhere_in_the_tables_is_no_exception(
+    base: dict[str, Any], path: tuple[Any, ...]
+) -> None:
+    redactor = FakeDetector({VALUE: PHONE}).redactor()
+    for odd in ODD:
+        for leaf in (odd, [build(("v",), odd)]):
+            below = build(path, leaf)
+            if "block" in base:
+                message = user({"type": base["block"], **below})
+            else:
+                message = {**base, **below}
+            screened_texts([message])
+            await redactor.redact_request([message])
+
+
+@pytest.mark.parametrize("holder", ["file", "input_file"])
+async def test_strings_in_a_list_of_file_names_are_screened(holder: str) -> None:
+    names = [f"{VALUE}.pdf", 3]
+    part: dict[str, Any] = (
+        {"type": "file", "file": {"filename": names}}
+        if holder == "file"
+        else {"type": "input_file", "filename": names}
+    )
+    outcome = await FakeDetector({VALUE: PHONE}).redactor().redact_request([user(part)])
+    assert VALUE not in json.dumps(outcome.messages)
+    assert VALUE in json.dumps(screened_texts([user(part)]))
+
+
+@pytest.mark.parametrize("mode", [EntityMode.ANONYMISE, EntityMode.BLOCK])
+async def test_a_keyword_that_holds_the_extension_acts_on_a_file_name(mode: EntityMode) -> None:
+    keyword = KeywordList(name="CODENAME", words=["heron.pdf"], mode=mode)
+    redactor = FakeDetector().redactor(policy=RedactionPolicy(keywords=[keyword]))
+    named = user({"type": "input_file", "filename": "heron.pdf", "file_id": "f"})
+    sent = [{"role": "user", "content": "open heron.pdf"}, named]
+    if mode is EntityMode.BLOCK:
+        for messages in (sent, [named]):
+            with pytest.raises(ContentBlockedError):
+                await redactor.redact_request(messages)
+        return
+    outcome = await redactor.redact_request(sent)
+    hidden = outcome.messages[0]["content"].removeprefix("open ")
+    assert hidden.startswith("<CODENAME")
+    assert outcome.messages[1]["content"][0]["filename"] == f"{hidden}.pdf"
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["thinking", "redacted_thinking", "compaction", "web_search_tool_result",
+     "encrypted_code_execution_result"],
+)  # fmt: skip
+async def test_a_single_typed_block_as_content_is_read_like_one_in_a_list(kind: str) -> None:
+    block = {"type": kind, "text": VALUE, "signature": VALUE, "data": VALUE}
+    detector = FakeDetector({VALUE: PHONE})
+    one = await detector.redactor().redact_request([{"role": "assistant", "content": block}])
+    listed = await detector.redactor().redact_request([{"role": "assistant", "content": [block]}])
+    assert one.messages[0]["content"] == listed.messages[0]["content"][0]
+    assert one.messages[0]["content"]["signature"] == VALUE
+    assert one.messages[0]["content"]["text"] != VALUE
+
+
+async def test_a_tools_own_object_with_a_type_is_read_whole() -> None:
+    content = {"type": "customer", "phone": VALUE}
+    outcome = (
+        await FakeDetector({VALUE: PHONE})
+        .redactor()
+        .redact_request([{"role": "tool", "content": content}])
+    )
+    assert outcome.messages[0]["content"]["phone"] != VALUE
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"role": "wizard"},
+        {"role": None},
+        {"role": ["user"]},
+        {"role": {"a": 1}},
+        {"role": 3},
+        {"type": "message"},
+        {"type": "message", "role": "wizard"},
+        {"type": "something_new", "role": "user"},
+    ],
+)
+async def test_a_message_is_read_whatever_its_role(extra: dict[str, Any]) -> None:
+    sent = {"content": VALUE, **extra}
+    outcome = await FakeDetector({VALUE: PHONE}).redactor().redact_request([sent])
+    assert outcome.messages[0]["content"] != VALUE
+    assert screened_texts([sent]) == [VALUE]
+
+
+@pytest.mark.parametrize("kind", ["compaction", "program", "custom_tool_call"])
+async def test_an_item_of_another_type_takes_no_message_fields(kind: str) -> None:
+    assert screened_texts([{"type": kind, "content": VALUE}]) == []

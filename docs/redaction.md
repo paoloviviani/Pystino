@@ -107,12 +107,12 @@ In a conversation, that means on each surface:
 - **Responses:** messages with their citations, reasoning text and summaries, and the calls and outputs of functions, custom tools, MCP, shell, apply patch, code interpreter, file and web search, computer typing, tool search, programs' results, video read and metadata results given as text, and image prompts as revised.
 - **Messages:** text and its citations, `tool_use`, `server_tool_use` and `mcp_tool_use` (only values hidden elsewhere, see above), `tool_result` (including the tab titles, URLs and download details of a `browser_state`), `document` titles, context and text sources, and `search_result`.
 
-Of a file name (chat `file.filename`, Responses `input_file.filename`), the part before the extension is screened; a common extension such as `.pdf` or `.docx` is kept as it is.
+A file name (chat `file.filename`, Responses `input_file.filename`) is screened whole; if what is hidden takes a common extension such as `.pdf` or `.docx` with it, the extension is put back.
 
 Limits:
 
 - JSON **property names** are not screened, only values. Do not put personal data in them.
-- Ids, names, types, signatures, encrypted fields, base64 data, file ids, media URLs, the page URLs in results of a provider's own web search and fetch, and thinking blocks are never rewritten.
+- Ids, names, types, signatures, encrypted fields, base64 data, file ids, media URLs, the page URLs in results of a provider's own web search and fetch (on Responses, those in the calls too, which are left whole), and thinking blocks are never rewritten.
 - On Messages, the results of the tools the provider runs itself (MCP, web fetch, code execution, bash, text editor, advisor and tool search results) are left whole, because the provider wrote them and checks them. A conversation moved to another provider therefore carries them as they are. The same holds for a Messages compaction summary.
 - Content the provider checks against a sealed value is left whole: `web_search_tool_result` and its citations, encrypted code execution results, compaction items and the code of a `program` item.
 - A kind of item or block the gateway does not know is forwarded as it is (its `text`, if it is a content block, is still screened).

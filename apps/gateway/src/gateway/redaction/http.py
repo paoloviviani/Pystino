@@ -218,17 +218,29 @@ _PLACEHOLDER_SPAN = r"<[A-Z][A-Z0-9_]*>|#[A-Z2-7]{6,}#"
 _KNOWN_MIN = 3
 
 
-def _known_values(issued: dict[str, str]) -> re.Pattern[str] | None:
+def _known_values(issued: dict[str, str], *, echo: bool = False) -> re.Pattern[str] | None:
     """A pattern for every original substituted in this request, or None.
 
     Longest first, whole words only, and a placeholder already in the text is
     matched first so it is skipped rather than rewritten inside.
+
+    With *echo*, for text a reply restored (``_EchoOnly``), it has to undo that
+    restore: the model may have written a placeholder against other characters
+    (``user_<PERSON_…>``), so an original is matched inside a word too. One too
+    short for that (``Wu``) is still matched, as a whole word only.
     """
-    originals = sorted((o for o in issued if len(o) >= _KNOWN_MIN), key=len, reverse=True)
+    shortest = 1 if echo else _KNOWN_MIN
+    originals = sorted((o for o in issued if len(o) >= shortest), key=len, reverse=True)
     if not originals:
         return None
-    alternatives = "|".join(re.escape(o) for o in originals)
-    return re.compile(rf"(?P<skip>{_PLACEHOLDER_SPAN})|(?<!\w)(?P<known>{alternatives})(?!\w)")
+
+    def one(original: str) -> str:
+        escaped = re.escape(original)
+        inside = echo and len(original) >= _KNOWN_MIN
+        return escaped if inside else rf"(?<!\w){escaped}(?!\w)"
+
+    alternatives = "|".join(one(o) for o in originals)
+    return re.compile(rf"(?P<skip>{_PLACEHOLDER_SPAN})|(?P<known>{alternatives})")
 
 
 class _JsonText:
@@ -310,9 +322,8 @@ class _Target:
             # repr is what JSON writes for a finite number, without the encoder's cost.
             self.text = _NumberText(repr(value), path, _may_identify(value))
         else:
-            value = value.removesuffix(suffix)
             self.text = _KeyedText(value, path) if path else value
-        #: A file name's extension: not part of what is screened, and put back.
+        #: A file name's extension, put back if what is written no longer ends in it.
         self.suffix = suffix
         #: Not sent for detection nor matched: only rewritten with values already
         #: substituted elsewhere in the request (see ``_EchoOnly``).
@@ -324,12 +335,12 @@ class _Target:
         self.source = source
 
     def current(self) -> str:
-        """The string as it stands now, without the suffix."""
+        """The string as it stands now."""
         value = self.holder[self.key]
-        return value.removesuffix(self.suffix) if isinstance(value, str) else self.text
+        return value if isinstance(value, str) else self.text
 
     def write(self, text: str) -> None:
-        self.holder[self.key] = text + self.suffix
+        self.holder[self.key] = text if text.endswith(self.suffix) else text + self.suffix
         if self.document is not None:
             self.document.changed = True
 
@@ -451,7 +462,7 @@ _DATA = "data"
 _ARGS = "args"
 #: A ``content``-like field: a string, a list of blocks, one block, or an object.
 _CONTENT = "content"
-#: A file name: its stem is screened, its extension kept.
+#: A file name: screened whole, and it keeps a common extension.
 _FILENAME = "filename"
 #: The extensions kept: the usual document, data, picture and media ones. Any other
 #: word after a dot may be a name ("mario.rossi"), so it is screened with the rest.
@@ -555,6 +566,17 @@ _BLOCKS: dict[str, dict[str, Any]] = {
     # ``encrypted_content`` that the provider checks them against.
 }
 
+#: Every block type the gateway knows, the sealed and signed ones it leaves included.
+_BLOCK_TYPES = (
+    *_BLOCKS,
+    *_PROVIDER_RESULTS,
+    "thinking",
+    "redacted_thinking",
+    "compaction",
+    "web_search_tool_result",
+    "encrypted_code_execution_result",
+)
+
 #: A message with a role, on any surface.
 _MESSAGE: dict[str, Any] = {
     "content": _CONTENT,
@@ -648,11 +670,12 @@ def _walk(holder: Any, key: Any, spec: Any, found: _Collected, source: str) -> N
             found.targets.append(_Target(holder, key, source=source, suffix=extension[0]))
         elif value:
             found.targets.append(_Target(holder, key, source=source))
-    elif spec == _TEXT:
+    elif spec in (_TEXT, _FILENAME):
+        # Anything else here (a number, an object) is not text: the provider's to refuse.
         if isinstance(value, list):
             for index, item in enumerate(value):
                 if isinstance(item, str):
-                    _walk(value, index, _TEXT, found, source)
+                    _walk(value, index, spec, found, source)
     elif spec in (_DATA, _ARGS):
         _json_leaves(value, None, found.targets, source)
     elif spec == _CONTENT:
@@ -663,7 +686,9 @@ def _walk(holder: Any, key: Any, spec: Any, found: _Collected, source: str) -> N
                 elif isinstance(part, dict):
                     _block(part, found, source)
         elif isinstance(value, dict):
-            if value.get("type") in (*_BLOCKS, *_PROVIDER_RESULTS):
+            # One block is read as it would be in a list. A tool may return an object
+            # with a ``type`` of its own: that one is data, and read whole.
+            if value.get("type") in _BLOCK_TYPES:
                 _block(value, found, source)
             else:
                 _json_leaves(value, None, found.targets, source)
@@ -706,7 +731,16 @@ def _message_targets(message: dict[str, Any], found: _Collected | None = None) -
     found = _Collected() if found is None else found
     start = len(found.targets)
     role, kind = message.get("role"), message.get("type")
-    if role in _TEXT_ROLES or (isinstance(kind, str) and kind in _ITEM_TYPES):
+    # A role that is not a string is not a key of any set (a list would raise).
+    role = role if isinstance(role, str) else None
+    # A message is read whatever its role says. An item of another type (``compaction``, ``program``) takes no
+    # message fields unless it names a role.
+    if (
+        kind is None
+        or kind == "message"
+        or role in _TEXT_ROLES
+        or (isinstance(kind, str) and kind in _ITEM_TYPES)
+    ):
         _fields(
             message,
             _MESSAGE,
@@ -1697,11 +1731,13 @@ class HttpDetectionRedactor:
         # without the sentence that made it recognisable, and can miss a short
         # name it caught in the user's own turn. So every exact occurrence of an
         # original already substituted is replaced too, with the same stand-in.
-        known = _known_values(issued)
-        if known is not None:
+        known, echoed = _known_values(issued), _known_values(issued, echo=True)
+        if echoed is not None:  # It matches whatever ``known`` does, and more.
             for target in targets:
+                # A number comes back only as a whole placeholder, never inside another.
+                pattern = echoed if target.known_only and not is_bare_number(target.text) else known
                 current = target.current()
-                if known.search(current) is None:
+                if pattern is None or pattern.search(current) is None:
                     continue
                 hits = 0
 
@@ -1722,7 +1758,7 @@ class HttpDetectionRedactor:
                         numbers.record(issued[original], at.name, original)
                     return issued[original]
 
-                swapped = known.sub(swap, current)
+                swapped = pattern.sub(swap, current)
                 if hits:
                     total += hits
                     target.write(swapped)
