@@ -103,8 +103,8 @@ Message text, tool results and the arguments of tool calls sent back in the hist
 
 In a conversation, that means on each surface:
 
-- **Chat completions:** content (text, refusals, file names; a string, parts or an object), reasoning, function and custom tool calls, the deprecated `function_call` and `function` role.
-- **Responses:** messages with their citations, reasoning text and summaries, and the calls and outputs of functions, custom tools, MCP, shell, apply patch, code interpreter, file and web search, computer typing, tool search, programs' results, video read and metadata results given as text, and image prompts as revised.
+- **Chat completions:** content (text, refusals, file names; a string, parts or an object), reasoning, function and custom tool calls, the deprecated `function_call` and `function` role, and the content of `prediction`.
+- **Responses:** messages with their citations, reasoning text and summaries, and the calls and outputs of functions, custom tools, MCP, shell, apply patch, code interpreter, file and web search, computer typing, tool search, programs' results, video read and metadata results given as text, image prompts as revised, and the values of `prompt.variables`.
 - **Messages:** text and its citations, `tool_use`, `server_tool_use` and `mcp_tool_use` (only values hidden elsewhere, see above), `tool_result` (including the tab titles, URLs and download details of a `browser_state`), `document` titles, context and text sources, and `search_result`.
 
 A file name (chat `file.filename`, Responses `input_file.filename`) is screened whole; if what is hidden takes a common extension such as `.pdf` or `.docx` with it, the extension is put back.
@@ -116,6 +116,7 @@ Limits:
 - On Messages, the results of the tools the provider runs itself (MCP, web fetch, code execution, bash, text editor, advisor and tool search results) are left whole, because the provider wrote them and checks them. A conversation moved to another provider therefore carries them as they are. The same holds for a Messages compaction summary.
 - Content the provider checks against a sealed value is left whole: `web_search_tool_result` and its citations, encrypted code execution results, compaction items and the code of a `program` item.
 - A kind of item or block the gateway does not know is forwarded as it is (its `text`, if it is a content block, is still screened).
+- Outside the conversation, only the request fields named above are screened. A field the gateway does not know is forwarded as it is.
 - Arguments that are not valid JSON, or that hold a number too large for a floating-point value, are screened as plain text.
 
 **Not** tool definitions, `response_format` schemas, `metadata`, `user`, images or image URLs, because a changed name or enum would break a call. Do not put personal data there.
