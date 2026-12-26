@@ -2,6 +2,11 @@
 
 Notable changes to Pystino for operators of the gateway, newest first. Each release is a git tag `vX.Y.Z`; "Paired with Cerea" names the Cerea release it was tested with. Versions before 0.24.0 were reconstructed from the project history.
 
+## Unreleased
+
+- **Numbers in tool-call arguments are screened too (redaction).** A hidden number reaches the provider as its placeholder, and where the tool takes a number it comes back to the tool as a number. No new setting.
+- A keepalive in the middle of a placeholder no longer leaves it unrestored in a streamed reply or tool call.
+
 ## v0.50.0 — 2026-12-26
 
 Paired with Cerea 0.100.0.

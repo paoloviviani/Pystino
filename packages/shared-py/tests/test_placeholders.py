@@ -7,6 +7,8 @@ another request, another process, next week.
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from llmp_shared.redaction import (
     PLACEHOLDER_RE,
@@ -265,3 +267,37 @@ class TestSameLengthPlaceholders:
         assert mapping.claim("#ABCDEFGH#", "one") is True
         assert mapping.claim("#ABCDEFGH#", "one") is True
         assert mapping.claim("#ABCDEFGH#", "two") is False
+
+
+class TestRestoreInJsonPattern:
+    def many(self) -> PlaceholderMap:
+        placeholders = PlaceholderMap()
+        for i in range(2600):
+            value = f"name{i}"
+            placeholders.add("PERSON", value, placeholder_for("PERSON", value, key=b"k"))
+        return placeholders
+
+    def test_each_shape_is_restored_longest_first(self) -> None:
+        placeholders = PlaceholderMap()
+        for placeholder, original in (
+            ("<A_BC>", "short"),
+            ("<A_BCD>", "long"),
+            ("#ABCDEF#", "hash"),
+            ("#ABCDEFG#", "longer hash"),
+            ("[[x]]", "other"),
+            ("[[x]]y", "longer other"),
+        ):
+            placeholders.add("A", original, placeholder)
+        text = "<A_BCD> \\u003cA_BC\\u003E #ABCDEFG# #ABCDEF# [[x]]y [[x]] <A_B> \\\\u003cA_BC>"
+        assert placeholders.restore_in_json(text) == (
+            "long short longer hash hash longer other other <A_B> \\\\u003cA_BC>"
+        )
+
+    def test_a_large_map_over_a_large_text_is_quick(self) -> None:
+        placeholders = self.many()
+        placeholder = placeholder_for("PERSON", "name7", key=b"k")
+        text = "lorem ipsum dolor sit amet, # < \\ " * 12_000 + placeholder
+        placeholders.restore_in_json("")
+        started = time.perf_counter()
+        assert placeholders.restore_in_json(text).endswith("name7")
+        assert time.perf_counter() - started < 1.0

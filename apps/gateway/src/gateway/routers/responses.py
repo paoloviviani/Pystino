@@ -116,6 +116,7 @@ async def create_response(
             settings=settings,
             surface=SURFACE,
             request_id=request_id,
+            tools=(body.model_extra or {}).get("tools"),
         )
 
         prompt_tokens = estimator.count_messages(outcome.messages) + estimator.count_tools(

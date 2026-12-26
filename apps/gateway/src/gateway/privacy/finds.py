@@ -32,6 +32,7 @@ from gateway.redaction.http import (
     EngineUnavailableError,
     RedactionUnavailableError,
     eligible_for,
+    is_bare_number,
 )
 
 logger = logging.getLogger(__name__)
@@ -190,7 +191,10 @@ async def find_in(
                 )
 
     seen: dict[tuple[str, str], Item] = {}
+    matches_here = bool(policy.patterns or policy.keywords or user_patterns)
     for text, spans in zip(usable, detected, strict=True):
+        if not spans and not matches_here and is_bare_number(text):
+            continue
         eligible = eligible_for(text, spans, policy, default_threshold, user_patterns, acting=False)
         for item in distinct_items(text, eligible, policy):
             seen.setdefault((item.type, normalise_entity(item.type, item.value)), item)
@@ -322,7 +326,9 @@ class ContentJudge:
         else:
             chunks: list[str] = []
             for text in texts:
-                chunks.extend(windows(text))
+                # A number alone has no topic, and each window is a paid call.
+                if not is_bare_number(text):
+                    chunks.extend(windows(text))
             if len(chunks) > MAX_CHUNKS:
                 chunks, verdict.incomplete = chunks[:MAX_CHUNKS], True
             try:
