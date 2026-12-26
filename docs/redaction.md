@@ -104,7 +104,7 @@ Message text, tool results and the arguments of tool calls sent back in the hist
 In a conversation, that means on each surface:
 
 - **Chat completions:** content (text, refusals, file names; a string, parts or an object), reasoning, function and custom tool calls, the deprecated `function_call` and `function` role, and the content of `prediction`.
-- **Responses:** messages with their citations, reasoning text and summaries, and the calls and outputs of functions, custom tools, MCP, shell, apply patch, code interpreter, file and web search, computer typing, tool search, programs' results, video read and metadata results given as text, image prompts as revised, and the values of `prompt.variables`.
+- **Responses:** messages with their citations, reasoning text and summaries, and the calls and outputs of functions, custom tools, MCP, shell, apply patch, code interpreter, file and web search, computer typing, tool search, programs' results, video read and metadata results given as text, image prompts as revised, and the values of `prompt.variables` (text, not bare numbers).
 - **Messages:** text and its citations, `tool_use`, `server_tool_use` and `mcp_tool_use` (only values hidden elsewhere, see above), `tool_result` (including the tab titles, URLs and download details of a `browser_state`), `document` titles, context and text sources, and `search_result`.
 
 A file name (chat `file.filename`, Responses `input_file.filename`) is screened whole; if what is hidden takes a common extension such as `.pdf` or `.docx` with it, the extension is put back.

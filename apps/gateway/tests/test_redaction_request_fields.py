@@ -8,12 +8,14 @@ import httpx
 import pytest
 from conftest import Seeded
 from gateway.accounting.tokens import HeuristicTokenEstimator
+from gateway.models import ModelDef
 from gateway.redaction.http import screened_texts
 from gateway.schemas import ChatCompletionRequest, ResponsesRequest
 from helpers import completion_body
 from test_redaction_http import FakeDetector
 
 NAME = "Mario Rossi"
+LONG = "word " * 1_000
 USER = [{"role": "user", "content": "Rewrite the file"}]
 
 
@@ -151,14 +153,41 @@ async def test_a_prompt_without_variables_is_forwarded(responses: Any, prompt: A
     assert (await responses(prompt))["prompt"] == prompt
 
 
-def test_prompt_variables_count_as_input_and_a_prediction_does_not() -> None:
+def test_an_image_variable_is_not_counted_by_its_size() -> None:
+    part = {"type": "input_image", "image_url": "data:image/png;base64," + "A" * 200_000}
     count = HeuristicTokenEstimator().count_messages
-    with_variable = ResponsesRequest(
-        model="m", input="in", prompt={"id": "p", "variables": {"a": "word " * 50}}
+    alone = ResponsesRequest(model="m", input="in", prompt={"id": "p", "variables": {"v": part}})
+    listed = [{"role": "user", "content": "in"}, {"role": "user", "content": [part]}]
+    assert count(alone.as_messages()) == count(listed) < 2_000
+
+
+@pytest.mark.parametrize(
+    ("path", "extra", "status"),
+    [
+        ("/v1/chat/completions", {"prediction": {"type": "content", "content": LONG}}, 200),
+        ("/v1/responses", {"prompt": {"id": "p", "variables": {"v": LONG}}}, 400),
+    ],
+)
+async def test_what_counts_towards_the_input_limit(
+    app: Any,
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Any,
+    fake_upstream: Any,
+    path: str,
+    extra: dict[str, Any],
+    status: int,
+) -> None:
+    """A stored prompt's variables are input; a prediction is not."""
+    async with session_factory() as db:
+        model = await db.get(ModelDef, seeded.model.id)
+        model.max_input_tokens = 500
+        await db.commit()
+    fake_upstream.set_json(completion_body("ok"))
+    key = "messages" if "chat" in path else "input"
+    response = await client.post(
+        path, json={"model": seeded.model.name, key: USER, **extra}, headers=seeded.auth
     )
-    plain = ResponsesRequest(model="m", input="in")
-    assert count(with_variable.as_messages()) > count(plain.as_messages()) + 40
-    chat = ChatCompletionRequest(
-        model="m", messages=USER, prediction={"type": "content", "content": "word " * 50}
-    )
-    assert chat.split_messages(chat.as_messages())[0] == USER
+    assert response.status_code == status, response.text
+    if status == 400:
+        assert response.json()["error"]["code"] == "prompt_too_long"
