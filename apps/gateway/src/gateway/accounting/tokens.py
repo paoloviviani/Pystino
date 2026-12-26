@@ -107,6 +107,9 @@ class HeuristicTokenEstimator:
             return 0
         if isinstance(content, str):
             return self.count_text(content)
+        if isinstance(content, dict) and isinstance(content.get("type"), str):
+            # One part on its own: an image in it is not counted by its base64.
+            content = [content]
         if isinstance(content, list):
             total = 0
             for part in content:

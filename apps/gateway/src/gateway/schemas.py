@@ -110,6 +110,33 @@ class ChatCompletionRequest(BaseModel):
     max_completion_tokens: int | None = None
     n: int | None = None
 
+    def as_messages(self) -> list[dict[str, Any]]:
+        """The messages, then the text of ``prediction``, so redaction sees it all.
+
+        A prediction is what the caller expects the answer to be, usually a file
+        being edited: as sensitive as the messages. It is last, so that
+        ``split_messages`` can take it off again.
+        """
+        prediction = self._predicted()
+        if prediction is None:
+            return self.messages
+        return [*self.messages, {"role": "assistant", "content": prediction["content"]}]
+
+    def split_messages(
+        self, screened: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        """Undo ``as_messages``: the messages, and the screened ``prediction`` if any."""
+        prediction = self._predicted()
+        if prediction is None:
+            return screened, None
+        return screened[:-1], {**prediction, "content": screened[-1]["content"]}
+
+    def _predicted(self) -> dict[str, Any] | None:
+        prediction = (self.model_extra or {}).get("prediction")
+        if isinstance(prediction, dict) and prediction.get("content"):
+            return prediction
+        return None
+
     def client_wants_usage(self) -> bool:
         """Whether the *client* asked for a usage frame.
 
@@ -235,9 +262,18 @@ class ResponsesRequest(BaseModel):
         # `instructions` is a system prompt by another name, so it is screened
         # like one: first, as a system message, and split off again afterwards.
         prefix = self._instruction_messages()
+        # Last, each as a message of its own: what a caller fills a stored prompt
+        # with is prompt text too.
+        suffix = [{"role": "user", "content": value} for value in self._variables().values()]
         if isinstance(self.input, str):
-            return [*prefix, {"role": "user", "content": self.input}]
-        return [*prefix, *(dict(item) for item in self.input if isinstance(item, dict))]
+            return [*prefix, {"role": "user", "content": self.input}, *suffix]
+        return [*prefix, *(dict(item) for item in self.input if isinstance(item, dict)), *suffix]
+
+    def _variables(self) -> dict[str, Any]:
+        """The variables of ``prompt``, a prompt stored at the provider."""
+        prompt = (self.model_extra or {}).get("prompt")
+        variables = prompt.get("variables") if isinstance(prompt, dict) else None
+        return variables if isinstance(variables, dict) else {}
 
     def _instruction_messages(self) -> list[dict[str, Any]]:
         if isinstance(self.instructions, str) and self.instructions:
@@ -256,6 +292,13 @@ class ResponsesRequest(BaseModel):
         if split and outcome.messages:
             payload["instructions"] = str(outcome.messages[0].get("content") or "")
         rest = outcome.messages[split:]
+        if variables := self._variables():
+            values = [message["content"] for message in rest[-len(variables) :]]
+            rest = rest[: -len(variables)]
+            payload["prompt"] = {
+                **payload["prompt"],
+                "variables": dict(zip(variables, values, strict=True)),
+            }
         if isinstance(self.input, str):
             first = rest[0] if rest else {}
             payload["input"] = str(first.get("content") or "")

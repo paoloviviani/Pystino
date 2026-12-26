@@ -256,7 +256,9 @@ def build_upstream_payload(
     """
     payload = body.model_dump(exclude_unset=True)
     payload["model"] = upstream_model
-    payload["messages"] = outcome.messages
+    payload["messages"], prediction = body.split_messages(outcome.messages)
+    if prediction is not None:
+        payload["prediction"] = prediction
     return payload
 
 
@@ -338,7 +340,7 @@ async def chat_completions(
         # -- redaction (step 2) -------------------------------------------------
         outcome = await _metered.redact_or_block(
             request,
-            body.messages,
+            body.as_messages(),
             redactor=redactor,
             session=session,
             principal=principal,
@@ -350,9 +352,10 @@ async def chat_completions(
         )
 
         # -- local counting and reservation estimate (steps 3-4) ----------------
-        prompt_tokens = estimator.count_messages(outcome.messages) + estimator.count_tools(
-            (body.model_extra or {}).get("tools")
-        )
+        # Without the prediction: a provider does not bill it as input.
+        prompt_tokens = estimator.count_messages(
+            body.split_messages(outcome.messages)[0]
+        ) + estimator.count_tools((body.model_extra or {}).get("tools"))
         _metered.enforce_input_limit(model, prompt_tokens)
         max_output = (
             body.requested_max_output_tokens(settings.quota.default_max_output_tokens)
