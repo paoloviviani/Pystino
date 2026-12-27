@@ -27,6 +27,7 @@ One address serves the `/v1` API, the management API and the console at `/consol
 - [API overview](gateway.md): the routes, authentication and limits.
 - [Chat](chat.md), [embeddings and rerank](embeddings.md), [images](images.md), [speech](speech.md), [documents](documents.md), [web search](search.md), [decision models](decision-models.md).
 - [Coding agents](coding-agents.md): point opencode at your gateway with one command.
+- [Firefox Smart Window](firefox-smart-window.md): use your gateway's models in Firefox's assistant.
 
 **Your account**
 
