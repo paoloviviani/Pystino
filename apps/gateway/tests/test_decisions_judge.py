@@ -67,7 +67,7 @@ def granite_completion(p_yes: float, *, spread: float = 0.0) -> dict[str, Any]:
                 "index": 0,
                 "message": {
                     "role": "assistant",
-                    "content": "<think>\n</think>\n<score> yes </score>",
+                    "content": f"<think>\n</think>\n<score>{chosen} </score>",
                 },
                 "logprobs": {"content": content},
                 "finish_reason": "stop",
@@ -175,6 +175,8 @@ class TestProbability:
                 {"content": "No👍", "thinking": "yes or no"},
                 None,
             ),
+            (["yes", "."], {"content": ".", "reasoning_content": "yes"}, None),
+            (["yes"], {"content": "no", "reasoning_content": "yes"}, None),
             # Thinking left in the answer.
             (
                 ["<think>", " yes", "</think>", "\n", "no"],

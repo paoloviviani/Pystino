@@ -207,13 +207,16 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
             None,
             "the model returned no log-probabilities; the server must serve logprobs.",
         )
-    if not _has_answer(choice.get("message")):
+    answer = _answer(choice.get("message"))
+    if not answer:
         return Judgement(None, _ONLY_THINKING)
     # The tokens are read, not the message: they also hold what the server set apart.
     pieces = [str(e.get("token") or "") if isinstance(e, dict) else "" for e in content]
     form = _FORMS[format_of(upstream_model)]
     found = re.fullmatch(form, "".join(pieces), re.IGNORECASE)
-    if found is None:
+    # The answer must hold the same word: the tokens alone may be only the thinking.
+    said = re.findall(rf"(?<![a-z]){_VERDICT}(?![a-z])", answer, re.IGNORECASE)
+    if found is None or not said or said[-1].lower() != found.group("word").lower():
         return Judgement(None, _NEITHER)
     end = 0
     for entry, piece in zip(content, pieces, strict=True):
@@ -226,8 +229,8 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
     return Judgement(None, _NEITHER)
 
 
-def _has_answer(message: Any) -> bool:
-    """Whether the server found an answer in what was generated, not only thinking."""
+def _answer(message: Any) -> str:
+    """The text the server took for the answer, without thinking it set apart; "" if none."""
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, list):
         content = "".join(
@@ -235,7 +238,7 @@ def _has_answer(message: Any) -> bool:
             for part in content
             if isinstance(part, dict) and part.get("type") in ("text", "output_text")
         )
-    return isinstance(content, str) and bool(content.strip())
+    return content.strip() if isinstance(content, str) else ""
 
 
 def _probability(entry: dict[str, Any]) -> Judgement:
