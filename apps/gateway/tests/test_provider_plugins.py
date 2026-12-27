@@ -19,7 +19,9 @@ fourth column.
 
 from __future__ import annotations
 
+import copy
 from decimal import Decimal
+from typing import Any
 
 import httpx
 import pytest
@@ -34,8 +36,11 @@ from gateway.plugins import (
     available,
     resolve,
 )
+from gateway.plugins.mistral import MistralPlugin
+from helpers import completion_body
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from test_redaction_restore_surfaces import CF, install
 
 
 class TestRegistry:
@@ -257,6 +262,173 @@ class TestPreparePayload:
             {"model": "m", "stream": True}, surface=ApiSurface.MESSAGES
         )
         assert "stream_options" not in payload
+
+
+class TestMistralReasoningReplay:
+    """Mistral refuses unknown fields with 422 (``extra_forbidden``), and clients
+    send a model's earlier reasoning back as ``reasoning_content``. Its own way
+    to replay it is a ``thinking`` part ahead of the text.
+    """
+
+    @staticmethod
+    def shape(message: dict[str, Any]) -> dict[str, Any]:
+        payload = MistralPlugin().prepare_payload(
+            {"model": "m", "messages": [message]}, surface=ApiSurface.CHAT_COMPLETIONS
+        )
+        return payload["messages"][0]
+
+    @staticmethod
+    def thinking(text: str) -> dict[str, Any]:
+        return {"type": "thinking", "thinking": [{"type": "text", "text": text}]}
+
+    @pytest.mark.parametrize("field", ["reasoning_content", "reasoning", "reasoning_text"])
+    def test_reasoning_becomes_a_thinking_part_ahead_of_the_text(self, field: str) -> None:
+        assert self.shape({"role": "assistant", "content": "answer", field: "hmm"}) == {
+            "role": "assistant",
+            "content": [self.thinking("hmm"), {"type": "text", "text": "answer"}],
+        }
+
+    @pytest.mark.parametrize("content", ["", None])
+    def test_empty_content_adds_no_text_part(self, content: str | None) -> None:
+        calls = [{"id": "c1", "type": "function", "function": {"name": "f", "arguments": "{}"}}]
+        sent = self.shape(
+            {"role": "assistant", "content": content, "reasoning": "hmm", "tool_calls": calls}
+        )
+        assert sent == {"role": "assistant", "content": [self.thinking("hmm")], "tool_calls": calls}
+
+    def test_absent_content(self) -> None:
+        sent = self.shape({"role": "assistant", "reasoning": "hmm"})
+        assert sent["content"] == [self.thinking("hmm")]
+
+    def test_list_content_is_kept_after_the_thinking_part(self) -> None:
+        parts = [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]
+        sent = self.shape({"role": "assistant", "content": parts, "reasoning_content": "hmm"})
+        assert sent["content"] == [self.thinking("hmm"), *parts]
+
+    def test_a_thinking_part_already_there_is_not_doubled(self) -> None:
+        parts = [self.thinking("mine"), {"type": "text", "text": "a"}]
+        sent = self.shape({"role": "assistant", "content": parts, "reasoning_content": "hmm"})
+        assert sent == {"role": "assistant", "content": parts}
+
+    @pytest.mark.parametrize("value", ["", None, 3, {"text": "x"}, ["x"]])
+    def test_empty_or_non_string_reasoning_is_dropped(self, value: object) -> None:
+        sent = self.shape({"role": "assistant", "content": "a", "reasoning_content": value})
+        assert sent == {"role": "assistant", "content": "a"}
+
+    def test_the_first_non_empty_field_is_used_once(self) -> None:
+        sent = self.shape(
+            {
+                "role": "assistant",
+                "content": "a",
+                "reasoning_content": "",
+                "reasoning": "second",
+                "reasoning_text": "third",
+            }
+        )
+        assert sent == {
+            "role": "assistant",
+            "content": [self.thinking("second"), {"type": "text", "text": "a"}],
+        }
+
+    def test_other_roles_and_plain_messages_are_left_alone(self) -> None:
+        for message in (
+            {"role": "user", "content": "q", "reasoning_content": "x"},
+            {"role": "assistant", "content": "a", "prefix": True},
+        ):
+            assert self.shape(message) == message
+
+    def test_the_callers_messages_are_not_mutated(self) -> None:
+        """Failover re-shapes the same messages for the next provider."""
+        messages: list[dict[str, Any]] = [
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": "a", "reasoning_content": "hmm"},
+            {"role": "assistant", "content": [{"type": "text", "text": "b"}], "reasoning": "h"},
+        ]
+        before = copy.deepcopy(messages)
+        MistralPlugin().prepare_payload(
+            {"model": "m", "messages": messages}, surface=ApiSurface.CHAT_COMPLETIONS
+        )
+        assert messages == before
+
+    def test_stream_usage_is_still_asked_for(self) -> None:
+        payload = MistralPlugin().prepare_payload(
+            {"model": "m", "stream": True, "messages": []}, surface=ApiSurface.CHAT_COMPLETIONS
+        )
+        assert payload["stream_options"] == {"include_usage": True}
+
+    @pytest.mark.parametrize(
+        "surface", [ApiSurface.RESPONSES, ApiSurface.MESSAGES, ApiSurface.EMBEDDINGS]
+    )
+    def test_other_surfaces_are_untouched(self, surface: ApiSurface) -> None:
+        messages = [{"role": "assistant", "content": "a", "reasoning_content": "hmm"}]
+        payload = MistralPlugin().prepare_payload(
+            {"model": "m", "messages": messages}, surface=surface
+        )
+        assert payload == {"model": "m", "messages": messages}
+
+    async def test_the_chat_route_sends_mistral_the_thinking_part(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        await session.execute(
+            update(Provider).where(Provider.id == seeded.provider.id).values(plugin="mistral")
+        )
+        await session.commit()
+        fake_upstream.set_json(completion_body("ok"))
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": seeded.model.name,
+                "messages": [
+                    {"role": "user", "content": "q"},
+                    {"role": "assistant", "content": "a", "reasoning_content": "hmm"},
+                    {"role": "user", "content": "again"},
+                ],
+            },
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        assert fake_upstream.last_body["messages"][1] == {
+            "role": "assistant",
+            "content": [self.thinking("hmm"), {"type": "text", "text": "a"}],
+        }
+
+    async def test_the_thinking_part_holds_screened_reasoning(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        """Redaction runs first, on ``reasoning_content``; the move into a part
+        (which redaction does not read) must come after it."""
+        install(app)
+        await session.execute(
+            update(Provider).where(Provider.id == seeded.provider.id).values(plugin="mistral")
+        )
+        await session.commit()
+        fake_upstream.set_json(completion_body("ok"))
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": seeded.model.name,
+                "messages": [
+                    {"role": "user", "content": "q"},
+                    {"role": "assistant", "content": "a", "reasoning_content": f"code {CF}"},
+                    {"role": "user", "content": "again"},
+                ],
+            },
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        sent = fake_upstream.last_body["messages"]
+        assert CF not in str(sent)
+        part = next(m for m in sent if m["role"] == "assistant")["content"][0]
+        assert part["thinking"][0]["text"].startswith("code <IT_FISCAL_CODE_")
 
 
 class TestItReachesTheLedger:
