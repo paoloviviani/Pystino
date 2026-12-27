@@ -19,9 +19,9 @@ one thing between it and active.
 price row has only token rates is unpriced for transcription; an image model
 at 0/0 with no per-image rate is a leftover import, not a free model, unless
 its provider is the administrator's own machine, where zero is the true cost.
-A per-image rate **stated** as zero is a price: discovery stores one for a
-model its provider gives away (Cortecs' stable-diffusion-xl), and an
-administrator can type one.
+A per-image rate **set** to zero is a price: an administrator can type one, and
+discovery stores one for a model listed at 0/0 with no per-image rate, which is
+how Cortecs lists the one it gives away (`pricing.parse_catalogue`).
 """
 
 from __future__ import annotations

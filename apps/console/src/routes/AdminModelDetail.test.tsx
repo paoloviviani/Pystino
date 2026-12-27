@@ -786,6 +786,11 @@ describe("AdminModelDetail", () => {
 
     await user.type(screen.getByLabelText("Input per Mtok"), "5");
     expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    // Nor does a picture rate turn half a token price into a whole one.
+    await user.type(screen.getByLabelText("Per image"), "0");
+    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    await user.type(screen.getByLabelText("Output per Mtok"), "40");
+    expect(screen.getByRole("button", { name: "Append price" })).toBeEnabled();
   });
 
   it("does not take a per-image rate as the price of a chat model", async () => {

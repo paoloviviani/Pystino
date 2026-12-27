@@ -1078,9 +1078,13 @@ function AppendPrice({
 
   const sizes = parseSizeRates(perSize);
   const speech = model.kind === "speech";
-  // An image model may be priced by the picture alone, flat or by size.
+  // An image model may be priced by the picture alone, flat or by size. With
+  // one token rate typed the other is missing, not zero.
   const perPicture =
-    model.kind === "image" && (perImage !== "" || sizes != null);
+    model.kind === "image" &&
+    (perImage !== "" || sizes != null) &&
+    input === "" &&
+    output === "";
   // What the form must hold before it can be sent.
   const incomplete = speech
     ? input === "" && perMchar === ""

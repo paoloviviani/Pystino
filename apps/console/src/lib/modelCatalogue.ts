@@ -229,8 +229,8 @@ export function ratesFor(kind: KindTab, price: RateSource | null, selfHosted = f
       if (!isZero(input) || !isZero(output)) {
         return { primary: input, secondary: output, perToken: true };
       }
-      // Stated as zero: a model given away (Cortecs' stable-diffusion-xl),
-      // which is a price. After the token rates, so that a zero left beside
+      // Set to zero, by hand or by discovery (Cortecs' stable-diffusion-xl,
+      // which it gives away): a price. After the token rates, so that a zero left beside
       // them does not hide what is charged.
       const stated = price.per_image ?? Object.values(price.per_image_by_size ?? {})[0];
       if (stated !== undefined) return { ...none, primary: stated };
