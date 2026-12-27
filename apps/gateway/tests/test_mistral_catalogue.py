@@ -106,6 +106,13 @@ COMMUNITY = {
         "mode": "embedding",
         "input_cost_per_token": 1e-07,
     },
+    # Text token rates only; Mistral bills its audio per minute on top.
+    "mistral/voxtral-small-2507": {
+        "litellm_provider": "mistral",
+        "mode": "chat",
+        "input_cost_per_token": 1e-07,
+        "output_cost_per_token": 3e-07,
+    },
     # Token rates on what the provider says is speech to text.
     "mistral/voxtral-mini-transcribe-3": {
         "litellm_provider": "mistral",
@@ -208,6 +215,25 @@ async def test_the_community_fill_prices_mistral_and_keeps_its_facts(
     # Token rates are no price for a transcription model: it would be free.
     assert rows["voxtral-mini-transcribe-3"]["price_source"] is None
     assert rows["voxtral-mini-transcribe-3"]["kind"] == "transcription"
+    # Nor is a price that leaves out the audio.
+    assert rows["voxtral-small-2507"]["price_source"] is None
+
+
+async def test_a_page_rate_never_prices_a_chat_model(
+    app: Any, client: httpx.AsyncClient, mistral: str
+) -> None:
+    """The route it would be called on meters no pages: it would be free."""
+    listing = {
+        "data": [card("mistral-ocr-4-1", "completion_chat", "ocr"), {"id": "mistral-ocr-2512"}]
+    }
+    app.state.control_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=listing))
+    )
+    rows = await discover(client, mistral)
+    assert {name: row["price_source"] for name, row in rows.items()} == {
+        "mistral-ocr-4-1": None,
+        "mistral-ocr-2512": None,
+    }
 
 
 async def test_an_import_stores_the_details_and_the_documented_efforts(

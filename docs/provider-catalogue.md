@@ -48,7 +48,7 @@ providers:
 | `retention.*` | absent means **unknown**, not "no" |
 | `zero_data_retention` / `_available` | on by default / obtainable |
 | `sources` | replaced as a whole by an override |
-| `prices` | `input_per_mtok` and `output_per_mtok`, or `per_image`, `per_page`; `cache_read_per_mtok`, `cache_write_per_mtok` optional |
+| `prices` | `input_per_mtok` and `output_per_mtok`, or `per_image`, `per_page`, `per_minute`, `per_mchar`; `cache_read_per_mtok`, `cache_write_per_mtok` optional |
 
 **Price hints** are used at import when you tick *fill missing prices*: they apply to a model the provider lists without a price, ahead of the community file. A published price is never replaced. Anthropic publishes no prices, so its built-in table applies without the tick; Haiku 5.5 is listed at its higher tier so that short prompts may be overbilled rather than long ones underbilled. Update or override it when Anthropic changes prices. Mistral works the same way, with its list prices in USD; on its EU and US endpoints discovery multiplies token rates by 1.1, so write list prices in an override too. A model without a hint of its own takes the one of an alias the provider's list gives it.
 

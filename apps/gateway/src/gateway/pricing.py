@@ -355,7 +355,7 @@ def parse_litellm_catalogue(
         if wanted is not None and provider_tag not in wanted:
             continue
 
-        if isinstance(model_id, str) and provider_tag:
+        if isinstance(model_id, str) and wanted is not None:
             bare = model_id.removeprefix(f"{provider_tag}/")
             if bare != model_id:
                 twin = payload.get(bare) if isinstance(payload, dict) else None
@@ -455,7 +455,9 @@ def with_listing_facts(
     provider's to say, so a modality, feature or limit its listing states
     replaces the file's, and what it leaves out is kept from the file. A price
     for another kind of model than the listing states is dropped: token rates
-    on a transcription model would import it as free.
+    on a transcription model would import it as free. So is one for a chat model
+    the listing says takes audio: only text token rates are read from the file,
+    and audio is charged on top of them (Voxtral Small, per minute).
 
     ``facts`` is ``facts_by_id`` of the listing. Its kind defaults to chat, so
     it counts as stated only beside output modalities.
@@ -464,6 +466,8 @@ def with_listing_facts(
     for price in community:
         known = facts.get(price.model_id) or {}
         if known.get("output_modalities") and known.get("kind") is not price.kind:
+            continue
+        if price.kind is ModelKind.CHAT and "audio" in (known.get("input_modalities") or ()):
             continue
         stated = {name: value for name, value in known.items() if name != "kind" and value}
         out.append(replace(price, **stated))

@@ -41,6 +41,7 @@ providers:
     #  * mistral-medium-3-5: deprecated, and no longer on Mistral's price page.
     #  * voxtral-small-2507: audio input is billed per minute on top of its tokens, and a chat
     #    request has no minutes to meter, so its token rates alone would under-bill.
+    #  * Magistral Medium and Small, Mistral 7B: priced there, but their pages name no API id.
     #  * OCR's higher rate for annotated pages is not expressible; plain pages are priced.
     prices:
       codestral-embed:

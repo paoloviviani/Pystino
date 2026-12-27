@@ -653,6 +653,12 @@ def _fill_from_hints(
         if hint is None:
             continue
         known = (facts or {}).get(model_id) or {}
+        kind = known.get("kind") or ModelKind.CHAT
+        units = (*_KIND_RATES.get(kind, ()), *_KIND_ALTERNATIVE_RATES.get(kind, ()))
+        if units and all(getattr(hint, unit) is None for unit in units):
+            # A page rate on what the listing calls a chat model: nothing on that
+            # route is metered in pages, so it would import as free.
+            continue
         out.append(
             CataloguePrice(
                 model_id=model_id,
@@ -772,7 +778,7 @@ async def _catalogue_with_prices(
     with no prices — another Pystino's — would otherwise lose all of it.
 
     A catalogue price hint is tried before the community file, and only when
-    ``fill_missing`` is set.
+    ``fill_missing`` is set or the plugin says ``price_hints_always``.
 
     Both fetches are the operator's explicit request, so a failure of either is
     reported rather than absorbed: ticking the fill and silently getting the
@@ -1507,6 +1513,13 @@ _KIND_RATES: dict[ModelKind, tuple[str, ...]] = {
     ModelKind.DECISION: ("input_per_mtok", "output_per_mtok"),
     # Input tokens only: a reranker emits scores, not text.
     ModelKind.RERANK: ("input_per_mtok",),
+}
+
+
+#: The rate that can stand in for the ones above.
+_KIND_ALTERNATIVE_RATES: dict[ModelKind, tuple[str, ...]] = {
+    ModelKind.IMAGE: ("per_image",),
+    ModelKind.SPEECH: ("per_mchar",),
 }
 
 
