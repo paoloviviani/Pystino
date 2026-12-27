@@ -6,6 +6,7 @@ import fcntl
 import os
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -31,10 +32,13 @@ SEED = """users:
 
 
 @pytest.fixture
-def users(tmp_path: Path) -> UsersFile:
+def users(tmp_path: Path) -> Iterator[UsersFile]:
     path = tmp_path / "users_database.yml"
     path.write_text(SEED)
-    return UsersFile(path)
+    _age(path, 60)
+    yield UsersFile(path)
+    for thread in _announcers():
+        thread.join()
 
 
 def test_create_mints_a_password_shown_once(users: UsersFile) -> None:
@@ -191,3 +195,71 @@ class TestLocking:
         # only the contended attempt, not the file forever.
         users.create("erin", "erin@example.org", "Erin")
         assert "erin" in {u.username for u in users.users()}
+
+
+class _Authelia:
+    """Authelia's watcher: a change within half a second of the last reload is dropped for good."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.known: set[str] = set()
+        self._seen: tuple[int, int] | None = None
+        self._deaf_until = 0.0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._watch)
+
+    def _watch(self) -> None:
+        while not self._stop.is_set():
+            stat = self.path.stat()
+            if (stat.st_ino, stat.st_size) != self._seen:
+                self._seen = (stat.st_ino, stat.st_size)
+                if time.monotonic() >= self._deaf_until:
+                    self._deaf_until = time.monotonic() + 0.5
+                    self.known = set(yaml.safe_load(self.path.read_text())["users"])
+            time.sleep(0.005)
+
+    def __enter__(self) -> _Authelia:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._stop.set()
+        self._thread.join()
+
+
+def _age(path: Path, seconds: float) -> None:
+    then = time.time() - seconds
+    os.utime(path, (then, then))
+
+
+def _announcers() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if t.name == "authelia-users"]
+
+
+def test_authelia_learns_every_one_of_several_users_created_in_a_row(users: UsersFile) -> None:
+    with _Authelia(users.path) as authelia:
+        time.sleep(0.7)
+        for login in ("carol", "dave", "erin"):
+            users.create(login, f"{login}@example.org", "")
+            time.sleep(0.05)
+        deadline = time.monotonic() + 10
+        while "erin" not in authelia.known and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert authelia.known == {"admin", "carol", "dave", "erin"}
+    assert [u.username for u in users.users()] == ["admin", "carol", "dave", "erin"]
+
+
+def test_a_single_change_is_written_once(users: UsersFile) -> None:
+    users.create("carol", "carol@example.org", "")
+    assert _announcers() == []
+
+
+def test_announcing_again_keeps_what_authelia_wrote_meanwhile(users: UsersFile) -> None:
+    users.create("carol", "carol@example.org", "")
+    users.create("dave", "dave@example.org", "")
+    reset = users.path.read_text().replace("Admin", "Reset by Authelia")
+    users.path.write_text(reset)
+    _age(users.path, -60)  # and the clock was set back
+    for thread in _announcers():
+        thread.join()
+    assert users.path.read_text() == reset + "\n"

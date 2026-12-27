@@ -27,15 +27,26 @@ replace's whole point is to swap inodes — a second writer opening the new
 file after a rename opens a file that was never locked. The sidecar's path
 never changes, so every writer, across every process, contends for the same
 inode for as long as the deployment exists.
+
+**Two changes in a row.** Authelia (`FileUserProvider.Reload`, 4.39) ignores a
+change of the file that comes within half a second of its last reload, and does
+not look again until the next one: the second of two users created together
+could not sign in. So a save that follows another closely is announced once
+more a moment later, by adding an empty line at the end. Nothing is read or
+replaced for it, so it cannot undo what Authelia itself writes there (a password
+reset by email). A thread does it: the callers run on the gateway's event loop,
+which must not wait. A gateway stopped within that moment does not announce.
 """
 
 from __future__ import annotations
 
 import fcntl
+import logging
 import os
 import re
 import secrets
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -46,6 +57,8 @@ from typing import Any
 from argon2 import PasswordHasher
 
 from gateway.email_normalize import is_trusted_email
+
+logger = logging.getLogger(__name__)
 
 LOGIN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
@@ -68,6 +81,9 @@ _ALPHA_TLD = re.compile(r"^[A-Za-z]{2,}$")
 #: request rather than hanging it forever.
 LOCK_TIMEOUT_SECONDS = 10.0
 _LOCK_POLL_SECONDS = 0.05
+
+#: Twice Authelia's own half second, which it counts from the start of a reload.
+SETTLE_SECONDS = 1.0
 
 
 class UsersFileError(ValueError):
@@ -197,6 +213,38 @@ class UsersFile:
             "# hot-reloaded by Authelia). Hand edits are kept, comments are not.\n"
             + yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
         )
+        age = self._age()
+        self._replace(text)
+        if age is not None and age < SETTLE_SECONDS:
+            # Not a daemon: a command that ends right after its change still announces it.
+            threading.Thread(
+                target=self._announce_again, args=(self._state(),), name="authelia-users"
+            ).start()
+
+    def _age(self) -> float | None:
+        """Seconds since the last change; negative when the clock was set back since."""
+        try:
+            return time.time() - self.path.stat().st_mtime
+        except FileNotFoundError:
+            return None
+
+    def _state(self) -> tuple[int, int]:
+        stat = self.path.stat()
+        return stat.st_ino, stat.st_mtime_ns
+
+    def _announce_again(self, saved: tuple[int, int]) -> None:
+        """Make Authelia look once more, unless a later save will."""
+        time.sleep(SETTLE_SECONDS)
+        try:
+            with self._lock():
+                if self._state() != saved and 0 <= (self._age() or 0) < SETTLE_SECONDS:
+                    return
+                with self.path.open("a", encoding="utf-8") as handle:
+                    handle.write("\n")
+        except (OSError, UsersFileError):
+            logger.warning("could not announce the bundled users file again", exc_info=True)
+
+    def _replace(self, text: str) -> None:
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".users.")
         try:
             os.fchmod(fd, 0o600)
@@ -205,6 +253,8 @@ class UsersFile:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(tmp, self.path)
+            # `_age` counts from the moment Authelia sees, not from before a slow fsync.
+            os.utime(self.path)
             # The rename is durable once the directory entry pointing at the
             # new inode is itself synced — without this, a power loss right
             # after `os.replace` can leave the directory still pointing at

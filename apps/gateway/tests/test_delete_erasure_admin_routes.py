@@ -474,6 +474,46 @@ class TestBundledLoginRemoval:
         assert "victim-login" not in data
         assert "someone-else" in data
 
+    async def test_the_login_name_can_be_used_again(
+        self,
+        app: FastAPI,
+        client: Any,
+        seeded: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        path = tmp_path / "authelia" / "users_database.yml"
+        path.parent.mkdir()
+        path.write_text(SEED_TWO_USERS)
+        await self._provider(session_factory, path)
+        as_user(app, await make_admin(session_factory, seeded))
+
+        created = await client.post(
+            "/api/admin/users",
+            json={"login": "newcomer", "email": "newcomer@example.org", "groups": []},
+        )
+        assert created.status_code == 201, created.text
+        assert "newcomer" in yaml.safe_load(path.read_text())["users"]
+
+        response = await client.request("DELETE", f"/api/admin/users/{created.json()['id']}")
+        assert response.status_code == 204, response.text
+        data = yaml.safe_load(path.read_text())["users"]
+        assert set(data) == {"victim-login", "someone-else"}
+
+        # The name is free again.
+        again = await client.post(
+            "/api/admin/users",
+            json={"login": "newcomer", "email": "newcomer@example.org", "groups": []},
+        )
+        assert again.status_code == 201, again.text
+
+        # A file that is gone does not fail the delete.
+        path.unlink()
+        path.parent.joinpath("users_database.yml.lock").unlink()
+        path.parent.rmdir()
+        response = await client.request("DELETE", f"/api/admin/users/{again.json()['id']}")
+        assert response.status_code == 204, response.text
+
     async def test_the_last_login_is_disabled_not_removed(
         self,
         app: FastAPI,
