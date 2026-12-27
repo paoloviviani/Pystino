@@ -24,6 +24,8 @@ Nothing is remembered between requests, and every OpenAI-compatible client gets 
 
 ## The console
 
+![The Privacy page: the switch, and two pipelines with their rules.](screenshots/privacy.webp)
+
 | Tab | What it holds |
 |---|---|
 | **Pipelines** | the **Privacy: On / Off** switch (off means nothing runs and nothing is hidden), pipelines by kind, reorder, turn off |
