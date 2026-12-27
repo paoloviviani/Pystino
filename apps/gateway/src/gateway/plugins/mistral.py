@@ -7,6 +7,13 @@ and ``max_context_length``. ``fetch_catalogue`` puts both into the words
 ``parse_catalogue`` reads. The list carries no price and no output limit;
 prices are dated hints copied from Mistral's model pages
 (``catalogue_data/providers.d/mistral.yaml``).
+
+Reasoning models answer with ``content`` as a list: ``thinking`` chunks while
+they think, then the closing one beside the first ``text`` chunk, then a plain
+string when streaming (https://docs.mistral.ai, "reasoning"). OpenAI-compatible
+clients refuse the list, so ``shape_reply_message`` turns it into
+``reasoning_content`` and a string ``content``; ``prepare_payload`` does the
+reverse for the reasoning a client sends back.
 """
 
 from __future__ import annotations
@@ -182,6 +189,37 @@ class MistralPlugin(GenericOpenAIPlugin):
             payload["messages"] = [_replay_reasoning(message) for message in messages]
         return payload
 
+    def shape_reply_message(self, message: dict[str, Any]) -> bool:
+        """Thinking to ``reasoning_content``, and the text back to a string.
+
+        One ``message`` or streamed ``delta``, edited in place; True if it was.
+        A list with parts other than ``thinking`` and ``text`` (references,
+        images) stays a list, without the thinking.
+        """
+        content = message.get("content")
+        if not isinstance(content, list):
+            return False
+        thinking = [part for part in content if _is_thinking(part)]
+        rest = [part for part in content if not _is_thinking(part)]
+        only_text = all(
+            isinstance(part, dict)
+            and part.get("type") == "text"
+            and isinstance(part.get("text"), str)
+            for part in rest
+        )
+        if not thinking and not only_text:
+            return False
+        if thought := "".join(_thought(part) for part in thinking):
+            before = message.get("reasoning_content")
+            message["reasoning_content"] = (before if isinstance(before, str) else "") + thought
+        if not only_text:
+            message["content"] = rest
+        elif text := "".join(part["text"] for part in rest):
+            message["content"] = text
+        else:
+            message["content"] = None
+        return True
+
     def supports_realtime_transcription(
         self, upstream_model: str, stored_features: tuple[str, ...]
     ) -> bool:
@@ -220,6 +258,22 @@ class MistralPlugin(GenericOpenAIPlugin):
             _catalogue_entry(item) for item in items if isinstance(item, dict) and item.get("id")
         )
         return {"data": [entry for entry in entries if entry is not None]}
+
+
+def _is_thinking(part: Any) -> bool:
+    return isinstance(part, dict) and part.get("type") == "thinking"
+
+
+def _thought(part: dict[str, Any]) -> str:
+    """The text of a ``thinking`` chunk; its ``reference`` items are not text."""
+    items = part.get("thinking")
+    if not isinstance(items, list):
+        return ""
+    texts = (
+        item if isinstance(item, str) else item.get("text") if isinstance(item, dict) else None
+        for item in items
+    )
+    return "".join(text for text in texts if isinstance(text, str))
 
 
 def _replay_reasoning(message: Any) -> Any:

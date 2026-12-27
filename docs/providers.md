@@ -10,7 +10,7 @@ Types cover OpenAI-compatible servers (generic), OpenAI, Anthropic, Mistral, Neb
 
 The type decides headers, what cost figure can be read and whether it is a provider or a **router**. See [Routers and other gateways](routers.md) and [Self-hosted servers](self-hosted.md).
 
-Mistral refuses fields it does not know, so on chat completions to a Mistral (direct) provider, earlier reasoning a client sends back (`reasoning_content`, `reasoning` or `reasoning_text` on an assistant message) is sent as a `thinking` content part ahead of the text.
+Mistral refuses fields it does not know, so on chat completions to a Mistral (direct) provider, earlier reasoning a client sends back (`reasoning_content`, `reasoning` or `reasoning_text` on an assistant message) is sent as a `thinking` content part ahead of the text. The reply goes the other way: Mistral's reasoning models answer with `content` as a list of parts, which OpenAI-compatible clients refuse, so the gateway gives the client the thinking as `reasoning_content` and the answer as a string `content`, streamed or not. A reply with other parts too (references, images) keeps its list, without the thinking.
 
 A provider can be filled in from the [catalogue](provider-catalogue.md), which also supplies its region and retention. With `GATEWAY_UPSTREAM__BASE_URL` set, a fresh deployment gets one `default` provider.
 

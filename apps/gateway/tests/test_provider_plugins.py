@@ -21,12 +21,14 @@ from __future__ import annotations
 
 import copy
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import orjson
 import pytest
 from conftest import FakeUpstream, Seeded
-from gateway.models import ApiSurface, Provider
+from gateway.models import ApiSurface, Provider, UsageRecord
 from gateway.plugins import (
     AnthropicPlugin,
     CortecsRouterPlugin,
@@ -36,11 +38,20 @@ from gateway.plugins import (
     available,
     resolve,
 )
+from gateway.plugins.base import shape_reply
 from gateway.plugins.mistral import MistralPlugin
-from helpers import completion_body
+from gateway.privacy.classifiers import ClassifierRef, UpstreamClassifier
+from helpers import completion_body, sse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from test_redaction_restore_surfaces import CF, install
+from test_redaction_restore_surfaces import (
+    CF,
+    delta_chunk,
+    frames,
+    install,
+    issued,
+    joined,
+)
 
 
 class TestRegistry:
@@ -438,6 +449,239 @@ class TestMistralReasoningReplay:
         assert CF not in str(sent)
         part = next(m for m in sent if m["role"] == "assistant")["content"][0]
         assert part["thinking"][0]["text"].startswith("code <IT_FISCAL_CODE_")
+
+
+class TestMistralReasoningReply:
+    """A Mistral reasoning model answers with ``content`` as a list of parts
+    (docs.mistral.ai, "reasoning"), which an OpenAI-compatible client refuses.
+    The gateway gives it ``reasoning_content`` and a string ``content``.
+    """
+
+    @staticmethod
+    def thinking(*items: Any) -> dict[str, Any]:
+        parts = [{"type": "text", "text": i} if isinstance(i, str) else i for i in items]
+        return {"type": "thinking", "thinking": parts}
+
+    @staticmethod
+    def text(value: str) -> dict[str, Any]:
+        return {"type": "text", "text": value}
+
+    @staticmethod
+    def shaped(part: dict[str, Any], *, key: str = "delta") -> dict[str, Any]:
+        payload = {"choices": [{"index": 0, key: part}]}
+        shape_reply(MistralPlugin(), payload)
+        return payload["choices"][0][key]
+
+    def test_a_thinking_delta_has_no_content(self) -> None:
+        delta = {"role": "assistant", "content": [self.thinking("a", "b")]}
+        assert self.shaped(delta) == {
+            "role": "assistant",
+            "content": None,
+            "reasoning_content": "ab",
+        }
+
+    def test_the_transition_list_splits_into_both(self) -> None:
+        delta = {"content": [self.thinking("end"), self.text("Hi")]}
+        assert self.shaped(delta) == {"content": "Hi", "reasoning_content": "end"}
+
+    def test_a_buffered_message(self) -> None:
+        message = {
+            "role": "assistant",
+            "content": [self.thinking("hm"), self.text("a"), self.text("b")],
+            "tool_calls": None,
+        }
+        assert self.shaped(message, key="message") == {
+            "role": "assistant",
+            "content": "ab",
+            "reasoning_content": "hm",
+            "tool_calls": None,
+        }
+
+    def test_a_message_that_only_thought(self) -> None:
+        message = {"role": "assistant", "content": [self.thinking("hm")]}
+        assert self.shaped(message, key="message") == {
+            "role": "assistant",
+            "content": None,
+            "reasoning_content": "hm",
+        }
+
+    def test_thinking_items_may_be_strings_and_references_are_ignored(self) -> None:
+        part = {"type": "thinking", "thinking": ["x", {"type": "reference", "reference_ids": [1]}]}
+        part["thinking"].append(self.text("y"))
+        assert self.shaped({"content": [part]}) == {"content": None, "reasoning_content": "xy"}
+
+    def test_existing_reasoning_is_appended_to(self) -> None:
+        delta = {"reasoning_content": "one ", "content": [self.thinking("two")]}
+        assert self.shaped(delta) == {"content": None, "reasoning_content": "one two"}
+
+    def test_other_parts_keep_their_list_without_the_thinking(self) -> None:
+        rest = [self.text("a"), {"type": "reference", "reference_ids": [1]}]
+        delta = {"content": [self.thinking("hm"), *rest]}
+        assert self.shaped(delta) == {"content": rest, "reasoning_content": "hm"}
+
+    @pytest.mark.parametrize(
+        "delta",
+        [
+            {"content": "plain"},
+            {"content": None, "tool_calls": [{"index": 0}]},
+            {"role": "assistant"},
+            {"content": [{"type": "image_url", "image_url": "u"}]},
+        ],
+    )
+    def test_everything_else_is_left_alone(self, delta: dict[str, Any]) -> None:
+        payload = {"choices": [{"index": 0, "delta": copy.deepcopy(delta)}]}
+        assert shape_reply(MistralPlugin(), payload) is False
+        assert payload["choices"][0]["delta"] == delta
+
+    def test_several_choices(self) -> None:
+        payload = {
+            "choices": [
+                {"index": 0, "delta": {"content": [self.thinking("a")]}},
+                {"index": 1, "delta": {"content": "b"}},
+            ]
+        }
+        assert shape_reply(MistralPlugin(), payload) is True
+        assert payload["choices"][0]["delta"] == {"content": None, "reasoning_content": "a"}
+        assert payload["choices"][1]["delta"] == {"content": "b"}
+
+    @pytest.mark.parametrize("payload", [None, [], "x", {}, {"choices": 3}, {"choices": [None]}])
+    def test_odd_frames_are_safe(self, payload: Any) -> None:
+        assert shape_reply(MistralPlugin(), payload) is False
+
+    def test_other_plugins_are_not_touched(self) -> None:
+        payload = {"choices": [{"delta": {"content": [self.thinking("a")]}}]}
+        before = copy.deepcopy(payload)
+        assert shape_reply(GenericOpenAIPlugin(), payload) is False
+        assert payload == before
+
+    @staticmethod
+    async def use(session: AsyncSession, seeded: Seeded, plugin: str) -> None:
+        await session.execute(
+            update(Provider).where(Provider.id == seeded.provider.id).values(plugin=plugin)
+        )
+        await session.commit()
+
+    @staticmethod
+    async def ask(client: httpx.AsyncClient, seeded: Seeded, stream: bool) -> httpx.Response:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": seeded.model.name,
+                "stream": stream,
+                "messages": [{"role": "user", "content": f"my code is {CF}"}],
+            },
+            headers=seeded.auth,
+        )
+        assert response.status_code == 200, response.text
+        return response
+
+    async def test_buffered_route_restores_the_thinking(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        install(app)
+        placeholder = await issued(app)
+        await self.use(session, seeded, "mistral")
+        body = completion_body("x")
+        body["choices"][0]["message"]["content"] = [
+            self.thinking(f"saw {placeholder}"),
+            self.text(f"it is {placeholder}"),
+        ]
+        fake_upstream.set_json(body)
+        response = await self.ask(client, seeded, False)
+        message = response.json()["choices"][0]["message"]
+        assert message["reasoning_content"] == f"saw {CF}"
+        assert message["content"] == f"it is {CF}"
+
+    async def test_streamed_route_restores_a_split_placeholder(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        install(app)
+        placeholder = await issued(app)
+        await self.use(session, seeded, "mistral")
+        half = len(placeholder) // 2
+        chunks = [
+            delta_chunk(
+                {"role": "assistant", "content": [self.thinking("saw " + placeholder[:half])]}
+            ),
+            delta_chunk({"content": [self.thinking(placeholder[half:] + ".")]}),
+            delta_chunk({"content": [self.thinking(" ok"), self.text("it is ")]}),
+            delta_chunk({"content": placeholder}, "stop"),
+        ]
+        fake_upstream.set_stream([sse("not json"), *frames(chunks)])
+        response = await self.ask(client, seeded, True)
+        assert '"thinking"' not in response.text
+        events = [
+            orjson.loads(line[6:])
+            for line in response.text.splitlines()
+            if line.startswith("data: {")
+        ]
+        assert joined(events, "reasoning_content") == f"saw {CF}. ok"
+        assert joined(events, "content") == f"it is {CF}"
+        assert all(not isinstance(e["choices"][0]["delta"].get("content"), list) for e in events)
+
+    @pytest.mark.parametrize("stream", [False, True])
+    async def test_an_estimate_counts_the_thinking_and_the_text(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        stream: bool,
+    ) -> None:
+        """No usage from the provider: the ledger's figure comes from the text read."""
+        await self.use(session, seeded, "mistral")
+        content = [self.thinking("thought " * 50), self.text("answer " * 50)]
+        if stream:
+            fake_upstream.set_stream(frames([delta_chunk({"content": content}, "stop")]))
+        else:
+            body = completion_body("x")
+            body.pop("usage")
+            body["choices"][0]["message"]["content"] = content
+            fake_upstream.set_json(body)
+        await self.ask(client, seeded, stream)
+        record = (await session.execute(select(UsageRecord))).scalar_one()
+        await session.refresh(record)
+        assert record.completion_tokens > 80
+
+    async def test_another_provider_keeps_its_list(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        content = [self.thinking("a"), self.text("b")]
+        body = completion_body("x")
+        body["choices"][0]["message"]["content"] = content
+        fake_upstream.set_json(body)
+        response = await self.ask(client, seeded, False)
+        assert response.json()["choices"][0]["message"]["content"] == content
+
+    async def test_a_classifier_reads_the_word_after_the_thinking(self) -> None:
+        body = completion_body("x")
+        body["choices"][0]["message"]["content"] = [self.thinking("well"), self.text("yes")]
+
+        class Upstream:
+            plugin = MistralPlugin()
+
+            async def chat_completion(self, payload: dict[str, Any]) -> Any:
+                return SimpleNamespace(status_code=200, payload=body)
+
+        class Providers:
+            async def upstream_for(self, provider: Any) -> Upstream:
+                return Upstream()
+
+        ref = ClassifierRef(id="1", name="n", topic="t", upstream_model="m", provider=object())
+        assert await UpstreamClassifier(Providers()).positive(ref, "text") is True
 
 
 class TestItReachesTheLedger:
