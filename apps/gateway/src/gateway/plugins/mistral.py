@@ -1,16 +1,126 @@
-"""The first-party Mistral API."""
+"""The first-party Mistral API.
+
+``GET /v1/models`` says what each model can do, under names of its own
+(https://docs.mistral.ai/openapi.yaml, ``BaseModelCard`` and
+``ModelCapabilities``, read 2026-12-26): a ``capabilities`` object of booleans
+and ``max_context_length``. ``fetch_catalogue`` puts both into the words
+``parse_catalogue`` reads. The list carries no price and no output limit;
+prices are dated hints copied from Mistral's model pages
+(``catalogue_data/providers.d/mistral.yaml``).
+"""
 
 from __future__ import annotations
 
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
+
 from gateway.plugins.generic import GenericOpenAIPlugin
+
+if TYPE_CHECKING:
+    import httpx
+
+#: Mistral bills its regional endpoints at 1.1 times list price, for input,
+#: output, cached reads and cache writes
+#: (https://docs.mistral.ai/inference/regional-inference, read 2026-12-26).
+_REGIONAL_HOSTS = frozenset({"api.eu.mistral.ai", "api.us.mistral.ai"})
+_REGIONAL_FACTOR = Decimal("1.1")
+
+#: The ``reasoning_effort`` values each model takes. The list says only that a
+#: model reasons, and the API's own enum is the union over all models: a value
+#: from it that a model does not take is refused. So these are the models whose
+#: levels Mistral documents, and no others: a reasoning model that is not here
+#: (Mistral 5 Nano and Flash) imports with its levels unknown, to be set by hand.
+#: https://docs.mistral.ai/inference/conversations/reasoning, read 2026-12-26.
+_REASONING_EFFORTS: dict[str, tuple[str, ...]] = {
+    "mistral-small-2603": ("none", "high"),
+    "mistral-medium-3-5": ("none", "high"),
+    "mistral-large-4": ("low", "medium", "high"),
+    "mistral-large-4-0": ("low", "medium", "high"),
+    "zai-glm-5-3": ("low", "high", "max"),
+    "zai-glm-5-3-flash": ("low", "high", "max"),
+}
+
+
+def _reasoning_efforts(model: dict[str, Any]) -> list[str]:
+    """The documented levels of a listed model, or nothing when unknown.
+
+    Looked up by the entry's ``aliases`` too, so ``mistral-large-latest`` gets
+    the levels of the model it stands for. Names that disagree give nothing.
+    """
+    aliases = model.get("aliases")
+    names = [model.get("id"), *(aliases if isinstance(aliases, list) else [])]
+    found = {
+        _REASONING_EFFORTS[name]
+        for name in names
+        if isinstance(name, str) and name in _REASONING_EFFORTS
+    }
+    return list(found.pop()) if len(found) == 1 else []
+
+
+def _catalogue_entry(model: dict[str, Any]) -> dict[str, Any] | None:
+    """One ``GET /v1/models`` entry as ``parse_catalogue`` reads it.
+
+    ``None`` for a model that only moderates or classifies: no route here can
+    call it, and it used to be offered as a chat model.
+    """
+    entry: dict[str, Any] = {"id": model["id"]}
+    if isinstance(model.get("aliases"), list):
+        entry["aliases"] = model["aliases"]
+    context = model.get("max_context_length")
+    capabilities = model.get("capabilities")
+    if not isinstance(capabilities, dict):
+        # Nothing said about what it is, so nothing claimed.
+        entry["context_length"] = context
+        return entry
+
+    def can(name: str) -> bool:
+        return capabilities.get(name) is True
+
+    # Chat first: a Voxtral chat model can also transcribe, and only the chat
+    # route serves everything it does.
+    if can("completion_chat"):
+        entry["input_modalities"] = [
+            "text",
+            *(["image"] if can("vision") else []),
+            *(["audio"] if can("audio") else []),
+        ]
+        entry["output_modalities"] = ["text"]
+        efforts = _reasoning_efforts(model)
+        entry["supported_features"] = [
+            *(["tools"] if can("function_calling") else []),
+            *(["reasoning"] if can("reasoning") or efforts else []),
+        ]
+        if efforts:
+            entry["reasoning_efforts"] = efforts
+        entry["context_length"] = context
+    elif can("embedding"):
+        entry["input_modalities"] = ["text"]
+        entry["output_modalities"] = ["embeddings"]
+        entry["context_length"] = context
+    # The kinds below have no context window worth storing: the field is not
+    # optional in Mistral's schema and falls back to 32768.
+    elif can("ocr"):
+        entry["tags"] = ["OCR"]
+        entry["input_modalities"] = ["file", "image"]
+        entry["output_modalities"] = ["text"]
+    elif can("audio_transcription") or can("audio_transcription_realtime"):
+        entry["input_modalities"] = ["audio"]
+        entry["output_modalities"] = ["text"]
+    elif can("audio_speech"):
+        entry["input_modalities"] = ["text"]
+        entry["output_modalities"] = ["audio"]
+    elif can("moderation") or can("classification"):
+        return None
+    return entry
 
 
 class MistralPlugin(GenericOpenAIPlugin):
     """Mistral's own API: an OpenAI-compatible endpoint with its own host.
 
-    Bearer auth, standard usage reporting, no vendor quirks worth a plugin
-    beyond the address — which is exactly why it subclasses the generic plugin
-    instead of copying it.
+    Bearer auth and standard usage reporting, which is why it subclasses the
+    generic plugin; what is its own is how its model list says what a model
+    can do (``fetch_catalogue``).
     """
 
     name = "mistral"
@@ -21,6 +131,13 @@ class MistralPlugin(GenericOpenAIPlugin):
     #: (``/audio/transcriptions/realtime``), translated to the OpenAI Realtime
     #: transcription contract by ``gateway.realtime.mistral`` (ADR 0146).
     realtime_transcription = "mistral"
+    #: Read with ``getattr`` by discovery and import: the entries built by
+    #: ``fetch_catalogue`` carry ``reasoning_efforts``.
+    catalogue_carries_efforts = True
+    #: Mistral has no price API: discovery fills the models it lists from the
+    #: catalogue entry's dated hints without the tick, as for Anthropic. A
+    #: listed model with no hint is offered unpriced, never free.
+    price_hints_always = True
 
     def supports_realtime_transcription(
         self, upstream_model: str, stored_features: tuple[str, ...]
@@ -28,7 +145,35 @@ class MistralPlugin(GenericOpenAIPlugin):
         """Only the ``...-realtime-...`` Voxtral models have the live socket.
 
         The same key serves batch models (``voxtral-mini-latest``) that do not,
-        and Mistral publishes no listing flag for it, so the name decides; no
-        stored feature can turn a batch model live.
+        and the name decides, also for a model added by hand; no stored feature
+        can turn a batch model live.
         """
         return "realtime" in upstream_model.lower()
+
+    def token_price_factor(self, base_url: str) -> Decimal:
+        """What this endpoint charges per token, as a multiple of list price.
+
+        Read with ``getattr`` where discovery fills a price from a list the
+        provider's endpoint did not send (a hint, the community file).
+        """
+        host = (urlsplit(base_url).hostname or "").lower()
+        return _REGIONAL_FACTOR if host in _REGIONAL_HOSTS else Decimal(1)
+
+    async def fetch_catalogue(
+        self, http: httpx.AsyncClient, url: str, api_key: str | None
+    ) -> dict[str, Any]:
+        """``GET /models``, each entry reshaped for the parser.
+
+        An alias is an entry of its own in Mistral's list, so ``aliases`` adds
+        no rows here.
+        """
+        from gateway.pricing import CatalogueUnavailable, fetch_catalogue
+
+        payload = await fetch_catalogue(http, url, api_key)
+        items = payload.get("data") if isinstance(payload, dict) else payload
+        if not isinstance(items, list):
+            raise CatalogueUnavailable(f"could not read {url}: no model list in the response")
+        entries = (
+            _catalogue_entry(item) for item in items if isinstance(item, dict) and item.get("id")
+        )
+        return {"data": [entry for entry in entries if entry is not None]}

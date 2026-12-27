@@ -16,6 +16,8 @@ Kinds are chat, embedding, rerank, image, transcription, speech, OCR, decision a
 
 Discovery reads each model's context window and output limit. `max_input_tokens` is yours to set; the catalogue never fills it.
 
+For a provider of type **Mistral**, discovery reads each model's kind, context window, image and audio input, tools and reasoning from Mistral's list, and fills the reasoning efforts of the models whose levels Mistral documents (Large 4, Medium 3.5, Small 4, GLM 5.3 and 5.3 Flash). For other reasoning models, declare the efforts on the model's page. Moderation and classification models are not offered. Mistral's list has no prices, so discovery uses the ones on its price page, recorded in the [catalogue](provider-catalogue.md) with their date, at 1.1 times per token on Mistral's EU and US endpoints, as Mistral bills them. A model with none recorded (such as Medium 3.5) needs *fill missing prices* or a typed price.
+
 **A model the provider lists without a price cannot be imported**, because it would be served free. Type a price on its row: input and output per million tokens (decision and chat need both; embedding and rerank need input), a page rate for OCR, a per-minute rate for transcription, per million characters or an input rate for speech, per image or input rate for images, optional cache rates. A price in another currency than the gateway's is refused. Search tiers are priced on **Web search**. A price the provider publishes wins over a typed one, and the result says so. History records where each price came from (`catalogue`, `community`, `manual`).
 
 Self-hosted servers import free ([Self-hosted servers](self-hosted.md)). A model can also be added by hand.
