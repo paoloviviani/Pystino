@@ -651,7 +651,8 @@ class TestMistralReasoningReply:
         await self.ask(client, seeded, stream)
         record = (await session.execute(select(UsageRecord))).scalar_one()
         await session.refresh(record)
-        assert record.completion_tokens > 80
+        # More than either part alone would give.
+        assert record.completion_tokens > 150
 
     async def test_another_provider_keeps_its_list(
         self,
