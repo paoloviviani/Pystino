@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
@@ -77,6 +78,7 @@ from gateway.pricing import (
     LITELLM_CATALOGUE_URL,
     CataloguePrice,
     CatalogueUnavailable,
+    aliases_by_id,
     default_features,
     facts_by_id,
     fetch_catalogue,
@@ -87,6 +89,8 @@ from gateway.pricing import (
     parse_litellm_catalogue,
     parse_openrouter_catalogue,
     pystino_extras_by_id,
+    with_listing_facts,
+    with_token_factor,
 )
 from gateway.pricing import (
     # Aliased: the two routes below take a `fill_missing_prices` query parameter,
@@ -621,8 +625,13 @@ def _fill_from_hints(
     published: Sequence[CataloguePrice],
     unpriced: Sequence[str],
     facts: Mapping[str, Mapping[str, Any]] | None = None,
+    aliases: Mapping[str, Sequence[str]] | None = None,
 ) -> list[CataloguePrice]:
     """Prices from the catalogue entry's hints, for models listed and unpriced.
+
+    A model with no hint under its own id takes the one of an alias the listing
+    gives it (``mistral-large-latest`` is ``mistral-large-4-0``), if all its
+    aliases that have one agree on the rates.
 
     ``facts`` (``facts_by_id`` of the listing) gives the filled price the
     model's kind, modalities, features and limits, which a hint does not carry.
@@ -634,8 +643,27 @@ def _fill_from_hints(
             continue
         hint = entry.price_hint_for(model_id, today)
         if hint is None:
+            found = [
+                other
+                for alias in (aliases or {}).get(model_id, ())
+                if (other := entry.price_hint_for(alias, today)) is not None
+            ]
+            rates = {replace(other, model="", effective_from=today) for other in found}
+            hint = found[0] if len(rates) == 1 else None
+        if hint is None:
             continue
-        known = (facts or {}).get(model_id) or {}
+        known = dict((facts or {}).get(model_id) or {})
+        kind = known.get("kind") or ModelKind.CHAT
+        units = (*_KIND_RATES.get(kind, ()), *_KIND_ALTERNATIVE_RATES.get(kind, ()))
+        if units and all(getattr(hint, unit) is None for unit in units):
+            # A page rate on a chat model: nothing on that route is metered in
+            # pages, so it would import as free. Where the listing says it is
+            # chat, no price; where it says nothing (chat is only the default),
+            # the unit says what the model is.
+            metered = next((k for u, k in _KIND_OF_UNIT if getattr(hint, u) is not None), None)
+            if known.get("output_modalities") or metered is None:
+                continue
+            known["kind"] = metered
         out.append(
             CataloguePrice(
                 model_id=model_id,
@@ -750,11 +778,12 @@ async def _catalogue_with_prices(
     Returns ``(prices by upstream id, unpriced ids, {id filled: "hint" or
     "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
     says besides a price (modalities, features, kind, limits) and ``extras`` the
-    Pystino-only metadata of a Pystino upstream (empty for any other): a listing
+    Pystino-only metadata of a Pystino upstream, or the reasoning efforts a plugin
+    knows (``catalogue_carries_efforts``); empty for any other. A listing
     with no prices — another Pystino's — would otherwise lose all of it.
 
     A catalogue price hint is tried before the community file, and only when
-    ``fill_missing`` is set.
+    ``fill_missing`` is set or the plugin says ``price_hints_always``.
 
     Both fetches are the operator's explicit request, so a failure of either is
     reported rather than absorbed: ticking the fill and silently getting the
@@ -793,7 +822,11 @@ async def _catalogue_with_prices(
         published = [*published, *free]
         filled.update({price.model_id: PriceSource.SELF_HOSTED_DEFAULT.value for price in free})
         unpriced = [u for u in unpriced if u not in filled]
-    # A counterparty with no price API (Anthropic) has its dated hints applied
+    # Hints and the community file are list prices; an endpoint may charge a
+    # multiple of them (Mistral's regional ones).
+    factor_of = getattr(plugin, "token_price_factor", None)
+    token_factor = factor_of(provider.base_url) if callable(factor_of) else Decimal(1)
+    # A counterparty with no price API (Anthropic, Mistral) has its dated hints applied
     # without the operator asking; the community file still needs the tick.
     hints_wanted = fill_missing or bool(getattr(plugin, "price_hints_always", False))
     if hints_wanted and entry is not None and unpriced:
@@ -802,7 +835,12 @@ async def _catalogue_with_prices(
         # and only for a model the provider listed and left unpriced, exactly
         # like the community fill. They count as filled, so the console and the
         # price row say the figure did not come from the provider.
-        hinted = _fill_from_hints(entry, published, unpriced, facts_by_id(payload))
+        hinted = with_token_factor(
+            _fill_from_hints(
+                entry, published, unpriced, facts_by_id(payload), aliases_by_id(payload)
+            ),
+            token_factor,
+        )
         published = [*published, *hinted]
         filled.update({h.model_id: "hint" for h in hinted})
         unpriced = [u for u in unpriced if u not in filled]
@@ -819,7 +857,9 @@ async def _catalogue_with_prices(
             community_payload, providers=[provider.plugin] if provider.plugin else None
         )
         prices, unpriced, from_community = fill_prices_from_community(
-            published, unpriced, community
+            published,
+            unpriced,
+            with_token_factor(with_listing_facts(community, facts_by_id(payload)), token_factor),
         )
         filled.update(dict.fromkeys(from_community, "community"))
     else:
@@ -833,7 +873,9 @@ async def _catalogue_with_prices(
         limits_by_id(payload),
         facts_by_id(payload),
         pystino_extras_by_id(payload)
-        if getattr(plugin, "carries_model_metadata", False) or is_pystino_listing(payload)
+        if getattr(plugin, "carries_model_metadata", False)
+        or getattr(plugin, "catalogue_carries_efforts", False)
+        or is_pystino_listing(payload)
         else {},
     )
 
@@ -1479,6 +1521,22 @@ _KIND_RATES: dict[ModelKind, tuple[str, ...]] = {
 }
 
 
+#: The rate that can stand in for the ones above.
+_KIND_ALTERNATIVE_RATES: dict[ModelKind, tuple[str, ...]] = {
+    ModelKind.IMAGE: ("per_image",),
+    ModelKind.SPEECH: ("per_mchar",),
+}
+
+
+#: The kind a rate in this unit can only belong to.
+_KIND_OF_UNIT: tuple[tuple[str, ModelKind], ...] = (
+    ("per_page", ModelKind.OCR),
+    ("per_minute", ModelKind.TRANSCRIPTION),
+    ("per_mchar", ModelKind.SPEECH),
+    ("per_image", ModelKind.IMAGE),
+)
+
+
 _RATE_PHRASES: dict[str, str] = {
     "input_per_mtok": "an input rate per million tokens",
     "output_per_mtok": "an output rate per million tokens",
@@ -1906,7 +1964,8 @@ async def import_models(
             or (found.context_window if found is not None else None),
             max_output_tokens=price.max_output_tokens
             or limits.get(item.upstream_model, (None, None))[1],
-            # Only a Pystino upstream carries these (see `pystino_extras_by_id`).
+            # Only a Pystino upstream carries these (see `pystino_extras_by_id`),
+            # and Mistral's plugin the reasoning efforts.
             display_name=carried.get("display_name"),
             description=carried.get("description"),
             max_input_tokens=carried.get("max_input_tokens"),
