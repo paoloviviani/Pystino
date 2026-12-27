@@ -74,7 +74,7 @@ _ONLY_THINKING = (
 )
 _NEITHER = "the model's answer held neither yes nor no, or more than that one word."
 #: What may stand around the word: special tokens, and characters that are no word.
-_AROUND = r"(?:<\|[^<>|\s]*\|>|</?s>|[^\w<>]|_)*"
+_AROUND = r"(?:<\|[^<>|\s]*\|>|</?s>|<eos>|<end_of_turn>|<turn\|>|[^\w<>]|_)*"
 _NO_THINKING = rf"{_AROUND}(?:<think>\s*</think>{_AROUND})?"
 _VERDICT = r"(?P<word>yes|no|true|false)"
 #: The whole generated text, thinking included: with thinking in it there is no verdict.
@@ -248,7 +248,7 @@ def _probability(entry: dict[str, Any]) -> Judgement:
             continue
         word, logprob = _word(str(candidate.get("token") or "")), candidate.get("logprob")
         # A log-probability is at most 0; a little more is rounding.
-        if not isinstance(logprob, int | float) or not logprob <= 0.01:
+        if not isinstance(logprob, int | float) or not -1000 <= logprob <= 0.01:
             continue
         if word in _YES:
             yes += math.exp(logprob)

@@ -158,6 +158,7 @@ class TestProbability:
             (["Yes."], {"content": "Yes."}, 1.0),
             (["_", "Yes", "_"], {"content": "_Yes_"}, 1.0),
             (["Yes", "</s>"], {"content": "Yes"}, 1.0),
+            (["No", "<end_of_turn>"], {"content": "No"}, 0.0),
             (["<think>", "\n\n", "</think>", "\n\n", "no", "<|im_end|>"], {"content": "no"}, 0.0),
             # Thinking the server returns apart, whose tokens it lists all the same.
             (
@@ -223,7 +224,7 @@ class TestProbability:
 
     async def test_a_log_probability_that_is_none_does_not_count(self) -> None:
         completion = granite_completion(0.9)
-        for logprob in (1000, float("inf"), float("nan"), "x"):
+        for logprob in (1000, -(10**400), float("inf"), float("nan"), "x"):
             token = {"token": " yes", "logprob": logprob}
             tokens = [_entry("<score>"), {**token, "top_logprobs": [token]}, _entry("</score>")]
             completion["choices"][0]["logprobs"]["content"] = tokens
