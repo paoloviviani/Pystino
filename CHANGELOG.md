@@ -2,6 +2,10 @@
 
 Notable changes to Pystino for operators of the gateway, newest first. Each release is a git tag `vX.Y.Z`; "Paired with Cerea" names the Cerea release it was tested with. Versions before 0.24.0 were reconstructed from the project history.
 
+## Unreleased
+
+- **Two users created right after one another can both sign in (gateway).** With the bundled Authelia, a user created, or a password reset, within half a second of another change was not taken over by Authelia until something else changed or it was restarted. No action needed on update; users who could not sign in for this reason can after it.
+
 ## v0.51.0 — 2026-12-27
 
 Paired with Cerea 0.101.0.

@@ -32,8 +32,10 @@ inode for as long as the deployment exists.
 change of the file that comes within half a second of its last reload, and does
 not look again until the next one: the second of two users created together
 could not sign in. So a save that follows another closely is announced once
-more a moment later, by writing the same content again. A thread does it: the
-callers run on the gateway's event loop, which must not wait.
+more a moment later, by adding an empty line at the end. Nothing is read or
+replaced for it, so it cannot undo what Authelia itself writes there (a password
+reset by email). A thread does it: the callers run on the gateway's event loop,
+which must not wait. A gateway stopped within that moment does not announce.
 """
 
 from __future__ import annotations
@@ -211,27 +213,29 @@ class UsersFile:
             "# hot-reloaded by Authelia). Hand edits are kept, comments are not.\n"
             + yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
         )
-        crowded = self._written_lately()
+        age = self._age()
         self._replace(text)
-        if crowded:
+        if age is not None and age < SETTLE_SECONDS:
             # Not a daemon: a command that ends right after its change still announces it.
             threading.Thread(target=self._announce_again, name="authelia-users").start()
 
-    def _written_lately(self) -> bool:
+    def _age(self) -> float | None:
+        """Seconds since the last change; negative when the clock was set back since."""
         try:
-            age = time.time() - self.path.stat().st_mtime
+            return time.time() - self.path.stat().st_mtime
         except FileNotFoundError:
-            return False
-        # A time in the future (the clock was set back) says nothing: announce once more.
-        return age < SETTLE_SECONDS
+            return None
 
     def _announce_again(self) -> None:
-        """Write the file's own content once more, unless a later save will do it."""
+        """Make Authelia look once more, unless a later save will."""
         time.sleep(SETTLE_SECONDS)
         try:
             with self._lock():
-                if not self._written_lately():
-                    self._replace(self.path.read_text(encoding="utf-8"))
+                age = self._age()
+                if age is None or 0 <= age < SETTLE_SECONDS:
+                    return
+                with self.path.open("a", encoding="utf-8") as handle:
+                    handle.write("\n")
         except (OSError, UsersFileError):
             logger.warning("could not announce the bundled users file again", exc_info=True)
 
@@ -244,6 +248,8 @@ class UsersFile:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(tmp, self.path)
+            # `_age` counts from the moment Authelia sees, not from before a slow fsync.
+            os.utime(self.path)
             # The rename is durable once the directory entry pointing at the
             # new inode is itself synced — without this, a power loss right
             # after `os.replace` can leave the directory still pointing at
