@@ -652,13 +652,18 @@ def _fill_from_hints(
             hint = found[0] if len(rates) == 1 else None
         if hint is None:
             continue
-        known = (facts or {}).get(model_id) or {}
+        known = dict((facts or {}).get(model_id) or {})
         kind = known.get("kind") or ModelKind.CHAT
         units = (*_KIND_RATES.get(kind, ()), *_KIND_ALTERNATIVE_RATES.get(kind, ()))
         if units and all(getattr(hint, unit) is None for unit in units):
-            # A page rate on what the listing calls a chat model: nothing on that
-            # route is metered in pages, so it would import as free.
-            continue
+            # A page rate on a chat model: nothing on that route is metered in
+            # pages, so it would import as free. Where the listing says it is
+            # chat, no price; where it says nothing (chat is only the default),
+            # the unit says what the model is.
+            metered = next((k for u, k in _KIND_OF_UNIT if getattr(hint, u) is not None), None)
+            if known.get("output_modalities") or metered is None:
+                continue
+            known["kind"] = metered
         out.append(
             CataloguePrice(
                 model_id=model_id,
@@ -1521,6 +1526,15 @@ _KIND_ALTERNATIVE_RATES: dict[ModelKind, tuple[str, ...]] = {
     ModelKind.IMAGE: ("per_image",),
     ModelKind.SPEECH: ("per_mchar",),
 }
+
+
+#: The kind a rate in this unit can only belong to.
+_KIND_OF_UNIT: tuple[tuple[str, ModelKind], ...] = (
+    ("per_page", ModelKind.OCR),
+    ("per_minute", ModelKind.TRANSCRIPTION),
+    ("per_mchar", ModelKind.SPEECH),
+    ("per_image", ModelKind.IMAGE),
+)
 
 
 _RATE_PHRASES: dict[str, str] = {

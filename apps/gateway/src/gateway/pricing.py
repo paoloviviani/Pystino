@@ -327,7 +327,7 @@ def parse_litellm_catalogue(
     ids, which is what the import matches against, except that some providers'
     keys carry the tag in front (``mistral/mistral-large-latest``; every Mistral
     and Nebius key, checked 2026-12-26). The provider itself lists the bare id,
-    so the tag is taken off; a bare key for the same model wins.
+    so the tag is taken off when reading for one provider; a bare key for the same model wins.
     """
 
     scale = Decimal(1_000_000)

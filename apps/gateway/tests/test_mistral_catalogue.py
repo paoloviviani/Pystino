@@ -226,15 +226,19 @@ async def test_a_page_rate_never_prices_a_chat_model(
 ) -> None:
     """The route it would be called on meters no pages: it would be free."""
     listing = {
-        "data": [card("mistral-ocr-4-1", "completion_chat", "ocr"), {"id": "mistral-ocr-2512"}]
+        "data": [
+            card("mistral-ocr-4-1", "completion_chat", "ocr"),
+            # Says nothing about itself: the rate's unit does.
+            {"id": "mistral-ocr-2512"},
+        ]
     }
     app.state.control_http = httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: httpx.Response(200, json=listing))
     )
     rows = await discover(client, mistral)
-    assert {name: row["price_source"] for name, row in rows.items()} == {
-        "mistral-ocr-4-1": None,
-        "mistral-ocr-2512": None,
+    assert {name: (row["kind"], row["price_source"]) for name, row in rows.items()} == {
+        "mistral-ocr-4-1": ("chat", None),
+        "mistral-ocr-2512": ("ocr", "hint"),
     }
 
 
