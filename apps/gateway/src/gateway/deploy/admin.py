@@ -35,7 +35,7 @@ from gateway.config import Settings
 from gateway.deployment_state import mark_bootstrap_consumed
 from gateway.directory.authelia_users import LOGIN, UsersFile, UsersFileError, UsersFileLockedError
 from gateway.directory.engine import ensure_bundled_default_group
-from gateway.directory.service import bundled_users_file
+from gateway.directory.service import bundled_users_file, drop_orphaned_entry
 from gateway.email_normalize import is_trusted_email
 from gateway.identity_events import record_event
 from gateway.identity_registry import active_bundled_provider, reseed_from_env
@@ -222,6 +222,7 @@ async def break_glass(
 
     try:
         if login_created:
+            await drop_orphaned_entry(session, provider.id, login_name)
             session.add(
                 DirectoryEntry(
                     provider_id=provider.id,

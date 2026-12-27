@@ -514,6 +514,30 @@ class TestBundledLoginRemoval:
         response = await client.request("DELETE", f"/api/admin/users/{again.json()['id']}")
         assert response.status_code == 204, response.text
 
+    async def test_a_name_left_by_an_earlier_delete_can_be_used_again(
+        self,
+        app: FastAPI,
+        client: Any,
+        seeded: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        path = tmp_path / "users_database.yml"
+        path.write_text(SEED_TWO_USERS)
+        provider = await self._provider(session_factory, path)
+        as_user(app, await make_admin(session_factory, seeded))
+        async with session_factory() as session:
+            session.add(
+                DirectoryEntry(provider_id=provider.id, external_id="gone", username="gone")
+            )
+            await session.commit()
+
+        created = await client.post(
+            "/api/admin/users",
+            json={"login": "gone", "email": "gone@example.org", "groups": []},
+        )
+        assert created.status_code == 201, created.text
+
     async def test_the_last_login_is_disabled_not_removed(
         self,
         app: FastAPI,
