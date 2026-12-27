@@ -27,15 +27,24 @@ replace's whole point is to swap inodes — a second writer opening the new
 file after a rename opens a file that was never locked. The sidecar's path
 never changes, so every writer, across every process, contends for the same
 inode for as long as the deployment exists.
+
+**Two changes in a row.** Authelia (`FileUserProvider.Reload`, 4.39) ignores a
+change of the file that comes within half a second of its last reload, and does
+not look again until the next one: the second of two users created together
+could not sign in. So a save that follows another closely is announced once
+more a moment later, by writing the same content again. A thread does it: the
+callers run on the gateway's event loop, which must not wait.
 """
 
 from __future__ import annotations
 
 import fcntl
+import logging
 import os
 import re
 import secrets
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -46,6 +55,8 @@ from typing import Any
 from argon2 import PasswordHasher
 
 from gateway.email_normalize import is_trusted_email
+
+logger = logging.getLogger(__name__)
 
 LOGIN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
@@ -68,6 +79,9 @@ _ALPHA_TLD = re.compile(r"^[A-Za-z]{2,}$")
 #: request rather than hanging it forever.
 LOCK_TIMEOUT_SECONDS = 10.0
 _LOCK_POLL_SECONDS = 0.05
+
+#: Twice Authelia's own half second, which it counts from the start of a reload.
+SETTLE_SECONDS = 1.0
 
 
 class UsersFileError(ValueError):
@@ -197,6 +211,31 @@ class UsersFile:
             "# hot-reloaded by Authelia). Hand edits are kept, comments are not.\n"
             + yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
         )
+        crowded = self._written_lately()
+        self._replace(text)
+        if crowded:
+            # Not a daemon: a command that ends right after its change still announces it.
+            threading.Thread(target=self._announce_again, name="authelia-users").start()
+
+    def _written_lately(self) -> bool:
+        try:
+            age = time.time() - self.path.stat().st_mtime
+        except FileNotFoundError:
+            return False
+        # A time in the future (the clock was set back) says nothing: announce once more.
+        return age < SETTLE_SECONDS
+
+    def _announce_again(self) -> None:
+        """Write the file's own content once more, unless a later save will do it."""
+        time.sleep(SETTLE_SECONDS)
+        try:
+            with self._lock():
+                if not self._written_lately():
+                    self._replace(self.path.read_text(encoding="utf-8"))
+        except (OSError, UsersFileError):
+            logger.warning("could not announce the bundled users file again", exc_info=True)
+
+    def _replace(self, text: str) -> None:
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".users.")
         try:
             os.fchmod(fd, 0o600)
