@@ -242,6 +242,26 @@ class TestChatStream:
                 fake_upstream.set_stream(frames(chunks))
                 assert in_order(await read_stream(client, seeded)) == expected, beside
 
+    async def test_an_answer_in_strings_and_lists_keeps_its_order(
+        self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
+    ) -> None:
+        """A list of parts with a reference in the middle of a streamed string."""
+        install(app)
+        middle = [{"type": "text", "text": "SECOND claim"}, {"type": "reference"}]
+        chunks = [
+            delta_chunk({"content": content})
+            for content in ("The first claim about something long ", middle, " and the THIRD part.")
+        ]
+        chunks.append(delta_chunk({}, "stop"))
+        fake_upstream.set_stream(frames(chunks))
+        text = ""
+        for event in await read_stream(client, seeded):
+            for choice in event.get("choices") or []:
+                content = choice["delta"].get("content") or ""
+                parts = [{"text": content}] if isinstance(content, str) else content
+                text += "".join(part.get("text", "") for part in parts)
+        assert text == "The first claim about something long SECOND claim and the THIRD part."
+
     async def test_blank_content_beside_reasoning_does_not_cut_a_placeholder(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, fake_upstream: Any
     ) -> None:

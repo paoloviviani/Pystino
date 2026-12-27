@@ -26,8 +26,8 @@ and reports anything it cannot read rather than guessing.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -323,9 +323,11 @@ def parse_litellm_catalogue(
     both visible.
 
     ``providers`` filters on ``litellm_provider`` (e.g. ``anthropic``,
-    ``mistral``, ``nebius``, ``openai``). Entry keys are also the upstream
-    model ids in the provider's own namespace, which is what the import
-    matches against.
+    ``mistral``, ``nebius``, ``openai``). Entry keys are the upstream model
+    ids, which is what the import matches against, except that some providers'
+    keys carry the tag in front (``mistral/mistral-large-latest``; every Mistral
+    and Nebius key, checked 2026-12-26). The provider itself lists the bare id,
+    so the tag is taken off when reading for one provider; a bare key for the same model wins.
     """
 
     scale = Decimal(1_000_000)
@@ -353,8 +355,20 @@ def parse_litellm_catalogue(
         if wanted is not None and provider_tag not in wanted:
             continue
 
+        if isinstance(model_id, str) and wanted is not None:
+            bare = model_id.removeprefix(f"{provider_tag}/")
+            if bare != model_id:
+                twin = payload.get(bare) if isinstance(payload, dict) else None
+                if isinstance(twin, dict) and twin.get("litellm_provider") == provider_tag:
+                    continue
+                model_id = bare
+
         input_rate = _as_decimal(entry.get("input_cost_per_token"))
         output_rate = _as_decimal(entry.get("output_cost_per_token"))
+        if output_rate is None and str(entry.get("mode", "")).lower() == "embedding":
+            # An embedding model has no output to price, and some entries leave
+            # the rate out instead of writing a zero.
+            output_rate = Decimal(0)
         if not model_id or input_rate is None or output_rate is None:
             unparsable.append(str(model_id) or "<unidentified model>")
             continue
@@ -397,6 +411,67 @@ def parse_litellm_catalogue(
 #: opposed to one it identified and found no price for. Only the latter can be
 #: filled from anywhere, because filling needs an id to match on.
 ANONYMOUS_UNPARSABLE = frozenset({"<unidentified model>", "<non-object entry>"})
+
+
+def aliases_by_id(payload: Any) -> dict[str, tuple[str, ...]]:
+    """The other names each entry says the same model goes by, where it says."""
+    aliases: dict[str, tuple[str, ...]] = {}
+    for entry in _catalogue_entries(payload):
+        if isinstance(entry, dict) and isinstance(entry.get("aliases"), list):
+            names = tuple(name for name in entry["aliases"] if isinstance(name, str))
+            aliases[str(_first(entry, _ID_KEYS))] = names
+    return aliases
+
+
+def with_token_factor(prices: Sequence[CataloguePrice], factor: Decimal) -> list[CataloguePrice]:
+    """List prices as an endpoint that charges *factor* times them per token.
+
+    Token rates only: pages, minutes and characters are left at list price.
+    """
+    if factor == 1:
+        return list(prices)
+
+    def scaled(rate: Decimal | None) -> Decimal | None:
+        return rate * factor if rate is not None else None
+
+    return [
+        replace(
+            price,
+            input_per_mtok=price.input_per_mtok * factor,
+            output_per_mtok=price.output_per_mtok * factor,
+            cache_read_per_mtok=scaled(price.cache_read_per_mtok),
+            cache_write_per_mtok=scaled(price.cache_write_per_mtok),
+        )
+        for price in prices
+    ]
+
+
+def with_listing_facts(
+    community: Sequence[CataloguePrice], facts: Mapping[str, Mapping[str, Any]]
+) -> list[CataloguePrice]:
+    """Community prices, described by the provider's own listing where it speaks.
+
+    The community file supplies a *price*. What the model is and can do is the
+    provider's to say, so a modality, feature or limit its listing states
+    replaces the file's, and what it leaves out is kept from the file. A price
+    for another kind of model than the listing states is dropped: token rates
+    on a transcription model would import it as free. So is one for a chat model
+    the listing says takes audio: only text token rates are read from the file,
+    and audio is charged on top of them (Voxtral Small, per minute).
+
+    ``facts`` is ``facts_by_id`` of the listing. Its kind defaults to chat, so
+    it counts as stated only beside output modalities.
+    """
+    out: list[CataloguePrice] = []
+    for price in community:
+        known = facts.get(price.model_id) or {}
+        if known.get("output_modalities") and known.get("kind") is not price.kind:
+            continue
+        if price.kind is ModelKind.CHAT and "audio" in (known.get("input_modalities") or ()):
+            continue
+        stated = {name: value for name, value in known.items() if name != "kind" and value}
+        out.append(replace(price, **stated))
+    return out
 
 
 def fill_missing_prices(

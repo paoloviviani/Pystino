@@ -464,8 +464,16 @@ class ChatCompletionsReader:
             answer = _content_text(delta.get("content"))
             thinks = any(delta.get(field) for field in REASONING_FIELDS)
             if is_answer(slot):
-                # Beside more of the answer, reasoning does not end it.
-                return thinks and not answer
+                if answer:
+                    # Beside more of the answer, reasoning does not end it. The answer
+                    # going on in another slot does: a provider may send a string in
+                    # one frame and a list of parts in the next.
+                    return all(
+                        found != slot
+                        for found, text in self.stream_texts({"choices": [choice]})
+                        if text and is_answer(found)
+                    )
+                return thinks
             return bool(answer.strip() if thinks else answer)
         return False
 
