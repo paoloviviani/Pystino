@@ -78,7 +78,8 @@ LISTING = {
             context=1048576,
             aliases=["mistral-large-4", "mistral-large-4-0"],
         ),
-        card("mistral-medium-3-5", *CHAT, "vision", context=262144),
+        card("mistral-medium-3-5", *CHAT, "vision", "reasoning", context=262144),
+        card("future-reasoner", *CHAT, "reasoning"),
         card("mistral-5-nano", *CHAT, "vision", "reasoning", context=1048576),
         card("codestral-2508", *CHAT, "completion_fim", context=256000),
         card("voxtral-small-2507", *CHAT, "audio", "audio_transcription"),
@@ -178,6 +179,7 @@ async def test_discovery_shows_what_mistral_says(client: httpx.AsyncClient, mist
     assert {name: row["kind"] for name, row in rows.items()} == {
         "mistral-large-latest": "chat",
         "mistral-medium-3-5": "chat",
+        "future-reasoner": "chat",
         "mistral-5-nano": "chat",
         "codestral-2508": "chat",
         "voxtral-small-2507": "chat",
@@ -239,14 +241,19 @@ async def test_a_page_rate_never_prices_a_chat_model(
 async def test_an_import_stores_the_details_and_the_documented_efforts(
     client: httpx.AsyncClient, mistral: str, session: AsyncSession
 ) -> None:
-    # Typed for all three; the two with a hint keep the hint.
+    # Typed for all; the ones with a hint keep the hint.
     typed = {"input_per_mtok": "1", "output_per_mtok": "2"}
     response = await client.post(
         f"/api/admin/models/import{mistral}",
         json={
             "models": [
                 {"upstream_model": name, "manual_price": typed}
-                for name in ("mistral-large-latest", "mistral-medium-3-5", "mistral-5-nano")
+                for name in (
+                    "mistral-large-latest",
+                    "mistral-medium-3-5",
+                    "mistral-5-nano",
+                    "future-reasoner",
+                )
             ]
         },
     )
@@ -265,12 +272,12 @@ async def test_an_import_stores_the_details_and_the_documented_efforts(
     assert large.reasoning_efforts == ["low", "medium", "high"]
     # What Mistral does without one is its own default, so none is imposed.
     assert large.default_reasoning_effort is None
-    # Documented levels mean it reasons, whatever the list's flag says.
     assert found["mistral-medium-3-5"].reasoning_efforts == ["none", "high"]
     assert "reasoning" in found["mistral-medium-3-5"].supported_features
-    # Reasons, with no documented levels: unknown, not guessed.
-    assert "reasoning" in found["mistral-5-nano"].supported_features
-    assert found["mistral-5-nano"].reasoning_efforts is None
+    assert found["mistral-5-nano"].reasoning_efforts == ["low", "high", "max"]
+    # Reasons, with no published levels: unknown, not guessed.
+    assert "reasoning" in found["future-reasoner"].supported_features
+    assert found["future-reasoner"].reasoning_efforts is None
 
 
 async def test_the_eu_endpoint_is_priced_at_its_upcharge(
@@ -326,9 +333,22 @@ async def test_an_entry_without_capabilities_claims_nothing() -> None:
 
 
 async def test_aliases_that_disagree_give_no_efforts() -> None:
-    listed = card("x", *CHAT, aliases=["mistral-large-4-0", "mistral-small-2603"])
+    listed = card("x", *CHAT, "reasoning", aliases=["mistral-large-4-0", "mistral-small-2603"])
     (entry,) = await _entries({"data": [listed]})
     assert "reasoning_efforts" not in entry
+
+
+async def test_an_alias_row_is_read_by_the_name_it_stands_for() -> None:
+    alias = card("mistral-small-latest", *CHAT, "reasoning", name="mistral-small-2603")
+    (entry,) = await _entries({"data": [alias]})
+    assert entry["reasoning_efforts"] == ["none", "high"]
+    assert entry["aliases"] == ["mistral-small-2603"]
+
+
+async def test_a_model_listed_as_not_reasoning_gets_no_efforts() -> None:
+    (entry,) = await _entries({"data": [card("mistral-small-2603", *CHAT)]})
+    assert "reasoning_efforts" not in entry
+    assert entry["supported_features"] == ["tools"]
 
 
 async def test_an_answer_that_is_no_list_is_an_error() -> None:

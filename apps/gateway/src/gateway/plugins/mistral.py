@@ -29,9 +29,12 @@ _REGIONAL_FACTOR = Decimal("1.1")
 #: The ``reasoning_effort`` values each model takes. The list says only that a
 #: model reasons, and the API's own enum is the union over all models: a value
 #: from it that a model does not take is refused. So these are the models whose
-#: levels Mistral documents, and no others: a reasoning model that is not here
-#: (Mistral 5 Nano and Flash) imports with its levels unknown, to be set by hand.
-#: https://docs.mistral.ai/inference/conversations/reasoning, read 2026-12-26.
+#: levels Mistral publishes, and no others: a reasoning model that is not here
+#: imports with its levels unknown, to be set by hand. From
+#: https://docs.mistral.ai/inference/conversations/reasoning (read 2026-12-26) and,
+#: for Mistral 5, GLM 5.4 and DeepSeek, which that page leaves out, the model table
+#: of Mistral's own agent (mistral-vibe 3.2.9, Apache-2.0,
+#: ``vibe/completion_profile/known_models.py``). The two agree where both speak.
 _REASONING_EFFORTS: dict[str, tuple[str, ...]] = {
     "mistral-small-2603": ("none", "high"),
     "mistral-medium-3-5": ("none", "high"),
@@ -39,21 +42,36 @@ _REASONING_EFFORTS: dict[str, tuple[str, ...]] = {
     "mistral-large-4-0": ("low", "medium", "high"),
     "zai-glm-5-3": ("low", "high", "max"),
     "zai-glm-5-3-flash": ("low", "high", "max"),
+    "zai-glm-5-4": ("low", "high", "max"),
+    "mistral-5-nano": ("low", "high", "max"),
+    "mistral-5-0-nano": ("low", "high", "max"),
+    "mistral-5-flash": ("low", "high", "max"),
+    "mistral-5-0-flash": ("low", "high", "max"),
+    "deepseek-v4-1-flash-1017": ("none", "low", "high", "xhigh", "max"),
 }
 
 
-def _reasoning_efforts(model: dict[str, Any]) -> list[str]:
-    """The documented levels of a listed model, or nothing when unknown.
+def _other_names(model: dict[str, Any]) -> list[str]:
+    """What else the listed model goes by.
 
-    Looked up by the entry's ``aliases`` too, so ``mistral-large-latest`` gets
-    the levels of the model it stands for. Names that disagree give nothing.
+    ``aliases``, and ``name``: on an entry that repeats a model under an alias,
+    that is the id of the model it stands for (as Mistral's own agent reads it).
     """
     aliases = model.get("aliases")
-    names = [model.get("id"), *(aliases if isinstance(aliases, list) else [])]
+    names = [model.get("name"), *(aliases if isinstance(aliases, list) else [])]
+    return [name for name in names if isinstance(name, str) and name != model["id"]]
+
+
+def _reasoning_efforts(model: dict[str, Any]) -> list[str]:
+    """The published levels of a listed model, or nothing when unknown.
+
+    Looked up by the entry's other names too, so ``mistral-large-latest`` gets
+    the levels of the model it stands for. Names that disagree give nothing.
+    """
     found = {
         _REASONING_EFFORTS[name]
-        for name in names
-        if isinstance(name, str) and name in _REASONING_EFFORTS
+        for name in (model["id"], *_other_names(model))
+        if name in _REASONING_EFFORTS
     }
     return list(found.pop()) if len(found) == 1 else []
 
@@ -65,8 +83,8 @@ def _catalogue_entry(model: dict[str, Any]) -> dict[str, Any] | None:
     call it, and it used to be offered as a chat model.
     """
     entry: dict[str, Any] = {"id": model["id"]}
-    if isinstance(model.get("aliases"), list):
-        entry["aliases"] = model["aliases"]
+    if names := _other_names(model):
+        entry["aliases"] = names
     context = model.get("max_context_length")
     capabilities = model.get("capabilities")
     if not isinstance(capabilities, dict):
@@ -86,10 +104,11 @@ def _catalogue_entry(model: dict[str, Any]) -> dict[str, Any] | None:
             *(["audio"] if can("audio") else []),
         ]
         entry["output_modalities"] = ["text"]
-        efforts = _reasoning_efforts(model)
+        # A model listed as not reasoning refuses every effort.
+        efforts = _reasoning_efforts(model) if can("reasoning") else []
         entry["supported_features"] = [
             *(["tools"] if can("function_calling") else []),
-            *(["reasoning"] if can("reasoning") or efforts else []),
+            *(["reasoning"] if can("reasoning") else []),
         ]
         if efforts:
             entry["reasoning_efforts"] = efforts
