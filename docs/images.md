@@ -6,7 +6,7 @@ The provider's `data` comes back as sent, and your `response_format` is forwarde
 
 ## Price of an image
 
-A model is priced per picture or, for providers that report token usage, per token.
+A model is priced per picture or, for providers that report token usage, per token. With a rate per image or per size, leave both token rates empty.
 
 | Price field | Meaning |
 |---|---|
@@ -24,8 +24,8 @@ So 1536×1024 at 0.013 plus 0.001 per extra megapixel costs 0.013572864. The meg
 
 ## Image models with no price
 
-A model that charges nothing in any unit is flagged **Unpriced (free)** in the model list and generates pictures for free. This can happen to older imports and to providers that list no per-image price. Set a price on the model's page; a zero price can also be deliberate.
+A model with no rate per image or per size, and token rates of zero, is flagged **Needs a price** in the model list and generates pictures for free. This can happen to older imports. Set a price on the model's page. A rate of 0 per image is a price, so the model is not flagged; any other rate it has is still charged. Discovery sets it for a model the provider lists with token rates of zero and no per-image rate, so check such a model against your invoice.
 
 ## Cortecs
 
-Choose the **Image-Gen** type when discovering. `output_cost_per_image` becomes `per_image` and `output_cost_per_additional_megapixel` becomes `per_extra_megapixel`. A model without a per-image rate takes a price you type.
+Choose the **Image-Gen** type when discovering. `output_cost_per_image` becomes `per_image` and `output_cost_per_additional_megapixel` becomes `per_extra_megapixel`. A model without a per-image rate, and with token rates of zero, is imported at 0 per image.

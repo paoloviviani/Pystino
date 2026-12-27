@@ -15,6 +15,7 @@ import httpx
 import pytest
 from conftest import FakeUpstream, Seeded
 from gateway.accounting.cost import TokenCounts, compute_cost, image_rate, megapixels
+from gateway.model_status import has_rate_for_kind
 from gateway.models import GroupModelAccess, ModelDef, ModelKind, ModelPrice
 from gateway.pricing import parse_catalogue
 from gateway.types import utcnow
@@ -376,3 +377,64 @@ class TestImport:
         assert reason is None and price is not None
         assert price.per_image == Decimal("0.02")
         assert price.per_extra_megapixel == Decimal("0.001")
+
+
+class TestPricedByThePictureAlone:
+    @pytest.mark.parametrize(
+        "rates, priced",
+        [
+            ({"per_image": Decimal("0.04")}, True),
+            ({"per_image": Decimal(0)}, True),
+            ({"per_image_by_size": {"1024x1024": "0.04"}}, True),
+            ({"per_image_by_size": {"1024x1024": "0"}}, True),
+            ({"input_per_mtok": Decimal(5)}, True),
+            # Token rates of zero and nothing per picture: a leftover import.
+            ({}, False),
+            ({"per_extra_megapixel": Decimal("0.001")}, False),
+        ],
+    )
+    def test_a_stated_zero_is_a_price_and_an_absent_rate_is_not(
+        self, rates: dict, priced: bool
+    ) -> None:
+        price = ModelPrice(
+            **{
+                "input_per_mtok": Decimal(0),
+                "output_per_mtok": Decimal(0),
+                "currency": "EUR",
+                **rates,
+            }
+        )
+        assert has_rate_for_kind(ModelKind.IMAGE, price, self_hosted=False) is priced
+
+    @pytest.mark.parametrize("per_image", ["0", "0.04"])
+    async def test_the_price_forms_row_makes_the_model_active(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+        per_image: str,
+    ) -> None:
+        """What the console sends when the token rates are left empty."""
+        model = ModelDef(
+            name="painter",
+            upstream_model="painter",
+            provider_id=seeded.provider.id,
+            kind=ModelKind.IMAGE,
+        )
+        session.add(model)
+        await session.commit()
+        as_user(app, await make_admin(session_factory, seeded))
+        listing = "/api/admin/models?kind=image&status=needs_price"
+        assert (await client.get(listing)).json()["total"] == 1
+
+        created = await client.post(
+            f"/api/admin/models/{model.id}/prices",
+            json={"input_per_mtok": "0", "output_per_mtok": "0", "per_image": per_image},
+        )
+        assert created.status_code == 201, created.text
+
+        after = (await client.get(listing)).json()
+        assert after["total"] == 0
+        assert after["counts"]["image"] == {"total": 1, "needs_price": 0}
