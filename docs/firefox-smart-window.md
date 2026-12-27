@@ -24,20 +24,21 @@ Checked with Firefox 162. Mozilla offers Smart Window in some countries only, as
 
 4. Press **Save**, then start a new chat in a Smart Window.
 
-The request appears in the console under **Requests**.
+The request appears in the console under **Your requests**.
 
 ## What Firefox sends to the gateway
 
-With a custom model, Firefox uses it for more than your chat messages, and every request is charged like any other:
+Firefox uses the custom model for more than your chat messages, and every request is charged like any other. Among others:
 
-- **Suggestions.** When you open a page, Firefox can ask for questions to suggest. That request carries the page's title and address, before you ask anything.
+- **Suggestions.** When you open a page with the assistant's sidebar open, Firefox can ask for questions to suggest. That request carries the page's title and address, before you ask anything. Turning off **Open assistant automatically** in the Smart Window settings makes these fewer.
 - **Chat titles.** Each new chat makes one more request, to name it.
-- **Memories.** Firefox can build memories from your chats and from your browsing. To stop it, turn off **Learn from chats** and **Learn from browsing** in the Smart Window settings.
+- **Memories.** Firefox can build memories from your chats and from your browsing, in ordinary windows too. To stop it, turn off **Learn from chats** and **Learn from browsing** in the Smart Window settings.
 - **What the assistant reads.** The tabs, pages and history it looks up for an answer become part of the chat.
+- **Other features.** Naming groups of tabs sends the tabs' titles; help with filling in a form sends text from the page and from related tabs.
 
 [Your privacy](your-privacy.md) explains how to see what was hidden from the model's provider, and how to hide more.
 
-The assistant's web search does not use the gateway: Firefox sends those searches to Mozilla's service.
+The assistant's web search does not use the gateway: Firefox sends those searches to Mozilla's service. The results it reads then reach the gateway as part of the chat.
 
 ## If it does not answer
 
@@ -46,7 +47,8 @@ Firefox shows a status number, not the gateway's explanation:
 | Firefox shows | Likely cause |
 |---|---|
 | `HTTP 401` | the key is wrong, expired or revoked |
-| `HTTP 404` | the model's name is wrong, or the key's group may not use it |
+| `HTTP 403` | a [privacy rule](your-privacy.md#your-own-pipelines) blocked the content, or your account may not use API keys |
+| `HTTP 404` | the model's name is wrong, you may not use that model with this key, or the endpoint lacks `/v1` |
 | `HTTP 429` | a [quota](your-quotas.md#when-a-quota-runs-out) is used up, or too many requests; **Try Again** helps only for the second |
 
 To go back to Mozilla's models, choose another one under **Model**, and revoke the key if you no longer need it.
