@@ -155,31 +155,41 @@ class TestProbability:
             (["Yes"], {"content": "Yes"}, 1.0),
             (["**", "No", "**"], {"content": "**No**"}, 0.0),
             (["Answer", ":", " no"], {"content": "Answer: no"}, 0.0),
+            (["Yes."], {"content": "Yes."}, 1.0),
+            (["_", "Yes", "_"], {"content": "_Yes_"}, 1.0),
+            (["Yes", "</s>"], {"content": "Yes"}, 1.0),
+            (["<think>", "\n\n", "</think>", "\n\n", "no", "<|im_end|>"], {"content": "no"}, 0.0),
             # Thinking the server returns apart, whose tokens it lists all the same.
-            (["I", " say", " yes", "/no", "no"], {"content": "no", "reasoning": "I say yes/no"}, 0),
+            (
+                ["I", " say", " yes", "/no", "no"],
+                {"content": "no", "reasoning": "I say yes/no"},
+                None,
+            ),
             (["I", " say", " yes"], {"content": None, "reasoning": "I say yes"}, None),
             (["yes"], {"content": "", "reasoning_content": "yes"}, None),
-            # Thinking left in the answer.
-            (
-                ["<think>", " yes", "</think>", "\n", "no"],
-                {"content": "<think> yes</think>\nno"},
-                0,
-            ),
-            (["<think>", " yes"], {"content": "<think> yes"}, None),
-            (["yes", " or", " no", "</think>", "no"], {"content": "yes or no</think>no"}, 0),
-            (["I", " need", " yes", "/no"], {"content": "I need yes/no"}, None),
-            (["Answer", " yes", " or", " no"], {"content": "Answer yes or no"}, None),
-            (["Yes", " or", " no", "?"], {"content": "Yes or no?"}, None),
-            (["No", ",", " but"], {"content": "No, but"}, None),
-            (["[THINK]", "Yes", " or", " no"], {"content": "Yes or no"}, None),
-            # An answer the message does not hold, or that its tokens do not spell.
             (["Yes"], {"reasoning_content": "Yes"}, None),
+            (["yes"], {"content": [{"type": "reasoning", "text": "yes"}]}, None),
             (
                 ["yes", " or", " no", "No", "\ufffd"],
                 {"content": "No👍", "thinking": "yes or no"},
                 None,
             ),
-            (["Yes", "</s>"], {"content": "Yes"}, 1.0),
+            # Thinking left in the answer.
+            (
+                ["<think>", " yes", "</think>", "\n", "no"],
+                {"content": "<think> yes</think>\nno"},
+                None,
+            ),
+            (["<think>", " yes"], {"content": "<think> yes"}, None),
+            (["<thinking>", "yes"], {"content": "<thinking>yes"}, None),
+            (["I", " need", " yes", "/no"], {"content": "I need yes/no"}, None),
+            (["Answer", " yes", " or", " no"], {"content": "Answer yes or no"}, None),
+            (["Yes", " or", " no", "?"], {"content": "Yes or no?"}, None),
+            (["[THINK]", "Yes", " or", " no"], {"content": "Yes or no"}, None),
+            (["No", ",", " but"], {"content": "No, but"}, None),
+            # A verdict in two tokens has no probability of its own.
+            (["N", "o", " <|yes|>"], {"content": "No"}, None),
+            (["<>"] * 40, {"content": "<>"}, None),
         ],
     )
     async def test_thinking_is_not_the_answer(
@@ -197,17 +207,27 @@ class TestProbability:
     @pytest.mark.parametrize(
         "tokens",
         [
-            ["<think>", " say", " <score>", " yes", " or", " no", "</score>"],
+            ["<think>", " say", " <score>", " yes", "</score>"],
+            ["<think>", "I", "<think>", "\n", "</think>", "<score>", " yes", "</score>"],
+            ["Return", " <score>", " yes", " </score>", " if", " met"],
             ["<score>", " yes", " or", " no", "</score>"],
+            ["<score>", " yes", "</score>", "<score>", " no", "</score>"],
+            ["<score>", " n", "o", " </score>", "\n", " yes"],
             ["<score>", "</score>", " say", " yes"],
         ],
     )
-    async def test_granites_thinking_is_not_its_score(self, tokens: list[str]) -> None:
-        completion = {"choices": [{"logprobs": {"content": [_entry(t) for t in tokens]}}]}
+    async def test_a_yes_outside_granites_score_is_not_one(self, tokens: list[str]) -> None:
+        completion = granite_completion(0.9)
+        completion["choices"][0]["logprobs"]["content"] = [_entry(t) for t in tokens]
         assert judge.judgement_of(GUARDIAN, completion).probability is None
-        closed = [*tokens, "</think>", "\n", "<score>", " no", " </score>"]
-        completion = {"choices": [{"logprobs": {"content": [_entry(t) for t in closed]}}]}
-        assert judge.judgement_of(GUARDIAN, completion).probability == 0
+
+    async def test_a_log_probability_that_is_none_does_not_count(self) -> None:
+        completion = granite_completion(0.9)
+        for logprob in (1000, float("inf"), float("nan"), "x"):
+            token = {"token": " yes", "logprob": logprob}
+            tokens = [_entry("<score>"), {**token, "top_logprobs": [token]}, _entry("</score>")]
+            completion["choices"][0]["logprobs"]["content"] = tokens
+            assert judge.judgement_of(GUARDIAN, completion).probability is None
 
     async def test_a_server_that_returns_no_logprobs_says_so(
         self,

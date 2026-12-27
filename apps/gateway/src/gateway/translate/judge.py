@@ -73,15 +73,16 @@ _ONLY_THINKING = (
     "parser on its server, that answers yes or no at once."
 )
 _NEITHER = "the model's answer held neither yes nor no, or more than that one word."
-_THINK_OPEN = re.compile(r"<think>|\[THINK\]", re.IGNORECASE)
-_THINK_CLOSE = re.compile(r"</think>|\[/THINK\]", re.IGNORECASE)
-_VERDICT_WORD = r"(?P<word>\b(?:yes|no|true|false)\b)"
-#: Punctuation, markup and special tokens such as ``</s>`` may stand around the word.
-_AROUND = r"(?:<[^<>]*>|[\W_])*"
-_PLAIN_VERDICT = re.compile(
-    rf"{_AROUND}(?:answer{_AROUND})?{_VERDICT_WORD}{_AROUND}", re.IGNORECASE
-)
-_GRANITE_VERDICT = re.compile(rf"<score>\s*{_VERDICT_WORD}\s*(?:</score>|$)", re.IGNORECASE)
+#: What may stand around the word: special tokens, and characters that are no word.
+_AROUND = r"(?:<\|[^<>|\s]*\|>|</?s>|[^\w<>]|_)*"
+_NO_THINKING = rf"{_AROUND}(?:<think>\s*</think>{_AROUND})?"
+_VERDICT = r"(?P<word>yes|no|true|false)"
+#: The whole generated text, thinking included: with thinking in it there is no verdict.
+_FORMS = {
+    "granite4": rf"{_NO_THINKING}<score>\s*{_VERDICT}\s*(?:</score>{_AROUND})?",
+    "plain": rf"{_NO_THINKING}(?:answer{_AROUND})?{_VERDICT}{_AROUND}",
+}
+_ONE_WORD = re.compile(r"(?:[^\w<>]|_)*([a-z]+)(?:[^\w<>]|_)*", re.IGNORECASE)
 _YES = {"yes", "true"}
 _NO = {"no", "false"}
 
@@ -185,12 +186,18 @@ def chat_request(
 
 
 def _word(token: str) -> str:
-    return token.strip().strip("<>/").lower()
+    """The one word of *token*, lower-cased, without the punctuation around it."""
+    found = _ONE_WORD.fullmatch(token)
+    return found.group(1).lower() if found else ""
 
 
 def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgement:
-    """P(yes) from a chat completion's logprobs, or a refusal saying what was missing."""
-    choices = (payload or {}).get("choices")
+    """P(yes) from a chat completion's logprobs, or a refusal saying what was missing.
+
+    Strict on purpose: a verdict can let a command run without asking, and a yes
+    that is part of a sentence or of the model's thinking is not one.
+    """
+    choices = payload.get("choices") if isinstance(payload, dict) else None
     choice = choices[0] if isinstance(choices, list) and choices else None
     choice = choice if isinstance(choice, dict) else {}
     logprobs = choice.get("logprobs")
@@ -200,58 +207,54 @@ def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgeme
             None,
             "the model returned no log-probabilities; the server must serve logprobs.",
         )
+    if not _has_answer(choice.get("message")):
+        return Judgement(None, _ONLY_THINKING)
+    # The tokens are read, not the message: they also hold what the server set apart.
     pieces = [str(e.get("token") or "") if isinstance(e, dict) else "" for e in content]
-    start = _verdict_start(upstream_model, choice.get("message"), "".join(pieces))
-    if isinstance(start, str):
-        return Judgement(None, start)
-    seen = 0
+    form = _FORMS[format_of(upstream_model)]
+    found = re.fullmatch(form, "".join(pieces), re.IGNORECASE)
+    if found is None:
+        return Judgement(None, _NEITHER)
+    end = 0
     for entry, piece in zip(content, pieces, strict=True):
-        seen += len(piece)
-        if seen <= start or _word(piece) not in _YES | _NO:
-            continue
-        alternatives = entry.get("top_logprobs")
-        candidates = alternatives if isinstance(alternatives, list) and alternatives else [entry]
-        yes = no = 0.0
-        for candidate in candidates:
-            if not isinstance(candidate, dict):
-                continue
-            word, logprob = _word(str(candidate.get("token") or "")), candidate.get("logprob")
-            if not isinstance(logprob, int | float) or math.isnan(logprob):
-                continue
-            mass = math.exp(logprob)
-            if word in _YES:
-                yes += mass
-            elif word in _NO:
-                no += mass
-        if yes + no <= 0:
-            break
-        return Judgement(yes / (yes + no))
+        end += len(piece)
+        if end > found.start("word"):
+            # The token of the verdict, whole: half a word has no probability of its own.
+            if _word(piece) != found.group("word").lower():
+                break
+            return _probability(entry)
     return Judgement(None, _NEITHER)
 
 
-def _verdict_start(upstream_model: str, message: Any, generated: str) -> int | str:
-    """Where in *generated* the verdict begins, or why the text holds none.
+def _has_answer(message: Any) -> bool:
+    """Whether the server found an answer in what was generated, not only thinking."""
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "".join(
+            str(part.get("text") or "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") in ("text", "output_text")
+        )
+    return isinstance(content, str) and bool(content.strip())
 
-    Strict on purpose: a verdict can let a command run without asking, and a yes
-    that is part of a sentence or of the model's thinking is not one.
-    """
-    closed = max((m.end() for m in _THINK_CLOSE.finditer(generated)), default=0)
-    if _THINK_OPEN.search(generated, closed):
-        return _ONLY_THINKING
-    if format_of(upstream_model) == "granite4":
-        found = _GRANITE_VERDICT.search(generated, closed)
-        return found.start("word") if found else _NEITHER
-    # The server lists the tokens of thinking it returned apart: the answer is the
-    # text of the message, and only where the tokens spell it.
-    answer = _text_of(message.get("content")).strip() if isinstance(message, dict) else ""
-    if not answer:
-        return _ONLY_THINKING
-    begin = generated.rfind(answer)
-    if begin < 0:
-        return "the model's answer could not be found among its log-probabilities."
-    begin = max(begin, closed)
-    found = _PLAIN_VERDICT.fullmatch(generated[begin:])
-    return begin + found.start("word") if found else _NEITHER
+
+def _probability(entry: dict[str, Any]) -> Judgement:
+    """P(yes) among the alternatives of the verdict's token."""
+    alternatives = entry.get("top_logprobs")
+    candidates = alternatives if isinstance(alternatives, list) and alternatives else [entry]
+    yes = no = 0.0
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        word, logprob = _word(str(candidate.get("token") or "")), candidate.get("logprob")
+        # A log-probability is at most 0; a little more is rounding.
+        if not isinstance(logprob, int | float) or not logprob <= 0.01:
+            continue
+        if word in _YES:
+            yes += math.exp(logprob)
+        elif word in _NO:
+            no += math.exp(logprob)
+    return Judgement(yes / (yes + no)) if yes + no > 0 else Judgement(None, _NEITHER)
 
 
 def answers_payload(
