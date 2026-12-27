@@ -290,6 +290,32 @@ def realtime_transcription_adapter(
     return str(adapter)
 
 
+def shape_reply(plugin: object, payload: object) -> bool:
+    """Put a chat completion reply, whole or one streamed chunk, into the shape
+    the rest of the gateway reads. True when anything changed.
+
+    For a provider whose replies are not quite OpenAI's (Mistral's reasoning
+    models answer with a list as ``content``). A plugin opts in with
+    ``shape_reply_message(message) -> bool``, which edits one ``message`` or
+    ``delta`` in place; a plugin without it changes nothing. Read with
+    ``getattr`` like every optional plugin facility. Applied before anything
+    reads the reply: accounting, redaction's restore, citation shifting.
+    A payload that is not shaped like a reply is left alone.
+    """
+    shape = getattr(plugin, "shape_reply_message", None)
+    choices = payload.get("choices") if isinstance(payload, dict) else None
+    if shape is None or not isinstance(choices, list):
+        return False
+    changed = False
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        for key in ("message", "delta"):
+            if isinstance(part := choice.get(key), dict) and shape(part):
+                changed = True
+    return changed
+
+
 @runtime_checkable
 class ProviderPlugin(Protocol):
     """Everything the gateway needs to know that is specific to a counterparty."""

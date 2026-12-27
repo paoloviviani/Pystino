@@ -7,6 +7,13 @@ and ``max_context_length``. ``fetch_catalogue`` puts both into the words
 ``parse_catalogue`` reads. The list carries no price and no output limit;
 prices are dated hints copied from Mistral's model pages
 (``catalogue_data/providers.d/mistral.yaml``).
+
+Reasoning models answer with ``content`` as a list: ``thinking`` chunks while
+they think, then the closing one beside the first ``text`` chunk, then a plain
+string when streaming (https://docs.mistral.ai, "reasoning"). OpenAI-compatible
+clients refuse the list, so ``shape_reply_message`` turns it into
+``reasoning_content`` and a string ``content``; ``prepare_payload`` does the
+reverse for the reasoning a client sends back.
 """
 
 from __future__ import annotations
@@ -15,10 +22,16 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from gateway.models import ApiSurface
 from gateway.plugins.generic import GenericOpenAIPlugin
+from gateway.protocols import REASONING_FIELDS
 
 if TYPE_CHECKING:
     import httpx
+
+#: What clients put reasoning in on an assistant message: the plain-text fields,
+#: and OpenRouter's structured copy of the same text, which is dropped.
+_DROPPED_FIELDS = (*REASONING_FIELDS, "reasoning_details")
 
 #: Mistral bills its regional endpoints at 1.1 times list price, for input,
 #: output, cached reads and cache writes
@@ -145,8 +158,10 @@ class MistralPlugin(GenericOpenAIPlugin):
     """Mistral's own API: an OpenAI-compatible endpoint with its own host.
 
     Bearer auth and standard usage reporting, which is why it subclasses the
-    generic plugin; what is its own is how its model list says what a model
-    can do (``fetch_catalogue``).
+    generic plugin. Two things are its own: how its model list says what a model
+    can do (``fetch_catalogue``), and that it refuses unknown fields with 422
+    (``extra_forbidden``), including the ``reasoning_content`` that OpenAI-style
+    clients send back on earlier assistant messages (``prepare_payload``).
     """
 
     name = "mistral"
@@ -164,6 +179,46 @@ class MistralPlugin(GenericOpenAIPlugin):
     #: catalogue entry's dated hints without the tick, as for Anthropic. A
     #: listed model with no hint is offered unpriced, never free.
     price_hints_always = True
+
+    def prepare_payload(self, payload: dict[str, Any], *, surface: ApiSurface) -> dict[str, Any]:
+        """Usage on streams, and earlier reasoning in Mistral's own shape."""
+        payload = super().prepare_payload(payload, surface=surface)
+        messages = payload.get("messages")
+        if surface is ApiSurface.CHAT_COMPLETIONS and isinstance(messages, list):
+            # A new list of new messages: the caller's are reused by failover.
+            payload["messages"] = [_replay_reasoning(message) for message in messages]
+        return payload
+
+    def shape_reply_message(self, message: dict[str, Any]) -> bool:
+        """Thinking to ``reasoning_content``, and the text back to a string.
+
+        One ``message`` or streamed ``delta``, edited in place; True if it was.
+        A list with parts other than ``thinking`` and ``text`` (references,
+        images) stays a list, without the thinking.
+        """
+        content = message.get("content")
+        if not isinstance(content, list):
+            return False
+        thinking = [part for part in content if _is_thinking(part)]
+        rest = [part for part in content if not _is_thinking(part)]
+        only_text = all(
+            isinstance(part, dict)
+            and part.get("type") == "text"
+            and isinstance(part.get("text"), str)
+            for part in rest
+        )
+        if not thinking and not only_text:
+            return False
+        if thought := "".join(_thought(part) for part in thinking):
+            before = message.get("reasoning_content")
+            message["reasoning_content"] = (before if isinstance(before, str) else "") + thought
+        if not only_text:
+            message["content"] = rest
+        elif text := "".join(part["text"] for part in rest):
+            message["content"] = text
+        else:
+            message["content"] = None
+        return True
 
     def supports_realtime_transcription(
         self, upstream_model: str, stored_features: tuple[str, ...]
@@ -203,3 +258,57 @@ class MistralPlugin(GenericOpenAIPlugin):
             _catalogue_entry(item) for item in items if isinstance(item, dict) and item.get("id")
         )
         return {"data": [entry for entry in entries if entry is not None]}
+
+
+def _is_thinking(part: Any) -> bool:
+    return isinstance(part, dict) and part.get("type") == "thinking"
+
+
+def _thought(part: dict[str, Any]) -> str:
+    """The text of a ``thinking`` chunk; its ``reference`` items are not text."""
+    items = part.get("thinking")
+    if not isinstance(items, list):
+        return ""
+    texts = (
+        item if isinstance(item, str) else item.get("text") if isinstance(item, dict) else None
+        for item in items
+    )
+    return "".join(text for text in texts if isinstance(text, str))
+
+
+def _replay_reasoning(message: Any) -> Any:
+    """An assistant message with its reasoning as a ``thinking`` content part.
+
+    That part, ahead of the text, is how Mistral documents replaying reasoning;
+    its assistant message has no field for it. Run after redaction, which reads
+    the reasoning fields and not the inside of a thinking part.
+    """
+    if not isinstance(message, dict) or message.get("role") != "assistant":
+        return message
+    if not any(name in message for name in _DROPPED_FIELDS):
+        return message
+    rest = {name: value for name, value in message.items() if name not in _DROPPED_FIELDS}
+    reasoning = next(
+        (
+            value
+            for name in REASONING_FIELDS
+            if isinstance(value := message.get(name), str) and value
+        ),
+        None,
+    )
+    if reasoning is None:
+        return rest
+    content = message.get("content")
+    if content is None or content == "":
+        parts = []
+    elif isinstance(content, str):
+        parts = [{"type": "text", "text": content}]
+    elif isinstance(content, list) and not any(
+        isinstance(part, dict) and part.get("type") == "thinking" for part in content
+    ):
+        parts = content
+    else:
+        return rest
+    thinking = {"type": "thinking", "thinking": [{"type": "text", "text": reasoning}]}
+    rest["content"] = [thinking, *parts]
+    return rest

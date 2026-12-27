@@ -14,6 +14,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from gateway.plugins.base import shape_reply
 from gateway.privacy.finds import ClassifierUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -85,4 +86,5 @@ class UpstreamClassifier:
             raise ClassifierUnavailableError(
                 f"the decision model's provider answered {response.status_code}"
             )
+        shape_reply(upstream.plugin, response.payload)
         return reply_is_yes(response.payload)

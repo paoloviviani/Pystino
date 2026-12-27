@@ -50,6 +50,7 @@ from gateway.errors import (
     error_payload,
 )
 from gateway.models import ApiSurface, ModelDef, UsageStatus
+from gateway.plugins.base import shape_reply
 from gateway.protocols import reader_for
 from gateway.quota import (
     QuotaEngine,
@@ -112,6 +113,23 @@ def rename_model_stage(client_facing_name: str) -> StreamStage:
                 client_facing_name,
             ):
                 payload["model"] = client_facing_name
+                event.replace_json(payload)
+            yield event
+
+    return stage
+
+
+def reply_shape_stage(plugin: object) -> StreamStage:
+    """The counterparty's reply in the OpenAI shape, see ``shape_reply``.
+
+    First in the pipeline: accounting's estimate, redaction's restore and the
+    citation shift all read ``content`` as text and reasoning beside it.
+    """
+
+    async def stage(events: AsyncIterator[SSEEvent]) -> AsyncIterator[SSEEvent]:
+        async for event in events:
+            payload = event.json()
+            if shape_reply(plugin, payload):
                 event.replace_json(payload)
             yield event
 
@@ -469,6 +487,7 @@ async def _buffered_response(
         )
 
     body_payload = response.payload or {}
+    shape_reply(metered.accounting.plugin, body_payload)
     metered.accounting.observe_payload(body_payload, headers=response.headers)
 
     # Report the name the caller sent, and restore any placeholders we
@@ -579,8 +598,11 @@ async def _stream_response(
         completed = False
         try:
             events = iter_sse_events(source)
+            plugin = metered.accounting.plugin
+            shaping = hasattr(plugin, "shape_reply_message")
             pipeline = chain(
                 events,
+                *([reply_shape_stage(plugin)] if shaping else []),
                 # Observe first: accounting must see usage frames that the client
                 # will not be shown.
                 tap(metered.accounting.observe_event),
