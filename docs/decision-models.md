@@ -56,7 +56,7 @@ Refusals happen before anything is reserved or billed.
 
 A provider with no Decisions API can serve a judge model: one trained to answer `yes` or `no` about a text, such as IBM Granite Guardian or Qwen3Guard, on a server that returns `logprobs`. Add it as kind **Decision**; there is no setting.
 
-Each `predicate` question is one chat completion, and `probability` is P(yes) / (P(yes) + P(no)). If neither word appears, the answer is a `refusal`. Both request forms work.
+Each `predicate` question is one chat completion, and `probability` is P(yes) / (P(yes) + P(no)). The answer must be that one word: with an explanation around it, or from a model that is still thinking, it is a `refusal`, so a model that thinks first cannot be a judge. Both request forms work.
 
 - A model name containing `granite-guardian-4` gets Granite's own judging format: put the criterion in `instructions`. To judge a tool call, send the conversation as `input`, with the call as the assistant's turn.
 - Any other model gets a plain "answer yes or no" prompt. Models with their own format (Qwen3Guard) do not yet have one.

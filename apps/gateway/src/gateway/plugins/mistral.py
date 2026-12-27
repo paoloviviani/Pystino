@@ -181,10 +181,17 @@ class MistralPlugin(GenericOpenAIPlugin):
     price_hints_always = True
 
     def prepare_payload(self, payload: dict[str, Any], *, surface: ApiSurface) -> dict[str, Any]:
-        """Usage on streams, and earlier reasoning in Mistral's own shape."""
+        """Usage on streams; the output limit and earlier reasoning as Mistral takes them."""
         payload = super().prepare_payload(payload, surface=surface)
+        if surface is not ApiSurface.CHAT_COMPLETIONS:
+            return payload
+        # Mistral knows only ``max_tokens`` and refuses the newer name (422). The
+        # newer one wins, as in the reservation (`requested_max_output_tokens`).
+        limit = payload.pop("max_completion_tokens", None)
+        if limit is not None:
+            payload["max_tokens"] = limit
         messages = payload.get("messages")
-        if surface is ApiSurface.CHAT_COMPLETIONS and isinstance(messages, list):
+        if isinstance(messages, list):
             # A new list of new messages: the caller's are reused by failover.
             payload["messages"] = [_replay_reasoning(message) for message in messages]
         return payload

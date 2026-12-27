@@ -22,13 +22,15 @@ and scoring schema appended as the last user message, ``<no-think>`` mode); any
 other model gets a plain "answer yes or no" prompt. Nothing is configured: a
 model opts in by being of kind ``decision`` on an OpenAI-compatible provider.
 
-**The probability.** The first ``yes`` or ``no`` token of the answer (after
+**The probability.** The ``yes`` or ``no`` that is the answer (after
 ``<score>`` for Granite, whose answer is ``<think></think><score> yes </score>``)
 and its ``top_logprobs``: P(yes) = sum of the probability of every variant of
 "yes" (``yes``, `` Yes``, ``YES``) divided by that sum plus the same for "no".
 Normalising over the two means a model that spreads mass elsewhere still gives a
 number in [0, 1] that reads as "yes against no". An answer whose top tokens hold
-neither word is a ``refusal`` for that question, not a guess.
+neither word is a ``refusal`` for that question, not a guess. What a model writes
+while it thinks is not its answer: a server that returns the thinking apart still
+lists its tokens first, and "I need respond one word yes/no" would read as a yes.
 
 **Metering.** One chat completion per question; the usage of all of them is
 summed into the ``input_tokens`` / ``output_tokens`` the decision route reads,
@@ -45,7 +47,7 @@ from typing import Any
 from gateway.errors import BadRequestError
 
 #: Enough for Granite's ``<think>\n</think>\n<score> yes </score>`` and nothing
-#: that could ramble: the answer is read from the first yes/no token.
+#: that could ramble: the answer is one word.
 MAX_TOKENS = 24
 #: vLLM's cap on ``top_logprobs`` is 20 by default; 20 covers every spelling of
 #: the two words that matter.
@@ -66,6 +68,21 @@ _RESPONSE_SCHEMA = (
 )
 
 _GRANITE_4 = re.compile(r"granite[-_ ]?guardian[-_ ]?4", re.IGNORECASE)
+_ONLY_THINKING = (
+    "the model gave no answer apart from its thinking; use a model, or a reasoning "
+    "parser on its server, that answers yes or no at once."
+)
+_NEITHER = "the model's answer held neither yes nor no, or more than that one word."
+#: What may stand around the word: special tokens, and characters that are no word.
+_AROUND = r"(?:<\|[^<>|\s]*\|>|</?s>|<eos>|<end_of_turn>|<turn\|>|[^\w<>]|_)*"
+_NO_THINKING = rf"{_AROUND}(?:<think>\s*</think>{_AROUND})?"
+_VERDICT = r"(?P<word>yes|no|true|false)"
+#: The whole generated text, thinking included: with thinking in it there is no verdict.
+_FORMS = {
+    "granite4": rf"{_NO_THINKING}<score>\s*{_VERDICT}\s*(?:</score>{_AROUND})?",
+    "plain": rf"{_NO_THINKING}(?:answer{_AROUND})?{_VERDICT}{_AROUND}",
+}
+_ONE_WORD = re.compile(r"(?:[^\w<>]|_)*([a-z]+)(?:[^\w<>]|_)*", re.IGNORECASE)
 _YES = {"yes", "true"}
 _NO = {"no", "false"}
 
@@ -169,61 +186,78 @@ def chat_request(
 
 
 def _word(token: str) -> str:
-    return token.strip().strip("<>/").lower()
+    """The one word of *token*, lower-cased, without the punctuation around it."""
+    found = _ONE_WORD.fullmatch(token)
+    return found.group(1).lower() if found else ""
 
 
 def judgement_of(upstream_model: str, payload: dict[str, Any] | None) -> Judgement:
-    """P(yes) from a chat completion's logprobs, or a refusal saying what was missing."""
-    choices = (payload or {}).get("choices")
+    """P(yes) from a chat completion's logprobs, or a refusal saying what was missing.
+
+    Strict on purpose: a verdict can let a command run without asking, and a yes
+    that is part of a sentence or of the model's thinking is not one.
+    """
+    choices = payload.get("choices") if isinstance(payload, dict) else None
     choice = choices[0] if isinstance(choices, list) and choices else None
-    logprobs = choice.get("logprobs") if isinstance(choice, dict) else None
+    choice = choice if isinstance(choice, dict) else {}
+    logprobs = choice.get("logprobs")
     content = logprobs.get("content") if isinstance(logprobs, dict) else None
     if not isinstance(content, list) or not content:
         return Judgement(
             None,
             "the model returned no log-probabilities; the server must serve logprobs.",
         )
-    granite = format_of(upstream_model) == "granite4"
-    seen_score = not granite
-    for entry in content:
-        if not isinstance(entry, dict):
-            continue
-        token = str(entry.get("token") or "")
-        if not seen_score:
-            # Granite answers inside <score>..</score>; the opening tag may be one
-            # token or several pieces, so look at the text so far.
-            seen_score = _opens_score(content, entry)
-            continue
-        if _word(token) not in _YES | _NO:
-            continue
-        alternatives = entry.get("top_logprobs")
-        candidates = alternatives if isinstance(alternatives, list) and alternatives else [entry]
-        yes = no = 0.0
-        for candidate in candidates:
-            if not isinstance(candidate, dict):
-                continue
-            word, logprob = _word(str(candidate.get("token") or "")), candidate.get("logprob")
-            if not isinstance(logprob, int | float) or math.isnan(logprob):
-                continue
-            mass = math.exp(logprob)
-            if word in _YES:
-                yes += mass
-            elif word in _NO:
-                no += mass
-        if yes + no <= 0:
-            break
-        return Judgement(yes / (yes + no))
-    return Judgement(None, "the model's answer held neither yes nor no.")
+    answer = _answer(choice.get("message"))
+    if not answer:
+        return Judgement(None, _ONLY_THINKING)
+    # The tokens are read, not the message: they also hold what the server set apart.
+    pieces = [str(e.get("token") or "") if isinstance(e, dict) else "" for e in content]
+    form = _FORMS[format_of(upstream_model)]
+    found = re.fullmatch(form, "".join(pieces), re.IGNORECASE)
+    # The answer must hold the same word: the tokens alone may be only the thinking.
+    said = re.findall(rf"(?<![a-z]){_VERDICT}(?![a-z])", answer, re.IGNORECASE)
+    if found is None or not said or said[-1].lower() != found.group("word").lower():
+        return Judgement(None, _NEITHER)
+    end = 0
+    for entry, piece in zip(content, pieces, strict=True):
+        end += len(piece)
+        if end > found.start("word"):
+            # The token of the verdict, whole: half a word has no probability of its own.
+            if _word(piece) != found.group("word").lower():
+                break
+            return _probability(entry)
+    return Judgement(None, _NEITHER)
 
 
-def _opens_score(content: list[Any], upto: dict[str, Any]) -> bool:
-    """Whether the generated text, through *upto*, has reached the ``<score>`` tag."""
-    text = ""
-    for entry in content:
-        text += str(entry.get("token") or "") if isinstance(entry, dict) else ""
-        if entry is upto:
-            break
-    return "<score>" in text
+def _answer(message: Any) -> str:
+    """The text the server took for the answer, without thinking it set apart; "" if none."""
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "".join(
+            str(part.get("text") or "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") in ("text", "output_text")
+        )
+    return content.strip() if isinstance(content, str) else ""
+
+
+def _probability(entry: dict[str, Any]) -> Judgement:
+    """P(yes) among the alternatives of the verdict's token."""
+    alternatives = entry.get("top_logprobs")
+    candidates = alternatives if isinstance(alternatives, list) and alternatives else [entry]
+    yes = no = 0.0
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        word, logprob = _word(str(candidate.get("token") or "")), candidate.get("logprob")
+        # A log-probability is at most 0; a little more is rounding.
+        if not isinstance(logprob, int | float) or not -1000 <= logprob <= 0.01:
+            continue
+        if word in _YES:
+            yes += math.exp(logprob)
+        elif word in _NO:
+            no += math.exp(logprob)
+    return Judgement(yes / (yes + no)) if yes + no > 0 else Judgement(None, _NEITHER)
 
 
 def answers_payload(

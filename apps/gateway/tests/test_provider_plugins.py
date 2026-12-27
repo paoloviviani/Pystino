@@ -377,6 +377,24 @@ class TestMistralReasoningReplay:
         assert payload["stream_options"] == {"include_usage": True}
 
     @pytest.mark.parametrize(
+        ("sent", "expected"),
+        [
+            ({"max_completion_tokens": 100}, {"max_tokens": 100}),
+            ({"max_completion_tokens": 100, "max_tokens": 50}, {"max_tokens": 100}),
+            ({"max_completion_tokens": None, "max_tokens": 50}, {"max_tokens": 50}),
+            ({"max_tokens": 50}, {"max_tokens": 50}),
+            ({}, {}),
+        ],
+    )
+    def test_the_output_limit_goes_out_as_max_tokens(
+        self, sent: dict[str, Any], expected: dict[str, Any]
+    ) -> None:
+        payload = MistralPlugin().prepare_payload(
+            {"model": "m", **sent}, surface=ApiSurface.CHAT_COMPLETIONS
+        )
+        assert payload == {"model": "m", **expected}
+
+    @pytest.mark.parametrize(
         "surface", [ApiSurface.RESPONSES, ApiSurface.MESSAGES, ApiSurface.EMBEDDINGS]
     )
     def test_other_surfaces_are_untouched(self, surface: ApiSurface) -> None:
