@@ -11,11 +11,19 @@ Paired with Cerea 0.102.0.
 - **Going back to 0.51.0** needs no database step: put its files back and run `docker compose up -d --wait`.
 - **Two users created right after one another can both sign in (gateway).** With the bundled Authelia, a user created, or a password reset, within half a second of another change was not taken over by Authelia until something else changed or it was restarted. If a user cannot sign in for this reason, run `docker compose restart authelia` once after the update.
 - **The login name of a deleted user can be used again (gateway).** With the bundled Authelia, creating a user under it was refused as already existing. This includes users deleted before the update.
-- **Check for logins left behind (bundled Authelia).** Before 0.51.1, deleting a user who had never signed in left their login in Authelia. The update does not remove logins left earlier. Such a login still works: a user who signed in with it is in the console again, as a new user, and you delete them there. After updating, compare the names in Authelia's `users_database.yml` with the users in the console. Remove each name the console does not have, from the folder of your compose file, with your own `NAME`:
+- **Check for logins left behind (bundled Authelia).** Before 0.51.1, deleting a user who had never signed in left their login in Authelia, and the login still works. The update does not remove logins left earlier. After updating, list the logins and their emails, from the folder of your compose file:
+
+  ```sh
+  docker compose exec -T gateway python -c "from pathlib import Path; from gateway.directory.authelia_users import UsersFile; [print(u.username, u.email) for u in UsersFile(Path('/authelia/users_database.yml')).users()]"
+  ```
+
+  Compare them with the users in the console, where a user created there shows `sign-in:` and the login. Remove a login only if you know that its user was deleted: the first administrator, and a login you added to the file by hand, are not in the console until they sign in. To remove one, put it in place of `NAME`:
 
   ```sh
   docker compose exec -T gateway python -c "from pathlib import Path; from gateway.directory.authelia_users import UsersFile; UsersFile(Path('/authelia/users_database.yml')).delete('NAME')"
   ```
+
+  A deleted user who has signed in again is in the console as a new user: delete them there.
 
 - **An image model can be priced per image alone (console).** On the model page, "New price" also asked for input and output token rates; they can now stay empty when a rate per image or per size is given.
 - **A free image model is no longer flagged "Needs a price" (gateway, console).** A rate of 0 per image counts as a price. Discovery stores one for a model the provider gives away, such as Cortecs' Stable Diffusion XL.
