@@ -9,7 +9,7 @@ from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from gateway.capabilities import load_defaults
@@ -19,7 +19,7 @@ from gateway.directory.authelia_users import UsersFile
 from gateway.directory.engine import SyncReport, apply_entries, record_run
 from gateway.identity_registry import record_from_row
 from gateway.loops import PeriodicService
-from gateway.models import DirectorySyncRun, IdentityProvider
+from gateway.models import DirectoryEntry, DirectorySyncRun, IdentityProvider
 from gateway.secrets import SecretBox
 from gateway.types import utcnow
 
@@ -39,6 +39,20 @@ def bundled_users_file(row: IdentityProvider, secrets: SecretBox) -> UsersFile:
     first-start migration (§13.4), so both resolve the same file."""
     config = json.loads(decrypt_config(row, secrets) or "{}")
     return UsersFile(Path(config.get("path") or "/authelia/users_database.yml"))
+
+
+async def drop_orphaned_entry(session: AsyncSession, provider_id: uuid.UUID, login: str) -> None:
+    """Free a bundled login name for a login just created under it.
+
+    The users file refuses a name it holds, so once it has taken the new one, an
+    entry with this name and no user is what a deleted user left behind."""
+    await session.execute(
+        delete(DirectoryEntry).where(
+            DirectoryEntry.provider_id == provider_id,
+            DirectoryEntry.external_id == login,
+            DirectoryEntry.user_id.is_(None),
+        )
+    )
 
 
 async def run_pull(

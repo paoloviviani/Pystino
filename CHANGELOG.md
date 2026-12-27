@@ -2,13 +2,15 @@
 
 Notable changes to Pystino for operators of the gateway, newest first. Each release is a git tag `vX.Y.Z`; "Paired with Cerea" names the Cerea release it was tested with. Versions before 0.24.0 were reconstructed from the project history.
 
+## Unreleased
+
 ## v0.51.1 — 2026-12-27
 
 Paired with Cerea 0.102.0.
 
 - **Going back to 0.51.0** needs no database step: put its files back and run `docker compose up -d --wait`.
-- **Two users created right after one another can both sign in (gateway).** With the bundled Authelia, a user created, or a password reset, within half a second of another change was not taken over by Authelia until something else changed or it was restarted. No action needed on update; users who could not sign in for this reason can after it.
-- **The login name of a deleted user can be used again (gateway).** With the bundled Authelia, creating a user under it was refused as already existing.
+- **Two users created right after one another can both sign in (gateway).** With the bundled Authelia, a user created, or a password reset, within half a second of another change was not taken over by Authelia until something else changed or it was restarted. If a user cannot sign in for this reason, run `docker compose restart authelia` once after the update.
+- **The login name of a deleted user can be used again (gateway).** With the bundled Authelia, creating a user under it was refused as already existing. This includes users deleted before the update.
 
 ## v0.51.0 — 2026-12-27
 

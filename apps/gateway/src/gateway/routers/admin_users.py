@@ -42,7 +42,7 @@ from gateway.directory.authelia_users import (
     UsersFileLockedError,
 )
 from gateway.directory.engine import add_manual_memberships, ensure_bundled_default_group
-from gateway.directory.service import bundled_users_file
+from gateway.directory.service import bundled_users_file, drop_orphaned_entry
 from gateway.email_config import effective_smtp
 from gateway.email_normalize import is_trusted_email
 from gateway.erasure import attempt_erasure, preview_chat_erasure, queue_erasure
@@ -417,6 +417,7 @@ async def _create_bundled_user(
             defaults=capability_defaults(request),
         )
 
+        await drop_orphaned_entry(session, provider.id, payload.login)
         session.add(
             DirectoryEntry(
                 provider_id=provider.id,
@@ -729,6 +730,7 @@ async def create_sign_in(
         raise BadRequestError(str(exc), code="authelia_users") from exc
 
     try:
+        await drop_orphaned_entry(session, provider.id, payload.login)
         session.add(
             DirectoryEntry(
                 provider_id=provider.id,
