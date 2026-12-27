@@ -81,6 +81,10 @@ async def catalogue(
         )
         add("image-zero-cloud", fake, ModelKind.IMAGE, price=zero())
         add("image-zero-local", box, ModelKind.IMAGE, price=zero())
+        # Stated as zero per image, as discovery stores a model given away.
+        free = zero()
+        free.per_image = Decimal(0)
+        add("image-free-cloud", fake, ModelKind.IMAGE, price=free)
         # What the catalogue screen does not show.
         add("markitdown", internal, ModelKind.OCR)
         await db.commit()
@@ -163,7 +167,7 @@ class TestFilters:
         self, client: httpx.AsyncClient, catalogue: dict[str, int]
     ) -> None:
         body = await listing(client)
-        assert body["total"] == 1 + 52 + 3 + 1 + 1 + 1 + 2 + 2 + 1
+        assert body["total"] == 1 + 52 + 3 + 1 + 1 + 1 + 2 + 3 + 1
 
 
 class TestCounts:
@@ -176,7 +180,7 @@ class TestCounts:
         # chat: test-model + 52 + 3 unpriced + switched-off + orphan + local = 59
         assert counts["chat"] == {"total": 59, "needs_price": 3}
         assert counts["transcription"] == {"total": 2, "needs_price": 1}
-        assert counts["image"] == {"total": 2, "needs_price": 1}
+        assert counts["image"] == {"total": 3, "needs_price": 1}
         # The deployment's own row is not a tab.
         assert "ocr" not in counts
 

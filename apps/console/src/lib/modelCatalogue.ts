@@ -229,10 +229,15 @@ export function ratesFor(kind: KindTab, price: RateSource | null, selfHosted = f
       if (!isZero(input) || !isZero(output)) {
         return { primary: input, secondary: output, perToken: true };
       }
+      // Stated as zero: a model given away (Cortecs' stable-diffusion-xl),
+      // which is a price. After the token rates, so that a zero left beside
+      // them does not hide what is charged.
+      const stated = price.per_image ?? Object.values(price.per_image_by_size ?? {})[0];
+      if (stated !== undefined) return { ...none, primary: stated };
       // A token price of 0/0 and no per-image rate is a leftover import that
       // generates pictures for nothing, not a free model: "no price" — unless
       // the provider is the owner's own machine, where zero is the true cost.
-      return selfHosted ? { ...none, primary: price.per_image ?? "0" } : none;
+      return selfHosted ? { ...none, primary: "0" } : none;
     }
   }
 }

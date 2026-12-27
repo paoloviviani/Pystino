@@ -1603,6 +1603,8 @@ describe("AdminModels: the catalogue view (P45)", () => {
     ["speech", ["Price"], price({ input_per_mtok: "0.03", per_mchar: "0" }), ["€0.03"]],
     ["ocr", ["Per page"], price({ per_page: "0.001" }), ["€0.001"]],
     ["image", ["Per image"], price({ per_image: "0.004" }), ["€0.004"]],
+    // Stated as zero: free, not "No price".
+    ["image", ["Per image"], price({ input_per_mtok: "0", output_per_mtok: "0", per_image: "0" }), ["€0.00"]],
   ] as const)(
     "prices a %s model in its own unit",
     async (kind, headers, current_price, shown) => {

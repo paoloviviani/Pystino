@@ -19,6 +19,9 @@ one thing between it and active.
 price row has only token rates is unpriced for transcription; an image model
 at 0/0 with no per-image rate is a leftover import, not a free model, unless
 its provider is the administrator's own machine, where zero is the true cost.
+A per-image rate **stated** as zero is a price: discovery stores one for a
+model its provider gives away (Cortecs' stable-diffusion-xl), and an
+administrator can type one.
 """
 
 from __future__ import annotations
@@ -48,9 +51,8 @@ def has_rate_for_kind(kind: ModelKind, price: ModelPrice | None, *, self_hosted:
     if kind is ModelKind.OCR:
         return price.per_page is not None
     if kind is ModelKind.IMAGE:
-        if not _zero(price.per_image):
-            return True
-        if any(not _zero(rate) for rate in (price.per_image_by_size or {}).values()):
+        # Set at all, zero included: only an absent rate is a missing one.
+        if price.per_image is not None or price.per_image_by_size:
             return True
         if not _zero(price.input_per_mtok) or not _zero(price.output_per_mtok):
             return True

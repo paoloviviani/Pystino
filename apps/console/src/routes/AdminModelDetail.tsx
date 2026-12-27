@@ -367,7 +367,9 @@ function ModelPage({ model }: { model: AdminModel }) {
         </dl>
       </Card>
 
-      <div className="grid items-start gap-5 xl:grid-cols-2">
+      {/* `grid-cols-1` and not a bare grid: an implicit column is as wide as
+          the price history's table, and pushed the forms off a phone's edge. */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
         <div className="flex flex-col gap-5">
           <Describe model={model} />
         </div>
@@ -1076,8 +1078,16 @@ function AppendPrice({
 
   const sizes = parseSizeRates(perSize);
   const speech = model.kind === "speech";
+  // An image model may be priced by the picture alone, flat or by size.
+  const perPicture =
+    model.kind === "image" && (perImage !== "" || sizes != null);
   // What the form must hold before it can be sent.
-  const incomplete = speech ? input === "" && perMchar === "" : input === "" || output === "";
+  const incomplete = speech
+    ? input === "" && perMchar === ""
+    : !perPicture && (input === "" || output === "");
+  // A blank token rate is zero for a model priced in its own unit; for any
+  // other it is a missing rate, which `incomplete` refuses.
+  const blankIsZero = speech || perPicture;
 
   // A new row replaces the whole current price, never merges with it, so
   // starting from the current figures is how a one-unit change is made without
@@ -1107,10 +1117,8 @@ function AppendPrice({
     create.mutate(
       {
         modelId: model.id,
-        // A speech model may be priced by the character alone, and has no
-        // output tokens: a blank rate there is zero.
-        input_per_mtok: speech && input === "" ? "0" : input,
-        output_per_mtok: speech && output === "" ? "0" : output,
+        input_per_mtok: blankIsZero && input === "" ? "0" : input,
+        output_per_mtok: blankIsZero && output === "" ? "0" : output,
         // Omitted rather than sent as zero: zero is a real price meaning
         // "free", and a model with no cache rate is billed at the input rate,
         // which is a different statement from being billed nothing.

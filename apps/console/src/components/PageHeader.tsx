@@ -19,7 +19,7 @@ export function PageHeader({ title, subtitle, actions, level = "page" }: PageHea
         )}
         {subtitle && <p className="mt-1 max-w-[60ch] text-body text-ink-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }
