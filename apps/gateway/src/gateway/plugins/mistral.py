@@ -9,6 +9,11 @@ from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.protocols import REASONING_FIELDS
 
 
+#: What clients put reasoning in on an assistant message: the plain-text fields,
+#: and OpenRouter's structured copy of the same text, which is dropped.
+_DROPPED_FIELDS = (*REASONING_FIELDS, "reasoning_details")
+
+
 class MistralPlugin(GenericOpenAIPlugin):
     """Mistral's own API: an OpenAI-compatible endpoint with its own host.
 
@@ -57,9 +62,9 @@ def _replay_reasoning(message: Any) -> Any:
     """
     if not isinstance(message, dict) or message.get("role") != "assistant":
         return message
-    if not any(name in message for name in REASONING_FIELDS):
+    if not any(name in message for name in _DROPPED_FIELDS):
         return message
-    rest = {name: value for name, value in message.items() if name not in REASONING_FIELDS}
+    rest = {name: value for name, value in message.items() if name not in _DROPPED_FIELDS}
     reasoning = next(
         (
             value

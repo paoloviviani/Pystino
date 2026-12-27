@@ -330,6 +330,15 @@ class TestMistralReasoningReplay:
             "content": [self.thinking("second"), {"type": "text", "text": "a"}],
         }
 
+    def test_the_structured_copy_of_the_reasoning_is_dropped(self) -> None:
+        details = [{"type": "reasoning.text", "text": "hmm"}]
+        message = {"role": "assistant", "content": "a", "reasoning_details": details}
+        assert self.shape(message) == {"role": "assistant", "content": "a"}
+        assert self.shape({**message, "reasoning": "hmm"}) == {
+            "role": "assistant",
+            "content": [self.thinking("hmm"), {"type": "text", "text": "a"}],
+        }
+
     def test_other_roles_and_plain_messages_are_left_alone(self) -> None:
         for message in (
             {"role": "user", "content": "q", "reasoning_content": "x"},
