@@ -8,7 +8,6 @@ from gateway.models import ApiSurface
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.protocols import REASONING_FIELDS
 
-
 #: What clients put reasoning in on an assistant message: the plain-text fields,
 #: and OpenRouter's structured copy of the same text, which is dropped.
 _DROPPED_FIELDS = (*REASONING_FIELDS, "reasoning_details")
