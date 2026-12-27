@@ -217,7 +217,9 @@ class UsersFile:
         self._replace(text)
         if age is not None and age < SETTLE_SECONDS:
             # Not a daemon: a command that ends right after its change still announces it.
-            threading.Thread(target=self._announce_again, name="authelia-users").start()
+            threading.Thread(
+                target=self._announce_again, args=(self._state(),), name="authelia-users"
+            ).start()
 
     def _age(self) -> float | None:
         """Seconds since the last change; negative when the clock was set back since."""
@@ -226,13 +228,16 @@ class UsersFile:
         except FileNotFoundError:
             return None
 
-    def _announce_again(self) -> None:
+    def _state(self) -> tuple[int, int]:
+        stat = self.path.stat()
+        return stat.st_ino, stat.st_mtime_ns
+
+    def _announce_again(self, saved: tuple[int, int]) -> None:
         """Make Authelia look once more, unless a later save will."""
         time.sleep(SETTLE_SECONDS)
         try:
             with self._lock():
-                age = self._age()
-                if age is None or 0 <= age < SETTLE_SECONDS:
+                if self._state() != saved and 0 <= (self._age() or 0) < SETTLE_SECONDS:
                     return
                 with self.path.open("a", encoding="utf-8") as handle:
                     handle.write("\n")

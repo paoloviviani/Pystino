@@ -5,6 +5,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 ## Unreleased
 
 - **Two users created right after one another can both sign in (gateway).** With the bundled Authelia, a user created, or a password reset, within half a second of another change was not taken over by Authelia until something else changed or it was restarted. No action needed on update; users who could not sign in for this reason can after it.
+- **The login name of a deleted user can be used again (gateway).** With the bundled Authelia, creating a user under it was refused as already existing.
 
 ## v0.51.0 — 2026-12-27
 

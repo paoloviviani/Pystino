@@ -939,6 +939,33 @@ async def _bundled_entry_for(
     return (provider, entry) if entry is not None else None
 
 
+async def _remove_bundled_login(
+    session: AsyncSession,
+    bundled: tuple[IdentityProvider, DirectoryEntry] | None,
+    secrets: SecretBox,
+) -> None:
+    """Takes a deleted user's login out of Authelia's file, after the commit:
+    a file that cannot be written never undoes a delete that has happened.
+    The directory entry goes only once the login is out, so that the name can
+    be used again; while the login is still there, the entry shows it."""
+    if bundled is None:
+        return
+    provider, entry = bundled
+    login = entry.external_id
+    users_file = bundled_users_file(provider, secrets)
+    try:
+        users_file.delete(login)
+    except (UsersFileError, OSError) as exc:
+        if "last user" in str(exc):
+            with contextlib.suppress(UsersFileError, OSError):
+                users_file.update(login, disabled=True)
+        else:
+            logger.warning("could not remove bundled login %r on delete: %s", login, exc)
+        return
+    await session.execute(delete(DirectoryEntry).where(DirectoryEntry.id == entry.id))
+    await session.commit()
+
+
 async def _revoke_sessions_and_credentials(session: AsyncSession, admin: User, user: User) -> None:
     """ADR 0093 §9.1's gateway-side half of a disable: ends every session and
     credential this person already holds, not just requests from here on.
@@ -1459,9 +1486,11 @@ async def delete_user(
         )
 
     if user.issuer == PENDING_USER_ISSUER:
-        # An invitation, never a working account: no chat data was ever
-        # attached to it, so there is nothing to erase and no queue row to
-        # leave behind — just the row and its memberships (CASCADE).
+        # Never signed in: no chat data was ever attached to it, so there is
+        # nothing to erase and no queue row to leave behind — just the row,
+        # its memberships (CASCADE) and, for a user created with a password,
+        # the bundled login.
+        bundled = await _bundled_entry_for(session, user)
         await record_event(
             session,
             actor_type=IdentityEventActor.USER,
@@ -1474,6 +1503,7 @@ async def delete_user(
         )
         await session.delete(user)
         await session.commit()
+        await _remove_bundled_login(session, bundled, secrets)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     published = await _published_by(session, user_id)
@@ -1554,19 +1584,7 @@ async def delete_user(
     )
     await session.commit()
 
-    if bundled is not None:
-        provider, entry = bundled
-        users_file = bundled_users_file(provider, secrets)
-        try:
-            users_file.delete(entry.external_id)
-        except UsersFileError as exc:
-            if "last user" in str(exc):
-                with contextlib.suppress(UsersFileError):
-                    users_file.update(entry.external_id, disabled=True)
-            else:
-                logger.warning(
-                    "could not remove bundled login %r on delete: %s", entry.external_id, exc
-                )
+    await _remove_bundled_login(session, bundled, secrets)
 
     if erasure is None:
         return DeleteUserResponse(erasure_id=None, chat_erasure_done=None)
