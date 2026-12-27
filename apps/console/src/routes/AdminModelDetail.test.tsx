@@ -742,6 +742,67 @@ describe("AdminModelDetail", () => {
     expect(body.output_per_mtok).toBe("0");
   });
 
+  it.each([
+    ["Per image", "0.04", "per_image", "0.04"],
+    // A model given away is stated as zero, and still needs no token rates.
+    ["Per image", "0", "per_image", "0"],
+    [
+      "Per image, by size",
+      "1024x1024=0.04",
+      "per_image_by_size",
+      { "1024x1024": "0.04" },
+    ],
+  ])(
+    "prices an image model by %s = %s, with no token rate typed",
+    async (label, typed, field, sent) => {
+      const user = userEvent.setup({ delay: null });
+      const captured: Captured = { bodies: [], prices: [] };
+      vi.stubGlobal(
+        "fetch",
+        routes(model({ kind: "image" }), [price()], captured),
+      );
+      renderScreen();
+      await ready();
+
+      const append = screen.getByRole("button", { name: "Append price" });
+      expect(append).toBeDisabled();
+      await user.type(screen.getByLabelText(label), typed);
+      await user.click(append);
+
+      await waitFor(() => expect(captured.prices.length).toBe(1));
+      const body = captured.prices[0] as Record<string, unknown>;
+      expect(body[field]).toEqual(sent);
+      expect(body.input_per_mtok).toBe("0");
+      expect(body.output_per_mtok).toBe("0");
+    },
+  );
+
+  it("still needs both token rates from an image model with no picture rate", async () => {
+    // A blank output rate would be stored as zero and give the pictures away.
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal("fetch", routes(model({ kind: "image" }), [price()]));
+    renderScreen();
+    await ready();
+
+    await user.type(screen.getByLabelText("Input per Mtok"), "5");
+    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    // Nor does a picture rate turn half a token price into a whole one.
+    await user.type(screen.getByLabelText("Per image"), "0");
+    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    await user.type(screen.getByLabelText("Output per Mtok"), "40");
+    expect(screen.getByRole("button", { name: "Append price" })).toBeEnabled();
+  });
+
+  it("does not take a per-image rate as the price of a chat model", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal("fetch", routes(model(), [price()]));
+    renderScreen();
+    await ready();
+
+    await user.type(screen.getByLabelText("Per image"), "0.04");
+    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+  });
+
   it("shows the price history beside the model, not on another screen", async () => {
     vi.stubGlobal(
       "fetch",
