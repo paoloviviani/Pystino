@@ -416,7 +416,7 @@ describe("Overview", () => {
       renderScreen(<Overview me={ME} />);
 
       await waitFor(() => expect(screen.getByText("API keys")).toBeInTheDocument());
-      expect(screen.getByText("Configure opencode with Pystino")).toBeInTheDocument();
+      expect(screen.getByText("Use Pystino with coding agents")).toBeInTheDocument();
       expect(screen.getByLabelText("OpenAI-compatible API endpoint").textContent).toBe(OPENAI_BASE);
       const command = screen.getByLabelText("Command to configure opencode");
       expect(command).toHaveTextContent(window.location.origin);
@@ -438,10 +438,10 @@ describe("Overview", () => {
       await waitFor(() => expect(screen.getByText("API keys")).toBeInTheDocument());
       await user.click(screen.getByRole("button", { name: "New key" }));
       const dialog = within(await screen.findByRole("dialog"));
-      expect(dialog.queryByText("Next: configure opencode")).not.toBeInTheDocument();
+      expect(dialog.queryByText("Next: set up your coding agent")).not.toBeInTheDocument();
       await user.click(dialog.getByRole("button", { name: "Create" }));
 
-      await waitFor(() => expect(dialog.getByText("Next: configure opencode")).toBeInTheDocument());
+      await waitFor(() => expect(dialog.getByText("Next: set up your coding agent")).toBeInTheDocument());
       expect(dialog.getByLabelText("OpenAI-compatible API endpoint").textContent).toBe(OPENAI_BASE);
       expect(dialog.getByLabelText("Command to configure opencode").textContent).toBe(ONE_LINER);
       // The command is not the secret: the key must still appear exactly once.

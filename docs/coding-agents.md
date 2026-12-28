@@ -86,6 +86,14 @@ Use the API key you created on the console's **Overview** page with the right Ba
 | OpenAI-compatible | Cline (VS Code), Continue, Cursor, Aider | `$GATEWAY_BASE_URL/v1` |
 | Anthropic-compatible | Claude Code | `$GATEWAY_BASE_URL` *(without `/v1` — it appends `/v1/messages`)* |
 
+For Claude Code, put the key in `ANTHROPIC_AUTH_TOKEN`, which is sent as `Authorization: Bearer`. The gateway does not read the `x-api-key` header that `ANTHROPIC_API_KEY` uses. Name a model your key can use:
+
+```bash
+export ANTHROPIC_BASE_URL="$GATEWAY_BASE_URL"
+export ANTHROPIC_AUTH_TOKEN=gwk_…
+export ANTHROPIC_MODEL=…   # an "id" from /v1/models
+```
+
 Do **not** point coding agents at `/chat` or `/chat/`: that is the web chat app, which has no `/v1/models` endpoint.
 
 If a plugin such as Cline reports no model found, list the exact model IDs your key can access and paste one of the `"id"` values verbatim:
@@ -94,7 +102,7 @@ If a plugin such as Cline reports no model found, list the exact model IDs your 
 curl -sS -H "Authorization: Bearer gwk_…" "$GATEWAY_BASE_URL/v1/models"
 ```
 
-Note that custom models created in Cerea exist only in Cerea's database and are never returned by `/v1/models`.
+Custom models created in Cerea exist only in Cerea's database and are never returned by `/v1/models`.
 
 ## What `/v1` sees from an enrolled machine
 
