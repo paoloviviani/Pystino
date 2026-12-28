@@ -77,6 +77,38 @@ Restore the backup, or delete `provider.pystino` from the file. Revoking the key
 
 The script is served without authentication at `/opencode/install.sh`. The proxy must pass `Host` unchanged, as Caddy does.
 
+## Other coding agents (Cline, Continue, Cursor, Claude Code)
+
+Use the API key you created on the console's **Overview** page with the right Base URL for your client:
+
+| Client type | Examples | Base URL |
+|---|---|---|
+| OpenAI-compatible | Cline (VS Code), Continue, Cursor, Aider | `$GATEWAY_BASE_URL/v1` |
+| Anthropic-compatible | Claude Code | `$GATEWAY_BASE_URL` *(without `/v1` — it appends `/v1/messages`)* |
+
+For Claude Code, put the key in `ANTHROPIC_AUTH_TOKEN`, which is sent as `Authorization: Bearer`. The gateway does not read the `x-api-key` header that `ANTHROPIC_API_KEY` uses. Name a chat model your key can use, from a provider that serves Anthropic's Messages API: the gateway passes `/v1/messages` through without translating it.
+
+```bash
+export ANTHROPIC_BASE_URL="$GATEWAY_BASE_URL"
+export ANTHROPIC_AUTH_TOKEN=gwk_…
+export ANTHROPIC_MODEL=…   # an "id" from /v1/models
+export CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1   # the gateway does not forward anthropic-beta
+```
+
+Cursor sends requests through its own servers, even with your own key. It works only with a gateway reachable from the internet, and your prompts pass through Cursor before the gateway's privacy rules apply.
+
+Aider needs `openai/` in front of the model id: `aider --model openai/<id>`.
+
+Do **not** point coding agents at `/chat` or `/chat/`: that is the web chat app, which has no `/v1/models` endpoint.
+
+If a plugin such as Cline reports no model found, list the models your key can use and enter the exact `"id"` of one whose `"kind"` is `"chat"`:
+
+```bash
+curl -sS -H "Authorization: Bearer gwk_…" "$GATEWAY_BASE_URL/v1/models"
+```
+
+Custom models created in Cerea exist only in Cerea's database and are never returned by `/v1/models`.
+
 ## What `/v1` sees from an enrolled machine
 
 - A bearer token for the client `opencode-enrollment`, refreshed by galopin; opencode never holds it.
