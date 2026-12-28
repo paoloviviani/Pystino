@@ -4,6 +4,11 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.51.2 — 2026-12-28
+
+Paired with Cerea 0.103.0.
+
+- **Going back to 0.51.1** needs no database step: put its files back and run `docker compose up -d --wait`.
 - **The console shows the addresses for other coding agents (console).** Overview, and the dialog that shows a new API key, now give the base URL for OpenAI-compatible agents (Cline, Continue, Aider) with a copy button, and say how to set up Claude Code. [Coding agents](https://paoloviviani.github.io/Pystino/coding-agents/#other-coding-agents-cline-continue-cursor-claude-code) has the details.
 
 ## v0.51.1 — 2026-12-27
