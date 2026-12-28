@@ -409,6 +409,7 @@ describe("Overview", () => {
   describe("Configure opencode", () => {
     const setup = () => userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
     const ONE_LINER = `curl -fsSL ${window.location.origin}/opencode/install.sh | bash`;
+    const OPENAI_BASE = `${window.location.origin}/v1`;
 
     it("offers the one-liner for this console's own origin, and a way to read how it works", async () => {
       vi.stubGlobal("fetch", keyRoutes([]));
@@ -416,6 +417,7 @@ describe("Overview", () => {
 
       await waitFor(() => expect(screen.getByText("API keys")).toBeInTheDocument());
       expect(screen.getByText("Configure opencode with Pystino")).toBeInTheDocument();
+      expect(screen.getByLabelText("OpenAI-compatible API endpoint").textContent).toBe(OPENAI_BASE);
       const command = screen.getByLabelText("Command to configure opencode");
       expect(command).toHaveTextContent(window.location.origin);
       expect(command).toHaveTextContent("/opencode/install.sh");
@@ -440,6 +442,7 @@ describe("Overview", () => {
       await user.click(dialog.getByRole("button", { name: "Create" }));
 
       await waitFor(() => expect(dialog.getByText("Next: configure opencode")).toBeInTheDocument());
+      expect(dialog.getByLabelText("OpenAI-compatible API endpoint").textContent).toBe(OPENAI_BASE);
       expect(dialog.getByLabelText("Command to configure opencode").textContent).toBe(ONE_LINER);
       // The command is not the secret: the key must still appear exactly once.
       expect(screen.getAllByText("sk-live-THE-ONLY-COPY")).toHaveLength(1);

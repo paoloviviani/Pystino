@@ -77,6 +77,25 @@ Restore the backup, or delete `provider.pystino` from the file. Revoking the key
 
 The script is served without authentication at `/opencode/install.sh`. The proxy must pass `Host` unchanged, as Caddy does.
 
+## Other coding agents (Cline, Continue, Cursor, Claude Code)
+
+Use the API key you created on the console's **Overview** page with the right Base URL for your client:
+
+| Client type | Examples | Base URL |
+|---|---|---|
+| OpenAI-compatible | Cline (VS Code), Continue, Cursor, Aider | `$GATEWAY_BASE_URL/v1` |
+| Anthropic-compatible | Claude Code | `$GATEWAY_BASE_URL` *(without `/v1` — it appends `/v1/messages`)* |
+
+Do **not** point coding agents at `/chat` or `/chat/`: that is the web chat app, which has no `/v1/models` endpoint.
+
+If a plugin such as Cline reports no model found, list the exact model IDs your key can access and paste one of the `"id"` values verbatim:
+
+```bash
+curl -sS -H "Authorization: Bearer gwk_…" "$GATEWAY_BASE_URL/v1/models"
+```
+
+Note that custom models created in Cerea exist only in Cerea's database and are never returned by `/v1/models`.
+
 ## What `/v1` sees from an enrolled machine
 
 - A bearer token for the client `opencode-enrollment`, refreshed by galopin; opencode never holds it.
