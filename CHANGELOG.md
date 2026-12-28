@@ -4,6 +4,13 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.51.2 — 2026-12-28
+
+Paired with Cerea 0.103.0.
+
+- **Going back to 0.51.1** needs no database step: put its files back and run `docker compose up -d --wait`.
+- **The console shows how to connect a coding agent after an API key is created (console).** Beside the opencode command, the key section and the dialog of a new key now show the OpenAI-compatible base URL (`<address>/v1`, for Cline, Continue, Cursor, Aider and the OpenAI SDKs), the Anthropic-compatible address without `/v1` (for Claude Code), and a hint: if a plugin finds no model, `GET <address>/v1/models` with the key lists them. The page on coding agents in the docs has the same table. No action needed on update.
+
 ## v0.51.1 — 2026-12-27
 
 Paired with Cerea 0.102.0.
