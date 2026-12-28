@@ -4,7 +4,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
-- **The console shows the addresses for other coding agents (console).** Overview, and the dialog that shows a new API key, now give the base URL for OpenAI-compatible agents (Cline, Continue, Cursor, Aider) with a copy button, and say how to set up Claude Code. [Coding agents](https://paoloviviani.github.io/Pystino/coding-agents/#other-coding-agents-cline-continue-cursor-claude-code) has the details.
+- **The console shows the addresses for other coding agents (console).** Overview, and the dialog that shows a new API key, now give the base URL for OpenAI-compatible agents (Cline, Continue, Aider) with a copy button, and say how to set up Claude Code. [Coding agents](https://paoloviviani.github.io/Pystino/coding-agents/#other-coding-agents-cline-continue-cursor-claude-code) has the details.
 
 ## v0.51.1 — 2026-12-27
 

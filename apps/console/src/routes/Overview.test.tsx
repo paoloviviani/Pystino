@@ -430,6 +430,22 @@ describe("Overview", () => {
       );
     });
 
+    it("copies the address from the address's own button, and gives Claude Code the origin without /v1", async () => {
+      const user = setup();
+      vi.stubGlobal("fetch", keyRoutes([]));
+      renderScreen(<Overview me={ME} />);
+
+      const address = await screen.findByLabelText("OpenAI-compatible API endpoint");
+      await user.click(within(address.parentElement!).getByRole("button", { name: "Copy" }));
+      expect(await navigator.clipboard.readText()).toBe(OPENAI_BASE);
+
+      const command = screen.getByLabelText("Command to configure opencode");
+      await user.click(within(command.parentElement!).getByRole("button", { name: "Copy" }));
+      expect(await navigator.clipboard.readText()).toBe(ONE_LINER);
+
+      expect(screen.getByText(window.location.origin, { selector: "code" })).toBeInTheDocument();
+    });
+
     it("shows it again, as the next step, once a key has been minted", async () => {
       const user = setup();
       vi.stubGlobal("fetch", keyRoutes([]));
