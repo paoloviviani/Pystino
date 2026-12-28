@@ -409,13 +409,15 @@ describe("Overview", () => {
   describe("Configure opencode", () => {
     const setup = () => userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
     const ONE_LINER = `curl -fsSL ${window.location.origin}/opencode/install.sh | bash`;
+    const OPENAI_BASE = `${window.location.origin}/v1`;
 
     it("offers the one-liner for this console's own origin, and a way to read how it works", async () => {
       vi.stubGlobal("fetch", keyRoutes([]));
       renderScreen(<Overview me={ME} />);
 
       await waitFor(() => expect(screen.getByText("API keys")).toBeInTheDocument());
-      expect(screen.getByText("Configure opencode with Pystino")).toBeInTheDocument();
+      expect(screen.getByText("Use Pystino with coding agents")).toBeInTheDocument();
+      expect(screen.getByLabelText("OpenAI-compatible API endpoint").textContent).toBe(OPENAI_BASE);
       const command = screen.getByLabelText("Command to configure opencode");
       expect(command).toHaveTextContent(window.location.origin);
       expect(command).toHaveTextContent("/opencode/install.sh");
@@ -428,6 +430,22 @@ describe("Overview", () => {
       );
     });
 
+    it("copies the address from the address's own button, and gives Claude Code the origin without /v1", async () => {
+      const user = setup();
+      vi.stubGlobal("fetch", keyRoutes([]));
+      renderScreen(<Overview me={ME} />);
+
+      const address = await screen.findByLabelText("OpenAI-compatible API endpoint");
+      await user.click(within(address.parentElement!).getByRole("button", { name: "Copy" }));
+      expect(await navigator.clipboard.readText()).toBe(OPENAI_BASE);
+
+      const command = screen.getByLabelText("Command to configure opencode");
+      await user.click(within(command.parentElement!).getByRole("button", { name: "Copy" }));
+      expect(await navigator.clipboard.readText()).toBe(ONE_LINER);
+
+      expect(screen.getByText(window.location.origin, { selector: "code" })).toBeInTheDocument();
+    });
+
     it("shows it again, as the next step, once a key has been minted", async () => {
       const user = setup();
       vi.stubGlobal("fetch", keyRoutes([]));
@@ -436,10 +454,11 @@ describe("Overview", () => {
       await waitFor(() => expect(screen.getByText("API keys")).toBeInTheDocument());
       await user.click(screen.getByRole("button", { name: "New key" }));
       const dialog = within(await screen.findByRole("dialog"));
-      expect(dialog.queryByText("Next: configure opencode")).not.toBeInTheDocument();
+      expect(dialog.queryByText("Next: set up your coding agent")).not.toBeInTheDocument();
       await user.click(dialog.getByRole("button", { name: "Create" }));
 
-      await waitFor(() => expect(dialog.getByText("Next: configure opencode")).toBeInTheDocument());
+      await waitFor(() => expect(dialog.getByText("Next: set up your coding agent")).toBeInTheDocument());
+      expect(dialog.getByLabelText("OpenAI-compatible API endpoint").textContent).toBe(OPENAI_BASE);
       expect(dialog.getByLabelText("Command to configure opencode").textContent).toBe(ONE_LINER);
       // The command is not the secret: the key must still appear exactly once.
       expect(screen.getAllByText("sk-live-THE-ONLY-COPY")).toHaveLength(1);
