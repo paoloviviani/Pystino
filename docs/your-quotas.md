@@ -25,7 +25,7 @@ Choose what to limit, the period (rolling or calendar), the limit, and optionall
 
 Your own quotas can only tighten: the administrators' still apply. They are marked **Yours**, and you can change the limit or delete them. To change the period or filter, delete and add again. At most 20.
 
-Use of your own providers counts only in a quota that names that provider or model: a quota without one leaves it out, like the administrators' quotas do. A cost limit there needs [prices](byok.md#your-own-providers) on the model; without them the cost is zero and the limit is never reached.
+Use of your own providers counts only in a quota that names that provider or model: a quota without one leaves it out, like the administrators' quotas do. A cost limit there needs [prices](byok.md#your-own-providers) on the model, unless the provider reports its own; without either the cost is zero and the limit is never reached.
 
 The API is `POST /api/me/limits` (`api_key_id` for a key, `model_id` or `model_name` for a model), `PATCH` and `DELETE /api/me/limits/{id}`, and `GET /api/me/keys/{id}/limits`.
 

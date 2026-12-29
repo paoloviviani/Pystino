@@ -23,6 +23,7 @@ from gateway.models import (
 )
 from gateway.oidc import issue_session_token
 from gateway.plugins.base import ProviderKind
+from gateway.quota import InMemoryCounterStore
 from helpers import completion_body
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -592,11 +593,16 @@ class TestByokSelfQuotas:
         own_rule = next(x for x in listing.json()["items"] if x["name"] == "cap-own-provider")
         assert Decimal(own_rule["current_value"]) == Decimal(1)
 
-        # Cold-cache rebuild from the ledger restores the BYOK rule's counter too.
+        # Reconciling with the ledger keeps the figure.
         async with session_factory() as db:
             done = await app.state.quota_engine.reconcile(db)
             own_rec = next(e for e in done if e.rule.name == "cap-own-provider")
             assert own_rec.after == Decimal(1)
+            # And an empty counter store, as after a restart of the cache.
+            quota = app.state.quota_engine
+            quota._store = InMemoryCounterStore()
+            assert await quota.rebuild_if_cache_is_cold(db)
+        assert (await send("my/custom-b")).status_code == 429
 
     async def test_model_quota_on_own_byok_model_accepts_prefixed_and_bare_names(
         self,

@@ -74,8 +74,18 @@ async def _load_rule_or_none(session: SessionDep, rule_id: uuid.UUID) -> LimitRu
 
 
 async def _own_key(session: SessionDep, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey:
+    """One of the keys the user made, as their key list shows them.
+
+    Not a session's own token, which is a key row too (``minted_by``): it is
+    deleted without looking for quotas, which would leave the rule behind with
+    nobody able to remove it.
+    """
     key = (
-        await session.execute(select(ApiKey).where(ApiKey.id == key_id, ApiKey.user_id == user_id))
+        await session.execute(
+            select(ApiKey).where(
+                ApiKey.id == key_id, ApiKey.user_id == user_id, ApiKey.minted_by.is_(None)
+            )
+        )
     ).scalar_one_or_none()
     if key is None:
         raise PermissionError_("No such key.")

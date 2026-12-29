@@ -1574,9 +1574,7 @@ async def delete_user(
         .where(UsageRecord.user_id == user.id, UsageRecord.assistant_text.is_not(None))
         .values(assistant_text=None)
     )
-    # Self-imposed quotas go before the user's private (BYOK) catalogue: a self-
-    # imposed quota can reference a private provider or model with ON DELETE
-    # RESTRICT, so removing the rules first keeps erasure clean.
+    # Their own quotas, on them and on their keys.
     await delete_self_imposed_rules(session, user_id=user.id)
     # Their private (BYOK) models and providers, and the keys on them, go with
     # them: explicitly and in this order (see `byok.delete_owned_catalogue`).

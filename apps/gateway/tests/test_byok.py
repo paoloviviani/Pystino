@@ -1992,6 +1992,53 @@ class TestOwnQuotas:
         assert (await client.delete(f"/api/me/keys/{key_id}/permanent")).status_code == 204
         assert (await client.delete(f"/api/me/providers/{mine.provider['id']}")).status_code == 204
 
+    async def test_one_an_administrator_switched_off_does_not_block_the_delete(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        seeded: Seeded,
+        alice: Member,
+    ) -> None:
+        """The user is not shown it, so a refusal would name what they cannot find."""
+        provider = await new_provider(app, client, session_factory, alice)
+        rule = await self._quota(app, client, session_factory, alice, provider_id=provider["id"])
+        as_user(app, await make_admin(session_factory, seeded))
+        off = await client.patch(f"/api/admin/limits/{rule['id']}", json={"is_active": False})
+        assert off.status_code == 200, off.text
+        await acting(app, session_factory, alice)
+        assert (await client.get("/api/me/limits")).json()["items"] == []
+        assert (await client.delete(f"/api/me/providers/{provider['id']}")).status_code == 204
+        async with session_factory() as session:
+            assert (await session.execute(select(LimitRule))).scalars().all() == []
+
+    async def test_a_sessions_own_token_takes_no_quota(
+        self, app: FastAPI, client: httpx.AsyncClient, session_factory: Any, alice: Member
+    ) -> None:
+        async with session_factory() as session:
+            generated = generate_api_key()
+            token = ApiKey(
+                user_id=alice.user_id,
+                prefix=generated.prefix,
+                key_hash=generated.key_hash,
+                name="session",
+                minted_by="chat",
+            )
+            session.add(token)
+            await session.commit()
+            token_id = token.id
+        await acting(app, session_factory, alice)
+        refused = await client.post(
+            "/api/me/limits",
+            json={
+                "metric": "requests",
+                "window_seconds": 3600,
+                "limit_value": "1",
+                "api_key_id": str(token_id),
+            },
+        )
+        assert refused.status_code == 403, refused.text
+
     async def test_erasing_the_user_takes_it_along(
         self,
         app: FastAPI,
@@ -2012,6 +2059,21 @@ class TestOwnQuotas:
             model_name="my/mine",
             api_key_id=await self._key_id(session_factory, alice),
         )
+        # And one whose key is already gone, so nothing links it to the user.
+        async with session_factory() as session:
+            session.add(
+                LimitRule(
+                    name="left behind",
+                    scope=LimitScope.API_KEY,
+                    scope_id=uuid.uuid4(),
+                    metric=LimitMetric.TOKENS,
+                    window_seconds=3600,
+                    limit_value=Decimal(1),
+                    provider_id=uuid.UUID(mine.provider["id"]),
+                    self_imposed=True,
+                )
+            )
+            await session.commit()
         app.state.control_http = httpx.AsyncClient(
             transport=httpx.MockTransport(
                 lambda _: httpx.Response(200, json={"counts": {}, "shared": []})
