@@ -12,7 +12,7 @@ For administrators: how the cost of a request is computed. Prices are **per mode
 
 The [billing mode](providers.md#billing-mode) picks whether `cost` follows our prices or the provider's report. Where a provider set to report gives nothing (for example a disconnected stream), we bill from our prices and mark it `own_prices_fallback`.
 
-**A model with no price costs nothing in the records, so no cost limit applies to it.** You still pay the provider. The provider list counts unpriced models: treat that count as something to fix.
+**A model with no price costs nothing in the records, so no cost limit applies to it**, unless its provider is billed at the cost it reports: that counts when each request ends. You still pay the provider. The provider list counts unpriced models: treat that count as something to fix.
 
 ## What is billed
 

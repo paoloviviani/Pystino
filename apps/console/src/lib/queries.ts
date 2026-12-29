@@ -241,6 +241,9 @@ export function useMyLimitProviders(enabled: boolean) {
     queryKey: keys.myLimitProviders,
     queryFn: () => request<MyLimitProviders>("/api/me/limits/providers"),
     enabled,
+    // Read again each time the form opens: the user may just have added a
+    // provider of their own, or lost one.
+    staleTime: 0,
     retry: retryUnlessRejected,
   });
 }

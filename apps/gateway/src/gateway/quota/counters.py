@@ -86,6 +86,10 @@ class ScopeRef:
     #: the scope's total, and the two must never share a key.
     provider_id: uuid.UUID | None = None
     model_id: uuid.UUID | None = None
+    #: True only for a user's self-imposed rule targeting their own (BYOK)
+    #: provider or model. Kept in the key and ledger filter so BYOK counters
+    #: never mix with deployment quotas.
+    byok: bool = False
 
     def __post_init__(self) -> None:
         if self.scope is LimitScope.GLOBAL and self.scope_id is not None:
@@ -106,6 +110,8 @@ class ScopeRef:
             base = f"{base}:provider:{self.provider_id}"
         if self.model_id is not None:
             base = f"{base}:model:{self.model_id}"
+        if self.byok:
+            base = f"{base}:byok"
         return base
 
 
@@ -461,8 +467,12 @@ def _row_in_scope(
     api_key_id: uuid.UUID | None,
     model_id: uuid.UUID | None,
     provider_id: uuid.UUID | None,
+    *,
+    byok: bool = False,
 ) -> bool:
     """Whether a ledger row is counted by *scope*: ``_scoped`` for one row in memory."""
+    if scope.byok != byok:
+        return False
     match scope.scope:
         case LimitScope.GROUP:
             if group_id != scope.scope_id:
@@ -560,6 +570,7 @@ class DatabaseCounterStore:
                     group,
                     query.scope.provider_id,
                     query.scope.model_id,
+                    query.scope.byok,
                     query.metric,
                     since,
                     until,
@@ -591,8 +602,8 @@ class DatabaseCounterStore:
                     UsageRecord.created_at >= since,
                     UsageRecord.status != UsageStatus.IN_PROGRESS,
                     UsageRecord.user_id.in_(chunk),
-                    # Never BYOK: no quota counts usage on a caller's own key.
-                    UsageRecord.byok.is_(False),
+                    # BYOK rows feed only self-imposed BYOK rules, never deployment quotas.
+                    UsageRecord.byok.is_(first.scope.byok),
                 )
                 .group_by(UsageRecord.user_id)
             )
@@ -658,10 +669,10 @@ class DatabaseCounterStore:
             # Refused requests never reach the ledger, but a row that is still
             # in progress has nothing to contribute yet.
             UsageRecord.status != UsageStatus.IN_PROGRESS,
-            # Never BYOK. The counters are rebuilt from this ledger, so the
-            # exclusion has to hold here as well as at admission, or a cold
-            # cache would resurrect usage the live path never counted.
-            UsageRecord.byok.is_(False),
+            # Deployment rules never read BYOK rows; self-imposed BYOK rules
+            # read only BYOK rows. The counters rebuild from this ledger, so the
+            # split holds here as well as at admission.
+            UsageRecord.byok.is_(query.scope.byok),
         )
         if until is not None:
             # Half-open, so consecutive periods neither overlap nor leave a gap.
@@ -795,36 +806,49 @@ class DatabaseCounterStore:
         if not queries:
             return []
         since = min(self._bounds(query, now)[0] for query in queries)
+        any_byok = any(q.scope.byok for q in queries)
         async with self._session_factory() as session:
-            rows = (
-                await session.execute(
-                    select(
-                        UsageRecord.created_at,
-                        UsageRecord.user_id,
-                        UsageRecord.group_id,
-                        UsageRecord.api_key_id,
-                        UsageRecord.model_id,
-                        UsageRecord.provider_id,
-                        UsageRecord.reserved_tokens,
-                        UsageRecord.reserved_cost,
-                        UsageRecord.reserved_own_searches,
-                    ).where(
-                        UsageRecord.status == UsageStatus.IN_PROGRESS,
-                        UsageRecord.created_at >= since,
-                        UsageRecord.byok.is_(False),
-                    )
-                )
-            ).all()
+            stmt = select(
+                UsageRecord.created_at,
+                UsageRecord.user_id,
+                UsageRecord.group_id,
+                UsageRecord.api_key_id,
+                UsageRecord.model_id,
+                UsageRecord.provider_id,
+                UsageRecord.byok,
+                UsageRecord.reserved_tokens,
+                UsageRecord.reserved_cost,
+                UsageRecord.reserved_own_searches,
+            ).where(
+                UsageRecord.status == UsageStatus.IN_PROGRESS,
+                UsageRecord.created_at >= since,
+            )
+            if not any_byok:
+                stmt = stmt.where(UsageRecord.byok.is_(False))
+            rows = (await session.execute(stmt)).all()
         if not rows:
             return [0] * len(queries)
         totals: list[int] = []
         for query in queries:
             lower, upper = self._bounds(query, now)
             total = 0
-            for created, user, group, key, model, provider, tokens, cost, searches in rows:
+            for (
+                created,
+                user,
+                group,
+                key,
+                model,
+                provider,
+                byok,
+                tokens,
+                cost,
+                searches,
+            ) in rows:
                 if created < lower or (upper is not None and created >= upper):
                     continue
-                if not _row_in_scope(query.scope, user, group, key, model, provider):
+                if not _row_in_scope(
+                    query.scope, user, group, key, model, provider, byok=bool(byok)
+                ):
                     continue
                 match query.metric:
                     case LimitMetric.REQUESTS:
@@ -868,7 +892,7 @@ class DatabaseCounterStore:
                             UsageRecord.created_at < cutoff,
                             UsageRecord.status == UsageStatus.IN_PROGRESS,
                             UsageRecord.user_id.in_(chunk),
-                            UsageRecord.byok.is_(False),
+                            UsageRecord.byok.is_(first.scope.byok),
                         )
                         .group_by(UsageRecord.user_id)
                     )
@@ -890,7 +914,7 @@ class DatabaseCounterStore:
                     UsageRecord.created_at >= since,
                     UsageRecord.created_at < cutoff,
                     UsageRecord.status == UsageStatus.IN_PROGRESS,
-                    UsageRecord.byok.is_(False),
+                    UsageRecord.byok.is_(query.scope.byok),
                 )
                 if until is not None:
                     stmt = stmt.where(UsageRecord.created_at < until)

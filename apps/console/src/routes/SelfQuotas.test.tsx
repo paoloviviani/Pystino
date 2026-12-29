@@ -44,7 +44,10 @@ function rule(overrides: Record<string, unknown> = {}) {
   };
 }
 
-const PROVIDERS = [{ id: "p1", name: "OpenAI" }];
+const PROVIDERS = [
+  { id: "p1", name: "OpenAI", byok: false },
+  { id: "p2", name: "My Custom Provider", byok: true },
+];
 
 interface Seen {
   method: string;
@@ -132,6 +135,24 @@ describe("self-imposed quotas", () => {
     await waitFor(() => expect(seen.some((s) => s.method === "POST")).toBe(true));
     expect(seen.find((s) => s.method === "POST")?.body).toMatchObject({
       provider_id: "p1",
+      model_name: null,
+    });
+  });
+
+  it("labels and sends a user's own (BYOK) provider", async () => {
+    const seen: Seen[] = [];
+    stub([], seen);
+    const user = userEvent.setup();
+    renderIt(<AddQuotaDialog open onClose={() => {}} />);
+
+    await screen.findByRole("option", { name: "My Custom Provider (yours)" });
+    await user.selectOptions(screen.getByLabelText("Only this provider (optional)"), "p2");
+    await user.type(screen.getByLabelText("Limit"), "5");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(seen.some((s) => s.method === "POST")).toBe(true));
+    expect(seen.find((s) => s.method === "POST")?.body).toMatchObject({
+      provider_id: "p2",
       model_name: null,
     });
   });

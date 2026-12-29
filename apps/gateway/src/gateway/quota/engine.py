@@ -396,6 +396,10 @@ class QuotaEngine:
         # short-lived: a stale entry only makes a reservation a little off.
         self._typical: dict[uuid.UUID, tuple[float, int]] = {}
 
+    @property
+    def enabled(self) -> bool:
+        return self._settings.enabled
+
     def _spec(self, window_seconds: int) -> WindowSpec:
         return WindowSpec.for_window(
             window_seconds,
@@ -415,13 +419,47 @@ class QuotaEngine:
             return QuotaReset.user_id.is_(None)
         return or_(QuotaReset.user_id.is_(None), QuotaReset.user_id == subject.user_id)
 
-    async def load_rules(self, session: AsyncSession, subject: QuotaSubject) -> list[LimitRule]:
+    async def load_rules(
+        self, session: AsyncSession, subject: QuotaSubject, *, byok: bool = False
+    ) -> list[LimitRule]:
         """Active rules applying to *subject*.
 
         One indexed query per request. If this ever shows up in a profile it is
         safely cacheable with a short TTL — rules change on human timescales —
         but correctness first.
+
+        When ``byok`` is true, only the caller's own self-imposed rules that
+        explicitly target a provider or model are loaded: deployment rules
+        (global, group, admin user/key, and unfiltered rules) never apply to a
+        BYOK request.
         """
+        if byok:
+            owner_conditions = []
+            if subject.user_id is not None:
+                owner_conditions.append(
+                    (LimitRule.scope == LimitScope.USER) & (LimitRule.scope_id == subject.user_id)
+                )
+            if subject.api_key_id is not None:
+                owner_conditions.append(
+                    (LimitRule.scope == LimitScope.API_KEY)
+                    & (LimitRule.scope_id == subject.api_key_id)
+                )
+            if not owner_conditions:
+                return []
+            stmt = (
+                select(LimitRule)
+                .where(
+                    LimitRule.is_active.is_(True),
+                    LimitRule.self_imposed.is_(True),
+                    or_(LimitRule.provider_id.is_not(None), LimitRule.model_id.is_not(None)),
+                    or_(*owner_conditions),
+                )
+                .options(selectinload(LimitRule.resets.and_(self._resets_visible_to(subject))))
+                .options(joinedload(LimitRule.model).selectinload(ModelDef.prices))
+                .execution_options(populate_existing=True)
+            )
+            return list((await session.execute(stmt)).scalars().all())
+
         conditions = [LimitRule.scope == LimitScope.GLOBAL]
         if subject.group_id is not None:
             conditions.append(
@@ -567,6 +605,7 @@ class QuotaEngine:
             member_id=scope.member_id,
             provider_id=None if rule.model_id is not None else rule.provider_id,
             model_id=rule.model_id,
+            byok=rule.is_byok,
         )
 
     async def current_values(
@@ -1225,6 +1264,7 @@ class QuotaEngine:
         *,
         default: int,
         now: float | None = None,
+        byok: bool = False,
     ) -> int:
         """How many completion tokens a request to this model usually needs.
 
@@ -1252,7 +1292,7 @@ class QuotaEngine:
                         UsageRecord.model_id == model_id,
                         UsageRecord.status == UsageStatus.COMPLETED,
                         UsageRecord.usage_source == UsageSource.UPSTREAM_EXACT,
-                        UsageRecord.byok.is_(False),
+                        UsageRecord.byok.is_(byok),
                         UsageRecord.created_at >= since,
                         UsageRecord.completion_tokens > 0,
                     )
@@ -1277,6 +1317,8 @@ class QuotaEngine:
         subject: QuotaSubject,
         target: QuotaTarget | None,
         at: datetime,
+        *,
+        byok: bool = False,
     ) -> list[tuple[LimitRule, WindowQuery]]:
         """The windows a request made at *at* is counted in: one per applicable rule.
 
@@ -1285,6 +1327,11 @@ class QuotaEngine:
         """
         scoped: list[tuple[LimitRule, WindowQuery]] = []
         for rule in rules:
+            if byok:
+                if not (rule.self_imposed and rule.is_byok):
+                    continue
+            elif rule.is_byok:
+                continue
             if not rule_matches_target(rule, target):
                 # A provider's or model's budget, and this request goes
                 # elsewhere: not its business, so no check and no reservation.
@@ -1318,6 +1365,8 @@ class QuotaEngine:
         target: QuotaTarget | None = None,
         minimum: QuotaAmounts | None = None,
         now: float | None = None,
+        byok: bool = False,
+        preloaded_rules: Sequence[LimitRule] | None = None,
     ) -> Reservation:
         """Evaluate every applicable rule and reserve the estimate.
 
@@ -1345,7 +1394,11 @@ class QuotaEngine:
         if not self._settings.enabled:
             return Reservation(created_at=moment)
 
-        rules = await self.load_rules(session, subject)
+        rules = (
+            list(preloaded_rules)
+            if preloaded_rules is not None
+            else await self.load_rules(session, subject, byok=byok)
+        )
         # The database counters, when they are in use, read on a session of
         # their own.
         await release_connection(session)
@@ -1363,7 +1416,7 @@ class QuotaEngine:
         if now is None:
             moment = utcnow().timestamp()
         as_datetime = datetime.fromtimestamp(moment, tz=UTC)
-        scoped = self._scoped_windows(rules, subject, target, as_datetime)
+        scoped = self._scoped_windows(rules, subject, target, as_datetime, byok=byok)
 
         if not scoped:
             return Reservation(created_at=moment)
@@ -1540,7 +1593,7 @@ class QuotaEngine:
         reserved an unknown amount, so it touches nothing; the automatic
         reconcile repairs its window once no row is running in it.
         """
-        if row.byok or (
+        if (
             row.reserved_tokens is None
             and row.reserved_cost is None
             and row.reserved_own_searches is None
@@ -1551,9 +1604,9 @@ class QuotaEngine:
         subject = QuotaSubject(
             user_id=row.user_id, group_id=row.group_id, api_key_id=row.api_key_id
         )
-        rules = await self.load_rules(session, subject)
+        rules = await self.load_rules(session, subject, byok=row.byok)
         scoped = self._scoped_windows(
-            rules, subject, QuotaTarget(row.provider_id, row.model_id), began
+            rules, subject, QuotaTarget(row.provider_id, row.model_id), began, byok=row.byok
         )
         held = QuotaAmounts(
             requests=Decimal(1),

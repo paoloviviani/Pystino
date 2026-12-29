@@ -99,7 +99,7 @@ async def caller_limits(
             overrides_each_user=rule.overrides_each_user,
             self_imposed=rule.self_imposed,
             provider_name=rule.shown_provider.name if rule.shown_provider else None,
-            model_name=rule.model.name if rule.model else None,
+            model_name=rule.model.api_name if rule.model else None,
             metric=rule.metric.value,
             window_label=rule.window_label,
             limit_value=rule.limit_value,
@@ -122,9 +122,9 @@ async def caller_usage(
 
     The top-level figures are what counts against the caller's quotas and what
     their groups are charged: usage on a deployment's providers. Usage on their
-    **own** keys (BYOK) is recorded for their information only, never counted
-    by a quota, and is reported beside it as ``own_keys`` so no existing field
-    changes meaning.
+    **own** keys (BYOK) is recorded for their information only, counted by no
+    quota but one they put on their own provider or model, and is reported beside
+    it as ``own_keys`` so no existing field changes meaning.
     """
     since = utcnow() - timedelta(seconds=window_seconds)
     stmt = (

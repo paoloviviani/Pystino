@@ -25,7 +25,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, func, select, update
+from sqlalchemy import CursorResult, func, not_, select, update
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +39,7 @@ from gateway.models import (
     IdentityEventAction,
     IdentityEventActor,
     IdentityProvider,
+    LimitRule,
     MembershipRole,
     MembershipSource,
     User,
@@ -48,6 +49,7 @@ from gateway.models import (
 )
 from gateway.oidc import PENDING_USER_ISSUER
 from gateway.secrets import SecretBox
+from gateway.self_quotas import names_private_rows_of
 from gateway.types import utcnow
 
 logger = logging.getLogger(__name__)
@@ -402,13 +404,13 @@ async def _scope_id_user_partition(
     ).all()
     taken = {tuple(row[1:]) for row in target_rows}
 
-    source_rows = (
-        await session.execute(
-            select(table.c.id, *key_columns).where(
-                table.c.scope == "user", table.c.scope_id == source_id
-            )
-        )
-    ).all()
+    source_query = select(table.c.id, *key_columns).where(
+        table.c.scope == "user", table.c.scope_id == source_id
+    )
+    if rule.table == "limit_rules":
+        # Deleted by the merge, with the private rows they name (`merge_users`).
+        source_query = source_query.where(not_(names_private_rows_of(source_id)))
+    source_rows = (await session.execute(source_query)).all()
 
     moving: list[uuid.UUID] = []
     dropping: list[uuid.UUID] = []
@@ -610,6 +612,12 @@ async def merge_users(
     counts: dict[str, int] = {"user_identities": len(identities)}
     duplicate_rules_dropped = 0
     await _apply_identities(session, source, target, moving)
+
+    # The source's private providers and models are dropped below, and a quota
+    # that names one (on the user, or on a key that moves to the target) counts
+    # nothing without it. First, because the reference is RESTRICT: one left
+    # behind would fail the whole merge.
+    await session.execute(sa_delete(LimitRule).where(names_private_rows_of(source.id)))
 
     for rule in MERGE_RULES:
         if rule.kind is MergeRuleKind.IDENTITIES:

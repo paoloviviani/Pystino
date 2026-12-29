@@ -240,7 +240,7 @@ def _entry(
         if rule.scope is LimitScope.GROUP and rule.scope_id
         else None,
         provider_name=rule.shown_provider.name if rule.shown_provider else None,
-        model_name=rule.model.name if rule.model else None,
+        model_name=rule.model.api_name if rule.model else None,
         metric=rule.metric.value,
         limit_value=rule.limit_value,
         current_value=value,

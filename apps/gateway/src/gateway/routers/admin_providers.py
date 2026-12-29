@@ -499,7 +499,9 @@ async def delete_provider(
     # Before the kind branch: a provider re-kinded to search, or a model
     # repointed onto a search backend, can still carry a rule, and the RESTRICT
     # FK would otherwise surface as a 500.
-    await _refuse_while_quota_rules(session, provider_id=provider_id, what="provider")
+    await _refuse_while_quota_rules(
+        session, provider_id=provider_id, what="provider", private=scope.private
+    )
     if provider.kind != ProviderKind.SEARCH:
         counts = await _model_counts(session)
         if (count := counts.get(provider_id, 0)) > 0:
