@@ -113,7 +113,7 @@ class ReportedCost:
 
       The unit is the plugin's to know, because nothing in a payload says it:
       the reference router sends ``"cost": 136`` meaning 136 micro-EUR, while
-      OpenRouter sends a decimal number of credits, and reading either as the
+      OpenRouter sends a decimal number of dollars, and reading either as the
       other is wrong by a factor of a million. This is why the answer moved out
       of ``providers.upstream_cost_unit`` and in here — a plugin knows its
       counterparty; an operator filling in a form is guessing.

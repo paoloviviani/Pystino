@@ -97,7 +97,7 @@ class PystinoPlugin(GenericOpenAIPlugin):
         """``usage.cost`` in ``usage.cost_currency``, or nothing when either is missing.
 
         A figure with no currency is not believed: a number labelled ``cost`` is
-        micro-EUR from one counterparty and credits from another, and here the
+        micro-EUR from one counterparty and dollars from another, and here the
         currency is part of the contract.
         """
         if not usage:

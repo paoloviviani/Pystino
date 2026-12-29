@@ -317,6 +317,60 @@ class TestProviderReported:
         assert record.upstream_cost == Decimal(7)
         assert record.upstream_cost_currency == "USD"
 
+    @pytest.mark.parametrize(
+        ("plugin", "price_currency"),
+        [
+            ("dollar-shop", "USD"),
+            ("dollar-shop", "GBP"),
+            ("dollar-shop", None),
+            ("openrouter", "USD"),
+            ("openrouter", "EUR"),
+            ("openrouter", None),
+        ],
+    )
+    async def test_a_foreign_report_is_charged_whatever_our_price_is_in(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        plugin: str,
+        price_currency: str | None,
+    ) -> None:
+        """The rate our own price used up no longer keeps theirs from converting.
+
+        The native figure follows the reported one only when both are in one
+        currency: a model's native figures are summed. Ours is in `computed_cost`.
+        """
+        await configure(session, seeded, mode=BillingMode.PROVIDER_REPORTED, plugin=plugin)
+        price = ModelPrice.model_id == seeded.model.id
+        if price_currency is None:
+            await session.execute(delete(ModelPrice).where(price))
+        else:
+            await session.execute(update(ModelPrice).where(price).values(currency=price_currency))
+        now = utcnow()
+        session.add(FXRate(base="USD", quote="EUR", rate=Decimal("0.5"), fetched_at=now))
+        session.add(FXRate(base="GBP", quote="EUR", rate=Decimal(2), fetched_at=now))
+        await session.commit()
+
+        fake_upstream.set_json(completion(cost=7))
+        assert (await ask(client, seeded)).status_code == 200
+
+        record = await latest(session)
+        assert record.cost_source is CostSource.PROVIDER_REPORTED
+        assert (record.cost, record.currency) == (Decimal("3.5"), "EUR")
+        assert (record.upstream_cost, record.upstream_cost_currency) == (Decimal(7), "USD")
+        native = {
+            "USD": (Decimal(7), "USD", Decimal("0.5")),
+            "GBP": (Decimal(1), "GBP", Decimal(2)),
+            "EUR": (Decimal(1), "EUR", None),
+            None: (Decimal(0), "EUR", None),
+        }
+        got = (record.cost_native, record.cost_currency, record.cost_fx_rate)
+        assert got == native[price_currency]
+        ours = {"USD": Decimal("0.5"), "GBP": Decimal(2), "EUR": Decimal(1), None: Decimal(0)}
+        assert record.computed_cost == ours[price_currency]
+
 
 class TestConfiguration:
     async def test_pass_through_needs_a_plugin_that_asserts_authority(

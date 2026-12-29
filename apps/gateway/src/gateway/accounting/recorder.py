@@ -940,19 +940,22 @@ class RequestAccounting:
         computed = breakdown.total
         charged, charged_currency, cost_source = computed, breakdown.currency, CostSource.OWN_PRICES
         if self._ctx.billing_mode == BillingMode.PROVIDER_REPORTED:
-            # A reported charge in a foreign currency converts at the same
-            # day-rate the computed figure used (ADR 0054) — pass-through
-            # billing no longer waits on currency-aware quotas. Credits are
-            # OpenRouter's USD-pegged billing unit, so they ride the USD rate;
-            # their unit still travels in upstream_cost_currency, untouched.
+            # A reported charge in a foreign currency converts at the day's rate
+            # (ADR 0054), whatever currency our own price is in: at the rate
+            # already read when that is the same one.
             reported_native_currency = reported.currency if reported else None
-            rate_for_reported = None
+            same_as_ours = (
+                reported_native_currency is not None
+                and native_currency is not None
+                and reported_native_currency.upper() == native_currency.upper()
+            )
+            rate_for_reported = fx_rate_used if same_as_ours else None
             if (
                 reported is not None
                 and reported.authoritative
                 and reported_native_currency is not None
                 and reported_native_currency.upper() != self._ctx.currency.upper()
-                and fx_rate_used is None
+                and rate_for_reported is None
             ):
                 fx = (
                     await self._fx.rate(reported_native_currency, self._ctx.currency)
@@ -978,10 +981,11 @@ class RequestAccounting:
                 ):
                     charged = reported.amount * rate_for_reported
                     charged_currency = self._ctx.currency
-                    if native_total is None:
-                        # Nothing was priced here (the typed price is optional for
-                        # a counterparty that reports its charge): the reported
-                        # figure is the native one and the rate rides beside it.
+                    if native_total is None or same_as_ours:
+                        # The reported figure is the native one, so that native
+                        # times rate is the charge. Not when ours is in another
+                        # currency: a model's native figures are summed, and its
+                        # unreported requests keep the price's currency.
                         native_total = reported.amount
                         native_currency = reported_native_currency
                         fx_rate_used = rate_for_reported

@@ -17,19 +17,19 @@ class OpenRouterPlugin(GenericOpenAIPlugin):
     key — the reason ``_BODY_ENDPOINT_KEYS`` exists in the generic plugin,
     which this reads through unchanged).
 
-    It also reports a charge, in **credits** — its own billing unit, deducted
-    per request. The number is authoritative in exactly the sense
-    ``ReportedCost.authoritative`` means: it is what the counterparty actually
-    charged, so a deployment may bill pass-through from it. It is *not* a
-    currency conversion of anything: the unit travels with the figure and is
-    never converted, per the rule the ReportedCost docstring states.
+    It also reports a charge, in **credits**, deducted per request. The number
+    is authoritative in exactly the sense ``ReportedCost.authoritative`` means:
+    it is what the counterparty actually charged, so a deployment may bill
+    pass-through from it. A credit is a US dollar (its prices and balances are
+    in dollars), so the figure is reported as USD: no exchange rate knows
+    "credits", and the ledger's currency columns hold three letters.
     """
 
     name = "openrouter"
     label = "OpenRouter (router)"
     description = (
         "One key, many sub-providers: the response names which one served, and "
-        "reports the charge in OpenRouter credits."
+        "reports the charge in US dollars (OpenRouter credits)."
     )
     kind = ProviderKind.ROUTER
     reports_authoritative_cost = True
@@ -48,16 +48,13 @@ class OpenRouterPlugin(GenericOpenAIPlugin):
             amount = Decimal(str(raw))
         except (ArithmeticError, TypeError, ValueError):
             return None
-        if amount < 0:
+        if not amount.is_finite() or amount < 0:
             return None
 
         details = usage.get("cost_details")
         return ReportedCost(
             amount=amount,
-            # Their billing unit, not a currency. Never converted: the
-            # pass-through decision is "bill what they charged", and what they
-            # charged is credits.
-            currency="credits",
+            currency="USD",
             authoritative=True,
             details=dict(details) if isinstance(details, dict) else {},
         )
