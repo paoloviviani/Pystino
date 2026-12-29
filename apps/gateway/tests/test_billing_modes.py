@@ -12,6 +12,7 @@ wrong, or right for the wrong reason.
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any
 
 import httpx
 import pytest
@@ -21,6 +22,9 @@ from gateway.models import (
     CostSource,
     FXRate,
     GroupModelAccess,
+    LimitMetric,
+    LimitRule,
+    LimitScope,
     ModelDef,
     ModelKind,
     ModelPrice,
@@ -29,7 +33,7 @@ from gateway.models import (
 )
 from gateway.reporting import GroupBy, ReportFilter, build_report, resolve_period
 from gateway.types import utcnow
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -82,6 +86,43 @@ async def ask(client: httpx.AsyncClient, seeded: Seeded) -> httpx.Response:
         json={"model": seeded.model.name, "messages": [{"role": "user", "content": "hi"}]},
         headers=seeded.auth,
     )
+
+
+class TestQuotas:
+    @pytest.mark.parametrize("priced", [True, False])
+    async def test_a_cost_quota_counts_the_reported_charge(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        priced: bool,
+    ) -> None:
+        """The counter settles with what the row is charged, not with our table.
+
+        It held our arithmetic (nothing at all without a price), so a cap let
+        requests through until a reconcile or a restart read the ledger.
+        """
+        await configure(session, seeded, mode=BillingMode.PROVIDER_REPORTED)
+        if not priced:
+            await session.execute(delete(ModelPrice).where(ModelPrice.model_id == seeded.model.id))
+        rule = LimitRule(
+            name="cap",
+            scope=LimitScope.USER,
+            scope_id=seeded.user.id,
+            metric=LimitMetric.COST,
+            window_seconds=86400,
+            limit_value=Decimal(5),
+        )
+        session.add(rule)
+        await session.commit()
+        fake_upstream.set_json(completion(cost=7_000_000))
+        assert (await ask(client, seeded)).status_code == 200
+        async with app.state.session_factory() as db:
+            (window,) = (await app.state.quota_engine.health(db)).windows
+        assert (window.counter, window.ledger) == (Decimal(7), Decimal(7))
+        assert (await ask(client, seeded)).status_code == 429
 
 
 class TestOwnPrices:
