@@ -52,6 +52,9 @@ BROKEN = [
     "$6$saltstring$",
     "$6$rounds=abc$saltstring$x",
     "$6$rounds=999999999999$saltstring$x",
+    # Past the cap, and otherwise well formed: refused without being computed.
+    f"$6$rounds=1000001$saltstring${'x' * 86}",
+    "$pbkdf2-sha512$1000001$c2FsdHNhbHQ$c2l4dGVlbiBieXRlcyBoZXJl",
     "$6$sält$x",
     "$pbkdf2-sha512$100000$c2FsdA",
     "$pbkdf2-sha512$abc$c2FsdA$aGFzaA",

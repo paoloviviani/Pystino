@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import uuid
 from datetime import timedelta
@@ -31,9 +32,10 @@ from gateway.models import (
     User,
 )
 from gateway.oidc import issue_session_token
+from gateway.routers import me as me_router
 from gateway.routers.me import is_lock_not_available, own_row_lock
 from gateway.types import utcnow
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -181,17 +183,34 @@ class TestChange:
         session_factory: async_sessionmaker[AsyncSession],
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        await setup(session_factory, tmp_path, seeded)
+        caplog.set_level(logging.DEBUG)
+        _, path = await setup(session_factory, tmp_path, seeded)
         wrong = await change(client, app, seeded, current="guessed-secret-1")
-        right = await change(client, app, seeded)
+
+        def read_only(*_: object) -> None:
+            raise OSError("read-only")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(UsersFile, "_save", read_only)
+            unwritable = await change(client, app, seeded)
+        assert unwritable.status_code == 503, unwritable.text
+
+        async def broken(*_: object, **__: object) -> None:
+            raise RuntimeError("revocation broke")
+
+        monkeypatch.setattr(me_router, "revoke_sessions_and_credentials", broken)
+        right = await change(client, app, seeded, sign_out_others=True)
+        assert right.status_code == 503, right.text
+        assert PasswordHasher().verify(stored(path), NEW)
         rows = await events(session_factory, seeded.user.id)
         dump = " ".join(
             f"{r.actor_label} {r.target_label} {r.detail} {r.reason} {r.subject}" for r in rows
         )
         for secret in ("guessed-secret-1", OLD, NEW):
             assert secret not in dump
-            assert secret not in wrong.text + right.text
+            assert secret not in wrong.text + unwritable.text + right.text
             assert secret not in caplog.text
 
 
@@ -269,6 +288,26 @@ class TestAttemptLimit:
             assert response.status_code == 429, response.text
         response = await change(client, app, seeded)
         assert response.status_code == 204, response.text
+
+    async def test_a_busy_row_says_that_something_else_is_changing_the_account(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """SQLite has no row locks, so the database's refusal is stood in for.
+        Any transaction may hold the row, not only another password change."""
+        await setup(session_factory, tmp_path, seeded)
+        monkeypatch.setattr(me_router, "own_row_lock", lambda _: text("SELECT * FROM nowhere"))
+        monkeypatch.setattr(me_router, "is_lock_not_available", lambda _: True)
+        response = await change(client, app, seeded)
+        assert response.status_code == 429, response.text
+        assert response.json()["error"]["message"] == (
+            "Another change to this account is in progress. Try again in a moment."
+        )
 
     @pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="row locks need PostgreSQL")
     async def test_parallel_guesses_cannot_all_pass_the_count(
@@ -521,3 +560,74 @@ class TestSignOutOthers:
         assert response.status_code == 204, response.text
         assert "set-cookie" not in response.headers
         assert (await client.get("/api/me/limits", headers=old)).status_code == 200
+
+
+class TestAfterTheFileIsWritten:
+    """The password has changed by now: the answer must not say otherwise, and
+    the audit row must not depend on what follows."""
+
+    @staticmethod
+    def break_(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+        real = getattr(me_router, name)
+
+        async def broken(*args: Any, **kwargs: Any) -> None:
+            # The audit's own recorder also writes the failed attempts.
+            if kwargs.get("action", IdentityEventAction.PASSWORD_CHANGE) != (
+                IdentityEventAction.PASSWORD_CHANGE
+            ):
+                return await real(*args, **kwargs)
+            raise RuntimeError("the database went away")
+
+        monkeypatch.setattr(me_router, name, broken)
+
+    @pytest.mark.parametrize("name", ["_next_second", "revoke_sessions_and_credentials"])
+    async def test_a_failed_sign_out_is_audited_and_says_what_happened(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        name: str,
+    ) -> None:
+        _, path = await setup(session_factory, tmp_path, seeded)
+        self.break_(monkeypatch, name)
+
+        response = await change(client, app, seeded, sign_out_others=True)
+
+        assert response.status_code == 503, response.text
+        assert response.json()["error"]["code"] == "sessions_not_ended"
+        assert response.json()["error"]["message"] == (
+            "Your password was changed, but your other sessions could not be ended."
+        )
+        assert "set-cookie" not in response.headers
+        assert PasswordHasher().verify(stored(path), NEW)
+        [event] = await events(session_factory, seeded.user.id)
+        assert event.action == IdentityEventAction.PASSWORD_CHANGE
+        assert "the database went away" in caplog.text
+
+    @pytest.mark.parametrize(("sign_out", "status"), [(True, 503), (False, 204)])
+    async def test_a_lost_audit_row_does_not_say_the_change_failed(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        sign_out: bool,
+        status: int,
+    ) -> None:
+        _, path = await setup(session_factory, tmp_path, seeded)
+        self.break_(monkeypatch, "record_event")
+
+        response = await change(client, app, seeded, sign_out_others=sign_out)
+
+        assert response.status_code == status, response.text
+        if sign_out:
+            assert response.json()["error"]["code"] == "sessions_not_ended"
+        assert PasswordHasher().verify(stored(path), NEW)
+        assert "the database went away" in caplog.text

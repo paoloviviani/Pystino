@@ -29,6 +29,7 @@ from gateway.errors import (
 )
 from gateway.identity_registry import OIDCProviderRegistry, list_providers, provider_by_name
 from gateway.join_gate import refusal_text
+from gateway.models import User
 from gateway.oidc import (
     OIDCClient,
     OIDCError,
@@ -88,7 +89,13 @@ def _safe_next(value: str | None) -> str | None:
 
 
 def _issue_flow_cookie(
-    secret: str, *, state: str, nonce: str, verifier: str, next_path: str | None
+    secret: str,
+    *,
+    state: str,
+    nonce: str,
+    verifier: str,
+    next_path: str | None,
+    forced: bool,
 ) -> str:
     now = int(utcnow().timestamp())
     claims = {
@@ -99,6 +106,9 @@ def _issue_flow_cookie(
         # identity provider: it comes back to us tamper-evident, and it is
         # nobody else's business where this browser was headed.
         "nx": next_path,
+        # Set when this attempt already asked for the password again, so that
+        # a provider which ignores that cannot be redirected to for ever.
+        "fr": forced,
         "iat": now,
         "exp": now + _FLOW_TTL_SECONDS,
         "typ": "gw-login",
@@ -201,13 +211,20 @@ async def login(
     required when several are enabled, optional when there is exactly one.
     """
     client, _record = await _resolve_provider_client(request, session, provider)
+    return await _start_login(client, settings, _safe_next(next))
+
+
+async def _start_login(
+    client: OIDCClient, settings: Settings, next_path: str | None, *, prompt: str | None = None
+) -> RedirectResponse:
+    """The redirect to the provider, with the flow cookie that goes with it."""
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
     verifier, challenge = generate_pkce_pair()
 
     try:
         url = await client.build_authorization_url(
-            state=state, nonce=nonce, code_challenge=challenge
+            state=state, nonce=nonce, code_challenge=challenge, prompt=prompt
         )
     except OIDCError as exc:
         logger.error("could not start OIDC login: %s", exc)
@@ -221,7 +238,8 @@ async def login(
             state=state,
             nonce=nonce,
             verifier=verifier,
-            next_path=_safe_next(next),
+            next_path=next_path,
+            forced=prompt == "login",
         ),
         max_age=_FLOW_TTL_SECONDS,
         httponly=True,
@@ -349,6 +367,25 @@ async def callback(
             "This account is not enabled. Ask an administrator to enable it, then sign in again."
         )
 
+    # The bundled provider keeps its own SSO session, which outlives ours: after
+    # "Sign out everywhere else" the signed-out browser would be given a code,
+    # and a session, without anybody typing a password. `auth_time` (the ID
+    # token's, never userinfo's) says when the password was last given; older
+    # than the cut-off, ask for it again. The same holds for someone disabled
+    # and then enabled again, which is right: the disable ended their sessions.
+    # Only the bundled provider: whether another one honours `prompt=login` is
+    # not ours to know. Without an `auth_time` there is nothing to compare.
+    if record.kind == "authelia" and _authenticated_before_cut_off(claims, user):
+        if flow.get("fr"):
+            logger.warning("forced re-login came back with an old auth_time: user=%s", user.id)
+            raise BadRequestError(
+                "Your sessions were ended, and the identity provider did not ask for your "
+                "password again. Sign out there, then sign in again."
+            )
+        # `prompt=login` alone: with `max_age=0` beside it Authelia 4.39 asks
+        # for the password after every login and never reaches this callback.
+        return await _start_login(client, settings, _safe_next(flow.get("nx")), prompt="login")
+
     logger.info("oidc login: user=%s subject=%s groups=%s", user.id, user.subject, groups)
 
     # A browser ends up here, not an API client — it arrived by following a
@@ -401,6 +438,15 @@ async def callback(
         )
     response.delete_cookie(_FLOW_COOKIE)
     return response
+
+
+def _authenticated_before_cut_off(claims: dict[str, Any], user: User) -> bool:
+    auth_time = claims.get("auth_time")
+    if user.sessions_valid_after is None or not isinstance(auth_time, int | float):
+        return False
+    # Whole seconds, as `auth_time` counts them. Aware on every database:
+    # `TZDateTime` sees to it.
+    return auth_time < int(user.sessions_valid_after.timestamp())
 
 
 async def _logout_client(request: Request, session: SessionDep) -> tuple[OIDCClient | None, Any]:

@@ -138,6 +138,93 @@ describe("Change password", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The current password is wrong.");
     expect(field("Current password")).toHaveValue("");
     expect(field("New password")).toHaveValue("new password 456");
+    expect(field("Current password")).toHaveFocus();
+    // Cleared by the dialog, not left empty by the reader: no second complaint.
+    expect(screen.queryByText("Enter your current password.")).toBeNull();
+  });
+
+  it("says that the current password is missing, at the field, and goes there", async () => {
+    const fetch = stubFetch(204);
+    renderShell();
+    await openDialog();
+    const user = await fill("", "new password 456");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(screen.getByText("Enter your current password.")).toBeInTheDocument();
+    expect(field("Current password")).toHaveAttribute("aria-invalid", "true");
+    expect(field("Current password")).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["short", "shorter", "New password"],
+    ["new password 456", "another one 789", "Repeat new password"],
+  ])("goes to the first field it refuses (%s, %s)", async (next, repeat, label) => {
+    stubFetch(204);
+    renderShell();
+    await openDialog();
+    const user = await fill("old password 123", next, repeat);
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(field(label)).toHaveFocus();
+  });
+
+  it("does not call a change failed when only the sign-outs did", async () => {
+    stubFetch(503, {
+      error: {
+        message: "Your password was changed, but your other sessions could not be ended.",
+        code: "sessions_not_ended",
+      },
+    });
+    renderShell();
+    await openDialog();
+    const user = await fill("old password 123", "new password 456");
+    await user.keyboard("{Enter}");
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("your other sessions could not be ended.");
+    expect(notice).not.toHaveTextContent("Could not change the password");
+    for (const label of ["Current password", "New password", "Repeat new password"]) {
+      expect(field(label)).toHaveValue("");
+    }
+    expect(screen.queryByText("Enter your current password.")).toBeNull();
+  });
+
+  const UNCONFIRMED =
+    "The answer did not arrive. Your password may have changed: try signing in with the new one before trying again.";
+
+  it.each([
+    [
+      "a network failure",
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+    ["a proxy's error page", async () => new Response("<html>bad gateway</html>", { status: 502 })],
+  ])("does not know what happened after %s", async (_, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
+    renderShell();
+    await openDialog();
+    const user = await fill("old password 123", "new password 456");
+    await user.keyboard("{Enter}");
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent(UNCONFIRMED);
+    expect(notice).not.toHaveTextContent("Could not change the password");
+  });
+
+  it("shows the gateway's own words for a 503 it did send", async () => {
+    stubFetch(503, {
+      error: { message: "The password could not be changed right now.", code: "service_unavailable" },
+    });
+    renderShell();
+    await openDialog();
+    const user = await fill("old password 123", "new password 456");
+    await user.keyboard("{Enter}");
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("The password could not be changed right now.");
+    expect(notice).toHaveTextContent("Could not change the password");
   });
 
   it("keeps every field on another refusal", async () => {
@@ -159,7 +246,7 @@ describe("Change password", () => {
     expect(box).not.toBeChecked();
     expect(
       screen.getByText(
-        "Ends your other browser sessions and the chat. Your computers must be paired again.",
+        "Ends your other browser sessions and the chat. Your computers must be paired again. API keys keep working.",
       ),
     ).toBeInTheDocument();
     const user = await fill("old password 123", "new password 456");
@@ -175,7 +262,9 @@ describe("Change password", () => {
   it("does not speak of a chat where there is none", async () => {
     renderShell(me({ chat_enabled: false }));
     await openDialog();
-    expect(screen.getByText("Ends your other browser sessions.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ends your other browser sessions. API keys keep working."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/chat/)).toBeNull();
   });
 });

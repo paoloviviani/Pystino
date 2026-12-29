@@ -1,5 +1,5 @@
 import { Button, Dialog, Input, Notice } from "@llmp/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError } from "../lib/api";
 import { useChangePassword } from "../lib/queries";
@@ -35,21 +35,30 @@ export function ChangePasswordDialog({
   // Field errors wait for a first attempt: nobody is told their password is
   // too short while still typing it.
   const [attempted, setAttempted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+  const form = useRef<HTMLFormElement>(null);
 
   // Counted in code points, as the gateway counts.
   const tooShort = [...next].length < MIN_LENGTH;
   const mismatch = next !== repeat;
 
+  const focusField = (name: "current" | "new" | "repeat") =>
+    (form.current?.elements.namedItem(name) as HTMLInputElement | null)?.focus();
+
+  const clearFields = () => {
+    setCurrent("");
+    setNext("");
+    setRepeat("");
+    // Emptied by us, so not something to complain about at the fields.
+    setAttempted(false);
+  };
+
   const close = () => {
     // Not while the request is out: closing would drop its answer, and the
     // reader would not know which password they now have.
     if (change.isPending) return;
-    setCurrent("");
-    setNext("");
-    setRepeat("");
+    clearFields();
     setSignOutOthers(false);
-    setAttempted(false);
     setError(null);
     change.reset();
     onClose();
@@ -59,24 +68,44 @@ export function ChangePasswordDialog({
     event.preventDefault();
     setAttempted(true);
     setError(null);
-    if (!current || tooShort || mismatch || change.isPending) return;
+    const invalid = !current ? "current" : tooShort ? "new" : mismatch ? "repeat" : null;
+    if (invalid) focusField(invalid);
+    if (invalid || change.isPending) return;
     change.mutate(
       { current_password: current, new_password: next, sign_out_others: signOutOthers },
       {
         onSuccess: () => {
           toast?.add({ title: m["shell.password.done"](), type: "success" });
-          setCurrent("");
-          setNext("");
-          setRepeat("");
+          clearFields();
           setSignOutOthers(false);
-          setAttempted(false);
           change.reset();
           onClose();
         },
         onError: (caught: unknown) => {
-          if (caught instanceof ApiError && caught.code === "wrong_password") setCurrent("");
+          const title = m["shell.password.error_title"]();
+          // A dropped connection, or an error page that is not the gateway's:
+          // the change may have gone through.
+          if (!(caught instanceof ApiError) || (caught.status >= 500 && !caught.fromGateway)) {
+            setError({
+              title: m["shell.password.unconfirmed_title"](),
+              message: m["shell.password.unconfirmed"](),
+            });
+            return;
+          }
+          if (caught.code === "sessions_not_ended") {
+            clearFields();
+            change.reset();
+            // i18n: server text — the API's own error message.
+            setError({ title: m["shell.password.done"](), message: caught.message });
+            return;
+          }
+          if (caught.code === "wrong_password") {
+            setCurrent("");
+            setAttempted(false);
+            focusField("current");
+          }
           // i18n: server text — the API's own error message.
-          setError(caught instanceof Error ? caught.message : m["shell.password.unknown_error"]());
+          setError({ title, message: caught.message });
         },
       },
     );
@@ -88,10 +117,10 @@ export function ChangePasswordDialog({
       title={m["shell.password.title"]()}
       onClose={close}
     >
-      <form noValidate onSubmit={submit} className="flex max-w-md flex-col gap-4">
+      <form ref={form} noValidate onSubmit={submit} className="flex max-w-md flex-col gap-4">
         {error ? (
-          <Notice tone="danger" title={m["shell.password.error_title"]()}>
-            {error}
+          <Notice tone="danger" title={error.title}>
+            {error.message}
           </Notice>
         ) : null}
         {/* For password managers, which save an entry under this login. */}
@@ -107,14 +136,17 @@ export function ChangePasswordDialog({
         <Input
           label={m["shell.password.current"]()}
           type="password"
+          name="current"
           autoComplete="current-password"
           required
           value={current}
+          error={attempted && !current ? m["shell.password.current_required"]() : undefined}
           onChange={(event) => setCurrent(event.target.value)}
         />
         <Input
           label={m["shell.password.new"]()}
           type="password"
+          name="new"
           autoComplete="new-password"
           required
           value={next}
@@ -125,6 +157,7 @@ export function ChangePasswordDialog({
         <Input
           label={m["shell.password.repeat"]()}
           type="password"
+          name="repeat"
           autoComplete="new-password"
           required
           value={repeat}

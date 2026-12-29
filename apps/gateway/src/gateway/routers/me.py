@@ -108,6 +108,7 @@ _MAX_CURRENT_PASSWORD = 1024
 _MAX_FAILED_CHANGES = 5
 _FAILED_CHANGE_WINDOW = timedelta(minutes=15)
 _NOT_CHANGED = "The password could not be changed right now."
+_SESSIONS_NOT_ENDED = "Your password was changed, but your other sessions could not be ended."
 
 # Deliberately narrower than the admin surface: see my_usage_report.
 MyGroupBy = Literal["model", "provider", "day", "group", "api_key", "total"]
@@ -267,7 +268,7 @@ async def change_password(
         if not is_lock_not_available(exc):
             raise
         raise TooManyRequestsError(
-            "Another password change is in progress. Try again later."
+            "Another change to this account is in progress. Try again in a moment."
         ) from None
     failures = await session.scalar(
         select(func.count())
@@ -317,12 +318,33 @@ async def change_password(
         logger.warning("could not change a password in the bundled users file: %s", exc)
         raise ServiceUnavailableError(f"{_NOT_CHANGED} Ask an administrator.") from None
 
-    await audit(IdentityEventAction.PASSWORD_CHANGE, {"sign_out_others": payload.sign_out_others})
-    if payload.sign_out_others:
+    # From here the password *is* changed, and no answer may say otherwise. The
+    # audit row is committed on its own, before the wait and the revocation, so
+    # that neither can take it down with them. The commit releases the row lock,
+    # which has done its work; `user` stays usable (`expire_on_commit` is off).
+    user_id = user.id  # a rollback expires `user`
+    try:
+        await audit(
+            IdentityEventAction.PASSWORD_CHANGE, {"sign_out_others": payload.sign_out_others}
+        )
+        await session.commit()
+    except Exception:
+        logger.exception("password changed but not audited: user=%s", user_id)
+        await session.rollback()
+        if payload.sign_out_others:
+            raise ServiceUnavailableError(_SESSIONS_NOT_ENDED, code="sessions_not_ended") from None
+        return
+
+    if not payload.sign_out_others:
+        return
+    try:
         await revoke_sessions_and_credentials(session, user, user, at=await _next_second())
-    await session.commit()
-    if payload.sign_out_others:
-        set_session_cookie(response, request, user.id)
+        await session.commit()
+    except Exception:
+        logger.exception("password changed but sessions not ended: user=%s", user_id)
+        await session.rollback()
+        raise ServiceUnavailableError(_SESSIONS_NOT_ENDED, code="sessions_not_ended") from None
+    set_session_cookie(response, request, user_id)
 
 
 @router.get("/me/keys", response_model=Page[ApiKeyResponse])

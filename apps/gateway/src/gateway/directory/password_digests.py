@@ -32,9 +32,9 @@ _SHA512_CRYPT_ORDER = [
 ]
 _PBKDF2 = {"pbkdf2": "sha1", "pbkdf2-sha256": "sha256", "pbkdf2-sha512": "sha512"}
 #: The round count comes from the file, and both loops cost in proportion to it.
-#: Far above what any tool writes by default; a larger one is a typo that would
-#: otherwise hang a worker thread for minutes or hours.
-_MAX_ROUNDS = 10_000_000
+#: Well above what ``./configure`` writes (100,000 for SHA512-crypt, 310,000 for
+#: PBKDF2); a larger one is a typo that would otherwise hang a worker thread.
+_MAX_ROUNDS = 1_000_000
 
 
 class UnsupportedDigestError(ValueError):

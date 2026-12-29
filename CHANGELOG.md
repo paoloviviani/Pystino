@@ -4,6 +4,9 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Users can change their own password (gateway, console).** With the bundled Authelia, the account menu has **Change password…**, which asks for the current password and needs no mail server. An option also signs the user out everywhere else. After 5 wrong attempts in 15 minutes, further ones are refused. [Bundled accounts](https://paoloviviani.github.io/Pystino/bundled-accounts/#changing-your-own-password) has the details.
+- **A user who was signed out has to type the password again (gateway).** With the bundled Authelia, a console session ended by disabling the user could come back without a password, once the user was enabled again, while Authelia still remembered the browser.
+
 ## v0.51.2 — 2026-12-28
 
 Paired with Cerea 0.103.0.
