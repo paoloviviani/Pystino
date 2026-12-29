@@ -5,6 +5,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 ## Unreleased
 
 - **Users can set quotas on their own (BYOK) providers and models (gateway, console).** With the `byok` capability, **Add a quota** on **Overview** also lists the user's own providers, marked "(yours)", and accepts their models as `my/<name>`. Such a quota counts only requests to that provider or model. Administrators' quotas, and users' quotas that name no provider or model of their own, still never count or refuse own-key requests. A provider or model with a quota on it is deleted after the quota. Merging or deleting a user removes their quotas on their own providers. No migration and no new setting.
+- **Cost quotas count the amount charged, at once (gateway).** For a provider billed at its reported cost (`provider_reported`), a cost quota counted the model's catalogue price, or nothing without one, until the counters were next recomputed from the records. It could therefore let requests through after the limit. It now counts the amount charged. On such providers a cost quota may be reached sooner than before.
 
 ## v0.51.2 — 2026-12-28
 

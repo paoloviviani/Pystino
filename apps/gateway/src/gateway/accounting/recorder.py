@@ -1090,7 +1090,7 @@ class RequestAccounting:
         counts, source = self.resolve_counts(failed=status in (UsageStatus.UPSTREAM_ERROR,))
 
         charge = await self._charge_for(counts)
-        price, breakdown = charge.price, charge.breakdown
+        price = charge.price
         native_total, native_currency = charge.native_total, charge.native_currency
         fx_rate_used, reported, computed = charge.fx_rate_used, charge.reported, charge.computed
         charged, charged_currency = charge.charged, charge.charged_currency
@@ -1107,7 +1107,10 @@ class RequestAccounting:
         actuals = QuotaAmounts(
             requests=Decimal(1),
             tokens=Decimal(counts.total),
-            cost=breakdown.total + search.billed,
+            # What the row is charged (ADR 0032), searches included, and not our
+            # own arithmetic: the counters are rebuilt from `cost`, and on a
+            # provider billed at its reported figure the two differ.
+            cost=charged,
             # Straight from the recorder's own tally, not from `counts`: a
             # search we ran is not in any counterparty's usage frame, and the
             # estimation paths above return a bare `TokenCounts()` on failure,

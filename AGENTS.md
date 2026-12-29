@@ -481,7 +481,8 @@ workflow's sparse checkout of Cerea's `kit/` on the tag.
   `upstream_cost` is always the counterparty's. `cost_source` says which one
   billed, and `own_prices_fallback` means a pass-through provider reported
   nothing. An unpriced model reserves nothing, so it has no cost ceiling at
-  all; `unpriced_model_count` on the provider listing is the warning.
+  all unless its provider reports the charge, which counts only once the request
+  has ended; `unpriced_model_count` on the provider listing is the warning.
 - **A plugin returns facts and never computes money.** Vendor quirks live in
   `gateway/plugins/`: header names, the unit a provider reports cost in
   (`usage.cost` is micro-EUR from Cortecs and credits from OpenRouter, and
