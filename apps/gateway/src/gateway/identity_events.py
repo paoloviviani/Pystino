@@ -39,6 +39,8 @@ DETAIL_ALLOWLIST: dict[IdentityEventAction, frozenset[str]] = {
     IdentityEventAction.ADMIN_REVOKE: frozenset({"rule"}),
     IdentityEventAction.ADMIN_REFUSED_LAST: frozenset(),
     IdentityEventAction.PASSWORD_RESET: frozenset(),
+    IdentityEventAction.PASSWORD_CHANGE: frozenset({"sign_out_others"}),
+    IdentityEventAction.PASSWORD_CHANGE_FAILED: frozenset(),
     IdentityEventAction.LOGIN_CREATE: frozenset(),
     IdentityEventAction.LOGIN_DELETE: frozenset(),
     # "result": "failed" on a login.disable/login.enable whose Authelia write

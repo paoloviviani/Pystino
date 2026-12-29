@@ -2456,6 +2456,34 @@
         "title": "CatalogueSourceResponse",
         "type": "object"
       },
+      "ChangePasswordRequest": {
+        "description": "Lengths are checked by the route, which words the refusal itself.",
+        "properties": {
+          "current_password": {
+            "format": "password",
+            "title": "Current Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "new_password": {
+            "format": "password",
+            "title": "New Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "sign_out_others": {
+            "default": false,
+            "title": "Sign Out Others",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest",
+        "type": "object"
+      },
       "ChatCompletionRequest": {
         "additionalProperties": true,
         "description": "Only the fields the gateway itself reasons about; the rest passes through.",
@@ -4737,6 +4765,8 @@
           "bootstrap.admin",
           "sessions.revoke",
           "devices.revoke",
+          "password.change",
+          "password.change_failed",
           "chat.erasure_done",
           "chat.erasure_retrying",
           "quota.reconcile",
@@ -5914,6 +5944,17 @@
       },
       "MeResponse": {
         "properties": {
+          "bundled_login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bundled Login"
+          },
           "capabilities": {
             "anyOf": [
               {
@@ -6003,7 +6044,8 @@
           "has_password",
           "capabilities",
           "chat_enabled",
-          "chat_url"
+          "chat_url",
+          "bundled_login"
         ],
         "title": "MeResponse",
         "type": "object"
@@ -23922,6 +23964,41 @@
         "summary": "Probe Model",
         "tags": [
           "bring-your-own-key"
+        ]
+      }
+    },
+    "/api/me/password": {
+      "post": {
+        "description": "Change one's own password in the bundled Authelia, giving the current one.\n\nThe login is the one bound to this user's directory entry, never\n`users.username`, which an administrator can edit.",
+        "operationId": "change_password_api_me_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Password",
+        "tags": [
+          "self-service"
         ]
       }
     },

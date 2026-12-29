@@ -852,6 +852,19 @@ class MeResponse(ResponseModel):
     #: `GATEWAY_CHAT__URL`: where members open the chat, for the page a member
     #: without console access lands on. Empty when the deployment does not say.
     chat_url: str = ""
+    #: The caller's login in the bundled Authelia, when they have one under the
+    #: active provider: the console offers "Change password" only then. Same
+    #: meaning as on the admin users listing.
+    bundled_login: str | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    """Lengths are checked by the route, which words the refusal itself."""
+
+    current_password: SecretStr
+    new_password: SecretStr
+    #: Also end the user's other browser sessions, the chat's and their machines'.
+    sign_out_others: bool = False
 
 
 class CapabilityFlags(ResponseModel):

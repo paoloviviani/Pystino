@@ -42,7 +42,11 @@ from gateway.directory.authelia_users import (
     UsersFileLockedError,
 )
 from gateway.directory.engine import add_manual_memberships, ensure_bundled_default_group
-from gateway.directory.service import bundled_users_file, drop_orphaned_entry
+from gateway.directory.service import (
+    bundled_entry_for,
+    bundled_users_file,
+    drop_orphaned_entry,
+)
 from gateway.email_config import effective_smtp
 from gateway.email_normalize import is_trusted_email
 from gateway.erasure import attempt_erasure, preview_chat_erasure, queue_erasure
@@ -79,11 +83,9 @@ from gateway.models import (
     IdentityEventAction,
     IdentityEventActor,
     IdentityProvider,
-    IdpAuthorizationCode,
     LocalCredential,
     Membership,
     MembershipSource,
-    RefreshCredential,
     UsageRecord,
     User,
     UserIdentity,
@@ -121,6 +123,7 @@ from gateway.schemas import (
 )
 from gateway.secrets import SecretBox
 from gateway.self_quotas import delete_self_imposed_rules
+from gateway.session_revocation import revoke_sessions_and_credentials
 from gateway.types import utcnow
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
@@ -917,30 +920,6 @@ async def user_status_counts(admin: AdminUserDep, session: SessionDep) -> UserSt
     )
 
 
-async def _bundled_entry_for(
-    session: AsyncSession, user: User
-) -> tuple[IdentityProvider, DirectoryEntry] | None:
-    """This user's entry under the *currently enabled* bundled provider, and
-    that provider itself — never a stale entry left over from a provider row
-    an IdP switch disabled (ADR 0093 §2 keeps every old row, never deletes
-    it). Returned together, rather than making a caller re-fetch the
-    provider it just implied, so there is no second query that could in
-    principle answer differently and nothing to `assert` about it staying
-    the same between the two.
-    """
-    provider = await active_bundled_provider(session)
-    if provider is None:
-        return None
-    entry = (
-        await session.execute(
-            select(DirectoryEntry).where(
-                DirectoryEntry.provider_id == provider.id, DirectoryEntry.user_id == user.id
-            )
-        )
-    ).scalar_one_or_none()
-    return (provider, entry) if entry is not None else None
-
-
 async def _remove_bundled_login(
     session: AsyncSession,
     bundled: tuple[IdentityProvider, DirectoryEntry] | None,
@@ -968,35 +947,6 @@ async def _remove_bundled_login(
     await session.commit()
 
 
-async def _revoke_sessions_and_credentials(session: AsyncSession, admin: User, user: User) -> None:
-    """ADR 0093 §9.1's gateway-side half of a disable: ends every session and
-    credential this person already holds, not just requests from here on.
-
-    Personal API keys (`minted_by IS NULL`) are the one thing kept: they are
-    refused while the user is inactive (the existing check in `deps.py`),
-    and re-enabling brings them back, which nothing minted here ever does —
-    a session, an authorization code and a minted key are all short-lived by
-    design, so there is no "bring it back" for any of them to mean.
-    """
-    user.sessions_valid_after = utcnow()
-    await session.execute(delete(RefreshCredential).where(RefreshCredential.user_id == user.id))
-    await session.execute(
-        delete(IdpAuthorizationCode).where(IdpAuthorizationCode.user_id == user.id)
-    )
-    await session.execute(
-        delete(ApiKey).where(ApiKey.user_id == user.id, ApiKey.minted_by.is_not(None))
-    )
-    await record_event(
-        session,
-        actor_type=IdentityEventActor.USER,
-        actor_user_id=admin.id,
-        actor_label=admin.email or "",
-        action=IdentityEventAction.SESSIONS_REVOKE,
-        target_user_id=user.id,
-        target_label=user.email or "",
-    )
-
-
 async def _sync_bundled_login(
     session: AsyncSession, admin: User, secrets: SecretBox, user: User, *, disabled: bool
 ) -> str | None:
@@ -1011,7 +961,7 @@ async def _sync_bundled_login(
     console's "run the action again" is this exact call, not a special
     retry path.
     """
-    found = await _bundled_entry_for(session, user)
+    found = await bundled_entry_for(session, user)
     if found is None:
         return None
     provider, entry = found
@@ -1190,7 +1140,7 @@ async def update_user(
                 target_label=user.email or "",
             )
             if not target_active:
-                await _revoke_sessions_and_credentials(session, admin, user)
+                await revoke_sessions_and_credentials(session, admin, user)
         # Attempted every time `is_active` is named, changed or not: this is
         # what makes a previous Authelia-side failure retryable by sending
         # the same PATCH again, with no other field having to change first.
@@ -1398,7 +1348,7 @@ async def delete_preview(
         raise NotFoundError(f"No user with id {user_id}.")
 
     gateway_counts = await _gateway_delete_counts(session, user.id)
-    bundled = await _bundled_entry_for(session, user)
+    bundled = await bundled_entry_for(session, user)
     identities = await _user_identities_for_erasure(session, user)
 
     chat_preview = await preview_chat_erasure(
@@ -1492,7 +1442,7 @@ async def delete_user(
         # nothing to erase and no queue row to leave behind — just the row,
         # its memberships (CASCADE) and, for a user created with a password,
         # the bundled login.
-        bundled = await _bundled_entry_for(session, user)
+        bundled = await bundled_entry_for(session, user)
         await record_event(
             session,
             actor_type=IdentityEventActor.USER,
@@ -1555,7 +1505,7 @@ async def delete_user(
             "disappear for them (confirm_shared_loss) to proceed."
         )
 
-    bundled = await _bundled_entry_for(session, user)
+    bundled = await bundled_entry_for(session, user)
 
     await record_event(
         session,

@@ -3,6 +3,7 @@ import { ApiError, request } from "./api";
 import { MAX_LIMIT, type Page, pageParams } from "./paging";
 import type {
   ApiKey,
+  ChangePasswordInput,
   LimitRule,
   Me,
   MintedApiKey,
@@ -188,6 +189,15 @@ export function useSetDefaultBillingGroup() {
     mutationFn: (body: SetDefaultBillingGroupInput) =>
       request<Me>("/api/me/default-billing-group", { method: "PUT", body }),
     onSuccess: (me) => client.setQueryData(keys.me, me),
+  });
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: ChangePasswordInput) =>
+      request<void>("/api/me/password", { method: "POST", body }),
+    // The variables are passwords: nothing is kept once the dialog lets go.
+    gcTime: 0,
   });
 }
 

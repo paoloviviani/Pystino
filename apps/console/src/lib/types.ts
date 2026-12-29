@@ -42,6 +42,8 @@ export type Capabilities = Schemas["CapabilityFlags"];
 export type SetDefaultBillingGroupInput =
   Schemas["SetDefaultBillingGroupRequest"];
 
+export type ChangePasswordInput = Schemas["ChangePasswordRequest"];
+
 export type PeriodInfo = Schemas["PeriodResponse"];
 
 export type UsageReportRow = Schemas["UsageReportRow"];

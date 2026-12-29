@@ -71,6 +71,24 @@ def test_reset_and_delete(users: UsersFile) -> None:
     assert [u.username for u in users.users()] == ["admin"]
 
 
+def test_a_failed_sync_after_the_rename_is_not_a_failed_change(
+    users: UsersFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file already holds the new password: raising would tell the user it does not."""
+    _, first = users.create("cara", "cara@example.org", "Cara")
+    real_utime = os.utime
+
+    def fail(path: object, *args: object) -> None:
+        if path == users.path:
+            raise OSError("no")
+        real_utime(path, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "utime", fail)
+    users.change_password("cara", first, "a new password")
+    stored = yaml.safe_load(users.path.read_text())["users"]["cara"]["password"]
+    assert PasswordHasher().verify(stored, "a new password")
+
+
 def test_refusals(users: UsersFile) -> None:
     with pytest.raises(UsersFileError, match="lowercase"):
         users.create("Carol", "c@example.org", "")

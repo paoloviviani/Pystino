@@ -30,6 +30,7 @@ function me(byok: boolean): Me {
     capabilities: { code_agents: false, api_keys: true, local_connectors: false, byok, console: true },
     chat_enabled: false,
     chat_url: "",
+    bundled_login: null,
   } as Me;
 }
 

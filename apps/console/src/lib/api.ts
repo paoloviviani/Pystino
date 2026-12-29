@@ -21,11 +21,17 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
 
-  constructor(status: number, message: string, code: string | null = null) {
+  /** Whether the message is the gateway's own, from its error envelope: without
+   *  one, a proxy or a dropped connection answered, and what the gateway did is
+   *  not known. */
+  readonly fromGateway: boolean;
+
+  constructor(status: number, message: string, code: string | null = null, fromGateway = false) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.fromGateway = fromGateway;
   }
 }
 
@@ -47,13 +53,17 @@ export class ForbiddenError extends ApiError {
 export async function readError(response: Response): Promise<ApiError> {
   let message = `${response.status} ${response.statusText}`;
   let code: string | null = null;
+  let fromGateway = false;
   try {
     const body = (await response.json()) as ApiErrorBody;
     // The gateway writes a human-readable sentence into `message` and expects it
     // to be shown. Replacing it with our own wording here would lose the useful
     // half — "a rule already exists for that scope, metric and window" tells an
     // operator what to do next; "Conflict" does not.
-    if (body.error?.message) message = body.error.message;
+    if (body.error?.message) {
+      message = body.error.message;
+      fromGateway = true;
+    }
     code = body.error?.code ?? null;
   } catch {
     // A non-JSON body (a proxy error page, say). The status line stands.
@@ -61,7 +71,7 @@ export async function readError(response: Response): Promise<ApiError> {
 
   if (response.status === 401) return new NotAuthenticatedError(message);
   if (response.status === 403) return new ForbiddenError(message);
-  return new ApiError(response.status, message, code);
+  return new ApiError(response.status, message, code, fromGateway);
 }
 
 export interface RequestOptions {

@@ -20,7 +20,7 @@ Each row shows the user and, for bundled logins, `sign-in: <login>`, the name th
 
 !!! warning "Passing the password on"
 
-    Share it in person or through a password manager. Authelia cannot force a change at first sign-in: the password keeps working until it is changed. Ask the user to change it with the sign-in page's reset link, which needs [mail](#signing-in-and-resetting-a-password).
+    Share it in person or through a password manager. Authelia cannot force a change at first sign-in: the password keeps working until it is changed. Ask the user to [change it in the console](#changing-your-own-password).
 
 ### The edit panel's Actions
 
@@ -33,9 +33,17 @@ Each row shows the user and, for bundled logins, `sign-in: <login>`, the name th
 
 **Disable** cuts access everywhere, including the login, within about a minute, and erases nothing. **Enable** lets the user sign in again and their API keys work again; agent machines must be paired again. **Delete** erases the user everywhere, chat included. With a chat that the gateway cannot call, a user who has signed in [cannot be deleted](accounts-recovery.md#merging-and-deleting-accounts).
 
+### Changing your own password
+
+In the console, open the account menu and choose **Change password…**. It asks for the current password and a new one of at least 10 characters, and needs no mail. The entry is there only for users with a bundled login; with an external provider, passwords are changed there. Users whose groups have no console access cannot use it.
+
+**Sign out everywhere else** also ends the user's other browser sessions and the chat, where signing in then asks for the password again. The user's computers must be paired again. API keys keep working: revoke them on the **Overview** page. An access token that a program already holds works until it expires, within an hour, and a program that can refresh it keeps its access. A browser that Authelia still remembers can also pair a new computer without the password. **Disable** the user to cut all of this off. Without this option, everything stays signed in.
+
+After 5 wrong current passwords in 15 minutes, further attempts are refused until the oldest is 15 minutes old. This limit is separate from the one on Authelia's sign-in page. Changes and wrong attempts are listed under the user's **Activity** (`password.change`, `password.change_failed`).
+
 ### Signing in and resetting a password
 
-Users reset their own password from the sign-in page once mail is set up: fill in the `SMTP_*` variables and `AUTHELIA_RESET_PASSWORD_JWT_SECRET` in `.env`. Without both, only an administrator can, with **Reset password**. The same mail settings send quota notices; test them under **Settings → Email** with **Send test**.
+Users reset a forgotten password from the sign-in page once mail is set up: fill in the `SMTP_*` variables and `AUTHELIA_RESET_PASSWORD_JWT_SECRET` in `.env`. Without both, only an administrator can, with **Reset password**. The same mail settings send quota notices; test them under **Settings → Email** with **Send test**.
 
 ### With an external provider
 

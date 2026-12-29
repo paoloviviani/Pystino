@@ -860,6 +860,7 @@ async def seed_identity_provider(
     *,
     name: str = "default",
     issuer: str = BEARER_ISSUER,
+    kind: str = "generic",
 ) -> IdentityProvider:
     """An identity provider row the bearer tests can authenticate against.
 
@@ -879,6 +880,7 @@ async def seed_identity_provider(
         client_secret_encrypted=box.encrypt("test-idp-secret"),
         scopes=["openid", "profile", "email"],
         is_enabled=True,
+        kind=kind,
     )
 
     async with session_factory() as session:
