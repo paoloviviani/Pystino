@@ -433,8 +433,8 @@ async def _refuse_while_quota_rules(
     *private* is a user deleting their own (BYOK) row: only their own quotas can
     name it, and those are not under the administrators' Quotas page. One on a
     revoked key has no button left, so the message says what removes it. One an
-    administrator switched off limits nothing and is not shown to the user, so it
-    goes with the row instead of blocking it.
+    administrator switched off limits nothing, and one on the user themselves is
+    not shown to them, so it goes with the row instead of blocking it.
     """
     if model_ids is not None:
         condition: ColumnElement[bool] = LimitRule.model_id.in_(model_ids)
