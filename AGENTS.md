@@ -485,7 +485,7 @@ workflow's sparse checkout of Cerea's `kit/` on the tag.
   has ended; `unpriced_model_count` on the provider listing is the warning.
 - **A plugin returns facts and never computes money.** Vendor quirks live in
   `gateway/plugins/`: header names, the unit a provider reports cost in
-  (`usage.cost` is micro-EUR from Cortecs and credits from OpenRouter, and
+  (`usage.cost` is micro-EUR from Cortecs and dollars from OpenRouter, and
   nothing in the payload says which), provider or router.
   `accounting/cost.py` is the only code that multiplies a count by a rate.
   `ReportedCost.authoritative` is what gates pass-through billing: reporting a

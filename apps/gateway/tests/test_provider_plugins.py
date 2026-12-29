@@ -856,14 +856,14 @@ class TestOpenRouter:
         assert served is not None
         assert served.endpoint == "DeepInfra"
 
-    def test_the_charge_is_credits_and_authoritative(self) -> None:
+    def test_the_charge_is_dollars_and_authoritative(self) -> None:
         plugin = resolve("openrouter")
         reported = plugin.read_reported_cost({"cost": 0.0126, "total_tokens": 100})
         assert reported is not None
         assert reported.amount == Decimal("0.0126")
-        # The unit travels with the figure: credits are their billing unit,
-        # and converting them here would be a reconciliation report lying.
-        assert reported.currency == "credits"
+        # A credit is a dollar. "credits" has no exchange rate, and does not fit
+        # the ledger's three-letter column: PostgreSQL refused the whole row.
+        assert reported.currency == "USD"
         assert reported.authoritative is True
 
     def test_no_figure_or_nonsense_is_none(self) -> None:
@@ -872,3 +872,6 @@ class TestOpenRouter:
         assert plugin.read_reported_cost({}) is None
         assert plugin.read_reported_cost({"cost": "lots"}) is None
         assert plugin.read_reported_cost({"cost": -1}) is None
+        for name in ("openrouter", "cortecs"):
+            for raw in (float("inf"), float("nan")):
+                assert resolve(name).read_reported_cost({"cost": raw}) is None

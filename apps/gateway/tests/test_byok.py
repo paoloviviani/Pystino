@@ -31,6 +31,7 @@ from fastapi import FastAPI
 from gateway.models import (
     AdminAuditEvent,
     ApiKey,
+    FXRate,
     Group,
     GroupModelAccess,
     LimitAppliesTo,
@@ -47,8 +48,9 @@ from gateway.models import (
 from gateway.netguard import NetworkGuardError
 from gateway.secrets import SecretBox
 from gateway.security import generate_api_key
+from gateway.types import utcnow
 from helpers import completion_body
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_admin import as_user, make_admin
 
@@ -1655,6 +1657,31 @@ class TestReports:
 
 
 class TestAdministratorsView:
+    async def test_a_converted_cost_is_labelled_with_the_billing_currency(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        seeded: Seeded,
+        alice: Member,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        """The sum is of `cost`, in euros; it carried the price's "USD"."""
+        await own(app, client, session_factory, alice)
+        async with session_factory() as session:
+            private = select(ModelDef.id).where(ModelDef.owner_id == alice.user_id)
+            await session.execute(
+                update(ModelPrice).where(ModelPrice.model_id.in_(private)).values(currency="USD")
+            )
+            session.add(FXRate(base="USD", quote="EUR", rate=Decimal("0.5"), fetched_at=utcnow()))
+            await session.commit()
+        fake_upstream.set_json(completion_body("ok", prompt=1_000_000, completion=500_000))
+        assert (await chat(client, alice, "my/mine")).status_code == 200
+        as_user(app, await make_admin(session_factory, seeded))
+        for path in ("providers", "models"):
+            usage = (await client.get(f"/api/admin/byok/{path}")).json()["items"][0]["usage"]
+            assert (Decimal(usage["cost"]), usage["currency"]) == (Decimal(1), "EUR")
+
     async def test_it_lists_owners_hosts_and_usage_and_never_the_credential(
         self,
         app: FastAPI,

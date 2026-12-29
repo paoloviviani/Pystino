@@ -117,7 +117,7 @@ class GenericOpenAIPlugin:
         for a while an operator could declare its unit on the provider row.
         That was removed with ``providers.upstream_cost_unit``, because the
         declaration was the wrong shape for the knowledge: a number labelled
-        ``cost`` is micro-EUR from one counterparty and credits from another, and
+        ``cost`` is micro-EUR from one counterparty and dollars from another, and
         nothing in the payload says which. Asking an operator to know is asking
         them to be the plugin.
 

@@ -181,7 +181,7 @@ class CortecsRouterPlugin:
             amount = Decimal(str(raw))
         except (ArithmeticError, TypeError, ValueError):
             return None
-        if amount < 0:
+        if not amount.is_finite() or amount < 0:
             return None
 
         details = usage.get("cost_details")
