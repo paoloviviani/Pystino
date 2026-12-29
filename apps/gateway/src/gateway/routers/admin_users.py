@@ -1574,10 +1574,11 @@ async def delete_user(
         .where(UsageRecord.user_id == user.id, UsageRecord.assistant_text.is_not(None))
         .values(assistant_text=None)
     )
+    # Their own quotas, on them and on their keys.
+    await delete_self_imposed_rules(session, user_id=user.id)
     # Their private (BYOK) models and providers, and the keys on them, go with
     # them: explicitly and in this order (see `byok.delete_owned_catalogue`).
     await delete_owned_catalogue(session, user.id)
-    await delete_self_imposed_rules(session, user_id=user.id)
     await session.delete(user)
     erasure = (
         await queue_erasure(session, gateway_user_id=user.id, identities=identities)

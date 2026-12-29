@@ -23,6 +23,7 @@ from gateway.models import (
 )
 from gateway.oidc import issue_session_token
 from gateway.plugins.base import ProviderKind
+from gateway.quota import InMemoryCounterStore
 from helpers import completion_body
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -412,8 +413,8 @@ class TestProviders:
         assert r.status_code == 200, r.text
         assert r.json() == {
             "items": [
-                {"id": str(second), "name": "Alpha"},
-                {"id": str(seeded.provider.id), "name": "fake"},
+                {"id": str(second), "name": "Alpha", "byok": False},
+                {"id": str(seeded.provider.id), "name": "fake", "byok": False},
             ]
         }
 
@@ -487,3 +488,321 @@ class TestProviders:
             assert refused.status_code == 429, refused.text
             assert "on fake exceeded" in refused.json()["error"]["message"]
         assert (await send(model="elsewhere-model")).status_code == 200
+
+
+class TestByokSelfQuotas:
+    """Self-imposed quotas targeting the caller's own (BYOK) providers and models."""
+
+    @staticmethod
+    async def _setup_byok(
+        session_factory: async_sessionmaker[AsyncSession],
+        seeded: Seeded,
+        *,
+        provider_name: str = "My Custom Provider",
+        model_names: tuple[str, ...] = ("custom-a", "custom-b"),
+    ) -> tuple[uuid.UUID, dict[str, uuid.UUID]]:
+        async with session_factory() as db:
+            group = await db.get(Group, seeded.group.id)
+            assert group is not None
+            group.byok_allowed = True
+            provider = await make_provider(db, provider_name)
+            provider.owner_kind = "user"
+            provider.owner_id = seeded.user.id
+            model_ids: dict[str, uuid.UUID] = {}
+            for name in model_names:
+                model = await make_model(db, provider, name)
+                model.owner_kind = "user"
+                model.owner_id = seeded.user.id
+                model_ids[name] = model.id
+            await db.commit()
+            return provider.id, model_ids
+
+    async def test_lists_own_byok_providers_when_capability_enabled(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        own_id, _ = await self._setup_byok(session_factory, seeded, provider_name="Custom OpenAI")
+        async with session_factory() as db:
+            # Another user's BYOK provider must never appear.
+            other = User(issuer="https://idp.test", subject="other-byok")
+            db.add(other)
+            await db.flush()
+            theirs = await make_provider(db, "Theirs")
+            theirs.owner_kind, theirs.owner_id = "user", other.id
+            theirs_m = await make_model(db, theirs, "theirs-m")
+            theirs_m.owner_kind, theirs_m.owner_id = "user", other.id
+            # An inactive or admin-disabled own provider must not appear.
+            inactive = await make_provider(db, "Inactive Own")
+            inactive.owner_kind, inactive.owner_id = "user", seeded.user.id
+            inactive.is_active = False
+            held = await make_provider(db, "Held Own")
+            held.owner_kind, held.owner_id = "user", seeded.user.id
+            held.admin_disabled = True
+            await db.commit()
+
+        r = await client.get("/api/me/limits/providers", headers=cookie(seeded.user.id, app))
+        assert r.status_code == 200, r.text
+        assert r.json() == {
+            "items": [
+                {"id": str(own_id), "name": "Custom OpenAI", "byok": True},
+                {"id": str(seeded.provider.id), "name": "fake", "byok": False},
+            ]
+        }
+
+    async def test_provider_quota_on_own_byok_provider_enforces_and_isolates(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        own_id, _ = await self._setup_byok(session_factory, seeded, provider_name="MyProvider")
+        app.state.providers._private_networks_allowed = lambda: True
+
+        headers = cookie(seeded.user.id, app)
+        created = await client.post(
+            "/api/me/limits",
+            json=body(name="cap-own-provider", limit_value="1", provider_id=str(own_id)),
+            headers=headers,
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["provider_name"] == "MyProvider"
+
+        async def send(model_name: str) -> httpx.Response:
+            fake_upstream.set_json(completion_body())
+            return await client.post(
+                "/v1/chat/completions",
+                json=basic_request(model=model_name),
+                headers=seeded.auth,
+            )
+
+        # First call to custom-a succeeds; second call to sibling custom-b is refused.
+        assert (await send("my/custom-a")).status_code == 200
+        refused = await send("my/custom-b")
+        assert refused.status_code == 429, refused.text
+        assert "on MyProvider exceeded" in refused.json()["error"]["message"]
+        # Deployment model is unaffected by the BYOK provider quota.
+        assert (await send("test-model")).status_code == 200
+
+        # Current value reflects the 1 BYOK request, and ledger fallback agrees.
+        listing = await client.get("/api/me/limits", headers=headers)
+        own_rule = next(x for x in listing.json()["items"] if x["name"] == "cap-own-provider")
+        assert Decimal(own_rule["current_value"]) == Decimal(1)
+
+        # Reconciling with the ledger keeps the figure.
+        async with session_factory() as db:
+            done = await app.state.quota_engine.reconcile(db)
+            own_rec = next(e for e in done if e.rule.name == "cap-own-provider")
+            assert own_rec.after == Decimal(1)
+            # And an empty counter store, as after a restart of the cache.
+            quota = app.state.quota_engine
+            quota._store = InMemoryCounterStore()
+            assert await quota.rebuild_if_cache_is_cold(db)
+        assert (await send("my/custom-b")).status_code == 429
+
+    async def test_model_quota_on_own_byok_model_accepts_prefixed_and_bare_names(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        _, model_ids = await self._setup_byok(session_factory, seeded)
+        app.state.providers._private_networks_allowed = lambda: True
+        headers = cookie(seeded.user.id, app)
+
+        # Prefixed `my/<name>` resolves the caller's own BYOK model.
+        r1 = await client.post(
+            "/api/me/limits",
+            json=body(name="cap-a", limit_value="1", model_name="my/custom-a"),
+            headers=headers,
+        )
+        assert r1.status_code == 201, r1.text
+        assert r1.json()["model_id"] == str(model_ids["custom-a"])
+        assert r1.json()["model_name"] == "my/custom-a"
+
+        # Bare `<name>` also resolves the caller's own BYOK model when no deployment model matches.
+        r2 = await client.post(
+            "/api/me/limits",
+            json=body(name="cap-b", limit_value="2", model_name="custom-b"),
+            headers=headers,
+        )
+        assert r2.status_code == 201, r2.text
+        assert r2.json()["model_id"] == str(model_ids["custom-b"])
+        assert r2.json()["model_name"] == "my/custom-b"
+
+        async def send(model_name: str) -> httpx.Response:
+            fake_upstream.set_json(completion_body())
+            return await client.post(
+                "/v1/chat/completions",
+                json=basic_request(model=model_name),
+                headers=seeded.auth,
+            )
+
+        assert (await send("my/custom-a")).status_code == 200
+        refused = await send("my/custom-a")
+        assert refused.status_code == 429, refused.text
+        assert "on my/custom-a exceeded" in refused.json()["error"]["message"]
+        # Sibling BYOK model still has headroom.
+        assert (await send("my/custom-b")).status_code == 200
+
+    async def test_cannot_target_another_users_byok_provider_or_model(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        await self._setup_byok(session_factory, seeded)
+        async with session_factory() as db:
+            other = User(issuer="https://idp.test", subject="other-byok-2")
+            db.add(other)
+            await db.flush()
+            theirs = await make_provider(db, "OtherProv")
+            theirs.owner_kind, theirs.owner_id = "user", other.id
+            theirs_m = await make_model(db, theirs, "secret-model")
+            theirs_m.owner_kind, theirs_m.owner_id = "user", other.id
+            await db.commit()
+            theirs_p_id, theirs_m_id = theirs.id, theirs_m.id
+
+        headers = cookie(seeded.user.id, app)
+        assert (
+            await client.post(
+                "/api/me/limits", json=body(provider_id=str(theirs_p_id)), headers=headers
+            )
+        ).status_code == 404
+        assert (
+            await client.post(
+                "/api/me/limits", json=body(model_id=str(theirs_m_id)), headers=headers
+            )
+        ).status_code == 404
+        assert (
+            await client.post(
+                "/api/me/limits", json=body(model_name="my/secret-model"), headers=headers
+            )
+        ).status_code == 404
+
+    async def test_admin_route_still_refuses_byok_provider_and_model(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        own_id, model_ids = await self._setup_byok(session_factory, seeded)
+        async with session_factory() as db:
+            user = await db.get(User, seeded.user.id)
+            assert user is not None
+            user.is_admin = True
+            await db.commit()
+        headers = cookie(seeded.user.id, app)
+        r_prov = await client.post(
+            "/api/admin/limits",
+            json={
+                "scope": "user",
+                "scope_id": str(seeded.user.id),
+                "metric": "requests",
+                "window_seconds": 3600,
+                "limit_value": "5",
+                "provider_id": str(own_id),
+            },
+            headers=headers,
+        )
+        assert r_prov.status_code == 400
+        r_mod = await client.post(
+            "/api/admin/limits",
+            json={
+                "scope": "user",
+                "scope_id": str(seeded.user.id),
+                "metric": "requests",
+                "window_seconds": 3600,
+                "limit_value": "5",
+                "model_id": str(model_ids["custom-a"]),
+            },
+            headers=headers,
+        )
+        assert r_mod.status_code == 400
+
+    async def test_seed_rule_counts_existing_byok_usage_in_window(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        own_id, _ = await self._setup_byok(session_factory, seeded, provider_name="SeedProv")
+        app.state.providers._private_networks_allowed = lambda: True
+
+        # Make 2 BYOK calls BEFORE creating the quota rule.
+        for _ in range(2):
+            fake_upstream.set_json(completion_body())
+            assert (
+                await client.post(
+                    "/v1/chat/completions",
+                    json=basic_request(model="my/custom-a"),
+                    headers=seeded.auth,
+                )
+            ).status_code == 200
+
+        # Now add a quota of 2 requests: seeding sees the 2 existing rows, so the 3rd is refused.
+        created = await client.post(
+            "/api/me/limits",
+            json=body(name="retro-cap", limit_value="2", provider_id=str(own_id)),
+            headers=cookie(seeded.user.id, app),
+        )
+        assert created.status_code == 201, created.text
+        assert Decimal(created.json()["current_value"]) == Decimal(2)
+
+        fake_upstream.set_json(completion_body())
+        refused = await client.post(
+            "/v1/chat/completions",
+            json=basic_request(model="my/custom-a"),
+            headers=seeded.auth,
+        )
+        assert refused.status_code == 429
+
+    async def test_byok_quota_works_on_api_key_and_without_billing_group(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        fake_upstream: FakeUpstream,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        own_id, _ = await self._setup_byok(session_factory, seeded, provider_name="KeyProv")
+        app.state.providers._private_networks_allowed = lambda: True
+
+        r = await client.post(
+            "/api/me/limits",
+            json=body(
+                name="key-byok-cap",
+                limit_value="1",
+                provider_id=str(own_id),
+                api_key_id=str(seeded.api_key.id),
+            ),
+            headers=cookie(seeded.user.id, app),
+        )
+        assert r.status_code == 201, r.text
+
+        fake_upstream.set_json(completion_body())
+        assert (
+            await client.post(
+                "/v1/chat/completions",
+                json=basic_request(model="my/custom-a"),
+                headers=seeded.auth,
+            )
+        ).status_code == 200
+        fake_upstream.set_json(completion_body())
+        assert (
+            await client.post(
+                "/v1/chat/completions",
+                json=basic_request(model="my/custom-a"),
+                headers=seeded.auth,
+            )
+        ).status_code == 429

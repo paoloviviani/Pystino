@@ -1109,6 +1109,11 @@ class Provider(Base):
 
     models: Mapped[list[ModelDef]] = relationship(back_populates="provider")
 
+    @property
+    def is_private(self) -> bool:
+        """Whether this is a user's own (BYOK) provider rather than a deployment one."""
+        return self.owner_id is not None
+
     def __repr__(self) -> str:
         return f"<Provider {self.name}>"
 
@@ -1710,7 +1715,8 @@ class UsageRecord(Base):
     tag: Mapped[str | None] = mapped_column(String(128), default=None)
 
     #: Served by the caller's own provider and key (BYOK). Recorded for the
-    #: caller's information only: such a row is never counted by a quota, and
+    #: caller's information only: no quota counts such a row except one the
+    #: caller put on that very provider or model (`LimitRule.is_byok`), and
     #: no group, billing-group or administrator report adds it up. A column
     #: rather than a join to `models.owner_id`, so every report filters it
     #: without a join and it survives the model's deletion.
@@ -2016,7 +2022,9 @@ class LimitRule(Base):
     # this provider and/or this model ("each user at most EUR 20 a month on
     # Anthropic"). The **served** model decides, so a request that arrived by way
     # of an alias counts for the provider of the alias's target. Own-key (BYOK)
-    # requests are in neither a rule's usage nor its refusals, as for any rule.
+    # requests are in neither a rule's usage nor its refusals, except for a user's
+    # own rule that names their own provider or model (`is_byok`), which counts
+    # nothing else.
     #
     # A model rule stores the model alone (`provider_id` stays null): the model
     # decides, and a model repointed to another provider must keep its rule. A
@@ -2093,6 +2101,13 @@ class LimitRule(Base):
         return f"{seconds}s"
 
     @property
+    def is_byok(self) -> bool:
+        """Whether this rule targets a user's own (BYOK) provider or model."""
+        return (self.model is not None and self.model.is_private) or (
+            self.provider is not None and self.provider.is_private
+        )
+
+    @property
     def shown_provider(self) -> Provider | None:
         """The provider to display: a model rule's is its model's, today's."""
         if self.model is not None:
@@ -2103,10 +2118,11 @@ class LimitRule(Base):
     def filter_label(self) -> str | None:
         """The provider or model the rule is limited to, as a reader names it."""
         if self.model is not None:
-            # `name`, not `display_name`: it is what callers send and what the
+            # `api_name`, not `display_name`: it is what callers send (`my/<name>`
+            # for a private model, `name` for a deployment one) and what the
             # console's Quotas page and the limit view show, so the refusal and
             # the console name a model the same way.
-            return self.model.name
+            return self.model.api_name
         if self.provider is not None:
             return self.provider.name
         return None

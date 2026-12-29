@@ -21,9 +21,11 @@ You can cap yourself, or one of your API keys, on **Overview**:
 - **Add a quota** on the Quotas card, for yourself;
 - **Quotas** on an active key, for that key.
 
-Choose what to limit, the period (rolling or calendar), the limit, and optionally one model, or one provider of the models granted to you. A provider you reach only through an alias is not offered.
+Choose what to limit, the period (rolling or calendar), the limit, and optionally one model or one provider. That is a model or provider granted to you or, with the `byok` capability, one of [your own](byok.md#your-own-providers) (`my/<name>` for a model). A provider you reach only through an alias is not offered.
 
 Your own quotas can only tighten: the administrators' still apply. They are marked **Yours**, and you can change the limit or delete them. To change the period or filter, delete and add again. At most 20.
+
+Use of your own providers counts only in a quota that names that provider or model: a quota without one leaves it out, like the administrators' quotas do. A cost limit there needs [prices](byok.md#your-own-providers) on the model, unless the provider reports its own; without either the cost is zero and the limit is never reached.
 
 The API is `POST /api/me/limits` (`api_key_id` for a key, `model_id` or `model_name` for a model), `PATCH` and `DELETE /api/me/limits/{id}`, and `GET /api/me/keys/{id}/limits`.
 

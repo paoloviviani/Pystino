@@ -92,7 +92,7 @@ def _limit_response(rule: LimitRule, measured: Measurement | None = None) -> Lim
         provider_id=rule.shown_provider.id if rule.shown_provider else None,
         provider_name=rule.shown_provider.name if rule.shown_provider else None,
         model_id=rule.model_id,
-        model_name=rule.model.name if rule.model else None,
+        model_name=rule.model.api_name if rule.model else None,
         is_active=rule.is_active,
         current_value=measured.value if measured is not None else None,
         reserved=measured.reserved if measured is not None else None,
@@ -226,6 +226,8 @@ async def _check_limit_filter(
     provider_id: uuid.UUID | None,
     model_id: uuid.UUID | None,
     metric: LimitMetric,
+    *,
+    owner_id: uuid.UUID | None = None,
 ) -> uuid.UUID | None:
     """Validate a rule's filter; return the provider id to store.
 
@@ -234,10 +236,13 @@ async def _check_limit_filter(
 
     The filter must name something a quota can count.
 
-    Deployment providers and models only: usage on a member's own key (BYOK) is in
-    no quota, so a rule on one would never count anything. An alias is no model
-    that serves (billing follows its target), so a rule on one is refused with
-    the advice to name the target.
+    Deployment providers and models are always allowed (for non-search targets).
+    Private (BYOK) providers and models are allowed only for self-imposed rules
+    created by their own owner (``owner_id`` set to that owner); an
+    administrator's rule (``owner_id is None``) refuses them because deployment
+    quotas never count usage on a member's own key. An alias is no model that
+    serves (billing follows its target), so a rule on one is refused with the
+    advice to name the target.
 
     Search is refused: a built-in web search's count and its cost are recorded on
     the *language model's* row and reserved against that model's target, so a
@@ -260,10 +265,13 @@ async def _check_limit_filter(
         if provider is None:
             raise NotFoundError(f"No provider with id {provider_id}.")
         if provider.owner_id is not None:
-            raise BadRequestError(
-                "A quota cannot name a member's own provider: usage on a member's own "
-                "key is in no quota."
-            )
+            if owner_id is None:
+                raise BadRequestError(
+                    "A quota cannot name a member's own provider: usage on a member's own "
+                    "key is in no quota."
+                )
+            if provider.owner_id != owner_id:
+                raise NotFoundError(f"No provider with id {provider_id}.")
         if provider.kind == ProviderKind.SEARCH:
             raise UnprocessableError(
                 "A quota cannot name a search backend: a built-in search's cost is "
@@ -282,10 +290,13 @@ async def _check_limit_filter(
                 "that serves the request. Name the target model instead."
             )
         if model.is_private:
-            raise BadRequestError(
-                "A quota cannot name a member's own model: usage on a member's own key "
-                "is in no quota."
-            )
+            if owner_id is None:
+                raise BadRequestError(
+                    "A quota cannot name a member's own model: usage on a member's own key "
+                    "is in no quota."
+                )
+            if model.owner_id != owner_id:
+                raise NotFoundError(f"No model with id {model_id}.")
         if model.kind == ModelKind.SEARCH:
             raise UnprocessableError(
                 "A quota cannot name a search tier: a built-in search's cost is recorded "

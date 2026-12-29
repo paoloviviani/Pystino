@@ -39,6 +39,7 @@ from gateway.models import (
     LimitScope,
     Membership,
     ModelDef,
+    ModelPrice,
     Provider,
     UsageRecord,
     User,
@@ -1866,6 +1867,359 @@ class TestErasureAndMerge:
         async with session_factory() as session:
             names = {row.name for row in (await session.execute(select(ModelDef))).scalars().all()}
             assert "alice-one" not in names and "bob-one" in names
+
+
+class TestOwnQuotas:
+    """Quotas a user puts on their own provider or model (ADR 0148).
+
+    What they count and refuse is in ``test_self_quotas.py``; this is what the
+    rest of BYOK does to them: the capability going away, and the rows they name
+    being deleted, erased or merged away.
+    """
+
+    async def _quota(
+        self, app: FastAPI, client: httpx.AsyncClient, factory: Any, who: Member, **extra: Any
+    ) -> dict[str, Any]:
+        await acting(app, factory, who)
+        response = await client.post(
+            "/api/me/limits",
+            json={"metric": "requests", "window_seconds": 3600, "limit_value": "1", **extra},
+        )
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    async def _key_id(self, factory: Any, who: Member) -> str:
+        async with factory() as session:
+            key = await session.scalar(select(ApiKey.id).where(ApiKey.user_id == who.user_id))
+        return str(key)
+
+    async def test_it_outlives_the_capability_and_can_be_managed_without_it(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        alice: Member,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        mine = await own(app, client, session_factory, alice)
+        rule = await self._quota(
+            app, client, session_factory, alice, provider_id=mine.provider["id"]
+        )
+        fake_upstream.set_json(completion_body("ok"))
+        assert (await chat(client, alice, "my/mine")).status_code == 200
+
+        await set_flag(session_factory, alice, byok=False)
+        await acting(app, session_factory, alice)
+        assert (await chat(client, alice, "my/mine")).status_code == 403
+        listed = (await client.get("/api/me/limits")).json()["items"]
+        assert [(x["id"], Decimal(x["current_value"])) for x in listed] == [(rule["id"], 1)]
+        assert (await client.get("/api/me/limits/providers")).json()["items"] == []
+        # No new one can name the provider or the model, by id or by name.
+        for named in (
+            {"provider_id": mine.provider["id"]},
+            {"model_name": "my/mine"},
+            {"model_name": "mine"},
+            {"model_id": mine.model["id"]},
+        ):
+            refused = await client.post(
+                "/api/me/limits",
+                json={"metric": "tokens", "window_seconds": 3600, "limit_value": "1", **named},
+            )
+            assert refused.status_code == 404, (named, refused.text)
+
+        await set_flag(session_factory, alice, byok=True)
+        assert (await chat(client, alice, "my/mine")).status_code == 429
+
+        await set_flag(session_factory, alice, byok=False)
+        await acting(app, session_factory, alice)
+        assert (await client.delete(f"/api/me/limits/{rule['id']}")).status_code == 204
+
+    async def test_someone_elses_model_id_reads_like_one_that_does_not_exist(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        alice: Member,
+    ) -> None:
+        mine = await own(app, client, session_factory, alice)
+        for holds in (True, False):
+            other = await add_member(session_factory, f"other-{holds}", byok=holds)
+            await acting(app, session_factory, other)
+            refused = await client.post(
+                "/api/me/limits",
+                json={
+                    "metric": "tokens",
+                    "window_seconds": 3600,
+                    "limit_value": "1",
+                    "model_id": mine.model["id"],
+                },
+            )
+            assert refused.status_code == 404, refused.text
+
+    async def test_deleting_what_it_names_says_where_to_remove_it(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        alice: Member,
+    ) -> None:
+        mine = await own(app, client, session_factory, alice)
+        on_model = await self._quota(
+            app, client, session_factory, alice, name="model cap", model_name="my/mine"
+        )
+        key_id = await self._key_id(session_factory, alice)
+        await self._quota(
+            app,
+            client,
+            session_factory,
+            alice,
+            name="key cap",
+            provider_id=mine.provider["id"],
+            api_key_id=key_id,
+        )
+        refused = await client.delete(f"/api/me/models/{mine.model['id']}")
+        assert refused.status_code == 409
+        message = refused.json()["error"]["message"]
+        assert "'model cap'" in message and "Overview" in message
+        assert (await client.delete(f"/api/me/limits/{on_model['id']}")).status_code == 204
+        assert (await client.delete(f"/api/me/models/{mine.model['id']}")).status_code == 204
+
+        refused = await client.delete(f"/api/me/providers/{mine.provider['id']}")
+        assert refused.status_code == 409
+        assert "'key cap'" in refused.json()["error"]["message"]
+        # A revoked key has no Quotas button; deleting the key is the way out.
+        assert (await client.delete(f"/api/me/keys/{key_id}")).status_code == 200
+        assert (await client.delete(f"/api/me/keys/{key_id}/permanent")).status_code == 204
+        assert (await client.delete(f"/api/me/providers/{mine.provider['id']}")).status_code == 204
+
+    async def test_one_an_administrator_switched_off_does_not_block_the_delete(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        seeded: Seeded,
+        alice: Member,
+    ) -> None:
+        """The user is not shown it, so a refusal would name what they cannot find."""
+        provider = await new_provider(app, client, session_factory, alice)
+        rule = await self._quota(app, client, session_factory, alice, provider_id=provider["id"])
+        as_user(app, await make_admin(session_factory, seeded))
+        off = await client.patch(f"/api/admin/limits/{rule['id']}", json={"is_active": False})
+        assert off.status_code == 200, off.text
+        await acting(app, session_factory, alice)
+        assert (await client.get("/api/me/limits")).json()["items"] == []
+        assert (await client.delete(f"/api/me/providers/{provider['id']}")).status_code == 204
+        async with session_factory() as session:
+            assert (await session.execute(select(LimitRule))).scalars().all() == []
+
+    async def test_a_sessions_own_token_takes_no_quota(
+        self, app: FastAPI, client: httpx.AsyncClient, session_factory: Any, alice: Member
+    ) -> None:
+        async with session_factory() as session:
+            generated = generate_api_key()
+            token = ApiKey(
+                user_id=alice.user_id,
+                prefix=generated.prefix,
+                key_hash=generated.key_hash,
+                name="session",
+                minted_by="chat",
+            )
+            session.add(token)
+            await session.commit()
+            token_id = token.id
+        await acting(app, session_factory, alice)
+        refused = await client.post(
+            "/api/me/limits",
+            json={
+                "metric": "requests",
+                "window_seconds": 3600,
+                "limit_value": "1",
+                "api_key_id": str(token_id),
+            },
+        )
+        assert refused.status_code == 403, refused.text
+
+    async def test_erasing_the_user_takes_it_along(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        seeded: Seeded,
+        alice: Member,
+    ) -> None:
+        from pydantic import SecretStr
+
+        mine = await own(app, client, session_factory, alice)
+        await self._quota(app, client, session_factory, alice, provider_id=mine.provider["id"])
+        await self._quota(
+            app,
+            client,
+            session_factory,
+            alice,
+            model_name="my/mine",
+            api_key_id=await self._key_id(session_factory, alice),
+        )
+        # And one whose key is already gone, so nothing links it to the user.
+        async with session_factory() as session:
+            session.add(
+                LimitRule(
+                    name="left behind",
+                    scope=LimitScope.API_KEY,
+                    scope_id=uuid.uuid4(),
+                    metric=LimitMetric.TOKENS,
+                    window_seconds=3600,
+                    limit_value=Decimal(1),
+                    provider_id=uuid.UUID(mine.provider["id"]),
+                    self_imposed=True,
+                )
+            )
+            await session.commit()
+        app.state.control_http = httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"counts": {}, "shared": []})
+            )
+        )
+        app.state.settings.chat.erasure_url = "http://chat/internal/erasure"
+        app.state.settings.chat.erasure_token = SecretStr("t")
+        as_user(app, await make_admin(session_factory, seeded))
+        deleted = await client.request(
+            "DELETE", f"/api/admin/users/{alice.user_id}", json={"confirm_shared_loss": True}
+        )
+        assert deleted.status_code in (200, 202), deleted.text
+        async with session_factory() as session:
+            assert (await session.execute(select(LimitRule))).scalars().all() == []
+
+    async def test_merging_the_user_away_drops_it_and_keeps_their_other_quotas(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        seeded: Seeded,
+        alice: Member,
+        bob: Member,
+    ) -> None:
+        """The private rows go with the source, so the quotas that name them must
+        go first: both references are RESTRICT, and one left behind failed the
+        whole merge."""
+        mine = await own(app, client, session_factory, alice)
+        theirs = await own(app, client, session_factory, bob)
+        await self._quota(app, client, session_factory, alice, provider_id=mine.provider["id"])
+        await self._quota(
+            app,
+            client,
+            session_factory,
+            alice,
+            model_name="my/mine",
+            api_key_id=await self._key_id(session_factory, alice),
+        )
+        await self._quota(app, client, session_factory, alice, name="everything")
+        await self._quota(
+            app, client, session_factory, bob, name="bob's", provider_id=theirs.provider["id"]
+        )
+        as_user(app, await make_admin(session_factory, seeded))
+        preview = await client.get(
+            f"/api/admin/users/{alice.user_id}/merge-preview?into={bob.user_id}"
+        )
+        assert preview.json()["counts"]["limit_rules"] == 1
+        merged = await client.post(
+            f"/api/admin/users/{alice.user_id}/merge",
+            json={"into": str(bob.user_id), "confirm": "alice@example.org"},
+        )
+        assert merged.status_code == 200, merged.text
+        async with session_factory() as session:
+            rules = (await session.execute(select(LimitRule))).scalars().all()
+        assert sorted((r.name, r.scope_id) for r in rules) == [
+            ("bob's", bob.user_id),
+            ("everything", bob.user_id),
+        ]
+
+    async def test_a_requests_quota_does_not_need_an_exchange_rate(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        alice: Member,
+        fake_upstream: FakeUpstream,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Without a quota a foreign price never stops an own-key request, so a
+        quota that does not count money must not start to."""
+        provider = await new_provider(app, client, session_factory, alice)
+        model = await new_model(app, client, session_factory, alice, provider["id"], price=False)
+        # The route refuses a currency with no rate; one can lose its rate later.
+        async with session_factory() as session:
+            session.add(
+                ModelPrice(
+                    model_id=uuid.UUID(model["id"]),
+                    input_per_mtok=Decimal(1),
+                    output_per_mtok=Decimal(2),
+                    currency="XTS",
+                )
+            )
+            await session.commit()
+
+        async def no_rate(*_: Any, **__: Any) -> None:
+            return None
+
+        monkeypatch.setattr(app.state.fx, "rate", no_rate)
+        await self._quota(app, client, session_factory, alice, provider_id=provider["id"])
+        fake_upstream.set_json(completion_body("ok"))
+        assert (await chat(client, alice, "my/mine")).status_code == 200
+        assert (await chat(client, alice, "my/mine")).status_code == 429
+
+    async def test_it_shares_no_count_with_the_administrators_quotas(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        session_factory: Any,
+        seeded: Seeded,
+        alice: Member,
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        """Both ways: her own-key use fills only her quota, and the zero caps on
+        the deployment, her group and herself do not refuse it."""
+        mine = await own(app, client, session_factory, alice)
+        await set_grants(session_factory, seeded, alice)
+        for scope, scope_id, value in (
+            (LimitScope.GLOBAL, None, "0"),
+            (LimitScope.GROUP, alice.group_id, "0"),
+            (LimitScope.USER, alice.user_id, "0"),
+        ):
+            await add_rule(
+                session_factory,
+                scope=scope,
+                scope_id=scope_id,
+                metric=LimitMetric.COST,
+                value=value,
+            )
+        await self._quota(
+            app,
+            client,
+            session_factory,
+            alice,
+            name="own",
+            metric="cost",
+            limit_value="3",
+            provider_id=mine.provider["id"],
+        )
+        fake_upstream.set_json(completion_body("ok", prompt=1_000_000, completion=500_000))
+        assert (await chat(client, alice, "test-model")).status_code == 429
+        assert (await chat(client, alice, "my/mine")).status_code == 200  # 2 EUR
+        assert (await chat(client, alice, "my/mine")).status_code == 200  # 4 EUR
+        assert (await chat(client, alice, "my/mine")).status_code == 429
+
+        as_user(app, await make_admin(session_factory, seeded))
+        windows = (await client.get("/api/admin/quota/health")).json()["windows"]
+        totals = {
+            w["rule_name"]: (Decimal(str(w["ledger_total"])), Decimal(str(w["counter_value"])))
+            for w in windows
+        }
+        assert totals == {
+            "own": (4, 4),
+            "global-cost": (0, 0),
+            "group-cost": (0, 0),
+            "user-cost": (0, 0),
+        }
 
 
 # --------------------------------------------------------------------------

@@ -609,14 +609,18 @@ workflow's sparse checkout of Cerea's `kit/` on the tag.
   catalogue and the reachable agents), 5 selects + 2 writes for a metered
   request, and a bearer token may cost no more than a key. `selectinload` on a
   many-to-one relation costs a round trip that `joinedload` does not.
-- **A member's own key (BYOK, `docs/byok.md`) is the one usage that is never
-  counted.** `usage_records.byok` marks it, and every read of the ledger that
+- **A member's own key (BYOK, `docs/byok.md`) is counted by nothing but that
+  member's own quotas on it.** `usage_records.byok` marks it, and every read of the ledger that
   feeds a quota, a group or billing total, an administrator report or the
   request log filters it (`ReportFilter.own_keys`, `RequestLogFilter.own_keys`,
-  the three counter queries in `quota/counters.py`, `quota/engine.py`): a new
+  the counter queries in `quota/counters.py`, `quota/engine.py`): a new
   query over `usage_records` has to decide on purpose, or a BYOK request will be
-  billed to a group or counted against a cap. `_metered.begin` gives such a
-  request an empty reservation (no admission) and no billing group. The routes
+  billed to a group or counted against a cap. The one exception is a
+  self-imposed rule that names the member's own provider or model
+  (`LimitRule.is_byok`, ADR 0148): `ScopeRef.byok` gives it counters of its own
+  that read only `byok` rows, and no other rule ever does. `_metered.begin`
+  evaluates only those rules for such a request (an empty reservation when there
+  are none) and gives it no billing group. The routes
   that serve one catalogue operation for both administrators and members
   (`CatalogueScope`, `byok.py`) are registered twice, on `/api/admin` and
   `/api/me`; `_load_provider`/`_load_model` default to deployment rows, so

@@ -1011,8 +1011,9 @@ class CallerUsageResponse(UsageSummaryResponse):
     The inherited figures are usage on the deployment's providers, unchanged in
     meaning. ``own_keys`` is usage on the caller's **own** providers and keys
     (bring your own key): recorded for their information, priced at their own
-    price rows (unpriced models have no cost), and never counted by a quota or
-    by any group or administrator report.
+    price rows (unpriced models have no cost), and counted by no quota except the
+    ones the caller put on their own provider or model, nor by any group or
+    administrator report.
     """
 
     own_keys: UsageSummaryResponse

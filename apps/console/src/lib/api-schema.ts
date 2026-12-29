@@ -4967,8 +4967,9 @@ export interface components {
          *     The inherited figures are usage on the deployment's providers, unchanged in
          *     meaning. ``own_keys`` is usage on the caller's **own** providers and keys
          *     (bring your own key): recorded for their information, priced at their own
-         *     price rows (unpriced models have no cost), and never counted by a quota or
-         *     by any group or administrator report.
+         *     price rows (unpriced models have no cost), and counted by no quota except the
+         *     ones the caller put on their own provider or model, nor by any group or
+         *     administrator report.
          */
         CallerUsageResponse: {
             /** Cost */
@@ -7048,10 +7049,25 @@ export interface components {
             /** Window Seconds */
             window_seconds?: number | null;
         };
+        /** MyLimitProvider */
+        MyLimitProvider: {
+            /**
+             * Byok
+             * @default false
+             */
+            byok: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** MyLimitProvidersResponse */
         MyLimitProvidersResponse: {
             /** Items */
-            items: components["schemas"]["NamedId"][];
+            items: components["schemas"]["MyLimitProvider"][];
         };
         /**
          * MyLimitResponse

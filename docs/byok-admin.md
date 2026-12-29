@@ -22,7 +22,7 @@ Replies are limited to `GATEWAY_UPSTREAM__BYOK_MAX_RESPONSE_BYTES` (64 MiB), and
 
 ## What is recorded
 
-Usage is written to the records with the user, no billing group and the model name `my/<name>`, priced at the user's own prices. No quota rule applies, and admin reports, request logs, group totals and reconciliation leave it out. Redaction applies as usual.
+Usage is written to the records with the user, no billing group and the model name `my/<name>`, priced at the user's own prices. None of your quotas applies; users can [limit their own providers and models themselves](your-quotas.md#limit-yourself). Admin reports, request logs, group totals and reconciliation leave it out. Redaction applies as usual.
 
 ## Seeing and holding
 

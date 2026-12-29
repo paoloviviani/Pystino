@@ -41,11 +41,12 @@ from gateway.admin_audit import record_audit
 from gateway.capabilities import holds_byok
 from gateway.deps import ManagementUserDep
 from gateway.errors import BadRequestError, ByokNotAllowedError, PermissionError_
-from gateway.models import MY_PREFIX, ModelDef, ModelKind, Provider, ProviderKind, User
+from gateway.models import MY_PREFIX, LimitRule, ModelDef, ModelKind, Provider, ProviderKind, User
 from gateway.netguard import NetworkGuardError
 from gateway.plugins import registry as plugin_registry
 from gateway.plugins.base import ProviderKind as PluginKind
 from gateway.plugins.base import protocol_of
+from gateway.self_quotas import names_private_rows_of
 
 #: Generous ceilings, so one account cannot fill the tables. Not a product
 #: limit: nobody has 25 genuinely different endpoints.
@@ -235,11 +236,13 @@ async def delete_owned_catalogue(session: AsyncSession, owner_id: uuid.UUID) -> 
     """Delete a user's private models and then their providers; ``(models, providers)``.
 
     The erasure path calls this before it deletes the user. In this order, and
-    explicitly, because ``models.provider_id`` is RESTRICT and PostgreSQL gives
+    explicitly, after any quota that names one of them, wherever it sits
+    (``limit_rules`` is RESTRICT too): ``models.provider_id`` is RESTRICT and PostgreSQL gives
     no order between two ON DELETE CASCADEs from the user row. Prices and
     anything else hanging off a model go with it by ON DELETE; the ledger keeps
     its rows (``model_id`` is SET NULL and the name is denormalised).
     """
+    await session.execute(delete(LimitRule).where(names_private_rows_of(owner_id)))
     models = await session.execute(delete(ModelDef).where(ModelDef.owner_id == owner_id))
     providers = await session.execute(delete(Provider).where(Provider.owner_id == owner_id))
     return (

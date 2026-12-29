@@ -182,8 +182,9 @@ class RequestContext:
     #: Whose figure is the charge, from `providers.billing_mode` (ADR 0032).
     billing_mode: str = "own_prices"
     #: Served by the caller's own provider and key (BYOK). Written to the row
-    #: and nothing else: no quota counts it and no group or administrator
-    #: report adds it up (see `UsageRecord.byok`).
+    #: and nothing else: no quota counts it except one the caller put on that
+    #: provider or model, and no group or administrator report adds it up (see
+    #: `UsageRecord.byok`).
     byok: bool = False
     #: The caller's own label for the request (`x-pystino-tag`), already
     #: validated by `clean_tag`.
@@ -311,7 +312,7 @@ class RequestAccounting:
 
     @property
     def byok(self) -> bool:
-        """Whether the caller's own provider serves this request (never counted or billed)."""
+        """Whether the caller's own provider serves this request (billed to nobody)."""
         return self._ctx.byok
 
     async def note_upstream_refusal(
