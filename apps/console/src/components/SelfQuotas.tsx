@@ -168,7 +168,7 @@ export function AddQuotaDialog({
             <option value="">{m["selfquota.provider_any"]()}</option>
             {providers.data?.items.map((option) => (
               <option key={option.id} value={option.id}>
-                {option.name}
+                {option.byok ? m["selfquota.provider_own"]({ name: option.name }) : option.name}
               </option>
             ))}
           </Select>

@@ -7048,10 +7048,25 @@ export interface components {
             /** Window Seconds */
             window_seconds?: number | null;
         };
+        /** MyLimitProvider */
+        MyLimitProvider: {
+            /**
+             * Byok
+             * @default false
+             */
+            byok: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** MyLimitProvidersResponse */
         MyLimitProvidersResponse: {
             /** Items */
-            items: components["schemas"]["NamedId"][];
+            items: components["schemas"]["MyLimitProvider"][];
         };
         /**
          * MyLimitResponse

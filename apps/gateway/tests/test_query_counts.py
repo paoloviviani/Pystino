@@ -773,10 +773,9 @@ class TestTheByokPath:
         print(f"\n  byok path: {len(selects)} selects, {len(writes)} writes")
         print(summarise(selects))
         assert len(writes) <= 2, f"{len(writes)} writes:\n{summarise(writes)}"
-        # Four, one under the deployment path: no limit-rule select, because
-        # nothing is admitted against.
-        assert len(selects) <= 4, f"{len(selects)} selects:\n{summarise(selects)}"
-        assert not any("limit_rules" in s for s in selects)
+        # At most five, no more than the deployment path: checks for any
+        # self-imposed BYOK quota rules on the caller's own provider/model.
+        assert len(selects) <= 5, f"{len(selects)} selects:\n{summarise(selects)}"
 
     async def test_listing_with_a_private_model_costs_what_it_did(
         self,

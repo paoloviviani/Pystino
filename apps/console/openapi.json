@@ -7631,11 +7631,36 @@
         "title": "MyLimitCreateRequest",
         "type": "object"
       },
+      "MyLimitProvider": {
+        "properties": {
+          "byok": {
+            "default": false,
+            "title": "Byok",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "byok"
+        ],
+        "title": "MyLimitProvider",
+        "type": "object"
+      },
       "MyLimitProvidersResponse": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/NamedId"
+              "$ref": "#/components/schemas/MyLimitProvider"
             },
             "title": "Items",
             "type": "array"

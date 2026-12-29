@@ -99,7 +99,7 @@ async def caller_limits(
             overrides_each_user=rule.overrides_each_user,
             self_imposed=rule.self_imposed,
             provider_name=rule.shown_provider.name if rule.shown_provider else None,
-            model_name=rule.model.name if rule.model else None,
+            model_name=rule.model.api_name if rule.model else None,
             metric=rule.metric.value,
             window_label=rule.window_label,
             limit_value=rule.limit_value,

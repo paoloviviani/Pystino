@@ -67,6 +67,8 @@ from gateway.fx import FXService
 from gateway.models import (
     MY_PREFIX,
     ApiSurface,
+    LimitMetric,
+    LimitRule,
     ModelDef,
     ModelKind,
     Provider,
@@ -86,10 +88,12 @@ from gateway.quota import (
     QuotaAmounts,
     QuotaEngine,
     QuotaExceeded,
+    QuotaSubject,
     QuotaTarget,
     QuotaUnavailable,
     Reservation,
 )
+from gateway.quota.engine import rule_matches_target
 from gateway.redaction import RedactionOutcome, Redactor
 from gateway.redaction.http import RedactionUnavailableError, screened_texts
 from gateway.redaction.report import build_detail, build_summary
@@ -1147,6 +1151,7 @@ async def _admit(
     search_tier: str | None = None,
     surface: ApiSurface,
     realistic_completion: bool = False,
+    preloaded_rules: Sequence[LimitRule] | None = None,
 ) -> Reservation | JSONResponse:
     """Admission: evaluate the quota rules and reserve an estimate, or refuse.
 
@@ -1159,6 +1164,16 @@ async def _admit(
     The 429 is returned, not raised, as :func:`begin` documents.
     """
     model = resolved.model
+    is_byok = model.is_private
+    subject = (
+        QuotaSubject(
+            user_id=principal.user.id,
+            group_id=None,
+            api_key_id=principal.api_key.id if principal.api_key is not None else None,
+        )
+        if is_byok
+        else principal.quota_subject
+    )
     # What the request costs before the model says a word. Only a chat-shaped
     # request has parts of its estimate that are predictions (the completion and
     # the searches the model may choose to run); every other kind reserves
@@ -1168,13 +1183,22 @@ async def _admit(
     if realistic_completion and worst_case.completion > 0:
         prompt_only = replace(worst_case, completion=0, reasoning=0, searches=0)
         typical = await quota.typical_completion(
-            session, model.id, default=settings.quota.default_max_output_tokens
+            session, model.id, default=settings.quota.default_max_output_tokens, byok=is_byok
         )
         worst_case = replace(worst_case, completion=min(worst_case.completion, typical))
     # Converting a foreign price reads the exchange rate on a session of its own.
     await release_connection(session)
-    worst_case_cost = await estimate_cost(
-        model, worst_case, currency=settings.billing_currency, fx=fx
+    # For a BYOK request, only estimate cost when a matching self-imposed rule
+    # limits cost: a requests/tokens cap on an unpriced or foreign-currency own
+    # model must not fail on a missing exchange rate.
+    needs_cost = not is_byok or (
+        preloaded_rules is not None
+        and any(rule.metric is LimitMetric.COST for rule in preloaded_rules)
+    )
+    worst_case_cost = (
+        await estimate_cost(model, worst_case, currency=settings.billing_currency, fx=fx)
+        if needs_cost
+        else CostBreakdown.zero(settings.billing_currency)
     )
 
     search_cost = Decimal(0)
@@ -1196,8 +1220,10 @@ async def _admit(
 
     minimum: QuotaAmounts | None = None
     if prompt_only is not None:
-        minimum_cost = await estimate_cost(
-            model, prompt_only, currency=settings.billing_currency, fx=fx
+        minimum_cost = (
+            await estimate_cost(model, prompt_only, currency=settings.billing_currency, fx=fx)
+            if needs_cost
+            else CostBreakdown.zero(settings.billing_currency)
         )
         minimum = QuotaAmounts(
             tokens=Decimal(prompt_only.total),
@@ -1210,7 +1236,7 @@ async def _admit(
     try:
         reservation = await quota.check_and_reserve(
             session,
-            principal.quota_subject,
+            subject,
             QuotaAmounts(
                 tokens=Decimal(worst_case.total),
                 cost=worst_case_cost.total + search_cost,
@@ -1220,6 +1246,8 @@ async def _admit(
             # What serves the request, so a rule limited to a provider or a model
             # is checked against the target's own, never the alias's.
             target=QuotaTarget(provider_id=model.provider_id, model_id=model.id),
+            byok=is_byok,
+            preloaded_rules=preloaded_rules,
         )
     except QuotaExceeded as exc:
         logger.info("quota refusal for user=%s: %s", principal.user.id, exc)
@@ -1330,16 +1358,46 @@ async def begin(
     # what serves the request, and rules that name the target apply, exactly as
     # if the target had been called.
     model = resolved.model
-    # BYOK: the caller's own key pays, so there is nothing to admit against and
-    # nothing to reserve. An **empty** reservation rather than no reservation:
-    # every exit path settles one, and an empty one settles as a no-op, so the
-    # ordering this module exists to guarantee is unchanged. No counter moves,
-    # no limit is checked (a group cap of zero does not stop it), and the
-    # pre-flight cost estimate that could refuse on a missing exchange rate is
-    # skipped too. The ledger row below still records the usage, flagged.
+    # BYOK: deployment, group and unfiltered quotas never apply (the caller's
+    # own key pays, so a group cap of zero must not stop it). Only self-imposed
+    # rules the caller explicitly attached to their own provider or model are
+    # evaluated; when none match, return an empty reservation and skip the
+    # pre-flight cost estimate and counter store entirely.
     reservation: Reservation | JSONResponse
     if model.is_private:
-        reservation = Reservation(created_at=utcnow().timestamp())
+        byok_rules: list[LimitRule] = []
+        if quota.enabled:
+            byok_subject = QuotaSubject(
+                user_id=principal.user.id,
+                group_id=None,
+                api_key_id=principal.api_key.id if principal.api_key is not None else None,
+            )
+            byok_target = QuotaTarget(provider_id=model.provider_id, model_id=model.id)
+            byok_rules = [
+                rule
+                for rule in await quota.load_rules(session, byok_subject, byok=True)
+                if rule.is_byok and rule_matches_target(rule, byok_target)
+            ]
+        if byok_rules:
+            reservation = await _admit(
+                fx=fx,
+                session=session,
+                principal=principal,
+                settings=settings,
+                quota=quota,
+                resolved=resolved,
+                worst_case=worst_case,
+                worst_case_own_searches=worst_case_own_searches,
+                search_backend=search_backend,
+                search_tier=search_tier,
+                surface=surface,
+                realistic_completion=realistic_completion,
+                preloaded_rules=byok_rules,
+            )
+            if isinstance(reservation, JSONResponse):
+                return reservation
+        else:
+            reservation = Reservation(created_at=utcnow().timestamp())
     else:
         reservation = await _admit(
             fx=fx,

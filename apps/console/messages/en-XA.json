@@ -3952,6 +3952,7 @@
   "selfquota.limit_hint_cost": "[Íń ťȟé ćúŕŕéńćý óƒ ýóúŕ ŕéþóŕťś.]",
   "selfquota.provider": "[Óńľý ťȟíś þŕóǚíďéŕ (óþťíóńáľ)]",
   "selfquota.provider_any": "[Áńý þŕóǚíďéŕ]",
+  "selfquota.provider_own": "[{name} (ýóúŕś)]",
   "selfquota.provider_hint": "[Éǚéŕý ŕéǫúéśť ťȟíś þŕóǚíďéŕ śéŕǚéś ćóúńťś, ŵȟíćȟéǚéŕ ḿóďéľ ýóú úśé.]",
   "selfquota.model": "[Óńľý ťȟíś ḿóďéľ (óþťíóńáľ)]",
   "selfquota.model_hint": "[Ťȟé ḿóďéľ ńáḿé áś ýóú śéńď íť íń á ŕéǫúéśť. Ĺéáǚé éḿþťý ťó ľíḿíť éǚéŕý ḿóďéľ.]",

@@ -15,22 +15,24 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from gateway.access import accessible_models
+from gateway.capabilities import holds_byok
 from gateway.db import release_connection
 from gateway.deps import ManagementUserDep, QuotaDep, SessionDep
 from gateway.errors import PermissionError_
 from gateway.models import (
+    MY_PREFIX,
     ApiKey,
     LimitAppliesTo,
     LimitMetric,
     LimitRule,
     LimitScope,
     ModelDef,
+    Provider,
     ProviderKind,
     User,
 )
 from gateway.pagination import Page, PageDep, count_of
 from gateway.periods import PeriodKind
-from gateway.privacy.schemas import NamedId
 from gateway.response_model import ResponseModel
 from gateway.routers.admin_common import ConflictError, NotFoundError, UnprocessableError
 from gateway.routers.admin_quotas import _check_limit_filter, _limit_response, _load_rule
@@ -80,11 +82,17 @@ async def _own_key(session: SessionDep, user_id: uuid.UUID, key_id: uuid.UUID) -
     return key
 
 
+class MyLimitProvider(ResponseModel):
+    id: uuid.UUID
+    name: str
+    byok: bool = False
+
+
 class MyLimitProvidersResponse(ResponseModel):
-    items: list[NamedId]
+    items: list[MyLimitProvider]
 
 
-async def _limitable_providers(session: SessionDep, user: User) -> list[NamedId]:
+async def _limitable_providers(session: SessionDep, user: User) -> list[MyLimitProvider]:
     """The providers this user may limit, by name.
 
     Those of the deployment models they are granted through any of their active
@@ -94,22 +102,46 @@ async def _limitable_providers(session: SessionDep, user: User) -> list[NamedId]
     services because ``/v1/models`` hides them. A provider reachable only through
     an alias is left out too: ``/v1/models`` does not say which provider is
     behind an alias, and this list must not either.
+
+    When the user holds the ``byok`` capability, their own active, non-held
+    private providers are included too (marked ``byok=True``) so they can cap
+    their own imported providers and models.
     """
     groups = [m.group_id for m in user.memberships if m.group.is_active]
     statement = accessible_models(user_id=user.id, group_ids=groups, deployment=bool(groups))
     # Deduplicated here: a DISTINCT over the joined provider's JSON columns is
     # an error on PostgreSQL (see access.py).
     models = (await session.execute(statement)).unique().scalars().all()
-    providers = {
-        m.provider.id: m.provider.name
+    providers: dict[uuid.UUID, tuple[str, bool]] = {
+        m.provider.id: (m.provider.name, False)
         for m in models
         if not m.is_alias
         and m.provider is not None
         and m.provider.kind not in (ProviderKind.SEARCH, ProviderKind.INTERNAL)
     }
+    if holds_byok(user):
+        own_providers = (
+            (
+                await session.execute(
+                    select(Provider).where(
+                        Provider.owner_kind == "user",
+                        Provider.owner_id == user.id,
+                        Provider.is_active.is_(True),
+                        Provider.admin_disabled.is_(False),
+                        Provider.kind.not_in((ProviderKind.SEARCH, ProviderKind.INTERNAL)),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for own_provider in own_providers:
+            providers[own_provider.id] = (own_provider.name, True)
     return [
-        NamedId(id=provider_id, name=name)
-        for provider_id, name in sorted(providers.items(), key=lambda item: item[1].casefold())
+        MyLimitProvider(id=provider_id, name=name, byok=is_byok)
+        for provider_id, (name, is_byok) in sorted(
+            providers.items(), key=lambda item: (item[1][0].casefold(), item[1][1])
+        )
     ]
 
 
@@ -166,23 +198,69 @@ async def create_my_limit(
         )
 
     metric = LimitMetric(payload.metric)
-    model_id = payload.model_id
-    if payload.model_name is not None:
-        model_id = (
-            await session.execute(
-                select(ModelDef.id).where(
-                    ModelDef.name == payload.model_name, ModelDef.owner_id.is_(None)
-                )
-            )
-        ).scalar_one_or_none()
-        if model_id is None:
-            raise NotFoundError(f"No model named {payload.model_name}.")
-    if payload.provider_id is not None and payload.provider_id not in {
-        p.id for p in await _limitable_providers(session, user)
-    }:
+    byok_allowed = holds_byok(user)
+    limitable_providers = await _limitable_providers(session, user)
+    limitable_by_id = {p.id: p for p in limitable_providers}
+    if payload.provider_id is not None and payload.provider_id not in limitable_by_id:
         # The same answer as for an id that does not exist.
         raise NotFoundError(f"No provider with id {payload.provider_id}.")
-    stored_provider_id = await _check_limit_filter(session, payload.provider_id, model_id, metric)
+
+    model_id = payload.model_id
+    if payload.model_name is not None:
+        raw_name = payload.model_name
+        chosen_provider = limitable_by_id.get(payload.provider_id) if payload.provider_id else None
+        if raw_name.startswith(MY_PREFIX):
+            if byok_allowed:
+                model_id = (
+                    await session.execute(
+                        select(ModelDef.id).where(
+                            ModelDef.name == raw_name[len(MY_PREFIX) :],
+                            ModelDef.owner_kind == "user",
+                            ModelDef.owner_id == user.id,
+                        )
+                    )
+                ).scalar_one_or_none()
+            else:
+                model_id = None
+        elif chosen_provider is not None and chosen_provider.byok:
+            model_id = (
+                await session.execute(
+                    select(ModelDef.id).where(
+                        ModelDef.name == raw_name,
+                        ModelDef.owner_kind == "user",
+                        ModelDef.owner_id == user.id,
+                        ModelDef.provider_id == chosen_provider.id,
+                    )
+                )
+            ).scalar_one_or_none()
+        else:
+            model_id = (
+                await session.execute(
+                    select(ModelDef.id).where(
+                        ModelDef.name == raw_name, ModelDef.owner_id.is_(None)
+                    )
+                )
+            ).scalar_one_or_none()
+            if model_id is None and byok_allowed:
+                model_id = (
+                    await session.execute(
+                        select(ModelDef.id).where(
+                            ModelDef.name == raw_name,
+                            ModelDef.owner_kind == "user",
+                            ModelDef.owner_id == user.id,
+                        )
+                    )
+                ).scalar_one_or_none()
+        if model_id is None:
+            raise NotFoundError(f"No model named {payload.model_name}.")
+
+    stored_provider_id = await _check_limit_filter(
+        session,
+        payload.provider_id,
+        model_id,
+        metric,
+        owner_id=user.id if byok_allowed else None,
+    )
     rule = LimitRule(
         id=uuid.uuid4(),
         name=payload.name,
