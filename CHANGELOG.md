@@ -4,6 +4,11 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+## v0.52.0 — 2026-12-29
+
+Paired with Cerea 0.106.0.
+
+- **Going back to 0.51.2** needs no database step: put its files back and run `docker compose up -d --wait`.
 - **Users can change their own password (gateway, console).** With the bundled Authelia, the account menu has **Change password…**, which asks for the current password and needs no mail server. An option also signs the user out everywhere else. After 5 wrong attempts in 15 minutes, further ones are refused. [Bundled accounts](https://paoloviviani.github.io/Pystino/bundled-accounts/#changing-your-own-password) has the details.
 - **A user who was signed out has to type the password again (gateway).** With the bundled Authelia, a console session ended by disabling the user could come back without a password, once the user was enabled again, while Authelia still remembered the browser.
 - **Users can set quotas on their own (BYOK) providers and models (gateway, console).** With the `byok` capability, **Add a quota** on **Overview** also lists the user's own providers, marked "(yours)", and accepts their models as `my/<name>`. Such a quota counts only requests to that provider or model. Administrators' quotas, and users' quotas that name no provider or model of their own, still never count or refuse own-key requests. A provider or model with a quota on it is deleted after the quota. Merging or deleting a user removes their quotas on their own providers. No migration and no new setting.
