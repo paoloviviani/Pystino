@@ -6,7 +6,7 @@ For administrators: what the gateway records about each request, and the reports
 
 ![The Usage page: spend, requests and a daily chart.](screenshots/usage-reports.webp)
 
-A record holds the user, billing group, model asked and model served, tokens or units, status, redaction rule and the three cost figures. Statuses: `in_progress`, `completed`, `client_disconnected`, `upstream_error`, `blocked` (refused by redaction, zero cost, still counted). Requests on a user's own key carry no group and count in no quota.
+A record holds the user, billing group, model asked and model served, tokens or units, status, redaction rule and the three cost figures. Statuses: `in_progress`, `completed`, `client_disconnected`, `upstream_error`, `blocked` (refused by redaction, zero cost, still counted). Requests on a user's own key carry no group and count in no quota except [the user's own on that provider or model](your-quotas.md#limit-yourself).
 
 **Usage** (**Admin**) reports spend by group, user, model, provider or day, by API with `GET /api/admin/reports/usage` (`group_by`, `split_by`) and CSV. A request routed by an alias counts for the served model's provider.
 

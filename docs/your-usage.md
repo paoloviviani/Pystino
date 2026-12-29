@@ -19,7 +19,7 @@ Money shows three decimals and a real amount never shows as zero (`< €0.001`).
 - `GET /api/me/reports/usage` (signed in to the console) reports by period; `group_by` takes `day`, `model`, `provider` and others, and `split_by` adds a breakdown.
 - `GET /api/me/requests` and `/api/me/requests.csv` list your requests, filtered by `period` (or `start` and `end`), `group_id`, `model` and `status`. 50 rows by default, 200 at most; a CSV export holds at most 100,000 rows.
 
-Requests made on [your own provider keys](byok.md) are shown separately (`usage.own_keys`, or `own_keys=true`) and count towards no quota.
+Requests made on [your own provider keys](byok.md) are shown separately (`usage.own_keys`, or `own_keys=true`) and count only towards [quotas you put on those providers or models yourself](your-quotas.md#limit-yourself).
 
 ## Usage tags: a session's own cost
 

@@ -38,12 +38,14 @@ from gateway.quota import (
     QuotaAmounts,
     QuotaEngine,
     QuotaSubject,
+    QuotaTarget,
 )
 from gateway.quota.sweep import ABANDONED_AFTER_SECONDS, sweep_abandoned
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_quota_engine import engine_for
 from test_quota_per_user import add_user_rule, make_user
+from test_quota_provider import make_model, make_provider
 
 NOW = datetime(2026, 12, 14, 15, 0, tzinfo=UTC)
 
@@ -403,6 +405,87 @@ class TestSweep:
         await session.refresh(row)
         assert row.status is UsageStatus.IN_PROGRESS
         assert (await health_row(quota, session, rule, seeded.user, T)).counter == Decimal(5)
+
+    async def test_a_stuck_own_key_row_is_settled_in_its_owners_quota_only(
+        self,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        seeded: Seeded,
+        settings: Any,
+    ) -> None:
+        provider = await make_provider(session, "own")
+        model = await make_model(session, provider, "own-model")
+        for row in (provider, model):
+            row.owner_kind, row.owner_id = "user", seeded.user.id
+        await session.flush()
+        await session.execute(
+            update(ModelPrice)
+            .where(ModelPrice.model_id == model.id)
+            .values(effective_from=T - timedelta(days=60))
+        )
+        everyone = await add_user_rule(
+            session,
+            metric=LimitMetric.COST,
+            limit="50",
+            window_seconds=None,
+            period=PeriodKind.MONTH,
+        )
+        own = LimitRule(
+            name="own",
+            scope=LimitScope.USER,
+            scope_id=seeded.user.id,
+            metric=LimitMetric.COST,
+            period=PeriodKind.MONTH,
+            limit_value=Decimal(50),
+            provider_id=provider.id,
+            self_imposed=True,
+        )
+        session.add(own)
+        await session.commit()
+        quota = engine_for(InMemoryCounterStore(), fallback=DatabaseCounterStore(session_factory))
+        began = T - timedelta(hours=2)
+        reservation = await quota.check_and_reserve(
+            session,
+            QuotaSubject(seeded.user.id, None),
+            QuotaAmounts(cost=Decimal(5)),
+            target=QuotaTarget(provider.id, model.id),
+            byok=True,
+            now=began.timestamp(),
+        )
+        assert len(reservation.deltas) == 1
+        session.add(
+            UsageRecord(
+                request_id="r-own",
+                status=UsageStatus.IN_PROGRESS,
+                user_id=seeded.user.id,
+                model_id=model.id,
+                provider_id=provider.id,
+                model_name="my/own-model",
+                currency="EUR",
+                created_at=began,
+                reserved_tokens=0,
+                reserved_cost=Decimal(5),
+                reserved_own_searches=0,
+                estimated_prompt_tokens=1_000_000,
+                byok=True,
+            )
+        )
+        await session.commit()
+
+        async def figures(rule: LimitRule) -> tuple[Decimal, Decimal, Decimal]:
+            health = await quota.health(session, now=T.timestamp())
+            (w,) = [
+                w
+                for w in health.windows
+                if w.rule.id == rule.id and w.member_id in (None, seeded.user.id)
+            ]
+            return w.counter, w.ledger, w.reserved
+
+        assert await figures(own) == (5, 0, 5)
+        assert await figures(everyone) == (0, 0, 0)
+        assert await self._sweep(quota, session_factory, settings) == (1, 1)
+        assert await figures(own) == (1, 1, 0)
+        assert await figures(everyone) == (0, 0, 0)
 
     async def test_a_request_that_settled_meanwhile_is_not_released_twice(
         self,

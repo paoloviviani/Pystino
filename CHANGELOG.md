@@ -4,7 +4,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
-- **Self-imposed quotas can target your own (BYOK) providers and imported models (gateway, console).** When a user holds the `byok` capability, **Add a quota** now lists their own active providers (labelled "(yours)") alongside granted deployment providers and accepts their imported models (`my/<name>` or bare `<name>`). Self-imposed BYOK quotas enforce and reconcile against own-key usage independently while keeping deployment and administrator quotas untouched.
+- **Users can set quotas on their own (BYOK) providers and models (gateway, console).** With the `byok` capability, **Add a quota** on **Overview** also lists the user's own providers, marked "(yours)", and accepts their models as `my/<name>`. Such a quota counts only requests to that provider or model. Administrators' quotas, and users' quotas that name no provider or model of their own, still never count or refuse own-key requests. A provider or model with a quota on it is deleted after the quota. Merging or deleting a user removes their quotas on their own providers. No migration and no new setting.
 
 ## v0.51.2 — 2026-12-28
 

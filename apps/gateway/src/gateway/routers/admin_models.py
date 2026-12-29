@@ -420,6 +420,7 @@ async def _refuse_while_quota_rules(
     model_id: uuid.UUID | None = None,
     model_ids: Sequence[uuid.UUID] | None = None,
     provider_id: uuid.UUID | None = None,
+    private: bool = False,
 ) -> None:
     """409 naming the quota rules that name this model, these models or this provider.
 
@@ -428,6 +429,10 @@ async def _refuse_while_quota_rules(
     never offers one, but a provider re-kinded to search (or a model repointed
     onto a backend) can still carry a rule, and the total delete must not hit
     the FK.
+
+    *private* is a user deleting their own (BYOK) row: only their own quotas can
+    name it, and those are not under the administrators' Quotas page. One on a
+    revoked key has no button left, so the message says what removes it.
     """
     if model_ids is not None:
         condition: ColumnElement[bool] = LimitRule.model_id.in_(model_ids)
@@ -442,6 +447,12 @@ async def _refuse_while_quota_rules(
     )
     if names:
         listed = ", ".join(repr(name or "(unnamed)") for name in names)
+        if private:
+            raise ConflictError(
+                f"Your quota(s) {listed} limit this {what}. Delete them on Overview before "
+                f"deleting the {what}. A quota on an API key is under that key's Quotas, and "
+                "is deleted with the key."
+            )
         raise ConflictError(
             f"Quota rule(s) {listed} limit this {what}. Delete or change them under "
             f"Quotas before deleting the {what}: a cost cap should not vanish quietly."
@@ -484,7 +495,7 @@ async def delete_model(model_id: uuid.UUID, scope: CatalogueScopeDep, session: S
     # A quota rule that names the model is a cost cap: deleting the model would
     # remove it (or, were the column nulled, widen it to all usage). Name the
     # rules instead, so the administrator deletes or changes them first.
-    await _refuse_while_quota_rules(session, model_id=model_id, what="model")
+    await _refuse_while_quota_rules(session, model_id=model_id, what="model", private=scope.private)
     # Aliases are **not** a reason to refuse: the delete is what an operator
     # wants, and the cascade on `model_route_targets.target_model_id` leaves
     # each alias standing with its grants and no target, which is the

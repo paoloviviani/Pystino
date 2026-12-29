@@ -97,11 +97,11 @@ async def _limitable_providers(session: SessionDep, user: User) -> list[MyLimitP
 
     Those of the deployment models they are granted through any of their active
     groups, not only the default one: a quota of their own covers usage billed to
-    any of them, and a disabled group cannot be billed. Search backends and their
-    own providers are left out because a quota cannot name them, and internal
-    services because ``/v1/models`` hides them. A provider reachable only through
-    an alias is left out too: ``/v1/models`` does not say which provider is
-    behind an alias, and this list must not either.
+    any of them, and a disabled group cannot be billed. Search backends are left
+    out because a quota cannot name them, and internal services because
+    ``/v1/models`` hides them. A provider reachable only through an alias is left
+    out too: ``/v1/models`` does not say which provider is behind an alias, and
+    this list must not either.
 
     When the user holds the ``byok`` capability, their own active, non-held
     private providers are included too (marked ``byok=True``) so they can cap
@@ -254,12 +254,19 @@ async def create_my_limit(
         if model_id is None:
             raise NotFoundError(f"No model named {payload.model_name}.")
 
+    if payload.model_id is not None and not byok_allowed:
+        # Without the capability nobody's private model can be named, their own
+        # included: the same answer as for an id that does not exist.
+        private = await session.scalar(
+            select(ModelDef.id).where(
+                ModelDef.id == payload.model_id, ModelDef.owner_id.is_not(None)
+            )
+        )
+        if private is not None:
+            raise NotFoundError(f"No model with id {payload.model_id}.")
+
     stored_provider_id = await _check_limit_filter(
-        session,
-        payload.provider_id,
-        model_id,
-        metric,
-        owner_id=user.id if byok_allowed else None,
+        session, payload.provider_id, model_id, metric, owner_id=user.id
     )
     rule = LimitRule(
         id=uuid.uuid4(),

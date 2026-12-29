@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import ColumnElement, and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from gateway.models import ApiKey, LimitRule, LimitScope
+from gateway.models import ApiKey, LimitRule, LimitScope, ModelDef, Provider
 
 #: Built in, not a setting: enough for any real use, small enough that an
 #: account cannot fill the rules table.
@@ -42,3 +42,20 @@ async def delete_self_imposed_rules(
     else:
         raise ValueError("a user or a key is required")
     await session.execute(delete(LimitRule).where(LimitRule.self_imposed.is_(True), condition))
+
+
+def names_private_rows_of(owner_id: uuid.UUID) -> ColumnElement[bool]:
+    """Rules that name a private (BYOK) provider or model of this user.
+
+    Only the owner's own quotas can. Whatever deletes those rows without asking
+    (a merge) has to remove these first: ``limit_rules`` references both with ON
+    DELETE RESTRICT.
+    """
+    providers = select(Provider.id).where(Provider.owner_id == owner_id)
+    models = select(ModelDef.id).where(ModelDef.owner_id == owner_id)
+    # The null checks make this false, not unknown, for a rule with no filter: a
+    # caller negates it, and NOT unknown matches nothing.
+    return or_(
+        and_(LimitRule.provider_id.is_not(None), LimitRule.provider_id.in_(providers)),
+        and_(LimitRule.model_id.is_not(None), LimitRule.model_id.in_(models)),
+    )
