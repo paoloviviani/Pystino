@@ -2423,6 +2423,12 @@ class IdentityEventAction(enum.StrEnum):
     BOOTSTRAP_ADMIN = "bootstrap.admin"
     SESSIONS_REVOKE = "sessions.revoke"
     DEVICES_REVOKE = "devices.revoke"
+    #: A user changed their own bundled-Authelia password, and a wrong current
+    #: password given while trying. The second is also what the attempt limit
+    #: counts: rows are shared by every worker process, and append-only. Plain
+    #: VARCHAR(32) column, so no migration.
+    PASSWORD_CHANGE = "password.change"  # noqa: S105 -- an action name, not a credential
+    PASSWORD_CHANGE_FAILED = "password.change_failed"  # noqa: S105 -- likewise
     # ADR 0093 §9.3, stage (c)'s own addition: not in §3.1's original list,
     # written before the erasure design existed. The chat side of a delete
     # is retried indefinitely in the background, so its outcome needs an

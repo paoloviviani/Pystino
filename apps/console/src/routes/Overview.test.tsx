@@ -26,6 +26,7 @@ const ME: Me = {
   capabilities: { code_agents: true, api_keys: true, local_connectors: true, byok: false, console: true },
   chat_enabled: true,
   chat_url: "",
+  bundled_login: null,
 };
 
 function report(overrides: Partial<UsageReport> = {}): UsageReport {

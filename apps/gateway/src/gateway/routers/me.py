@@ -11,26 +11,58 @@ next login silently reverts would be worse than offering none.
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import math
+import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import and_, or_, select
+from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import selectinload
 
 from gateway.caller_usage import caller_group_usage, caller_limits, caller_usage
 from gateway.capabilities import effective_capabilities, reported_flags
-from gateway.deps import ManagementUserDep, QuotaDep, SessionDep, SessionUserDep, SettingsDep
-from gateway.errors import ApiKeysNotAllowedError, BadRequestError, NotFoundError, PermissionError_
+from gateway.deps import (
+    ManagementUserDep,
+    QuotaDep,
+    SecretsDep,
+    SessionDep,
+    SessionUserDep,
+    SettingsDep,
+)
+from gateway.directory.authelia_users import (
+    LoginDisabledError,
+    UsersFileError,
+    UsersFileLockedError,
+    WrongPasswordError,
+)
+from gateway.directory.password_digests import UnsupportedDigestError
+from gateway.directory.service import bundled_entry_for, bundled_users_file
+from gateway.errors import (
+    ApiKeysNotAllowedError,
+    BadRequestError,
+    NotFoundError,
+    PermissionError_,
+    ServiceUnavailableError,
+    TooManyRequestsError,
+)
+from gateway.identity_events import record_event
 from gateway.models import (
     ApiKey,
     Group,
+    IdentityEvent,
+    IdentityEventAction,
+    IdentityEventActor,
     LimitRule,
     LimitScope,
     LocalCredential,
     UsageStatus,
+    User,
 )
 from gateway.pagination import Page, PageDep, count_of
 from gateway.quota.notifications import replace_thresholds
@@ -47,6 +79,7 @@ from gateway.schemas import (
     ApiKeyCreateRequest,
     ApiKeyResponse,
     CallerUsageResponse,
+    ChangePasswordRequest,
     GroupSummary,
     MeResponse,
     MyLimitResponse,
@@ -58,9 +91,23 @@ from gateway.schemas import (
 )
 from gateway.security import generate_api_key
 from gateway.self_quotas import delete_self_imposed_rules
+from gateway.session_cookie import set_session_cookie
+from gateway.session_revocation import revoke_sessions_and_credentials
 from gateway.types import utcnow
 
 router = APIRouter(prefix="/api", tags=["self-service"])
+
+logger = logging.getLogger(__name__)
+
+#: ADR 0043's length-only policy, with a ceiling so hashing stays cheap.
+_MIN_PASSWORD = 10
+_MAX_PASSWORD = 256
+#: Looser than the new one: a password set elsewhere may be longer than ours.
+_MAX_CURRENT_PASSWORD = 1024
+#: Wrong current passwords per user before attempts are refused.
+_MAX_FAILED_CHANGES = 5
+_FAILED_CHANGE_WINDOW = timedelta(minutes=15)
+_NOT_CHANGED = "The password could not be changed right now."
 
 # Deliberately narrower than the admin surface: see my_usage_report.
 MyGroupBy = Literal["model", "provider", "day", "group", "api_key", "total"]
@@ -95,7 +142,9 @@ async def me(user: SessionUserDep, session: SessionDep, settings: SettingsDep) -
     # `get_management_user` — no query. The console's key page reads
     # `api_keys` to decide whether to offer minting.
     capabilities = reported_flags(user, settings)
+    bundled = await bundled_entry_for(session, user)
     return MeResponse(
+        bundled_login=bundled[1].external_id if bundled else None,
         id=user.id,
         email=user.email,
         display_name=user.display_name,
@@ -130,6 +179,150 @@ async def set_default_billing_group(
     await session.commit()
     await session.refresh(user)
     return await me(user, session, settings)
+
+
+# -- own password (bundled Authelia) ------------------------------------------
+
+
+def own_row_lock(user_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
+    """One password attempt at a time per user, so that parallel guesses cannot
+    all count the failures before any of them has recorded one.
+
+    NOWAIT on purpose: a request that waited here would hold a pooled database
+    connection while it did. FOR NO KEY UPDATE, so that rows referencing the
+    user (every metered request inserts one) are not blocked for the length of
+    a hash. `of=User` for the reason given in `merge.py`. SQLite ignores all of
+    it, so there the limit holds only for attempts made one after another.
+    """
+    return (
+        select(User.id)
+        .where(User.id == user_id)
+        .with_for_update(of=User, nowait=True, key_share=True)
+    )
+
+
+def is_lock_not_available(exc: DBAPIError) -> bool:
+    """PostgreSQL's answer to NOWAIT (55P03), and no other database error."""
+    return getattr(exc.orig, "sqlstate", None) == "55P03"
+
+
+def _check_new_password(current: str, new: str) -> None:
+    """Refusals that are not attempts: nothing is verified or counted."""
+    try:
+        current.encode()
+        new.encode()
+    except UnicodeEncodeError:
+        # A lone surrogate is valid JSON and cannot be hashed.
+        raise BadRequestError("The password contains characters that cannot be used.") from None
+    if len(current) > _MAX_CURRENT_PASSWORD:
+        raise BadRequestError("The current password is too long.")
+    if len(new) < _MIN_PASSWORD:
+        raise BadRequestError(f"The new password needs at least {_MIN_PASSWORD} characters.")
+    if len(new) > _MAX_PASSWORD:
+        raise BadRequestError(f"The new password may have at most {_MAX_PASSWORD} characters.")
+    if new == current:
+        raise BadRequestError("The new password must be different from the current one.")
+
+
+async def _next_second() -> datetime:
+    """Wait for the clock to reach a whole second, and return it.
+
+    A session token's `iat` counts whole seconds. A cut-off with microseconds
+    would refuse the cookie issued right after it, and one truncated to the
+    current second would keep the cookies issued earlier in that same second.
+    Waiting gives a cut-off that is both.
+    """
+    boundary = math.floor(time.time()) + 1
+    # The margin covers the loop's clock waking a hair before the wall clock.
+    await asyncio.sleep(max(0.0, boundary - time.time()) + 0.02)
+    return datetime.fromtimestamp(boundary, tz=UTC)
+
+
+@router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    user: ManagementUserDep,
+    session: SessionDep,
+    secrets: SecretsDep,
+) -> None:
+    """Change one's own password in the bundled Authelia, giving the current one.
+
+    The login is the one bound to this user's directory entry, never
+    `users.username`, which an administrator can edit.
+    """
+    found = await bundled_entry_for(session, user)
+    if found is None:
+        raise NotFoundError("This account has no password to change here.")
+    provider, entry = found
+    current = payload.current_password.get_secret_value()
+    new = payload.new_password.get_secret_value()
+    _check_new_password(current, new)
+
+    too_many = TooManyRequestsError("Too many attempts. Try again later.")
+    try:
+        await session.execute(own_row_lock(user.id))
+    except DBAPIError as exc:
+        if not is_lock_not_available(exc):
+            raise
+        raise TooManyRequestsError(
+            "Another password change is in progress. Try again later."
+        ) from None
+    failures = await session.scalar(
+        select(func.count())
+        .select_from(IdentityEvent)
+        .where(
+            IdentityEvent.target_user_id == user.id,
+            IdentityEvent.action == IdentityEventAction.PASSWORD_CHANGE_FAILED,
+            IdentityEvent.at > utcnow() - _FAILED_CHANGE_WINDOW,
+        )
+    )
+    if (failures or 0) >= _MAX_FAILED_CHANGES:
+        raise too_many
+
+    async def audit(action: IdentityEventAction, detail: dict[str, bool] | None = None) -> None:
+        await record_event(
+            session,
+            actor_type=IdentityEventActor.USER,
+            actor_user_id=user.id,
+            actor_label=user.email or "",
+            action=action,
+            target_user_id=user.id,
+            target_label=user.email or "",
+            detail=detail,
+        )
+
+    users_file = bundled_users_file(provider, secrets)
+    try:
+        # Off the event loop: two password hashes, and up to the lock's timeout.
+        await asyncio.to_thread(users_file.change_password, entry.external_id, current, new)
+    except WrongPasswordError:
+        await audit(IdentityEventAction.PASSWORD_CHANGE_FAILED)
+        # Committed although the request fails: this row is what the limit counts.
+        await session.commit()
+        # 400, not 401: the console reads 401 as its own session having expired.
+        raise BadRequestError("The current password is wrong.", code="wrong_password") from None
+    except LoginDisabledError:
+        raise BadRequestError("This login is disabled.", code="login_disabled") from None
+    except UnsupportedDigestError:
+        raise BadRequestError(
+            "The current password cannot be checked here. Ask an administrator for Reset password.",
+            code="unsupported_digest",
+        ) from None
+    except UsersFileLockedError:
+        raise ServiceUnavailableError(f"{_NOT_CHANGED} Try again in a moment.") from None
+    except (OSError, UsersFileError) as exc:
+        # Logged, not returned: it names paths a user has no use for.
+        logger.warning("could not change a password in the bundled users file: %s", exc)
+        raise ServiceUnavailableError(f"{_NOT_CHANGED} Ask an administrator.") from None
+
+    await audit(IdentityEventAction.PASSWORD_CHANGE, {"sign_out_others": payload.sign_out_others})
+    if payload.sign_out_others:
+        await revoke_sessions_and_credentials(session, user, user, at=await _next_second())
+    await session.commit()
+    if payload.sign_out_others:
+        set_session_cookie(response, request, user.id)
 
 
 @router.get("/me/keys", response_model=Page[ApiKeyResponse])

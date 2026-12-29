@@ -3054,6 +3054,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description Change one's own password in the bundled Authelia, giving the current one.
+         *
+         *     The login is the one bound to this user's directory entry, never
+         *     `users.username`, which an administrator can edit.
+         */
+        post: operations["change_password_api_me_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/privacy/in-force": {
         parameters: {
             query?: never;
@@ -5166,6 +5189,27 @@ export interface components {
             url: string;
         };
         /**
+         * ChangePasswordRequest
+         * @description Lengths are checked by the route, which words the refusal itself.
+         */
+        ChangePasswordRequest: {
+            /**
+             * Current Password
+             * Format: password
+             */
+            current_password: string;
+            /**
+             * New Password
+             * Format: password
+             */
+            new_password: string;
+            /**
+             * Sign Out Others
+             * @default false
+             */
+            sign_out_others?: boolean;
+        };
+        /**
          * ChatCompletionRequest
          * @description Only the fields the gateway itself reasons about; the rest passes through.
          */
@@ -6004,7 +6048,7 @@ export interface components {
          *     not to this enum, which is already exhaustive.
          * @enum {string}
          */
-        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "quota.reconcile.auto" | "quota.sweep.abandoned" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
+        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "password.change" | "password.change_failed" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "quota.reconcile.auto" | "quota.sweep.abandoned" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
         /**
          * IdentityEventActor
          * @description Who caused an `identity_events` row (ADR 0093 §3.1).
@@ -6492,6 +6536,8 @@ export interface components {
         };
         /** MeResponse */
         MeResponse: {
+            /** Bundled Login */
+            bundled_login: string | null;
             capabilities: components["schemas"]["CapabilityFlags"] | null;
             /**
              * Chat Enabled
@@ -14923,6 +14969,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ModelProbeResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_api_me_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

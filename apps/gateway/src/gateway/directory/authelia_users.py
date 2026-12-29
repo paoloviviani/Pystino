@@ -56,6 +56,7 @@ from typing import Any
 
 from argon2 import PasswordHasher
 
+from gateway.directory.password_digests import verify
 from gateway.email_normalize import is_trusted_email
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,14 @@ class UsersFileLockedError(UsersFileError):
     the same refusal, and collapsing them would tell an admin retrying a
     reset that their input was wrong.
     """
+
+
+class WrongPasswordError(UsersFileError):
+    """The current password given for a change does not match the stored one."""
+
+
+class LoginDisabledError(UsersFileError):
+    pass
 
 
 @contextmanager
@@ -343,6 +352,27 @@ class UsersFile:
             password, info["password"] = self._mint()
             self._save(data)
             return password
+
+    def change_password(self, username: str, current: str, new: str) -> None:
+        """Replace a password on proof of the current one.
+
+        The check and the write share one hold of the lock: checked outside it,
+        an administrator's reset landing in between would be overwritten on the
+        strength of the password it had just replaced. Raises
+        `WrongPasswordError`, `LoginDisabledError`, or
+        `password_digests.UnsupportedDigestError`; none of them writes.
+        """
+        with self._lock():
+            data = self._load()
+            info = data["users"].get(username)
+            if info is None:
+                raise UsersFileError(f"no user {username}")
+            if info.get("disabled"):
+                raise LoginDisabledError(f"{username} is disabled")
+            if not verify(current, str(info.get("password") or "")):
+                raise WrongPasswordError("the current password is wrong")
+            info["password"] = self.hasher.hash(new)
+            self._save(data)
 
     def delete(self, username: str) -> None:
         with self._lock():

@@ -34,10 +34,10 @@ from gateway.oidc import (
     OIDCError,
     ProvisioningRefused,
     generate_pkce_pair,
-    issue_session_token,
     sign_in,
 )
 from gateway.response_model import ResponseModel
+from gateway.session_cookie import set_session_cookie
 from gateway.types import utcnow
 
 logger = logging.getLogger(__name__)
@@ -182,28 +182,6 @@ class AuthMethods(ResponseModel):
     # page for a single provider — which would have thrown on `undefined`. Local
     # auth being on is the only reason nobody saw it.
     providers: list[AuthProvider] = Field(default_factory=list)
-
-
-def _set_session_cookie(response: Response, request: Request, user_id: Any) -> None:
-    """Issue the management session, shared by the OIDC callback and local login.
-
-    Both flows end in exactly the same credential — a signed ``gw-session``
-    cookie — so nothing downstream of authentication needs to know which way in
-    the person came.
-    """
-    settings: Any = request.app.state.settings
-    response.set_cookie(
-        settings.session_cookie_name,
-        issue_session_token(
-            user_id,
-            secret=settings.session_secret.get_secret_value(),
-            ttl_seconds=settings.session_ttl_seconds,
-        ),
-        max_age=settings.session_ttl_seconds,
-        httponly=True,
-        secure=settings.session_cookie_secure,
-        samesite="lax",
-    )
 
 
 @router.get("/login")
@@ -400,7 +378,7 @@ async def callback(
                 ),
             }
         )
-    _set_session_cookie(response, request, user.id)
+    set_session_cookie(response, request, user.id)
     # Kept solely to pass as `id_token_hint` when signing out. Without it
     # the provider cannot tell which session is being ended, so it interrupts with
     # a "Logging out?" confirmation page — safe, but an unfamiliar screen in

@@ -17,9 +17,9 @@ from gateway.config import Settings
 from gateway.directory.adapters import AdapterError, build_adapter
 from gateway.directory.authelia_users import UsersFile
 from gateway.directory.engine import SyncReport, apply_entries, record_run
-from gateway.identity_registry import record_from_row
+from gateway.identity_registry import active_bundled_provider, record_from_row
 from gateway.loops import PeriodicService
-from gateway.models import DirectoryEntry, DirectorySyncRun, IdentityProvider
+from gateway.models import DirectoryEntry, DirectorySyncRun, IdentityProvider, User
 from gateway.secrets import SecretBox
 from gateway.types import utcnow
 
@@ -53,6 +53,30 @@ async def drop_orphaned_entry(session: AsyncSession, provider_id: uuid.UUID, log
             DirectoryEntry.user_id.is_(None),
         )
     )
+
+
+async def bundled_entry_for(
+    session: AsyncSession, user: User
+) -> tuple[IdentityProvider, DirectoryEntry] | None:
+    """This user's entry under the *currently enabled* bundled provider, and
+    that provider itself — never a stale entry left over from a provider row
+    an IdP switch disabled (ADR 0093 §2 keeps every old row, never deletes
+    it). Returned together, rather than making a caller re-fetch the
+    provider it just implied, so there is no second query that could in
+    principle answer differently and nothing to `assert` about it staying
+    the same between the two.
+    """
+    provider = await active_bundled_provider(session)
+    if provider is None:
+        return None
+    entry = (
+        await session.execute(
+            select(DirectoryEntry).where(
+                DirectoryEntry.provider_id == provider.id, DirectoryEntry.user_id == user.id
+            )
+        )
+    ).scalar_one_or_none()
+    return (provider, entry) if entry is not None else None
 
 
 async def run_pull(

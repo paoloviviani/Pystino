@@ -33,6 +33,7 @@ import { applyTheme, rememberTheme, storedTheme } from "../lib/theme";
 import type { Theme } from "../lib/theme";
 import type { Me } from "../lib/types";
 import { m } from "../paraglide/messages.js";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import {
   ChartColumnIcon,
   HouseIcon,
@@ -587,6 +588,7 @@ function UserMenu({
   // it at the moment the menu item is clicked is what makes it track the
   // current default each time.
   const [billingGroupId, setBillingGroupId] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
   const openBillingGroupDialog = () => {
     setBillingGroupId(me.default_billing_group?.id ?? me.groups[0]?.id ?? "");
     setChangingBillingGroup(true);
@@ -673,6 +675,13 @@ function UserMenu({
               : m["shell.set_billing_group"]()}
           </MenuItem>
         )}
+        {/* Only a login in the bundled Authelia has a password this console
+            can change; any other provider's is changed there. */}
+        {me.bundled_login && (
+          <MenuItem onClick={() => setChangingPassword(true)}>
+            {m["shell.change_password"]()}
+          </MenuItem>
+        )}
         <MenuSection label={m["shell.preferences"]()}>
           {me.is_admin && (
             <MenuCheckboxItem
@@ -707,6 +716,11 @@ function UserMenu({
         groupId={billingGroupId}
         onChangeGroupId={setBillingGroupId}
         onClose={() => setChangingBillingGroup(false)}
+      />
+      <ChangePasswordDialog
+        me={me}
+        open={changingPassword}
+        onClose={() => setChangingPassword(false)}
       />
     </MenuRoot>
   );
