@@ -108,7 +108,10 @@ _MAX_CURRENT_PASSWORD = 1024
 _MAX_FAILED_CHANGES = 5
 _FAILED_CHANGE_WINDOW = timedelta(minutes=15)
 _NOT_CHANGED = "The password could not be changed right now."
-_SESSIONS_NOT_ENDED = "Your password was changed, but your other sessions could not be ended."
+_SESSIONS_NOT_ENDED = (
+    "Your password was changed, but your other sessions could not be ended. "
+    "To try again, change it once more."
+)
 
 # Deliberately narrower than the admin surface: see my_usage_report.
 MyGroupBy = Literal["model", "provider", "day", "group", "api_key", "total"]

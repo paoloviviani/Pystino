@@ -600,7 +600,8 @@ class TestAfterTheFileIsWritten:
         assert response.status_code == 503, response.text
         assert response.json()["error"]["code"] == "sessions_not_ended"
         assert response.json()["error"]["message"] == (
-            "Your password was changed, but your other sessions could not be ended."
+            "Your password was changed, but your other sessions could not be ended. "
+            "To try again, change it once more."
         )
         assert "set-cookie" not in response.headers
         assert PasswordHasher().verify(stored(path), NEW)

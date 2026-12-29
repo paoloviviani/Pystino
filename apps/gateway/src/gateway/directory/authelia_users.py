@@ -262,6 +262,12 @@ class UsersFile:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(tmp, self.path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        # The change stands from here on: a failure below is logged and not
+        # raised, or a caller would report as failed what has already happened.
+        try:
             # `_age` counts from the moment Authelia sees, not from before a slow fsync.
             os.utime(self.path)
             # The rename is durable once the directory entry pointing at the
@@ -273,9 +279,8 @@ class UsersFile:
                 os.fsync(dir_fd)
             finally:
                 os.close(dir_fd)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        except OSError:
+            logger.warning("the bundled users file was saved but not synced", exc_info=True)
 
     @staticmethod
     def _user(login: str, info: dict[str, Any]) -> AutheliaUser:
