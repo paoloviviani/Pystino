@@ -117,7 +117,7 @@ export function ChangePasswordDialog({
       title={m["shell.password.title"]()}
       onClose={close}
     >
-      <form ref={form} noValidate onSubmit={submit} className="flex max-w-md flex-col gap-4">
+      <form ref={form} noValidate onSubmit={submit} className="flex flex-col gap-4">
         {error ? (
           <Notice tone="danger" title={error.title}>
             {error.message}
