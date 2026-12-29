@@ -130,8 +130,9 @@ def _usage_columns() -> tuple[Any, ...]:
         func.coalesce(func.sum(UsageRecord.total_tokens), 0),
         func.coalesce(func.sum(UsageRecord.cost), 0),
         func.max(UsageRecord.created_at),
-        func.min(UsageRecord.cost_currency),
-        func.max(UsageRecord.cost_currency),
+        # The currency of `cost`; `cost_currency` is that of the native figure.
+        func.min(UsageRecord.currency),
+        func.max(UsageRecord.currency),
     )
 
 

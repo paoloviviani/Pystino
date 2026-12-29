@@ -266,7 +266,7 @@ class TestProviderReported:
     ) -> None:
         """Reported dollars convert at the day's rate (ADR 0054).
 
-        Credits and dollars ride the USD->EUR rate the fx service holds, so
+        Dollars ride the USD->EUR rate the fx service holds, so
         pass-through billing works without a currency-aware quota engine. A
         fixed seeded rate keeps the arithmetic exact and the test off the
         network.
@@ -339,8 +339,8 @@ class TestProviderReported:
     ) -> None:
         """The rate our own price used up no longer keeps theirs from converting.
 
-        The native figure follows the reported one only when both are in one
-        currency: a model's native figures are summed. Ours is in `computed_cost`.
+        The native figure, which the report by model shows, is the charge too,
+        except beside a price in a third currency. Ours is in `computed_cost`.
         """
         await configure(session, seeded, mode=BillingMode.PROVIDER_REPORTED, plugin=plugin)
         price = ModelPrice.model_id == seeded.model.id
@@ -363,8 +363,8 @@ class TestProviderReported:
         native = {
             "USD": (Decimal(7), "USD", Decimal("0.5")),
             "GBP": (Decimal(1), "GBP", Decimal(2)),
-            "EUR": (Decimal(1), "EUR", None),
-            None: (Decimal(0), "EUR", None),
+            "EUR": (Decimal("3.5"), "EUR", None),
+            None: (Decimal("3.5"), "EUR", None),
         }
         got = (record.cost_native, record.cost_currency, record.cost_fx_rate)
         assert got == native[price_currency]

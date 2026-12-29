@@ -983,12 +983,19 @@ class RequestAccounting:
                     charged_currency = self._ctx.currency
                     if native_total is None or same_as_ours:
                         # The reported figure is the native one, so that native
-                        # times rate is the charge. Not when ours is in another
-                        # currency: a model's native figures are summed, and its
-                        # unreported requests keep the price's currency.
+                        # times rate is the charge.
                         native_total = reported.amount
                         native_currency = reported_native_currency
                         fx_rate_used = rate_for_reported
+                if (
+                    native_currency is not None
+                    and native_currency.upper() == charged_currency.upper()
+                ):
+                    # Ours is in the billing currency, or there is no price: the
+                    # charge is the native figure, in the one currency the model's
+                    # other requests are summed in. A price in a third currency
+                    # keeps its own figure, for the same reason.
+                    native_total = charged
                 cost_source = CostSource.PROVIDER_REPORTED
             else:
                 if reported is not None and reported.authoritative:

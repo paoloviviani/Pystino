@@ -1,4 +1,4 @@
-"""OpenRouter: a router with its own billing unit."""
+"""OpenRouter: a router that reports its charge, in dollars."""
 
 from __future__ import annotations
 
