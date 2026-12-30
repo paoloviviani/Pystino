@@ -26,6 +26,8 @@ import { ApiName } from "../components/ApiName";
 import { ModelAccess } from "../components/ModelAccess";
 import { PageHeader } from "../components/PageHeader";
 import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
+import { pricePartsOf, unitOf } from "../lib/modelCatalogue";
+import { pricePartLabel } from "../lib/priceLabels";
 import { formatDateTime, formatNumber } from "../lib/format";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -808,6 +810,48 @@ function Pricing({ model }: { model: AdminModel }) {
   // Newest first, so the head of the list is what requests are charged now
   // (or scheduled to be, when its date is in the future).
   const current = items[0];
+  // Chat and decision models read as "in / out". Any other kind shows the rates
+  // it is metered on, and falls back to "in / out" when it has none in its own
+  // unit (a transcription model billed per token).
+  const unit = unitOf(model.kind);
+  const parts =
+    current && unit !== "chat" && model.kind !== "decision"
+      ? pricePartsOf(model.kind, current, model.provider_self_hosted)
+      : [];
+  // These kinds also charge for the tokens a reply reports, beside their own
+  // unit, so the headline adds any token rate the parts leave out. Not OCR,
+  // which is metered on pages only.
+  if (
+    current &&
+    parts.length > 0 &&
+    (model.kind === "transcription" ||
+      model.kind === "image" ||
+      model.kind === "speech")
+  ) {
+    const tokenRates = [
+      { key: "in", amount: current.input_per_mtok },
+      { key: "out", amount: current.output_per_mtok },
+    ] as const;
+    for (const rate of tokenRates) {
+      if (Number(rate.amount) !== 0 && !parts.some((p) => p.key === rate.key)) {
+        parts.push(rate);
+      }
+    }
+  }
+  const currentRates = !current
+    ? ""
+    : parts.length > 0
+      ? parts
+          .map((part) => pricePartLabel(part, current.currency, exact))
+          .join(" · ")
+      : m["model_detail.price.current_rates"]({
+          // Money is a string end to end; `formatMoney` reads it without
+          // parsing it, and the message carries both figures as parameters.
+          rin: formatMoney(current.input_per_mtok, current.currency, { exact }),
+          rout: formatMoney(current.output_per_mtok, current.currency, {
+            exact,
+          }),
+        });
 
   const columns: Column<Price>[] = [
     {
@@ -980,23 +1024,7 @@ function Pricing({ model }: { model: AdminModel }) {
                 })}
                 detail={
                   current
-                    ? m["model_detail.price.current"]({
-                        rates: m["model_detail.price.current_rates"]({
-                          // Money is a string end to end; `formatMoney` reads it
-                          // without parsing it, and the message carries both
-                          // figures as the parameters they are.
-                          rin: formatMoney(
-                            current.input_per_mtok,
-                            current.currency,
-                            { exact },
-                          ),
-                          rout: formatMoney(
-                            current.output_per_mtok,
-                            current.currency,
-                            { exact },
-                          ),
-                        }),
-                      })
+                    ? m["model_detail.price.current"]({ rates: currentRates })
                     : m["model_detail.price.no_current"]()
                 }
                 active={items.length > 0}
@@ -1078,20 +1106,33 @@ function AppendPrice({
 
   const sizes = parseSizeRates(perSize);
   const speech = model.kind === "speech";
-  // An image model may be priced by the picture alone, flat or by size. With
-  // one token rate typed the other is missing, not zero.
-  const perPicture =
-    model.kind === "image" &&
-    (perImage !== "" || sizes != null) &&
-    input === "" &&
-    output === "";
-  // What the form must hold before it can be sent.
-  const incomplete = speech
-    ? input === "" && perMchar === ""
-    : !perPicture && (input === "" || output === "");
-  // A blank token rate is zero for a model priced in its own unit; for any
-  // other it is a missing rate, which `incomplete` refuses.
-  const blankIsZero = speech || perPicture;
+  // What the form must hold before it can be sent: the rule `create_price`
+  // applies on the gateway, by the model's kind.
+  const noTokens = input === "" && output === "";
+  const bothTokens = input !== "" && output !== "";
+  // A kind with a unit of its own is priced by that rate alone, or by both
+  // token rates. OCR is metered on pages only, so it needs the page rate,
+  // except on a self-hosted server, where both token rates still do. With one token rate typed the other is missing, not zero.
+  const unitOrTokens = (unit: boolean) => bothTokens || (unit && noTokens);
+  const complete = (() => {
+    switch (model.kind) {
+      case "embedding":
+      case "rerank":
+        return input !== "";
+      case "speech":
+        return input !== "" || perMchar !== "";
+      case "transcription":
+        return unitOrTokens(perMinute !== "");
+      case "ocr":
+        return (
+          perPage !== "" || (model.provider_self_hosted && bothTokens)
+        );
+      case "image":
+        return unitOrTokens(perImage !== "" || sizes != null);
+      default:
+        return bothTokens;
+    }
+  })();
 
   // A new row replaces the whole current price, never merges with it, so
   // starting from the current figures is how a one-unit change is made without
@@ -1121,8 +1162,10 @@ function AppendPrice({
     create.mutate(
       {
         modelId: model.id,
-        input_per_mtok: blankIsZero && input === "" ? "0" : input,
-        output_per_mtok: blankIsZero && output === "" ? "0" : output,
+        // A blank that `complete` let through is a rate this kind does not
+        // need; any other blank keeps the button disabled.
+        input_per_mtok: input === "" ? "0" : input,
+        output_per_mtok: output === "" ? "0" : output,
         // Omitted rather than sent as zero: zero is a real price meaning
         // "free", and a model with no cache rate is billed at the input rate,
         // which is a different statement from being billed nothing.
@@ -1310,7 +1353,7 @@ function AppendPrice({
           <Button
             variant="primary"
             busy={create.isPending}
-            disabled={incomplete}
+            disabled={!complete}
             onClick={submit}
           >
             {m["model_detail.append.submit"]()}

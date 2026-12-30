@@ -10239,6 +10239,9 @@
               {
                 "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Input Per Mtok"
@@ -10252,6 +10255,9 @@
               {
                 "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Output Per Mtok"
@@ -10375,10 +10381,6 @@
             "title": "Per Search"
           }
         },
-        "required": [
-          "input_per_mtok",
-          "output_per_mtok"
-        ],
         "title": "PriceCreateRequest",
         "type": "object"
       },

@@ -193,6 +193,31 @@ async def new_model(
     return model
 
 
+async def test_a_private_model_is_priced_by_its_kinds_own_unit(
+    app: FastAPI, client: httpx.AsyncClient, session_factory: Any, alice: Member
+) -> None:
+    provider = await new_provider(app, client, session_factory, alice, "mine")
+    model = await new_model(
+        app,
+        client,
+        session_factory,
+        alice,
+        provider["id"],
+        "stt",
+        price=False,
+        kind="transcription",
+    )
+    path = f"/api/me/models/{model['id']}/prices"
+    refused = await client.post(path, json={"input_per_mtok": "1"})
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["error"]["code"] == "price_rate_missing"
+
+    priced = await client.post(path, json={"per_minute": "0.006"})
+    assert priced.status_code == 201, priced.text
+    assert Decimal(priced.json()["input_per_mtok"]) == 0
+    assert Decimal(priced.json()["output_per_mtok"]) == 0
+
+
 @dataclass
 class Own:
     provider: dict[str, Any]

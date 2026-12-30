@@ -8090,9 +8090,9 @@ export interface components {
             /** Effective From */
             effective_from?: string | null;
             /** Input Per Mtok */
-            input_per_mtok: number | string;
+            input_per_mtok?: number | string | null;
             /** Output Per Mtok */
-            output_per_mtok: number | string;
+            output_per_mtok?: number | string | null;
             /** Per Extra Megapixel */
             per_extra_megapixel?: number | string | null;
             /** Per Image */
