@@ -54,7 +54,7 @@ from gateway.errors import (
     UpstreamUnavailableError,
 )
 from gateway.fx import FXService
-from gateway.model_status import ModelStatus, model_status
+from gateway.model_status import ModelStatus, model_status, price_fits_kind
 from gateway.models import (
     BillingMode,
     Group,
@@ -1560,6 +1560,26 @@ _RATE_PHRASES: dict[str, str] = {
 }
 
 
+def _misfit_reason(priced_for: ModelKind, chosen: ModelKind) -> str:
+    """Why a priced row cannot be imported as *chosen* without a typed price."""
+    rates = " and ".join(
+        _RATE_PHRASES[name]
+        for name in _KIND_RATES.get(chosen, ("input_per_mtok", "output_per_mtok"))
+    )
+    if chosen is ModelKind.SPEECH:
+        rates = f"a rate per million characters or {rates}"
+    elif chosen is ModelKind.IMAGE:
+        rates = f"a rate per image or {rates}"
+
+    def named(kind: ModelKind) -> str:
+        return f"{'an' if kind.value[0] in 'aeio' else 'a'} {kind.value}"
+
+    return (
+        f"the provider's price is for {named(priced_for)} model: enter {rates} "
+        f"to import it as {named(chosen)} model"
+    )
+
+
 def _price_is_optional(plugin_name: str | None, kind: ModelKind) -> bool:
     """Whether a model of *kind* on this plugin needs no price of its own.
 
@@ -1811,6 +1831,24 @@ async def import_models(
             continue
 
         fill_source = filled.get(item.upstream_model)
+
+        # A price in the wrong unit for the chosen kind (token rates on what is
+        # now a transcription model) would bill every request at zero, so the
+        # row is handled as if the provider had listed it unpriced.
+        priced_for: ModelKind | None = None
+        if (
+            price is not None
+            and chosen_kind is not None
+            and chosen_kind is not price.kind
+            and not price_fits_kind(
+                chosen_kind,
+                price,
+                self_hosted=fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
+                or plugin_registry.is_self_hosted(provider.plugin),
+            )
+        ):
+            priced_for, price, fill_source = price.kind, None, None
+        unpriced_here = priced_for is not None or item.upstream_model in listed_unpriced
         from_community = fill_source is not None
 
         # The catalogue's own figure outranks one typed from memory. Silently
@@ -1838,7 +1876,7 @@ async def import_models(
         if (
             item.manual_price is None
             and price is None
-            and item.upstream_model in listed_unpriced
+            and unpriced_here
             and _price_is_optional(
                 provider.plugin,
                 chosen_kind or kinds.get(item.upstream_model, ModelKind.CHAT),
@@ -1863,7 +1901,7 @@ async def import_models(
             # manual price is a figure for one of the listed-unpriced models,
             # not a licence to invent an upstream id, which would otherwise
             # come in with the chat default for a kind nobody declared.
-            if price is None and item.upstream_model not in listed_unpriced:
+            if price is None and not unpriced_here:
                 results.append(
                     ModelImportResult(
                         upstream_model=item.upstream_model,
@@ -1885,7 +1923,9 @@ async def import_models(
                             name=name,
                             imported=False,
                             priced=False,
-                            reason="not offered by the provider",
+                            reason=_misfit_reason(priced_for, chosen_kind)
+                            if priced_for is not None and chosen_kind is not None
+                            else "not offered by the provider",
                         )
                     )
                     continue

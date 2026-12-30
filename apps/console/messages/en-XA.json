@@ -2558,6 +2558,7 @@
   "admin_models.discover.manual_rate.currency_invalid": "[Ťȟŕéé ľéťťéŕś, é.ǧ. ÉÚŔ.]",
   "admin_models.discover.manual_rate.enter_price": "[Éńťéŕ á þŕíćé ťó áďď ťȟíś ḿóďéľ.]",
   "admin_models.discover.manual_rate.more": "[Ḿóŕé þŕíćé óþťíóńś]",
+  "admin_models.discover.price_for_other_kind": "[Ťȟé þŕóǚíďéŕ'ś þŕíćé íś ƒóŕ á {kind} ḿóďéľ.]",
   "admin_models.discover.kind.label": "[Ķíńď]",
   "admin_models.discover.kind.found": "[Ƒóúńď: {kind}. Ćȟáńǧé íť íƒ ťȟíś ḿóďéľ íś śóḿéťȟíńǧ éľśé.]",
   "admin_models.discover.kind.bulk": "[Śéť ťȟé ķíńď óƒ áľľ śéľéćťéď ḿóďéľś]",

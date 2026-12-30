@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Literal
 
 from gateway.models import ModelKind, ModelPrice
+from gateway.pricing import CataloguePrice
 
 ModelStatus = Literal["active", "needs_price", "provider_off", "inactive"]
 STATUSES: tuple[ModelStatus, ...] = ("active", "needs_price", "provider_off", "inactive")
@@ -59,6 +60,43 @@ def has_rate_for_kind(kind: ModelKind, price: ModelPrice | None, *, self_hosted:
         return self_hosted
     # chat, embedding, rerank, decision: the token rates are always present on a row.
     return True
+
+
+def price_fits_kind(kind: ModelKind, price: CataloguePrice, *, self_hosted: bool) -> bool:
+    """Whether a catalogue price quoted for one kind can bill a model of *kind*.
+
+    Asked at import when the administrator changes a row's kind. The wrong unit
+    is not a price: token rates on a transcription model record every request
+    at zero. Stricter than `has_rate_for_kind`, which reads a stored row and
+    takes its token rates at their word. The console keeps a twin
+    (`priceFitsKind` in `modelCatalogue.ts`).
+    """
+    if self_hosted:
+        return True  # zero is the true cost of the administrator's own machine
+    token_kinds = (ModelKind.CHAT, ModelKind.DECISION, ModelKind.EMBEDDING, ModelKind.RERANK)
+    if kind is ModelKind.TRANSCRIPTION:
+        return price.per_minute is not None
+    if kind is ModelKind.OCR:
+        return price.per_page is not None
+    if kind is ModelKind.IMAGE:
+        return (
+            price.per_image is not None
+            or not _zero(price.input_per_mtok)
+            or not _zero(price.output_per_mtok)
+        )
+    if kind is ModelKind.SPEECH:
+        # A token rate for audio output is refused, as in `parse_catalogue`.
+        return price.per_mchar is not None or (
+            not _zero(price.input_per_mtok) and _zero(price.output_per_mtok)
+        )
+    if kind in (ModelKind.EMBEDDING, ModelKind.RERANK):
+        return price.kind in token_kinds
+    if kind in (ModelKind.CHAT, ModelKind.DECISION):
+        # An input-only price would give completions away.
+        return price.kind in (ModelKind.CHAT, ModelKind.DECISION) or not _zero(
+            price.output_per_mtok
+        )
+    return True  # a search tier is metered per request
 
 
 def model_status(

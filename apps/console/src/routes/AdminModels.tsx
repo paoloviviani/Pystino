@@ -22,6 +22,7 @@ import {
   buildRows,
   filtersActive,
   pricePartsOf,
+  priceFitsKind,
 } from "../lib/modelCatalogue";
 import type { CatalogueRow, Filters, PricePart } from "../lib/modelCatalogue";
 import {
@@ -1063,8 +1064,17 @@ function DiscoveryFilters({
  * it gave one), never `$0.00`: an unpriced model serves and records a cost of
  * zero, which is a quiet way to give money away.
  */
-function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }) {
-  const parts = row.currency ? pricePartsOf(row.kind, row) : [];
+function DiscoveryPrice({
+  row,
+  exact,
+  misfit,
+}: {
+  row: DiscoveredModel;
+  exact: boolean;
+  /** The kind the price was quoted for, when it cannot bill the chosen one. */
+  misfit?: string;
+}) {
+  const parts = row.currency && !misfit ? pricePartsOf(row.kind, row) : [];
   const label = (part: PricePart) => {
     // Token rates read with the default milli-unit cap; a rate per minute,
     // page or picture is a fraction of a cent, so it gets four places.
@@ -1107,7 +1117,7 @@ function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }
       return <span className={MUTED}>{m["admin_models.discover.per_request"]()}</span>;
     }
     // A Pystino upstream reports what it charged: no price is needed to import.
-    if (row.price_source === "reported") {
+    if (row.price_source === "reported" && !misfit) {
       return <span className={MUTED}>{m["admin_models.discover.cost_from_upstream"]()}</span>;
     }
     return (
@@ -1115,7 +1125,9 @@ function DiscoveryPrice({ row, exact }: { row: DiscoveredModel; exact: boolean }
         {/* Not "cannot import": a price typed below is what makes the row
             importable, and the reason beside it says so. */}
         <Badge tone="warn">{m["admin_models.discover.badge.no_price_yet"]()}</Badge>
-        {row.blocked_reason ? (
+        {misfit ? (
+          <> {m["admin_models.discover.price_for_other_kind"]({ kind: misfit })}</>
+        ) : row.blocked_reason ? (
           <>
             {" "}
             {/* i18n: server text — the provider's own reason. */}
@@ -1260,8 +1272,18 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
   // Search tiers stay out: their meter counts requests, so no price belongs on
   // one, whatever the row says. Anything else the server refuses is its call,
   // reported per item.
-  const needsManualPrice = (row: DiscoveredModel) =>
+  const listedUnpriced = (row: DiscoveredModel) =>
     row.kind !== "search" && row.price_source === null && row.blocked_reason !== null;
+  // The chosen kind cannot be billed by what discovery found, so the server
+  // will demand a typed price (`import_models`).
+  const priceMisfits = (row: DiscoveredModel) => {
+    const { kind } = effective(row);
+    if (row.kind === "search" || kind === row.kind || row.price_source === null) return false;
+    // Another gateway reports its own charge, except for speech.
+    if (row.price_source === "reported") return kind === "speech";
+    return !priceFitsKind(kind, row, chosenProviderSelfHosted);
+  };
+  const needsManualPrice = (row: DiscoveredModel) => listedUnpriced(row) || priceMisfits(row);
 
   const toggle = (id: string) =>
     setSelected((current) =>
@@ -1387,7 +1409,15 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
           ) : null}
         </div>
         <div className="flex flex-col gap-1 pl-7 text-body">
-          <DiscoveryPrice row={row} exact={exact} />
+          <DiscoveryPrice
+            row={selected.includes(row.upstream_model) ? effective(row) : row}
+            exact={exact}
+            misfit={
+              selected.includes(row.upstream_model) && priceMisfits(row)
+                ? kindTitle(row.kind)
+                : undefined
+            }
+          />
           {selected.includes(row.upstream_model) && row.kind !== "search" && (
             <Select
               label={m["admin_models.discover.kind.label"]()}
@@ -1593,7 +1623,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
             {/* Where the unpriced rows come from a server the administrator
                 runs, the way out is the provider's type, not a price per
                 model. Said once, at the place the question is being asked. */}
-            {allRows.some(needsManualPrice) && !chosenProviderSelfHosted && (
+            {allRows.some(listedUnpriced) && !chosenProviderSelfHosted && (
               <Notice tone="info" title={m["admin_models.discover.own_server.title"]()}>
                 {m["admin_models.discover.own_server.body"]()}{" "}
                 <Link to="/admin/providers">{m["admin_models.discover.own_server.link"]()}</Link>

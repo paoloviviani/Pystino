@@ -242,6 +242,47 @@ export function ratesFor(kind: KindTab, price: RateSource | null, selfHosted = f
   }
 }
 
+/**
+ * Whether a discovered price quoted for one kind can bill a model set to
+ * *kind*: the twin of the gateway's `price_fits_kind` (`model_status.py`),
+ * which decides at import. `source.kind` is what discovery found, so what the
+ * price was quoted for.
+ */
+export function priceFitsKind(
+  kind: KindTab,
+  source: RateSource & { kind: KindTab },
+  selfHosted = false,
+): boolean {
+  if (selfHosted) return true;
+  switch (kind) {
+    case "transcription":
+      return source.per_minute != null;
+    case "ocr":
+      return source.per_page != null;
+    case "image":
+      return (
+        source.per_image != null ||
+        !isZero(source.input_per_mtok) ||
+        !isZero(source.output_per_mtok)
+      );
+    case "speech":
+      return (
+        source.per_mchar != null ||
+        (!isZero(source.input_per_mtok) && isZero(source.output_per_mtok))
+      );
+    case "embedding":
+    case "rerank":
+      return ["chat", "decision", "embedding", "rerank"].includes(source.kind);
+    case "chat":
+    case "decision":
+      return (
+        source.kind === "chat" || source.kind === "decision" || !isZero(source.output_per_mtok)
+      );
+    default:
+      return true;
+  }
+}
+
 /** One labelled figure of a model's price line. `key` names the label (and so
  * the unit); `size` is set only on a per-size image rate. */
 export interface PricePart {

@@ -2558,6 +2558,7 @@
   "admin_models.discover.manual_rate.currency_invalid": "Three letters, e.g. EUR.",
   "admin_models.discover.manual_rate.enter_price": "Enter a price to add this model.",
   "admin_models.discover.manual_rate.more": "More price options",
+  "admin_models.discover.price_for_other_kind": "The provider's price is for a {kind} model.",
   "admin_models.discover.kind.label": "Kind",
   "admin_models.discover.kind.found": "Found: {kind}. Change it if this model is something else.",
   "admin_models.discover.kind.bulk": "Set the kind of all selected models",
