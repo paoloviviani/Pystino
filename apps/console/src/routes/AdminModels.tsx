@@ -1068,13 +1068,16 @@ function DiscoveryPrice({
   row,
   exact,
   misfit,
+  selfHosted,
 }: {
   row: DiscoveredModel;
   exact: boolean;
+  /** The provider is the administrator's own server: zero is a price there. */
+  selfHosted: boolean;
   /** The kind the price was quoted for, when it cannot bill the chosen one. */
   misfit?: string;
 }) {
-  const parts = row.currency && !misfit ? pricePartsOf(row.kind, row) : [];
+  const parts = row.currency && !misfit ? pricePartsOf(row.kind, row, selfHosted) : [];
   const label = (part: PricePart) => {
     // Token rates read with the default milli-unit cap; a rate per minute,
     // page or picture is a fraction of a cent, so it gets four places.
@@ -1412,6 +1415,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
           <DiscoveryPrice
             row={selected.includes(row.upstream_model) ? effective(row) : row}
             exact={exact}
+            selfHosted={chosenProviderSelfHosted}
             misfit={
               selected.includes(row.upstream_model) && priceMisfits(row)
                 ? kindTitle(row.kind)

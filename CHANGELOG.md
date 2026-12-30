@@ -4,7 +4,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
-- **Changing a model's kind at import no longer keeps a price that cannot bill it (gateway, console).** A provider's token price stayed on a row changed to Transcription or OCR, so the model showed as priced and its requests were recorded at zero cost. Such a row now asks for the new kind's rate. Transcription and OCR models already imported this way show "needs price" on **Models**: add a price per minute (per page for OCR) on the model's page. Usage already recorded keeps its cost.
+- **Changing a model's kind at import no longer keeps a price that cannot bill it (gateway, console).** A provider's token price stayed on a row changed to Transcription or OCR: the row's price was kept and its requests were recorded at zero cost when the provider's reply has no token count. Such a row now asks for the new kind's rate. Models already imported this way are listed as "Needs a price" on **Models**: add a price per minute (per page for OCR) on the model's page. The exception is a transcription model that is really billed per token (`gpt-4o-transcribe`), whose token price keeps working. Usage already recorded keeps its cost.
 
 ## v0.52.0 — 2026-12-29
 

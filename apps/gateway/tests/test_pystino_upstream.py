@@ -278,6 +278,29 @@ class TestNoPriceIsNeededWhenTheOtherGatewayReportsItsCharge:
         )
         assert response.json()["results"][0]["imported"] is False
 
+    async def test_a_row_changed_to_speech_is_refused_for_its_missing_price(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        pystino_listing: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        """Speech replies carry no charge, so the upstream's report cannot price it."""
+        await self._as_pystino(session, seeded)
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={"models": [{"upstream_model": "chat-multimodal", "kind": "speech"}]},
+        )
+        result = response.json()["results"][0]
+        assert result["imported"] is False
+        assert result["reason"] == (
+            "the provider lists it without a price: enter a rate per million characters or "
+            "an input rate per million tokens to import it as a speech model"
+        )
+
 
 class TestResyncAfterTheUpstreamChanges:
     async def test_a_changed_listing_is_proposed_for_an_existing_model(

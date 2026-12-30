@@ -1304,6 +1304,55 @@ describe("AdminModels", () => {
     ]);
   });
 
+  it("claims no missing price when a free self-hosted row's kind is changed", async () => {
+    const user = userEvent.setup();
+    const base = routes([model()], {}, { bodies: [] }, {
+      providers: [{ id: "pr1", name: "local", plugin: "vllm", is_active: true }],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/provider-plugins")) {
+          // A plain array on the wire, not a page like the other listings.
+          return new Response(JSON.stringify([{ name: "vllm", self_hosted: true }]));
+        }
+        if (url.includes("/models/discover")) {
+          return jsonResponse({
+            ...DISCOVERY_FILLED,
+            available: [
+              {
+                ...DISCOVERY_FILLED.available[0],
+                upstream_model: "local/voice",
+                suggested_name: "voice",
+                price_source: "self_hosted_default",
+                input_per_mtok: "0",
+                output_per_mtok: "0",
+                per_minute: "0",
+                per_page: "0",
+                per_mchar: null,
+                currency: "EUR",
+              },
+            ],
+          });
+        }
+        return base(input, init);
+      }),
+    );
+    renderScreen(<AdminModels />);
+
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+    await openCatalogue(user);
+    await waitFor(() => expect(screen.getByText("voice")).toBeInTheDocument());
+    await user.click(screen.getByRole("checkbox", { name: "Import voice" }));
+
+    for (const kind of ["speech", "transcription", "ocr"]) {
+      await user.selectOptions(screen.getByLabelText("Kind"), kind);
+      expect(screen.queryByText("No price yet"), kind).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Import \d/ })).toBeEnabled();
+    }
+  });
+
   it("lets the kind of a ticked row be set, and prices it in that kind's unit", async () => {
     // Discovery listed a speech model as chat. The row asked for token prices,
     // the wrong unit for it. Setting its kind changes the rates asked for and

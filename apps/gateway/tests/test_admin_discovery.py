@@ -1831,6 +1831,98 @@ class TestChosenKindAndTheProvidersPrice:
         assert price.per_minute == 0
 
 
+#: OpenRouter's shape: modalities under `architecture`, which only its price
+#: parser reads, so they live on the price candidate and nowhere else.
+OPENROUTER_AUDIO_CHAT = {
+    "data": [
+        {
+            "id": "vendor/audio-chat",
+            "context_length": 32000,
+            "architecture": {
+                "input_modalities": ["text", "audio"],
+                "output_modalities": ["text"],
+            },
+            "pricing": {"prompt": "0.0000001", "completion": "0.0000003"},
+        }
+    ]
+}
+
+
+class TestSetAsidePriceKeepsItsMetadata:
+    """The rates cannot bill the chosen kind; what the entry says of the model still holds."""
+
+    async def _import_as_transcription(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        upstream: str,
+        query: str = "",
+    ) -> ModelDef:
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}{query}",
+            json={
+                "models": [
+                    {
+                        "upstream_model": upstream,
+                        "kind": "transcription",
+                        "manual_price": {"per_minute": "0.004"},
+                    }
+                ]
+            },
+        )
+        assert response.status_code == 201, response.text
+        result = response.json()["results"][0]
+        assert result["imported"] is True, result
+        assert result["price_source"] == "manual"
+        model = (
+            await session.execute(select(ModelDef).where(ModelDef.upstream_model == upstream))
+        ).scalar_one()
+        price = (
+            await session.execute(select(ModelPrice).where(ModelPrice.model_id == model.id))
+        ).scalar_one()
+        assert (price.input_per_mtok, price.output_per_mtok) == (0, 0)
+        assert price.source is PriceSource.MANUAL
+        return model
+
+    async def test_a_community_filled_context_window_survives(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        catalogue_with_a_gap: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        model = await self._import_as_transcription(
+            client, seeded, session, "vendor/unpriced-1", "&fill_missing_prices=true"
+        )
+        assert model.context_window == 128000
+
+    async def test_openrouter_modalities_survive(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json=OPENROUTER_AUDIO_CHAT)
+            )
+        )
+        provider = await session.get_one(Provider, seeded.provider.id)
+        provider.plugin = "openrouter"
+        await session.commit()
+        as_user(app, await make_admin(session_factory, seeded))
+        model = await self._import_as_transcription(client, seeded, session, "vendor/audio-chat")
+        assert model.context_window == 32000
+        assert sorted(model.input_modalities) == ["audio", "text"]
+        assert model.output_modalities == ["text"]
+
+
 def _price(kind: ModelKind, **rates: str) -> CataloguePrice:
     values = {name: Decimal(value) for name, value in rates.items()}
     values.setdefault("input_per_mtok", Decimal(0))

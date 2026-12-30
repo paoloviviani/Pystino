@@ -65,11 +65,17 @@ def has_rate_for_kind(kind: ModelKind, price: ModelPrice | None, *, self_hosted:
 def price_fits_kind(kind: ModelKind, price: CataloguePrice, *, self_hosted: bool) -> bool:
     """Whether a catalogue price quoted for one kind can bill a model of *kind*.
 
-    Asked at import when the administrator changes a row's kind. The wrong unit
-    is not a price: token rates on a transcription model record every request
-    at zero. Stricter than `has_rate_for_kind`, which reads a stored row and
-    takes its token rates at their word. The console keeps a twin
-    (`priceFitsKind` in `modelCatalogue.ts`).
+    Asked at import when the administrator changes a row's kind. Token rates on
+    a transcription model record a request at zero when the provider's reply
+    carries no token usage. A per-minute rate is asked for all the same, though
+    a reply with usage would be billed on tokens: a listing's token rates do not
+    say the transcription route reports them, and the community file's text
+    input rate is below the audio token rate (gpt-4o-transcribe: 2.5 against 6
+    USD per Mtok), so keeping it under-billed audio.
+
+    Stricter than `has_rate_for_kind`, which reads a stored row and takes its
+    token rates at their word. The console keeps a twin (`priceFitsKind` in
+    `modelCatalogue.ts`).
     """
     if self_hosted:
         return True  # zero is the true cost of the administrator's own machine
