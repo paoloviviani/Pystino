@@ -1577,12 +1577,17 @@ def _rates_to_enter(chosen: ModelKind) -> str:
     return rates
 
 
-def _missing_price_rates(payload: PriceCreateRequest, kind: ModelKind) -> str | None:
+def _missing_price_rates(
+    payload: PriceCreateRequest, kind: ModelKind, *, self_hosted: bool
+) -> str | None:
     """The rates a price appended to a *kind* model still lacks, or None.
 
     The console's "Append price" form holds the same rule. It is looser than
     ``_manual_catalogue_price`` in one way: a transcription model may be priced
-    on tokens alone (``gpt-4o-transcribe`` is billed that way).
+    on tokens alone (``gpt-4o-transcribe`` is billed that way). OCR is metered
+    on pages only (``TokenCounts.from_ocr_usage``), so it needs the page rate
+    whatever token rates are given: without one every request bills zero. On a
+    self-hosted server zero is the true cost, so both token rates still do.
     """
     given_in = payload.input_per_mtok is not None
     given_out = payload.output_per_mtok is not None
@@ -1598,6 +1603,11 @@ def _missing_price_rates(payload: PriceCreateRequest, kind: ModelKind) -> str | 
         if given_in or payload.per_mchar is not None:
             return None
         return f"a rate per million characters or {_RATE_PHRASES['input_per_mtok']}"
+    if kind is ModelKind.OCR:
+        if payload.per_page is not None or (self_hosted and not tokens):
+            return None
+        if not self_hosted:
+            return _RATE_PHRASES["per_page"]
 
     if not tokens:
         return None
@@ -2282,18 +2292,19 @@ async def create_price(
 
     currency = await _price_currency(payload.currency, settings, request.app.state.fx)
 
-    if missing := _missing_price_rates(payload, model.kind):
-        raise BadRequestError(
-            f"{_named_kind(model.kind).capitalize()} model needs {missing}.",
-            code="price_rate_missing",
-        )
-
     # A server the administrator runs has no invoice: a unit left blank on its
     # model is a known zero, not an unknown cost, so it is stored as 0 and the
     # row says why (ADR 0008 amendment). Paid providers keep blank as blank.
     self_hosted = model.provider is not None and plugin_registry.is_self_hosted(
         model.provider.plugin
     )
+
+    if missing := _missing_price_rates(payload, model.kind, self_hosted=self_hosted):
+        raise BadRequestError(
+            f"{_named_kind(model.kind).capitalize()} model needs {missing}.",
+            code="price_rate_missing",
+        )
+
     zero = Decimal(0)
 
     def unit(value: Decimal | None) -> Decimal | None:

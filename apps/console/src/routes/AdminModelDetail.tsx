@@ -818,6 +818,26 @@ function Pricing({ model }: { model: AdminModel }) {
     current && unit !== "chat" && model.kind !== "decision"
       ? pricePartsOf(model.kind, current, model.provider_self_hosted)
       : [];
+  // These kinds also charge for the tokens a reply reports, beside their own
+  // unit, so the headline adds any token rate the parts leave out. Not OCR,
+  // which is metered on pages only.
+  if (
+    current &&
+    parts.length > 0 &&
+    (model.kind === "transcription" ||
+      model.kind === "image" ||
+      model.kind === "speech")
+  ) {
+    const tokenRates = [
+      { key: "in", amount: current.input_per_mtok },
+      { key: "out", amount: current.output_per_mtok },
+    ] as const;
+    for (const rate of tokenRates) {
+      if (Number(rate.amount) !== 0 && !parts.some((p) => p.key === rate.key)) {
+        parts.push(rate);
+      }
+    }
+  }
   const currentRates = !current
     ? ""
     : parts.length > 0
@@ -1091,7 +1111,8 @@ function AppendPrice({
   const noTokens = input === "" && output === "";
   const bothTokens = input !== "" && output !== "";
   // A kind with a unit of its own is priced by that rate alone, or by both
-  // token rates. With one token rate typed the other is missing, not zero.
+  // token rates. OCR is metered on pages only, so it needs the page rate,
+  // except on a self-hosted server, where both token rates still do. With one token rate typed the other is missing, not zero.
   const unitOrTokens = (unit: boolean) => bothTokens || (unit && noTokens);
   const complete = (() => {
     switch (model.kind) {
@@ -1103,7 +1124,9 @@ function AppendPrice({
       case "transcription":
         return unitOrTokens(perMinute !== "");
       case "ocr":
-        return unitOrTokens(perPage !== "");
+        return (
+          perPage !== "" || (model.provider_self_hosted && bothTokens)
+        );
       case "image":
         return unitOrTokens(perImage !== "" || sizes != null);
       default:

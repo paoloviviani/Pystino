@@ -28,7 +28,9 @@ CASES: list[tuple[ModelKind, dict[str, Any], tuple[int, int] | None]] = [
     (ModelKind.TRANSCRIPTION, {}, None),
     (ModelKind.TRANSCRIPTION, {"per_page": "0.01"}, None),
     (ModelKind.OCR, {"per_page": "0.01"}, (0, 0)),
-    (ModelKind.OCR, {IN: "2", OUT: "8"}, (2, 8)),
+    (ModelKind.OCR, {IN: "2", OUT: "8"}, None),
+    (ModelKind.OCR, {IN: "2", OUT: "8", "per_page": "0.01"}, (2, 8)),
+    (ModelKind.OCR, {IN: "2", "per_page": "0.01"}, (2, 0)),
     (ModelKind.OCR, {IN: "2"}, None),
     (ModelKind.OCR, {}, None),
     (ModelKind.EMBEDDING, {IN: "2"}, (2, 0)),
@@ -98,6 +100,8 @@ async def test_the_rates_a_price_needs_follow_the_kind(
     [
         (ModelKind.TRANSCRIPTION, {"per_minute": "0.006"}, 201),
         (ModelKind.EMBEDDING, {IN: "0"}, 201),
+        (ModelKind.OCR, {IN: "2", OUT: "8"}, 201),
+        (ModelKind.OCR, {IN: "2"}, 400),
         (ModelKind.CHAT, {}, 400),
         (ModelKind.CHAT, {IN: "0"}, 400),
     ],
@@ -125,5 +129,5 @@ async def test_self_hosted_follows_the_same_rule(
     if status == 201:
         rows = await _rows(session_factory)
         row = next(row for row in rows if str(row.id) == response.json()["id"])
-        assert row.output_per_mtok == Decimal(0) and row.per_page == 0
+        assert row.output_per_mtok == Decimal(body.get(OUT, "0")) and row.per_page == 0
         assert row.source is PriceSource.SELF_HOSTED_DEFAULT

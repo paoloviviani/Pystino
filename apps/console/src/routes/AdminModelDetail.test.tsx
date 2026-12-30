@@ -769,7 +769,7 @@ describe("AdminModelDetail", () => {
     },
   );
 
-  it.each(["chat", "transcription", "ocr"] as const)(
+  it.each(["chat", "transcription"] as const)(
     "keeps a %s model's price blocked with one token rate typed",
     async (kind) => {
       const user = userEvent.setup({ delay: null });
@@ -786,8 +786,44 @@ describe("AdminModelDetail", () => {
   );
 
   it.each([
+    ["a paid", false],
+    ["a self-hosted", true],
+  ])(
+    "prices an OCR model on %s provider by tokens alone only if self-hosted",
+    async (_name, selfHosted) => {
+      const user = userEvent.setup({ delay: null });
+      vi.stubGlobal(
+        "fetch",
+        routes(
+          model({ kind: "ocr", provider_self_hosted: selfHosted }),
+          [price()],
+        ),
+      );
+      renderScreen();
+      await ready();
+
+      await user.type(screen.getByLabelText("Input per Mtok"), "2");
+      await user.type(screen.getByLabelText("Output per Mtok"), "8");
+      const append = screen.getByRole("button", { name: "Append price" });
+      if (selfHosted) expect(append).toBeEnabled();
+      else expect(append).toBeDisabled();
+      await user.type(screen.getByLabelText("Per page"), "0.01");
+      expect(append).toBeEnabled();
+    },
+  );
+
+  it.each([
     ["chat", {}, "current: €1.00 in / €2.00 out"],
-    ["transcription", { per_minute: "0.006" }, "current: Per minute €0.006"],
+    [
+      "transcription",
+      { per_minute: "0.006", input_per_mtok: "0", output_per_mtok: "0" },
+      "current: Per minute €0.006",
+    ],
+    [
+      "transcription",
+      { per_minute: "0.006", input_per_mtok: "2.5", output_per_mtok: "10" },
+      "current: Per minute €0.006 · In €2.50 / Mtok · Out €10.00 / Mtok",
+    ],
     ["ocr", { per_page: "0.01" }, "current: Per page €0.01"],
     // Billed per token: nothing in its own unit to show.
     ["transcription", {}, "current: €1.00 in / €2.00 out"],
