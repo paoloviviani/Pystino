@@ -14,6 +14,7 @@ import httpx
 import pytest
 from conftest import Seeded
 from gateway.fx import FXService
+from gateway.model_status import price_fits_kind
 from gateway.models import (
     FXRate,
     GroupModelAccess,
@@ -23,6 +24,7 @@ from gateway.models import (
     PriceSource,
     Provider,
 )
+from gateway.pricing import CataloguePrice
 from gateway.types import utcnow
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -1669,3 +1671,293 @@ class TestSearchBackendAnchor:
             json={"name": "clash", "plugin": "linkup", "kind": "search"},
         )
         assert response.status_code == 409, response.text
+
+
+#: Eden AI's shape for an audio chat model: priced per token, listed as chat.
+EDEN_VOXTRAL = {
+    "id": "mistral/voxtral-small-latest@eu",
+    "object": "model",
+    "context_length": 32000,
+    "capabilities": {
+        "input_modalities": ["text", "audio"],
+        "output_modalities": ["text"],
+        "supports_function_calling": True,
+    },
+    "pricing": {
+        "input_cost_per_token": 1.1e-07,
+        "output_cost_per_token": 3.3e-07,
+        "cache_read_input_token_cost": 1.1e-08,
+    },
+}
+
+
+@pytest.fixture
+async def eden_voxtral(app: object, session: AsyncSession, seeded: Seeded) -> Seeded:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v3/models":
+            group = {"id": "voxtral-small-latest", "object": "model", "mode": "chat"}
+            return httpx.Response(200, json={"data": [{**group, "endpoints": [EDEN_VOXTRAL]}]})
+        if request.url.path == "/v3/info/ocr/ocr_async":
+            return httpx.Response(200, json={"models": []})
+        return httpx.Response(200, json={"data": []})
+
+    app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
+        transport=httpx.MockTransport(handler)
+    )
+    provider = await session.get_one(Provider, seeded.provider.id)
+    provider.plugin = "edenai"
+    provider.base_url = "https://api.edenai.run/v3"
+    await session.commit()
+    return seeded
+
+
+class TestChosenKindAndTheProvidersPrice:
+    """A price in the wrong unit is no price for the kind the administrator chose."""
+
+    UPSTREAM = "mistral/voxtral-small-latest@eu"
+
+    async def _import(self, client: httpx.AsyncClient, seeded: Seeded, **item: object) -> dict:
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={"models": [{"upstream_model": self.UPSTREAM, **item}]},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["results"][0]
+
+    async def _stored(self, session: AsyncSession) -> tuple[ModelDef, ModelPrice]:
+        model = (
+            await session.execute(select(ModelDef).where(ModelDef.upstream_model == self.UPSTREAM))
+        ).scalar_one()
+        price = (
+            await session.execute(select(ModelPrice).where(ModelPrice.model_id == model.id))
+        ).scalar_one()
+        return model, price
+
+    async def test_token_rates_do_not_import_a_transcription_model(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        eden_voxtral: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, eden_voxtral))
+        result = await self._import(client, eden_voxtral, kind="transcription")
+
+        assert result["imported"] is False
+        assert result["reason"] == (
+            "the provider's price is for a chat model: enter a rate per minute of audio "
+            "to import it as a transcription model"
+        )
+        assert (
+            await session.execute(select(ModelDef).where(ModelDef.upstream_model == self.UPSTREAM))
+        ).first() is None
+
+    async def test_the_rate_per_minute_typed_is_all_that_is_stored(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        eden_voxtral: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, eden_voxtral))
+        result = await self._import(
+            client, eden_voxtral, kind="transcription", manual_price={"per_minute": "0.004"}
+        )
+
+        assert result["imported"] is True, result
+        assert result["price_source"] == "manual"
+        assert result["reason"] is None
+        model, price = await self._stored(session)
+        assert model.kind is ModelKind.TRANSCRIPTION
+        assert price.source is PriceSource.MANUAL
+        assert price.currency == "EUR"
+        assert price.per_minute == Decimal("0.004")
+        assert price.input_per_mtok == 0
+        assert price.output_per_mtok == 0
+        assert price.cache_read_per_mtok is None
+        assert price.cache_write_per_mtok is None
+        # What the listing says besides a price still reaches the model.
+        assert model.context_window == 32000
+        assert sorted(model.input_modalities) == ["audio", "text"]
+        assert "tools" in model.supported_features
+
+    @pytest.mark.parametrize("kind", [None, "chat", "embedding", "decision"])
+    async def test_a_kind_the_price_can_serve_keeps_it(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        eden_voxtral: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+        kind: str | None,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, eden_voxtral))
+        result = await self._import(client, eden_voxtral, **({"kind": kind} if kind else {}))
+
+        assert result["imported"] is True, result
+        assert result["price_source"] == "provider"
+        _, price = await self._stored(session)
+        assert price.source is PriceSource.CATALOGUE
+        assert price.input_per_mtok == Decimal("0.11")
+        assert price.output_per_mtok == Decimal("0.33")
+        assert price.cache_read_per_mtok == Decimal("0.011")
+
+    async def test_a_self_hosted_server_stays_free_whatever_the_kind(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        eden_voxtral: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        provider = await session.get_one(Provider, eden_voxtral.provider.id)
+        provider.plugin = "vllm"
+        await session.commit()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"data": [{"id": self.UPSTREAM}]})
+
+        app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
+            transport=httpx.MockTransport(handler)
+        )
+        as_user(app, await make_admin(session_factory, eden_voxtral))
+        result = await self._import(client, eden_voxtral, kind="transcription")
+
+        assert result["imported"] is True, result
+        _, price = await self._stored(session)
+        assert price.source is PriceSource.SELF_HOSTED_DEFAULT
+        assert price.per_minute == 0
+
+
+#: OpenRouter's shape: modalities under `architecture`, which only its price
+#: parser reads, so they live on the price candidate and nowhere else.
+OPENROUTER_AUDIO_CHAT = {
+    "data": [
+        {
+            "id": "vendor/audio-chat",
+            "context_length": 32000,
+            "architecture": {
+                "input_modalities": ["text", "audio"],
+                "output_modalities": ["text"],
+            },
+            "pricing": {"prompt": "0.0000001", "completion": "0.0000003"},
+        }
+    ]
+}
+
+
+class TestSetAsidePriceKeepsItsMetadata:
+    """The rates cannot bill the chosen kind; what the entry says of the model still holds."""
+
+    async def _import_as_transcription(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        upstream: str,
+        query: str = "",
+    ) -> ModelDef:
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}{query}",
+            json={
+                "models": [
+                    {
+                        "upstream_model": upstream,
+                        "kind": "transcription",
+                        "manual_price": {"per_minute": "0.004"},
+                    }
+                ]
+            },
+        )
+        assert response.status_code == 201, response.text
+        result = response.json()["results"][0]
+        assert result["imported"] is True, result
+        assert result["price_source"] == "manual"
+        model = (
+            await session.execute(select(ModelDef).where(ModelDef.upstream_model == upstream))
+        ).scalar_one()
+        price = (
+            await session.execute(select(ModelPrice).where(ModelPrice.model_id == model.id))
+        ).scalar_one()
+        assert (price.input_per_mtok, price.output_per_mtok) == (0, 0)
+        assert price.source is PriceSource.MANUAL
+        return model
+
+    async def test_a_community_filled_context_window_survives(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        catalogue_with_a_gap: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        model = await self._import_as_transcription(
+            client, seeded, session, "vendor/unpriced-1", "&fill_missing_prices=true"
+        )
+        assert model.context_window == 128000
+
+    async def test_openrouter_modalities_survive(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json=OPENROUTER_AUDIO_CHAT)
+            )
+        )
+        provider = await session.get_one(Provider, seeded.provider.id)
+        provider.plugin = "openrouter"
+        await session.commit()
+        as_user(app, await make_admin(session_factory, seeded))
+        model = await self._import_as_transcription(client, seeded, session, "vendor/audio-chat")
+        assert model.context_window == 32000
+        assert sorted(model.input_modalities) == ["audio", "text"]
+        assert model.output_modalities == ["text"]
+
+
+def _price(kind: ModelKind, **rates: str) -> CataloguePrice:
+    values = {name: Decimal(value) for name, value in rates.items()}
+    values.setdefault("input_per_mtok", Decimal(0))
+    values.setdefault("output_per_mtok", Decimal(0))
+    return CataloguePrice(model_id="m", currency="EUR", kind=kind, **values)
+
+
+TOKENS = {"input_per_mtok": "1", "output_per_mtok": "2"}
+
+
+@pytest.mark.parametrize(
+    ("chosen", "price", "fits"),
+    [
+        (ModelKind.TRANSCRIPTION, _price(ModelKind.CHAT, **TOKENS), False),
+        (ModelKind.TRANSCRIPTION, _price(ModelKind.CHAT, per_minute="0"), True),
+        (ModelKind.OCR, _price(ModelKind.CHAT, **TOKENS), False),
+        (ModelKind.OCR, _price(ModelKind.CHAT, per_page="0.001"), True),
+        (ModelKind.IMAGE, _price(ModelKind.CHAT, **TOKENS), True),
+        (ModelKind.IMAGE, _price(ModelKind.CHAT, per_image="0"), True),
+        (ModelKind.IMAGE, _price(ModelKind.TRANSCRIPTION, per_minute="1"), False),
+        (ModelKind.SPEECH, _price(ModelKind.CHAT, per_mchar="15"), True),
+        (ModelKind.SPEECH, _price(ModelKind.EMBEDDING, input_per_mtok="1"), True),
+        (ModelKind.SPEECH, _price(ModelKind.CHAT, **TOKENS), False),
+        (ModelKind.EMBEDDING, _price(ModelKind.CHAT, **TOKENS), True),
+        (ModelKind.RERANK, _price(ModelKind.DECISION, **TOKENS), True),
+        (ModelKind.EMBEDDING, _price(ModelKind.TRANSCRIPTION, per_minute="1"), False),
+        (ModelKind.CHAT, _price(ModelKind.DECISION, input_per_mtok="1"), True),
+        (ModelKind.CHAT, _price(ModelKind.EMBEDDING, input_per_mtok="1"), False),
+        (ModelKind.DECISION, _price(ModelKind.EMBEDDING, input_per_mtok="1"), False),
+        (ModelKind.CHAT, _price(ModelKind.IMAGE, output_per_mtok="1"), True),
+    ],
+)
+def test_whether_a_catalogue_price_fits_a_kind(
+    chosen: ModelKind, price: CataloguePrice, fits: bool
+) -> None:
+    assert price_fits_kind(chosen, price, self_hosted=False) is fits
+    # A server the administrator runs has no price to get wrong: zero is true.
+    assert price_fits_kind(chosen, price, self_hosted=True) is True

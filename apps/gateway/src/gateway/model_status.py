@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Literal
 
 from gateway.models import ModelKind, ModelPrice
+from gateway.pricing import CataloguePrice
 
 ModelStatus = Literal["active", "needs_price", "provider_off", "inactive"]
 STATUSES: tuple[ModelStatus, ...] = ("active", "needs_price", "provider_off", "inactive")
@@ -59,6 +60,49 @@ def has_rate_for_kind(kind: ModelKind, price: ModelPrice | None, *, self_hosted:
         return self_hosted
     # chat, embedding, rerank, decision: the token rates are always present on a row.
     return True
+
+
+def price_fits_kind(kind: ModelKind, price: CataloguePrice, *, self_hosted: bool) -> bool:
+    """Whether a catalogue price quoted for one kind can bill a model of *kind*.
+
+    Asked at import when the administrator changes a row's kind. Token rates on
+    a transcription model record a request at zero when the provider's reply
+    carries no token usage. A per-minute rate is asked for all the same, though
+    a reply with usage would be billed on tokens: a listing's token rates do not
+    say the transcription route reports them, and the community file's text
+    input rate is below the audio token rate (gpt-4o-transcribe: 2.5 against 6
+    USD per Mtok), so keeping it under-billed audio.
+
+    Stricter than `has_rate_for_kind`, which reads a stored row and takes its
+    token rates at their word. The console keeps a twin (`priceFitsKind` in
+    `modelCatalogue.ts`).
+    """
+    if self_hosted:
+        return True  # zero is the true cost of the administrator's own machine
+    token_kinds = (ModelKind.CHAT, ModelKind.DECISION, ModelKind.EMBEDDING, ModelKind.RERANK)
+    if kind is ModelKind.TRANSCRIPTION:
+        return price.per_minute is not None
+    if kind is ModelKind.OCR:
+        return price.per_page is not None
+    if kind is ModelKind.IMAGE:
+        return (
+            price.per_image is not None
+            or not _zero(price.input_per_mtok)
+            or not _zero(price.output_per_mtok)
+        )
+    if kind is ModelKind.SPEECH:
+        # A token rate for audio output is refused, as in `parse_catalogue`.
+        return price.per_mchar is not None or (
+            not _zero(price.input_per_mtok) and _zero(price.output_per_mtok)
+        )
+    if kind in (ModelKind.EMBEDDING, ModelKind.RERANK):
+        return price.kind in token_kinds
+    if kind in (ModelKind.CHAT, ModelKind.DECISION):
+        # An input-only price would give completions away.
+        return price.kind in (ModelKind.CHAT, ModelKind.DECISION) or not _zero(
+            price.output_per_mtok
+        )
+    return True  # a search tier is metered per request
 
 
 def model_status(

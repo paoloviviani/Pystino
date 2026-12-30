@@ -54,7 +54,7 @@ from gateway.errors import (
     UpstreamUnavailableError,
 )
 from gateway.fx import FXService
-from gateway.model_status import ModelStatus, model_status
+from gateway.model_status import ModelStatus, model_status, price_fits_kind
 from gateway.models import (
     BillingMode,
     Group,
@@ -1560,6 +1560,31 @@ _RATE_PHRASES: dict[str, str] = {
 }
 
 
+def _named_kind(kind: ModelKind) -> str:
+    return f"{'an' if kind.value[0] in 'aeio' else 'a'} {kind.value}"
+
+
+def _rates_to_enter(chosen: ModelKind) -> str:
+    """The rates a typed price needs for *chosen*, worded for a refusal."""
+    rates = " and ".join(
+        _RATE_PHRASES[name]
+        for name in _KIND_RATES.get(chosen, ("input_per_mtok", "output_per_mtok"))
+    )
+    if chosen is ModelKind.SPEECH:
+        rates = f"a rate per million characters or {rates}"
+    elif chosen is ModelKind.IMAGE:
+        rates = f"a rate per image or {rates}"
+    return rates
+
+
+def _misfit_reason(priced_for: ModelKind, chosen: ModelKind) -> str:
+    """Why a priced row cannot be imported as *chosen* without a typed price."""
+    return (
+        f"the provider's price is for {_named_kind(priced_for)} model: enter "
+        f"{_rates_to_enter(chosen)} to import it as {_named_kind(chosen)} model"
+    )
+
+
 def _price_is_optional(plugin_name: str | None, kind: ModelKind) -> bool:
     """Whether a model of *kind* on this plugin needs no price of its own.
 
@@ -1811,6 +1836,27 @@ async def import_models(
             continue
 
         fill_source = filled.get(item.upstream_model)
+
+        # A price that cannot bill the chosen kind (token rates on what is now
+        # a transcription model, see `price_fits_kind`) is set aside and the row
+        # handled as if the provider had listed it unpriced. Only its rates and
+        # source are dropped: what it says about the model itself (context
+        # window, modalities, features) is held nowhere else for some sources.
+        set_aside: CataloguePrice | None = None
+        if (
+            price is not None
+            and chosen_kind is not None
+            and chosen_kind is not price.kind
+            and not price_fits_kind(
+                chosen_kind,
+                price,
+                self_hosted=fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
+                or plugin_registry.is_self_hosted(provider.plugin),
+            )
+        ):
+            set_aside, price, fill_source = price, None, None
+        priced_for = set_aside.kind if set_aside is not None else None
+        unpriced_here = set_aside is not None or item.upstream_model in listed_unpriced
         from_community = fill_source is not None
 
         # The catalogue's own figure outranks one typed from memory. Silently
@@ -1838,7 +1884,7 @@ async def import_models(
         if (
             item.manual_price is None
             and price is None
-            and item.upstream_model in listed_unpriced
+            and unpriced_here
             and _price_is_optional(
                 provider.plugin,
                 chosen_kind or kinds.get(item.upstream_model, ModelKind.CHAT),
@@ -1863,7 +1909,7 @@ async def import_models(
             # manual price is a figure for one of the listed-unpriced models,
             # not a licence to invent an upstream id, which would otherwise
             # come in with the chat default for a kind nobody declared.
-            if price is None and item.upstream_model not in listed_unpriced:
+            if price is None and not unpriced_here:
                 results.append(
                     ModelImportResult(
                         upstream_model=item.upstream_model,
@@ -1879,13 +1925,26 @@ async def import_models(
                     # Search backends no longer import tiers: the anchor row is
                     # created with the provider, and a tier is a body field now
                     # (ADR 0071).
+                    reason = "not offered by the provider"
+                    if priced_for is not None and chosen_kind is not None:
+                        reason = _misfit_reason(priced_for, chosen_kind)
+                    elif chosen_kind is not None and getattr(
+                        plugin_registry.resolve(provider.plugin), "prices_optional", False
+                    ):
+                        # Listed, and offered for import without a price, but
+                        # not as this kind (speech).
+                        reason = (
+                            "the provider lists it without a price: enter "
+                            f"{_rates_to_enter(chosen_kind)} to import it as "
+                            f"{_named_kind(chosen_kind)} model"
+                        )
                     results.append(
                         ModelImportResult(
                             upstream_model=item.upstream_model,
                             name=name,
                             imported=False,
                             priced=False,
-                            reason="not offered by the provider",
+                            reason=reason,
                         )
                     )
                     continue
@@ -1964,7 +2023,21 @@ async def import_models(
         # refused tools for it. The price's own facts still come first.
         known = facts.get(item.upstream_model) or {}
         carried = extras.get(item.upstream_model) or {}
-        in_modalities = price.input_modalities or tuple(known.get("input_modalities") or ())
+        # A price set aside for its unit still describes the model.
+        described = (price, set_aside) if set_aside is not None else (price,)
+        in_modalities = next(
+            (p.input_modalities for p in described if p.input_modalities), ()
+        ) or tuple(known.get("input_modalities") or ())
+        out_modalities = next(
+            (p.output_modalities for p in described if p.output_modalities), ()
+        ) or tuple(known.get("output_modalities") or ())
+        stated_features = next(
+            (p.supported_features for p in described if p.supported_features), ()
+        ) or tuple(known.get("supported_features") or ())
+        stated_window = next((p.context_window for p in described if p.context_window), None)
+        stated_max_output = next(
+            (p.max_output_tokens for p in described if p.max_output_tokens), None
+        )
         model = ModelDef(
             owner_kind="user" if scope.owner is not None else None,
             owner_id=scope.owner.id if scope.owner is not None else None,
@@ -1974,11 +2047,10 @@ async def import_models(
             # A priced entry's own figures first; a manual-price import has none
             # on its candidate, so the listing's limits fill them. The operator's
             # `max_input_tokens` cap is deliberately left null.
-            context_window=price.context_window
+            context_window=stated_window
             or limits.get(item.upstream_model, (None, None))[0]
             or (found.context_window if found is not None else None),
-            max_output_tokens=price.max_output_tokens
-            or limits.get(item.upstream_model, (None, None))[1],
+            max_output_tokens=stated_max_output or limits.get(item.upstream_model, (None, None))[1],
             # Only a Pystino upstream carries these (see `pystino_extras_by_id`),
             # and Mistral's plugin the reasoning efforts.
             display_name=carried.get("display_name"),
@@ -1992,13 +2064,11 @@ async def import_models(
             input_modalities=list(
                 in_modalities or (found.input_modalities if found is not None else ())
             ),
-            output_modalities=list(
-                price.output_modalities or tuple(known.get("output_modalities") or ())
-            ),
+            output_modalities=list(out_modalities),
             supported_features=default_features(
                 in_modalities,
                 (
-                    *(price.supported_features or tuple(known.get("supported_features") or ())),
+                    *stated_features,
                     *(found.supported_features if found else ()),
                 ),
             ),

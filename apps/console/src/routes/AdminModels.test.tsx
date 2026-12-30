@@ -1239,6 +1239,120 @@ describe("AdminModels", () => {
     ]);
   });
 
+  it("asks for a price when the chosen kind cannot be billed by the provider's", async () => {
+    // Token rates on a model set to transcription would record every request
+    // at zero.
+    const user = userEvent.setup();
+    const calls: {
+      importBodies?: { models: { upstream_model: string; manual_price?: unknown }[] }[];
+    } = {};
+    const base = routes([model()], calls);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes("/models/discover")) {
+          return jsonResponse({
+            ...DISCOVERY_FILLED,
+            available: [
+              {
+                ...DISCOVERY_FILLED.available[0],
+                upstream_model: "provider/voxtral",
+                suggested_name: "voxtral",
+                kind: "chat",
+                price_source: "provider",
+                input_per_mtok: "0.11",
+                output_per_mtok: "0.33",
+                per_minute: null,
+                currency: "USD",
+                blocked_reason: null,
+              },
+            ],
+          });
+        }
+        return base(input, init);
+      }),
+    );
+    renderScreen(<AdminModels />);
+
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+    await openCatalogue(user);
+    await waitFor(() => expect(screen.getByText("voxtral")).toBeInTheDocument());
+    await user.click(screen.getByRole("checkbox", { name: "Import voxtral" }));
+    expect(screen.getByText(/0\.11/)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Kind"), "transcription");
+    expect(screen.queryByText(/0\.11/)).not.toBeInTheDocument();
+    expect(screen.getByText(/The provider's price is for a .* model\./)).toBeInTheDocument();
+    expect(screen.queryByText("Is this a server you run yourself?")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Import \d/ })).toBeDisabled();
+
+    await user.selectOptions(screen.getByLabelText("Kind"), "chat");
+    expect(screen.getByText(/0\.11/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Per minute of audio")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Import \d/ })).toBeEnabled();
+
+    await user.selectOptions(screen.getByLabelText("Kind"), "transcription");
+    await user.type(screen.getByLabelText("Per minute of audio"), "0.004");
+    await user.click(screen.getByRole("button", { name: /^Import \d/ }));
+    await waitFor(() => expect(calls.importBodies).toHaveLength(1));
+    expect(calls.importBodies?.[0]?.models).toEqual([
+      {
+        upstream_model: "provider/voxtral",
+        manual_price: { per_minute: "0.004" },
+        kind: "transcription",
+      },
+    ]);
+  });
+
+  it("claims no missing price when a free self-hosted row's kind is changed", async () => {
+    const user = userEvent.setup();
+    const base = routes([model()], {}, { bodies: [] }, {
+      providers: [{ id: "pr1", name: "local", plugin: "vllm", is_active: true }],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/provider-plugins")) {
+          // A plain array on the wire, not a page like the other listings.
+          return new Response(JSON.stringify([{ name: "vllm", self_hosted: true }]));
+        }
+        if (url.includes("/models/discover")) {
+          return jsonResponse({
+            ...DISCOVERY_FILLED,
+            available: [
+              {
+                ...DISCOVERY_FILLED.available[0],
+                upstream_model: "local/voice",
+                suggested_name: "voice",
+                price_source: "self_hosted_default",
+                input_per_mtok: "0",
+                output_per_mtok: "0",
+                per_minute: "0",
+                per_page: "0",
+                per_mchar: null,
+                currency: "EUR",
+              },
+            ],
+          });
+        }
+        return base(input, init);
+      }),
+    );
+    renderScreen(<AdminModels />);
+
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+    await openCatalogue(user);
+    await waitFor(() => expect(screen.getByText("voice")).toBeInTheDocument());
+    await user.click(screen.getByRole("checkbox", { name: "Import voice" }));
+
+    for (const kind of ["speech", "transcription", "ocr"]) {
+      await user.selectOptions(screen.getByLabelText("Kind"), kind);
+      expect(screen.queryByText("No price yet"), kind).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Import \d/ })).toBeEnabled();
+    }
+  });
+
   it("lets the kind of a ticked row be set, and prices it in that kind's unit", async () => {
     // Discovery listed a speech model as chat. The row asked for token prices,
     // the wrong unit for it. Setting its kind changes the rates asked for and
