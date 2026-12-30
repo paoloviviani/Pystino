@@ -743,6 +743,71 @@ describe("AdminModelDetail", () => {
   });
 
   it.each([
+    ["transcription", "Per minute of audio", "per_minute"],
+    ["ocr", "Per page", "per_page"],
+    ["embedding", "Input per Mtok", "input_per_mtok"],
+    ["rerank", "Input per Mtok", "input_per_mtok"],
+  ] as const)(
+    "prices a %s model by its own rate alone",
+    async (kind, label, field) => {
+      const user = userEvent.setup({ delay: null });
+      const captured: Captured = { bodies: [], prices: [] };
+      vi.stubGlobal("fetch", routes(model({ kind }), [price()], captured));
+      renderScreen();
+      await ready();
+
+      const append = screen.getByRole("button", { name: "Append price" });
+      expect(append).toBeDisabled();
+      await user.type(screen.getByLabelText(label), "0.006");
+      await user.click(append);
+
+      await waitFor(() => expect(captured.prices.length).toBe(1));
+      const body = captured.prices[0] as Record<string, unknown>;
+      expect(body[field]).toBe("0.006");
+      expect(body.output_per_mtok).toBe("0");
+      if (field !== "input_per_mtok") expect(body.input_per_mtok).toBe("0");
+    },
+  );
+
+  it.each(["chat", "transcription", "ocr"] as const)(
+    "keeps a %s model's price blocked with one token rate typed",
+    async (kind) => {
+      const user = userEvent.setup({ delay: null });
+      vi.stubGlobal("fetch", routes(model({ kind }), [price()]));
+      renderScreen();
+      await ready();
+
+      await user.type(screen.getByLabelText("Input per Mtok"), "1");
+      const append = screen.getByRole("button", { name: "Append price" });
+      expect(append).toBeDisabled();
+      await user.type(screen.getByLabelText("Output per Mtok"), "2");
+      expect(append).toBeEnabled();
+    },
+  );
+
+  it.each([
+    ["chat", {}, "current: €1.00 in / €2.00 out"],
+    ["transcription", { per_minute: "0.006" }, "current: Per minute €0.006"],
+    ["ocr", { per_page: "0.01" }, "current: Per page €0.01"],
+    // Billed per token: nothing in its own unit to show.
+    ["transcription", {}, "current: €1.00 in / €2.00 out"],
+  ] as const)(
+    "heads a %s model's price history with the rates it is metered on",
+    async (kind, rates, headline) => {
+      vi.stubGlobal(
+        "fetch",
+        routes(model({ kind }), [price({ ...rates })]),
+      );
+      renderScreen();
+      await ready();
+
+      expect(
+        await screen.findByText((_, node) => node?.textContent === headline),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it.each([
     ["Per image", "0.04", "per_image", "0.04"],
     // A model given away is stated as zero, and still needs no token rates.
     ["Per image", "0", "per_image", "0"],

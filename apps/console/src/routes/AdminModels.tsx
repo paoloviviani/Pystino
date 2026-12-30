@@ -11,7 +11,7 @@ import {
   Table,
   RowActions,
 } from "@llmp/ui";
-import { formatMoney, useExactMoney } from "@llmp/ui";
+import { useExactMoney } from "@llmp/ui";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ModelCatalogue, ModelFilters } from "../components/ModelCatalogue";
@@ -24,7 +24,8 @@ import {
   pricePartsOf,
   priceFitsKind,
 } from "../lib/modelCatalogue";
-import type { CatalogueRow, Filters, PricePart } from "../lib/modelCatalogue";
+import type { CatalogueRow, Filters } from "../lib/modelCatalogue";
+import { pricePartLabel } from "../lib/priceLabels";
 import {
   CapabilityPicker,
   KNOWN_FEATURES,
@@ -1078,42 +1079,6 @@ function DiscoveryPrice({
   misfit?: string;
 }) {
   const parts = row.currency && !misfit ? pricePartsOf(row.kind, row, selfHosted) : [];
-  const label = (part: PricePart) => {
-    // Token rates read with the default milli-unit cap; a rate per minute,
-    // page or picture is a fraction of a cent, so it gets four places.
-    // A search request costs as little as 0.00075, so it gets five places.
-    const digits =
-      part.key === "in" || part.key === "out" || part.key.startsWith("cache")
-        ? undefined
-        : part.key === "request"
-          ? 5
-          : 4;
-    const amount = formatMoney(part.amount, row.currency ?? "", { exact, maxDecimals: digits });
-    switch (part.key) {
-      case "in":
-        return m["admin_models.discover.price.in"]({ amount });
-      case "out":
-        return m["admin_models.discover.price.out"]({ amount });
-      case "cache_read":
-        return m["admin_models.discover.price.cache_read"]({ amount });
-      case "cache_write":
-        return m["admin_models.discover.price.cache_write"]({ amount });
-      case "minute":
-        return m["admin_models.discover.price.minute"]({ amount });
-      case "mchar":
-        return m["admin_models.discover.price.mchar"]({ amount });
-      case "page":
-        return m["admin_models.discover.price.page"]({ amount });
-      case "image":
-        return m["admin_models.discover.price.image"]({ amount });
-      case "image_size":
-        return m["admin_models.discover.price.image_size"]({ amount, size: part.size ?? "" });
-      case "extra_megapixel":
-        return m["admin_models.discover.price.extra_megapixel"]({ amount });
-      case "request":
-        return m["admin_models.discover.price.request"]({ amount });
-    }
-  };
   if (parts.length === 0) {
     // A search backend with no stated rate is metered per request all the same.
     if (row.kind === "search") {
@@ -1145,7 +1110,7 @@ function DiscoveryPrice({
       {parts.map((part, index) => (
         <span key={`${part.key}-${part.size ?? ""}`} className="whitespace-nowrap">
           {index > 0 ? <span aria-hidden="true">· </span> : null}
-          {label(part)}
+          {pricePartLabel(part, row.currency ?? "", exact)}
         </span>
       ))}
       {/* Only the community figures are marked. A badge on every row would be

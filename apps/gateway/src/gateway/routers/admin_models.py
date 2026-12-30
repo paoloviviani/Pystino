@@ -1577,6 +1577,47 @@ def _rates_to_enter(chosen: ModelKind) -> str:
     return rates
 
 
+def _missing_price_rates(payload: PriceCreateRequest, kind: ModelKind) -> str | None:
+    """The rates a price appended to a *kind* model still lacks, or None.
+
+    The console's "Append price" form holds the same rule. It is looser than
+    ``_manual_catalogue_price`` in one way: a transcription model may be priced
+    on tokens alone (``gpt-4o-transcribe`` is billed that way).
+    """
+    given_in = payload.input_per_mtok is not None
+    given_out = payload.output_per_mtok is not None
+    tokens = [
+        name
+        for name, given in (("input_per_mtok", given_in), ("output_per_mtok", given_out))
+        if not given
+    ]
+
+    if kind in (ModelKind.EMBEDDING, ModelKind.RERANK):
+        return None if given_in else _RATE_PHRASES["input_per_mtok"]
+    if kind is ModelKind.SPEECH:
+        if given_in or payload.per_mchar is not None:
+            return None
+        return f"a rate per million characters or {_RATE_PHRASES['input_per_mtok']}"
+
+    if not tokens:
+        return None
+    phrases = " and ".join(_RATE_PHRASES[name] for name in tokens)
+    # Kinds with a unit of their own: that rate alone prices the model. One
+    # token rate beside it is half a token price, so the other is missing.
+    if kind is ModelKind.TRANSCRIPTION:
+        own, has_own = _RATE_PHRASES["per_minute"], payload.per_minute is not None
+    elif kind is ModelKind.OCR:
+        own, has_own = _RATE_PHRASES["per_page"], payload.per_page is not None
+    elif kind is ModelKind.IMAGE:
+        own = "a rate per image"
+        has_own = payload.per_image is not None or payload.per_image_by_size is not None
+    else:
+        return phrases
+    if given_in or given_out:
+        return phrases
+    return None if has_own else f"{own}, or {phrases}"
+
+
 def _misfit_reason(priced_for: ModelKind, chosen: ModelKind) -> str:
     """Why a priced row cannot be imported as *chosen* without a typed price."""
     return (
@@ -2241,6 +2282,12 @@ async def create_price(
 
     currency = await _price_currency(payload.currency, settings, request.app.state.fx)
 
+    if missing := _missing_price_rates(payload, model.kind):
+        raise BadRequestError(
+            f"{_named_kind(model.kind).capitalize()} model needs {missing}.",
+            code="price_rate_missing",
+        )
+
     # A server the administrator runs has no invoice: a unit left blank on its
     # model is a known zero, not an unknown cost, so it is stored as 0 and the
     # row says why (ADR 0008 amendment). Paid providers keep blank as blank.
@@ -2267,8 +2314,9 @@ async def create_price(
     price = ModelPrice(
         id=uuid.uuid4(),
         model_id=model.id,
-        input_per_mtok=payload.input_per_mtok,
-        output_per_mtok=payload.output_per_mtok,
+        # Zero only for a rate this kind does not need (checked above).
+        input_per_mtok=payload.input_per_mtok if payload.input_per_mtok is not None else zero,
+        output_per_mtok=payload.output_per_mtok if payload.output_per_mtok is not None else zero,
         cache_read_per_mtok=unit(payload.cache_read_per_mtok),
         cache_write_per_mtok=unit(payload.cache_write_per_mtok),
         per_image=unit(payload.per_image),

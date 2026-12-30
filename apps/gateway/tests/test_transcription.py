@@ -159,6 +159,30 @@ class TestMetering:
         # No tokens on this surface: reporting some would bill a request twice.
         assert record.total_tokens == 0
 
+    async def test_a_minute_rate_alone_typed_through_the_api_bills_by_the_minute(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        fake_upstream: FakeUpstream,
+    ) -> None:
+        model = await add_model(session, seeded, with_price=False)
+        as_user(app, await make_admin(session_factory, seeded))
+        priced = await client.post(
+            f"/api/admin/models/{model.id}/prices", json={"per_minute": "0.06"}
+        )
+        assert priced.status_code == 201, priced.text
+        fake_upstream.set_json({"text": "hello", "duration": 30})
+
+        response = await post_audio(client, seeded, model.name, response_format="verbose_json")
+        assert response.status_code == 200, response.text
+
+        record = await latest_record(session)
+        assert record.cost == Decimal("0.03")
+        assert record.total_tokens == 0
+
     async def test_usage_seconds_in_a_json_reply_count_as_reported(
         self,
         client: httpx.AsyncClient,

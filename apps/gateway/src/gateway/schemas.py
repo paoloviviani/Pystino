@@ -1718,8 +1718,10 @@ class PriceRefreshRequest(BaseModel):
 class PriceCreateRequest(BaseModel):
     """A new price. Prices are append-only, so this never edits an existing row."""
 
-    input_per_mtok: Money = Field(ge=0)
-    output_per_mtok: Money = Field(ge=0)
+    # Optional because not every kind is metered on tokens. Which of them a
+    # model needs depends on its kind, which only the route knows.
+    input_per_mtok: Money | None = Field(default=None, ge=0)
+    output_per_mtok: Money | None = Field(default=None, ge=0)
     cache_read_per_mtok: Money | None = Field(default=None, ge=0)
     cache_write_per_mtok: Money | None = Field(default=None, ge=0)
     # Per generated image, for image models priced that way. Not per million of
