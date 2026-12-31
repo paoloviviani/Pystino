@@ -265,15 +265,17 @@ export function AdminModels() {
               value={paged.search}
               onChange={(event) => paged.setSearch(event.target.value)}
               placeholder={m["admin_models.search_placeholder"]()}
-              hint={
-                models.data
-                  ? m["admin_models.search_hint_matching"]({ count: tabs.reduce((n, tab) => n + tab.count, 0) })
-                  : m["admin_models.search_hint_default"]()
-              }
             />
           </div>
           <ModelFilters providers={providers.data?.items ?? []} filters={filters} onChange={changeFilters} />
         </div>
+        {/* Under the row, not under the field: a hint there lifts the search
+            box above the filters, which are aligned by their bottom edges. */}
+        <p role="status" className="mt-2 text-small text-ink-faint">
+          {models.data
+            ? m["admin_models.search_hint_matching"]({ count: tabs.reduce((n, tab) => n + tab.count, 0) })
+            : m["admin_models.search_hint_default"]()}
+        </p>
       </Card>
 
       <Card flush>
