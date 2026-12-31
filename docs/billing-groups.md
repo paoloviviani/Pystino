@@ -8,7 +8,7 @@ The group is chosen in this order:
 
 1. **`x-bill-to: <group name>`**, only for sign-in tokens. **An API key that sends it is refused.**
 2. **The key's group**, fixed when the key was created.
-3. **Your default billing group** (in the console; `PUT /api/me/default-billing-group`).
+3. **Your default billing group** (on the console's **User profile** page; `PUT /api/me/default-billing-group`).
 
 With no group, the request is refused. A disabled group is refused by name; a group you are not in is refused like one that does not exist. Membership is checked on every request, so leaving a group stops billing it at once.
 

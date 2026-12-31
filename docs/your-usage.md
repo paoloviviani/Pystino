@@ -6,7 +6,6 @@ What you have spent, and on what.
 
 | Page | What it shows |
 |---|---|
-| **Overview** | your quotas, your groups and your API keys, with a link to your usage |
 | **Your usage** | spend and tokens per day, and a table by model, provider, group or API key (**Group by**), with each row's share |
 | **Your requests** | one line per request: time, group, model, tokens, cost, latency, status. CSV export. No prompt or reply text |
 | **Redactions** | what was [hidden](your-privacy.md) from providers in your requests |
@@ -33,7 +32,7 @@ GET /v1/pystino/usage/tags?tag=a&tag=b
 
 ## Billing group
 
-Every request is paid by one group. Change your default in the console; see [Billing groups](billing-groups.md).
+Every request is paid by one group. Change your default on the console's **User profile** page; see [Billing groups](billing-groups.md).
 
 ## Days and time zone
 

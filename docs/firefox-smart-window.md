@@ -6,7 +6,7 @@ Checked with Firefox 162. Mozilla offers Smart Window in some countries only, as
 
 ## What you need
 
-- **An API key**, from the console's **Overview** page ([API keys](byok.md#api-keys)). Create one for Firefox only, so that you can give it [its own quota](your-quotas.md#limit-yourself) and revoke it alone.
+- **An API key**, from the console's **API keys** page ([API keys](byok.md#api-keys)). Create one for Firefox only, so that you can give it [its own quota](your-quotas.md#limit-yourself) and revoke it alone.
 - **A chat model** you may use, by its name in `GET /v1/models`. An [alias](model-aliases.md) works too. It must support tool calls: Firefox offers the assistant tools to read your tabs, pages and history. Choose one with room for long prompts: in our check, Firefox sent about 42,000 characters of instructions and tool descriptions with each chat message, before any page text.
 - **An `https` address.** Firefox does not save a plain `http` address, except on `localhost`.
 

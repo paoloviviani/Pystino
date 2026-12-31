@@ -6,14 +6,16 @@ The console at `/console` is where users see their own account and administrator
 
 | Screen | What it shows |
 |---|---|
-| **Overview** | your quotas (and your own), groups and API keys |
+| **Quotas** | the quotas that apply to you, and your own ones ([your quotas](your-quotas.md)). The console opens here |
 | **Your usage** | your spend ([your usage](your-usage.md)) |
 | **Your requests** | your requests, one per line |
+| **API keys** | your [API keys](byok.md#api-keys), and how to use them with [coding agents](coding-agents.md) |
+| **Your providers and models** | your [own providers](byok.md), if you have the capability |
 | **Redactions** | what was hidden from providers |
 | **Privacy pipelines** | your own [privacy rules](your-privacy.md) |
-| **Your providers and models** | your [own providers](byok.md), if you have the capability |
+| **User profile** | your groups, the one billed by default, and your password |
 
-The **Exact figures** toggle in your account menu shows every decimal.
+The account menu at the top right has **User profile**, **Dark theme** and **Sign out**. Administrators also have **Exact figures** there, which shows every decimal.
 
 ## Administration
 
