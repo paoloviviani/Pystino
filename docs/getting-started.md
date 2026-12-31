@@ -87,7 +87,7 @@ Next, in a real deployment: add a [provider](providers.md), import [models](mode
 
 ## Use it from opencode
 
-Create an API key on the console's **Overview** page, then run this where you use [opencode](https://opencode.ai), a coding agent for the terminal:
+Create an API key on the console's **API keys** page, then run this where you use [opencode](https://opencode.ai), a coding agent for the terminal:
 
 ```bash
 export GATEWAY_BASE_URL=http://localhost:8000    # a real deployment: its PUBLIC_ORIGIN

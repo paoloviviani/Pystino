@@ -1088,6 +1088,33 @@ class TestSwitchedOffSaveTimeGaps:
 
 
 class TestUserFormatsFollowTheSwitches:
+    def test_a_type_a_pattern_finds_too_is_not_a_model_only_type(self) -> None:
+        # GLiNER reports DATE_TIME, and so do the patterns. With every engine off it was
+        # still offered to users, and the save then refused it.
+        from gateway.privacy.engines import ner_type_names, offered_types
+        from gateway.privacy.schemas import EnginesResponse, NerEngineView
+
+        report = EnginesResponse(
+            reachable=True,
+            detail="",
+            pattern_entities=["DATE_TIME", "EMAIL_ADDRESS"],
+            engines=[
+                NerEngineView(
+                    name="gliner",
+                    available=False,
+                    enabled=False,
+                    default=False,
+                    custom_labels=True,
+                    languages=["en"],
+                    entities=["PERSON", "DATE_TIME"],
+                )
+            ],
+        )
+        offered = offered_types(report)
+        assert offered == ["DATE_TIME", "EMAIL_ADDRESS"]
+        assert not ner_type_names(report) & set(offered)
+        assert "PERSON" in ner_type_names(report)
+
     async def test_a_format_the_service_does_not_offer_now_is_refused_and_not_offered(
         self, app: Any, client: httpx.AsyncClient, seeded: Seeded, session_factory: Any
     ) -> None:

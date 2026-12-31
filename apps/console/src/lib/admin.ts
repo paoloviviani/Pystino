@@ -442,7 +442,7 @@ export function useApplyPriceRefresh() {
 
 /**
  * Clear a provider's "out of credit" mark by hand. The provider row, its models
- * and the Overview's attention list all show the mark, so all three refresh.
+ * and the Summary page's attention list all show the mark, so all three refresh.
  */
 export function useMarkProviderHealthy() {
   const { base, keys } = useScope();

@@ -1,6 +1,6 @@
 # Your quotas
 
-A quota limits requests, tokens, cost or web searches over a period. Every quota that matches a request must have room. The **Overview** page shows each one that applies to you, what you have used (hatched: reserved by requests still running) and, on a shared one, its total.
+A quota limits requests, tokens, cost or web searches over a period. Every quota that matches a request must have room. The **Quotas** page shows each one that applies to you, what you have used (hatched: reserved by requests still running) and, on a shared one, its total.
 
 ## When a quota runs out
 
@@ -16,10 +16,10 @@ A refusal about a provider or model limit is normally final, even for an [alias]
 
 ## Limit yourself
 
-You can cap yourself, or one of your API keys, on **Overview**:
+You can cap yourself, or one of your API keys, in the console:
 
-- **Add a quota** on the Quotas card, for yourself;
-- **Quotas** on an active key, for that key.
+- **Add a quota** on the **Quotas** page, for yourself;
+- **Quotas** on an active key on the **API keys** page, for that key.
 
 Choose what to limit, the period (rolling or calendar), the limit, and optionally one model or one provider. That is a model or provider granted to you or, with the `byok` capability, one of [your own](byok.md#your-own-providers) (`my/<name>` for a model). A provider you reach only through an alias is not offered.
 

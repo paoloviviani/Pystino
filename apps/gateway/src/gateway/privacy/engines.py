@@ -134,13 +134,17 @@ def has_ner(report: EnginesResponse) -> bool | None:
 
 
 def ner_type_names(report: EnginesResponse) -> set[str]:
-    """Every model-backed type any engine reports, plus the first service's four."""
+    """Every type only a model finds: what any engine reports, plus the first service's four.
+
+    Not one a pattern finds too (DATE_TIME): with the engines off it is still found, and
+    ``offered_types`` still offers it, so refusing it would refuse what the console listed.
+    """
     from gateway.config import LEGACY_NER_TYPES
 
     names = set(LEGACY_NER_TYPES)
     for engine in report.engines:
         names.update(entity.upper() for entity in engine.entities)
-    return names
+    return names - {entity.upper() for entity in report.pattern_entities}
 
 
 def supported_groups(report: EnginesResponse) -> list[OfferedGroup] | None:
