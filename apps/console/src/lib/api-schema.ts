@@ -1692,9 +1692,10 @@ export interface paths {
          *     longer resolves — is worse than an atomic delete. So in one transaction the
          *     tiers die with the backend (prices and access grants among them, exactly as
          *     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-         *     groups that searched with one of those tiers are switched to Off — named in the response, so the console can say so rather than
-         *     letting the administrator discover it as a 404 later — and the provider row
-         *     goes last. Historical spend stays readable the way a model delete leaves
+         *     groups that searched with one of those tiers are switched to Off (named in
+         *     the response, so the console can say so rather than letting the
+         *     administrator discover it as a 404 later, and recorded in the audit log),
+         *     and the provider row goes last. Historical spend stays readable the way a model delete leaves
          *     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
          *     the denormalised name.
          */
@@ -3344,9 +3345,10 @@ export interface paths {
          *     longer resolves — is worse than an atomic delete. So in one transaction the
          *     tiers die with the backend (prices and access grants among them, exactly as
          *     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-         *     groups that searched with one of those tiers are switched to Off — named in the response, so the console can say so rather than
-         *     letting the administrator discover it as a 404 later — and the provider row
-         *     goes last. Historical spend stays readable the way a model delete leaves
+         *     groups that searched with one of those tiers are switched to Off (named in
+         *     the response, so the console can say so rather than letting the
+         *     administrator discover it as a 404 later, and recorded in the audit log),
+         *     and the provider row goes last. Historical spend stays readable the way a model delete leaves
          *     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
          *     the denormalised name.
          */
