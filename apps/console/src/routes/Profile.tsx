@@ -1,10 +1,8 @@
 import { Badge, Button, Card, Notice, Select } from "@llmp/ui";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AboutServer } from "../components/AboutServer";
 import { ChangePasswordDialog } from "../components/ChangePasswordDialog";
 import { PageHeader } from "../components/PageHeader";
-import { fetchAuthMethods } from "../lib/api";
 import { PAGE } from "../lib/layout";
 import { useSetDefaultBillingGroup } from "../lib/queries";
 import { useOptionalToast } from "../lib/toast";
@@ -53,6 +51,8 @@ function BillingGroup({ me }: { me: Me }) {
   const toast = useOptionalToast();
   const [error, setError] = useState<string | null>(null);
   const current = me.default_billing_group;
+  // Saved by a button, not on change: arrow keys step through a closed select.
+  const [picked, setPicked] = useState<string | null>(null);
 
   // The groups card already says that there is none.
   if (me.groups.length === 0) return null;
@@ -67,13 +67,18 @@ function BillingGroup({ me }: { me: Me }) {
     );
   }
 
-  const choose = (groupId: string) => {
+  const shown = picked ?? current?.id ?? "";
+
+  const save = () => {
     setError(null);
     setDefault.mutate(
-      { group_id: groupId },
+      { group_id: shown },
       {
-        onSuccess: () =>
-          toast?.add({ title: m["profile.billing.set"](), type: "success" }),
+        onSuccess: () => {
+          // A group picked while this one was saving stays picked.
+          setPicked((now) => (now === shown ? null : now));
+          toast?.add({ title: m["profile.billing.set"](), type: "success" });
+        },
         onError: (caught: unknown) =>
           // i18n: server text — the API's own error message.
           setError(
@@ -82,9 +87,6 @@ function BillingGroup({ me }: { me: Me }) {
       },
     );
   };
-
-  // While it saves, the select shows the group just picked.
-  const shown = setDefault.isPending ? setDefault.variables.group_id : (current?.id ?? "");
 
   return (
     <Card title={m["profile.billing.title"]()}>
@@ -95,47 +97,61 @@ function BillingGroup({ me }: { me: Me }) {
           </Notice>
         </div>
       )}
-      <div className="max-w-md">
-        <Select
-          label={m["profile.billing.title"]()}
-          hideLabel
-          hint={m["profile.billing.hint"]()}
-          value={shown}
-          disabled={setDefault.isPending}
-          onChange={(event) => choose(event.target.value)}
+      <form
+        className="flex max-w-md flex-col items-start gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <div className="w-full">
+          <Select
+            label={m["profile.billing.title"]()}
+            hideLabel
+            hint={m["profile.billing.hint"]()}
+            value={shown}
+            onChange={(event) => setPicked(event.target.value)}
+          >
+            {!current && (
+              <option value="" disabled>
+                {m["profile.billing.placeholder"]()}
+              </option>
+            )}
+            {me.groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <Button
+          type="submit"
+          disabled={setDefault.isPending || shown === "" || shown === current?.id}
         >
-          {!current && (
-            <option value="" disabled>
-              {m["profile.billing.placeholder"]()}
-            </option>
-          )}
-          {me.groups.map((group) => (
-            <option key={group.id} value={group.id}>
-              {group.name}
-            </option>
-          ))}
-        </Select>
-      </div>
+          {m["profile.billing.save"]()}
+        </Button>
+      </form>
     </Card>
   );
 }
 
+/** Where an issuer lives, or null for one that is not a web address. */
+function providerHost(issuer: string): string | null {
+  try {
+    return new URL(issuer).host || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Only a login in the bundled Authelia has a password this console can change.
- * Any other is changed at the sign-in provider, which is named when it is still
- * one of the enabled ones.
+ * Any other is changed at the sign-in provider, shown by its address: the name
+ * the gateway stores for a provider is an internal one ("default").
  */
 function Password({ me }: { me: Me }) {
   const [changing, setChanging] = useState(false);
-  const methods = useQuery({
-    // The sign-in page's query: a property of the deployment.
-    queryKey: ["auth-methods"],
-    queryFn: fetchAuthMethods,
-    retry: false,
-    staleTime: Infinity,
-    enabled: !me.bundled_login,
-  });
-  const provider = methods.data?.providers.find((entry) => entry.issuer === me.issuer)?.name;
+  const provider = providerHost(me.issuer);
 
   return (
     <Card title={m["profile.password.title"]()}>

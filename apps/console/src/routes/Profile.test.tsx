@@ -36,10 +36,8 @@ function renderProfile(user: Me = me()) {
   );
 }
 
+const save = () => screen.getByRole("button", { name: "Save" });
 const billing = () => screen.getByRole("combobox", { name: "Default billing group" });
-
-const signInProviders = (...providers: { name: string; issuer: string }[]) =>
-  vi.fn(async () => jsonResponse({ local: false, oidc: true, providers }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -87,6 +85,7 @@ describe("Profile", () => {
   it("asks for a choice when there is no default yet", () => {
     renderProfile(me({ groups: [RESEARCH], default_billing_group: null }));
     expect(billing()).toHaveDisplayValue("Choose a group");
+    expect(save()).toBeDisabled();
   });
 
   it("says so in one sentence when the user is in no group", () => {
@@ -99,9 +98,10 @@ describe("Profile", () => {
   it("saves the chosen group through the self-service endpoint", async () => {
     const fetchMock = vi.fn(async () => jsonResponse(me({ default_billing_group: FINANCE })));
     vi.stubGlobal("fetch", fetchMock);
-    renderProfile(me({ bundled_login: "alice" }));
+    renderProfile();
 
     await userEvent.selectOptions(billing(), "finance");
+    await userEvent.click(save());
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -121,12 +121,24 @@ describe("Profile", () => {
           }),
       ),
     );
-    renderProfile(me({ bundled_login: "alice" }));
+    renderProfile();
 
     await userEvent.selectOptions(billing(), "finance");
+    await userEvent.click(save());
 
     expect(await screen.findByText("You are not a member of that group.")).toBeInTheDocument();
-    expect(billing()).toHaveDisplayValue("research");
+    expect(billing()).toHaveDisplayValue("finance");
+    expect(save()).toBeEnabled();
+  });
+
+  it("saves nothing until the button is pressed", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderProfile();
+    expect(save()).toBeDisabled();
+    await userEvent.selectOptions(billing(), "finance");
+    expect(save()).toBeEnabled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("changes the password of a bundled login", async () => {
@@ -136,28 +148,18 @@ describe("Profile", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("Current password");
   });
 
-  it("names the provider that manages the password", async () => {
-    vi.stubGlobal(
-      "fetch",
-      signInProviders(
-        { name: "Other", issuer: "https://other.example.org" },
-        { name: "GitLab", issuer: "https://git.example.org" },
-      ),
-    );
-    renderProfile(me({ issuer: "https://git.example.org" }));
+  it("says where an external password is managed", () => {
+    renderProfile(me({ issuer: "https://git.example.org/realm" }));
     expect(
-      await screen.findByText(
-        "Your password is managed by your sign-in provider, GitLab. Change it there.",
+      screen.getByText(
+        "Your password is managed by your sign-in provider (git.example.org). Change it there.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change password…" })).not.toBeInTheDocument();
   });
 
-  it("names no provider when the user's is not an enabled one", async () => {
-    const fetchMock = signInProviders({ name: "Other", issuer: "https://other.example.org" });
-    vi.stubGlobal("fetch", fetchMock);
-    renderProfile(me({ issuer: "https://git.example.org" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  it("gives no address for an issuer that has none", () => {
+    renderProfile(me({ issuer: "local" }));
     expect(
       screen.getByText("Your password is managed by your sign-in provider. Change it there."),
     ).toBeInTheDocument();
