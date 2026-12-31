@@ -1,10 +1,11 @@
 import { Notice, Spinner } from "@llmp/ui";
 import { NoConsole } from "./routes/NoConsole";
-import { Navigate, Route, Routes, useParams } from "react-router";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { RequireAdmin } from "./components/RequireAdmin";
 import { Shell } from "./components/Shell";
 import { NotAuthenticatedError } from "./lib/api";
 import { useMe } from "./lib/queries";
+import { ApiKeys } from "./routes/ApiKeys";
 import { AdminAudit } from "./routes/AdminAudit";
 import { AdminModelDetail } from "./routes/AdminModelDetail";
 import { AdminModels } from "./routes/AdminModels";
@@ -21,7 +22,7 @@ import { AdminPrivacyTest } from "./routes/AdminPrivacyTest";
 import { AdminPolicies } from "./routes/AdminPolicies";
 import { AdminPolicy } from "./routes/AdminPolicy";
 import { AdminPipeline, MyPipeline } from "./components/PipelineEditor";
-import { MyPrivacy, MyPrivacyTest } from "./routes/MyPrivacy";
+import { MyPolicies, MyPrivacy, MyPrivacyTest } from "./routes/MyPrivacy";
 import { Admin } from "./routes/Admin";
 import { AdminReports } from "./routes/AdminReports";
 import { AdminRequests } from "./routes/AdminRequests";
@@ -34,7 +35,8 @@ import { AdminSettings } from "./routes/AdminSettings";
 import { AdminUsers } from "./routes/AdminUsers";
 import { Login } from "./routes/Login";
 import { NotFound } from "./routes/NotFound";
-import { Overview } from "./routes/Overview";
+import { Profile } from "./routes/Profile";
+import { Quotas } from "./routes/Quotas";
 import { Reports } from "./routes/Reports";
 
 /**
@@ -50,6 +52,12 @@ function RedirectRedactionRule() {
 function LegacyQuotaUsageRedirect() {
   const { userId } = useParams();
   return <Navigate to={`/admin/quotas/usage/${userId ?? ""}`} replace />;
+}
+
+/** `/redactions` moved under Privacy. Another application links to it with a query. */
+function RedirectRedactions() {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: "/privacy/redactions", search, hash }} replace />;
 }
 
 export function App() {
@@ -94,18 +102,21 @@ export function App() {
   return (
     <Shell me={me_}>
       <Routes>
-        <Route path="/" element={<Overview me={me_} />} />
+        <Route path="/" element={<Quotas />} />
+        <Route path="/keys" element={<ApiKeys me={me_} />} />
+        <Route path="/profile" element={<Profile me={me_} />} />
         {/* A person's own consumption. Not admin-gated: everyone has usage,
             including administrators, whose own spend is not administration. */}
         <Route path="/reports" element={<Reports />} />
         <Route path="/requests" element={<MyRequests />} />
-        {/* What redaction hid from providers, the rules in force and the user's
-            own. Not admin-gated: it is their own requests. */}
-        <Route path="/redactions" element={<MyRedactions />} />
-        {/* The user's own privacy pipelines, their policies, and a test box locked to them. */}
+        <Route path="/redactions" element={<RedirectRedactions />} />
+        {/* The user's Privacy page: their pipelines and policies, a test box locked to them,
+            and what redaction hid from providers. Not admin-gated: it is their own requests. */}
         <Route path="/privacy" element={<MyPrivacy />} />
         <Route path="/privacy/pipelines/:id" element={<MyPipeline />} />
+        <Route path="/privacy/policies" element={<MyPolicies />} />
         <Route path="/privacy/test" element={<MyPrivacyTest />} />
+        <Route path="/privacy/redactions" element={<MyRedactions />} />
         {/* Bring your own key. Not admin-gated and not capability-gated in the
             router: the page itself explains a missing capability, so a
             bookmarked link says why rather than reading as a broken deploy. */}

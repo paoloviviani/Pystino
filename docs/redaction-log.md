@@ -6,7 +6,7 @@ What users and administrators can see of redaction, in the console and through t
 
 When something was hidden or a request refused, the usage record holds per entity type the count, mode, rule, owner (`admin` or `user`) and where it was, plus whether it was blocked. Where a pipeline does routing, every request has an entry. With accounting off there is no log.
 
-- **Redactions** in the console shows your own.
+- **Privacy → Redactions report** in the console shows your own.
 - `GET /api/me/redaction/events` (includes your own-key requests) and `GET /api/admin/redaction/events` (`user_id`, `request_id`; excludes them).
 
 ## The per-response summary

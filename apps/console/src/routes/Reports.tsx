@@ -1,12 +1,12 @@
 /**
  * A person's own consumption, in detail.
  *
- * The split from Overview is deliberate and is the point of this page existing:
- * Overview answers "where am I against my limits", which is a glance. This
+ * The split from Quotas is deliberate and is the point of this page existing:
+ * Quotas answers "where am I against my limits", which is a glance. This
  * answers "what did I actually spend it on", which is a sitting-down question —
  * and it is where the report's caveats belong.
  *
- * Those caveats used to sit on Overview beside the spend figure, where they
+ * Those caveats used to sit on the console's first page beside the spend figure, where they
  * were the loudest thing on a screen most people open to check one number.
  * They are not decoration: "9 requests are charged from our price table"
  * changes what the total means. But they are for the person reading the

@@ -184,10 +184,9 @@ class QuotaNotifier(PeriodicService):
                 f"Quota notice — {rule.name} at {pct}%",
                 f'Your quota "{rule.name}" has reached {pct}% of its limit '
                 f"(you asked to be told at {threshold}%).\n\n"
-                f"The window is {rule.window_label}; the console's Overview "
-                "shows the exact figures.\n\n"
-                "You can change or remove this notice in the console, on the "
-                "Overview screen, under Quotas.",
+                f"The window is {rule.window_label}; the console's Quotas "
+                "page shows the exact figures.\n\n"
+                "You can change or remove this notice there.",
             )
         except Exception:
             # The crossing was already recorded; a failed send must not retry

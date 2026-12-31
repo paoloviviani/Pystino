@@ -1,9 +1,10 @@
 import { Notice } from "@llmp/ui";
 import type { ReactNode } from "react";
-import { NavLink } from "react-router";
+import { useLocation } from "react-router";
 
 import { PageHeader } from "../components/PageHeader";
-import { PAGE, SIDEBAR_LINK_ACTIVE } from "../lib/layout";
+import { TabBar } from "../components/TabBar";
+import { PAGE } from "../lib/layout";
 import { ScopeContext } from "../lib/scope";
 import type { Me } from "../lib/types";
 import { m } from "../paraglide/messages.js";
@@ -23,10 +24,10 @@ import { AdminProviders } from "./AdminProviders";
 
 type Part = "providers" | "models" | "model";
 
-const TAB_BASE =
-  "rounded-md px-3 py-1.5 text-body font-medium text-ink-muted hover:text-ink";
-
 function Frame({ me, children }: { me: Me; children: ReactNode }) {
+  // A model's own page is under Models, so it stays current there.
+  const onModels = useLocation().pathname.startsWith("/me/models");
+
   // The route is reachable by a typed address, so the page checks the
   // capability itself and says why, rather than rendering a form whose every
   // call would be answered 403. The gateway refuses regardless.
@@ -45,20 +46,13 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
     <ScopeContext.Provider value="me">
       <div className={PAGE}>
         <PageHeader title={m["byok.title"]()} subtitle={m["byok.note"]()} />
-        <nav aria-label={m["byok.tabs_aria"]()} className="flex gap-1 border-b border-line pb-2">
-          {[
-            { to: "/me/providers", label: m["byok.tab.providers"]() },
-            { to: "/me/models", label: m["byok.tab.models"]() },
-          ].map((tab) => (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              className={({ isActive }) => `${TAB_BASE} ${isActive ? SIDEBAR_LINK_ACTIVE : ""}`}
-            >
-              {tab.label}
-            </NavLink>
-          ))}
-        </nav>
+        <TabBar
+          label={m["byok.tabs_aria"]()}
+          tabs={[
+            { to: "/me/providers", label: m["byok.tab.providers"](), current: !onModels },
+            { to: "/me/models", label: m["byok.tab.models"](), current: onModels },
+          ]}
+        />
         {children}
       </div>
     </ScopeContext.Provider>

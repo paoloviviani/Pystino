@@ -5,7 +5,7 @@
  * the unit a person reads is the console's word.
  *
  * Shared rather than duplicated, because two screens print it — the admin
- * quota list and a person's own limits on the overview — and a metric named
+ * quota list and a person's own limits on the Quotas page — and a metric named
  * one way in one place and another way beside it is how an operator ends up
  * believing they are two different ceilings.
  *

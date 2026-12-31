@@ -103,6 +103,8 @@ describe("isWideRoute", () => {
     expect(isWideRoute("/reports")).toBe(true);
     expect(isWideRoute("/admin/reports")).toBe(true);
     expect(isWideRoute("/")).toBe(true);
+    expect(isWideRoute("/keys")).toBe(true);
+    expect(isWideRoute("/profile")).toBe(false);
     expect(isWideRoute("/admin/settings")).toBe(false);
     expect(isWideRoute("/admin/privacy/policies/new")).toBe(true);
     expect(isWideRoute("/admin/privacy/policies/3f2c/")).toBe(true);

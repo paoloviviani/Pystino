@@ -2032,7 +2032,7 @@ class TestOwnQuotas:
         refused = await client.delete(f"/api/me/models/{mine.model['id']}")
         assert refused.status_code == 409
         message = refused.json()["error"]["message"]
-        assert "'model cap'" in message and "Overview" in message
+        assert "'model cap'" in message and "Quotas page" in message
         assert (await client.delete(f"/api/me/limits/{on_model['id']}")).status_code == 204
         assert (await client.delete(f"/api/me/models/{mine.model['id']}")).status_code == 204
 

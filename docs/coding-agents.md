@@ -21,7 +21,7 @@ Use the script if you only want opencode to use this gateway. galopin is for man
 
 ## Point opencode at the gateway with a script
 
-1. Create an API key on the console's **Overview** page (it also shows the command with your address filled in).
+1. Create an API key on the console's **API keys** page (it also shows the command with your address filled in).
 2. On the machine with opencode:
 
     ```bash
@@ -79,7 +79,7 @@ The script is served without authentication at `/opencode/install.sh`. The proxy
 
 ## Other coding agents (Cline, Continue, Cursor, Claude Code)
 
-Use the API key you created on the console's **Overview** page with the right Base URL for your client:
+Use the API key you created on the console's **API keys** page with the right Base URL for your client:
 
 | Client type | Examples | Base URL |
 |---|---|---|

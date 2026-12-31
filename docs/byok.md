@@ -4,7 +4,7 @@ API keys let programs use the gateway as you. With the right capability you can 
 
 ## API keys
 
-On the console's **Overview** page, create a key (it is shown once), choose when it expires (1, 7, 30, 90 or 365 days, or never), and revoke it when you are done. A key bills the group it was created for and can have [its own quotas](your-quotas.md). If your account may not use API keys, ask your administrator.
+On the console's **API keys** page, create a key (it is shown once), choose when it expires (1, 7, 30, 90 or 365 days, or never), and revoke it when you are done. A key bills the group it was created for and can have [its own quotas](your-quotas.md). If your account may not use API keys, ask your administrator.
 
 ## Your own providers
 
