@@ -7,11 +7,13 @@ export interface FieldGroupProps extends FieldsetHTMLAttributes<HTMLFieldSetElem
   /** Names the group; a screen reader reads it with every control inside. */
   label: ReactNode;
   hint?: ReactNode;
+  /** Hides the legend visibly, where the text beside the group already names it. */
+  hideLabel?: boolean;
   children: ReactNode;
 }
 
 /** A labelled group of controls: a fieldset whose legend looks like any field label. */
-export function FieldGroup({ label, hint, children, className, ...rest }: FieldGroupProps) {
+export function FieldGroup({ label, hint, hideLabel = false, children, className, ...rest }: FieldGroupProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   return (
@@ -23,7 +25,7 @@ export function FieldGroup({ label, hint, children, className, ...rest }: FieldG
       {...rest}
     >
       {/* A legend takes no part in the fieldset's flex or grid gap, hence the margin. */}
-      <legend className={cx(labelClass, "mb-1.5 p-0")}>{label}</legend>
+      <legend className={cx(labelClass, hideLabel ? "sr-only" : "mb-1.5 p-0")}>{label}</legend>
       {hint ? (
         <p id={hintId} className={cx(hintClass, "-mt-1 mb-1.5")}>
           {hint}

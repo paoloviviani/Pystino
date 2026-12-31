@@ -108,7 +108,7 @@ describe("Pipeline editor", () => {
     renderEditor(<AdminPipeline />, "/admin/privacy/pipelines/new?kind=content");
 
     await user.type(await screen.findByLabelText("Name"), "Remote providers");
-    await user.click(screen.getByRole("button", { name: "Embedding" }));
+    await user.click(screen.getByRole("checkbox", { name: "Embedding" }));
     await user.click(screen.getByRole("button", { name: "Add rule" }));
     await user.selectOptions(screen.getByLabelText("Add policy..."), "pol1");
     await user.selectOptions(screen.getByLabelText("Add a condition"), "finds");
@@ -160,10 +160,10 @@ describe("Pipeline editor", () => {
     renderEditor(<AdminPipeline />, "/admin/privacy/pipelines/new?kind=content");
     await screen.findByLabelText("Name");
 
-    await user.click(screen.getByRole("button", { name: "Billing groups" }));
-    await user.click(screen.getByRole("button", { name: "Finance" }));
-    await user.click(screen.getByRole("button", { name: "All except" }));
-    await user.click(screen.getByRole("button", { name: "OpenAI" }));
+    await user.click(screen.getByRole("radio", { name: "Billing groups" }));
+    await user.click(screen.getByRole("checkbox", { name: "Finance" }));
+    await user.click(screen.getByRole("radio", { name: "All except" }));
+    await user.click(screen.getByRole("checkbox", { name: "OpenAI" }));
     await user.type(screen.getByLabelText("Name"), "P");
     await user.click(screen.getByRole("button", { name: "Create pipeline" }));
 
@@ -202,9 +202,9 @@ describe("Pipeline editor", () => {
     await user.click(screen.getByRole("radio", { name: /Extract with/ }));
 
     const readers = screen.getByRole("group", { name: "Reader" });
-    expect(within(readers).getByRole("button", { name: "markitdown" })).toBeInTheDocument();
-    expect(within(readers).getByRole("button", { name: "docling" })).toBeInTheDocument();
-    expect(within(readers).getByRole("button", { name: "mistral" })).toBeInTheDocument();
+    expect(within(readers).getByRole("radio", { name: "markitdown" })).toBeInTheDocument();
+    expect(within(readers).getByRole("radio", { name: "docling" })).toBeInTheDocument();
+    expect(within(readers).getByRole("radio", { name: "mistral" })).toBeInTheDocument();
     // A read rule redacts nothing: no policies, mode or overrides to pick, anywhere in the editor.
     expect(screen.queryByText(/Hide in the extracted text/)).toBeNull();
     expect(screen.queryByLabelText("Add policy...")).toBeNull();
@@ -256,8 +256,8 @@ describe("Pipeline editor", () => {
     await user.selectOptions(add, "scan");
     await user.selectOptions(screen.getByLabelText("Add a condition"), "filename");
     const match = screen.getByRole("group", { name: "Conditions match" });
-    await user.click(within(match).getByRole("button", { name: "Any" }));
-    expect(within(match).getByRole("button", { name: "Any" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(match).getByRole("radio", { name: "Any" }));
+    expect(within(match).getByRole("radio", { name: "Any" })).toBeChecked();
   });
 
   it("offers the content conditions on a content pipeline", async () => {
@@ -299,7 +299,7 @@ describe("Pipeline editor", () => {
     const user = userEvent.setup();
     renderEditor(<MyPipeline />, "/privacy/pipelines/new?kind=content");
     expect(await screen.findByText("Only me")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Billing groups" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Billing groups" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add rule" }));
     expect(within(screen.getByLabelText("Add a condition")).queryByRole("option", { name: "Classified as" })).toBeNull();
     const policy = screen.getByLabelText("Add policy...");

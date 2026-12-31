@@ -92,7 +92,7 @@ export function PipelineCard({
             </div>
           )}
         </div>
-        <ol className="m-0 flex list-none flex-col gap-1 p-0 text-body">
+        <ol className="m-0 flex list-none flex-col gap-1 p-0 text-control">
           {pipeline.rules.map((rule, index) => (
             <li key={rule.id} className="flex gap-2">
               <span className={`w-5 shrink-0 text-right text-small ${MUTED}`} aria-hidden="true">

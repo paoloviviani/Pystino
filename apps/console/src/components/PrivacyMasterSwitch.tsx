@@ -1,4 +1,4 @@
-import { Button, Notice } from "@llmp/ui";
+import { Button, Notice, Switch } from "@llmp/ui";
 import { useState } from "react";
 
 import { useRedactionStatus, useSetRedactionEngine } from "../lib/admin";
@@ -72,7 +72,7 @@ export function PrivacyMasterSwitch() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="font-semibold">
+          <div className="text-control font-semibold">
             {m["privacy.master.label"]()}:{" "}
             {on ? m["privacy.master.on"]() : m["privacy.master.off"]()}
           </div>
@@ -80,24 +80,15 @@ export function PrivacyMasterSwitch() {
             {on ? m["privacy.master.hint_on"]() : m["privacy.master.hint_off"]()}
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={m["privacy.master.label"]()}
+        <Switch
+          label={m["privacy.master.label"]()}
+          checked={on}
           disabled={setEngine.isPending || (on ? !off : !redacting)}
-          onClick={() => {
+          onChange={() => {
             if (on) setConfirming(true);
             else if (redacting) change(redacting.name);
           }}
-          data-checked={on}
-          className="relative h-9 w-16 shrink-0 cursor-pointer rounded-full border border-line-strong bg-sunken transition-colors data-[checked=true]:border-accent data-[checked=true]:bg-accent disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:shadow-focus"
-        >
-          <span
-            aria-hidden
-            className={`absolute top-1 left-1 size-7 rounded-full border border-line-strong bg-surface transition-transform ${on ? "translate-x-7" : "translate-x-0"}`}
-          />
-        </button>
+        />
       </div>
       {confirming && (
         <div role="alertdialog" aria-label={m["privacy.master.confirm_title"]()} className="flex flex-col gap-2">
