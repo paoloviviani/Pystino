@@ -1,17 +1,17 @@
 import { Badge, Button, Card, Dialog, EmptyState, Input, Notice, Select, Spinner } from "@llmp/ui";
-import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useId, useState } from "react";
+import { useNavigate } from "react-router";
 
-import { HowItWorks } from "../components/HowItWorks";
-import { PageHeader } from "../components/PageHeader";
+import { MyPrivacyHeader } from "../components/MyPrivacyHeader";
 import { PipelineCard } from "../components/PipelineCard";
 import { PrivacyTestBox } from "../components/PrivacyTest";
 import { Tip } from "../components/Tip";
+import { TypeCombobox } from "../components/TypeCombobox";
 import { PolicyTemplatePicker } from "../components/PolicyTemplatePicker";
 import { buildUserEntries, skippedNote } from "../lib/policyTemplates";
 import { NER_DOCS_URL } from "../components/PolicyFields";
-import { entityLabel } from "../lib/entities";
-import { FORM, FORM_ROW, MUTED, PAGE } from "../lib/layout";
+import { KNOWN_ENTITY_TYPES, entityLabel } from "../lib/entities";
+import { FORM, MUTED, PAGE } from "../lib/layout";
 import {
   KINDS,
   kindLabel,
@@ -24,55 +24,67 @@ import {
   useSaveMyPolicy,
   useSavePipeline,
 } from "../lib/privacy";
-import type { PrivacyPipeline, UserPolicy, UserPolicyEntry } from "../lib/types";
+import type { PrivacyOptions, PrivacyPipeline, UserPolicy, UserPolicyEntry } from "../lib/types";
 import { m } from "../paraglide/messages.js";
 
 /**
- * A user's own privacy pipelines (ADR 0113): theirs alone, and they can only add
- * protection. Under them, the administrator's pipelines that already apply to the
- * user (read only), and the user's own policies, which pipelines can apply.
+ * A user's own privacy pipelines and policies (ADR 0113): theirs alone, and they
+ * can only add protection. Under the pipelines, the administrator's that already
+ * apply to the user (read only).
  *
- * A value an administrator's policy hides stays hidden whatever is written here:
- * the combination takes the highest level and the strictest mode, so nothing a
- * user adds can lower either. The gateway enforces that; this page only avoids
- * offering what would be refused.
+ * Administrators' rules run first and the first rule to hide a piece of text
+ * decides how, so nothing a user adds can loosen theirs. The gateway enforces
+ * that; these pages only avoid offering what would be refused.
  */
 
-
-type Tab = "pipelines" | "test";
-
-function MyNav({ tab }: { tab: Tab }) {
-  const items: { tab: Tab; to: string; label: string }[] = [
-    { tab: "pipelines", to: "/privacy", label: m["my_privacy.tab.pipelines"]() },
-    { tab: "test", to: "/privacy/test", label: m["my_privacy.tab.test"]() },
-  ];
-  return (
-    <nav aria-label={m["privacy.tab.label"]()} className="border-b border-line">
-      <ul className="m-0 flex list-none gap-1 p-0">
-        {items.map((item) => (
-          <li key={item.tab}>
-            <Link
-              to={item.to}
-              aria-current={item.tab === tab ? "page" : undefined}
-              className={`-mb-px inline-block border-b-2 px-3 py-2 text-body no-underline ${
-                item.tab === tab
-                  ? "border-accent font-semibold text-ink"
-                  : "border-transparent text-ink-muted hover:text-ink"
-              }`}
-            >
-              {item.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 interface EntryForm {
+  /** "mode" is a known type of data, as the API stores it (it carries no mode). */
   kind: "pattern" | "mode";
   name: string;
   regex: string;
+}
+
+const EMPTY_ENTRY: EntryForm = { kind: "mode", name: "", regex: "" };
+
+/** The name the gateway will store, to spot a repeat it would refuse. */
+function storedName(name: string): string {
+  return name.replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();
+}
+
+/** Why the policy cannot be saved as it stands, or null when it can. */
+function whyNot(name: string, entries: EntryForm[]): string | null {
+  if (!name.trim()) return m["my_privacy.policy.need_name"]();
+  const seen = new Set<string>();
+  for (const [index, entry] of entries.entries()) {
+    const stored = storedName(entry.name);
+    let reason: string | null = null;
+    if (entry.kind === "mode" && !stored) reason = m["my_privacy.entry.need_type"]();
+    else if (!stored) reason = m["my_privacy.entry.need_name"]();
+    else if (entry.kind === "pattern" && !entry.regex) reason = m["my_privacy.entry.need_regex"]();
+    else if (seen.has(`${entry.kind} ${stored}`)) reason = m["my_privacy.entry.repeated"]();
+    if (reason) {
+      return entries.length > 1
+        ? m["my_privacy.entry.numbered"]({ number: index + 1, reason })
+        : reason;
+    }
+    seen.add(`${entry.kind} ${stored}`);
+  }
+  return null;
+}
+
+/**
+ * The types a user's policy may name. `entity_types` is what the administrator
+ * allows (null: anything) and `offered_types` what the redaction service finds
+ * now (null: it cannot be asked). A save refuses a type outside either one.
+ */
+function typeChoices(options: PrivacyOptions | undefined): string[] {
+  const allowed = options?.entity_types ?? null;
+  const offered = options?.offered_types ?? null;
+  if (allowed && offered) {
+    const found = new Set(offered.map((t) => t.toUpperCase()));
+    return allowed.filter((t) => found.has(t.toUpperCase()));
+  }
+  return allowed ?? offered ?? KNOWN_ENTITY_TYPES;
 }
 
 function PolicyDialog({
@@ -88,15 +100,16 @@ function PolicyDialog({
 }) {
   const save = useSaveMyPolicy();
   const options = usePrivacyOptions("me");
+  const reasonId = useId();
   const [name, setName] = useState(policy?.name ?? initial?.name ?? "");
-  const [entries, setEntries] = useState<EntryForm[]>(
-    (policy?.entries ?? initial?.entries ?? []).map((e) => ({
-      kind: e.kind,
-      name: e.name,
-      regex: e.regex ?? "",
-    })),
-  );
-  const types = options.data?.entity_types ?? null;
+  const [entries, setEntries] = useState<EntryForm[]>(() => {
+    const stored = policy?.entries ?? initial?.entries;
+    return stored
+      ? stored.map((e) => ({ kind: e.kind, name: e.name, regex: e.regex ?? "" }))
+      : [EMPTY_ENTRY];
+  });
+  const types = typeChoices(options.data);
+  const reason = whyNot(name, entries);
   const patch = (index: number, change: Partial<EntryForm>) =>
     setEntries(entries.map((e, i) => (i === index ? { ...e, ...change } : e)));
   return (
@@ -106,11 +119,15 @@ function PolicyDialog({
       onClose={onClose}
       footer={
         <>
+          <p id={reasonId} role="status" className={`m-0 mr-auto self-center text-small ${MUTED}`}>
+            {reason}
+          </p>
           <Button onClick={onClose}>{m["privacy.delete.cancel"]()}</Button>
           <Button
             variant="primary"
             busy={save.isPending}
-            disabled={!name.trim()}
+            disabled={reason !== null}
+            aria-describedby={reasonId}
             onClick={() =>
               save.mutate(
                 {
@@ -157,76 +174,71 @@ function PolicyDialog({
           maxLength={120}
           onChange={(event) => setName(event.target.value)}
         />
+        <h3 className="m-0 text-body font-semibold">{m["my_privacy.entry.question"]()}</h3>
         {entries.map((e, index) => (
-          <div key={index} className="flex flex-col gap-2 rounded-lg border border-line-quiet p-2">
-            <div className={FORM_ROW}>
-              <Select
-                label={m["my_redaction.form.kind"]()}
-                value={e.kind}
-                onChange={(event) => patch(index, { kind: event.target.value as EntryForm["kind"] })}
-              >
-                <option value="mode">{m["my_redaction.form.kind_mode"]()}</option>
-                <option value="pattern">{m["my_redaction.form.kind_pattern"]()}</option>
-              </Select>
-              {e.kind === "mode" && types ? (
-                <Select
-                  label={m["my_redaction.form.type_name"]()}
-                  value={e.name}
-                  onChange={(event) => patch(index, { name: event.target.value })}
-                >
-                  <option value="">{m["my_privacy.policy.choose_type"]()}</option>
-                  {types.map((t) => (
-                    <option key={t} value={t}>
-                      {entityLabel(t)}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
+          <div key={index} className="flex flex-col gap-2 rounded-lg border border-line-quiet p-3">
+            <Select
+              label={m["my_privacy.entry.find"]()}
+              value={e.kind}
+              onChange={(event) =>
+                patch(index, { ...EMPTY_ENTRY, kind: event.target.value as EntryForm["kind"] })
+              }
+            >
+              <option value="mode">{m["my_privacy.entry.find_type"]()}</option>
+              <option value="pattern">{m["my_privacy.entry.find_pattern"]()}</option>
+            </Select>
+            {e.kind === "mode" ? (
+              <TypeCombobox
+                label={m["my_privacy.entry.type"]()}
+                // A type another entry already names would be refused as a repeat.
+                types={types.filter(
+                  (t) => !entries.some((o, i) => i !== index && o.kind === "mode" && o.name === t),
+                )}
+                value={e.name}
+                disabled={options.isPending}
+                onChange={(next) => patch(index, { name: next })}
+              />
+            ) : (
+              <>
                 <Input
-                  label={
-                    e.kind === "pattern"
-                      ? m["my_redaction.form.pattern_name"]()
-                      : m["my_redaction.form.type_name"]()
-                  }
+                  label={m["my_privacy.entry.pattern_name"]()}
                   value={e.name}
                   maxLength={64}
                   onChange={(event) => patch(index, { name: event.target.value })}
                 />
-              )}
-            </div>
-            {e.kind === "pattern" && (
-              <Input
-                label={m["my_redaction.form.regex"]()}
-                value={e.regex}
-                maxLength={512}
-                hint={m["my_redaction.form.regex_hint"]()}
-                className="font-mono"
-                onChange={(event) => patch(index, { regex: event.target.value })}
-              />
+                <Input
+                  label={m["my_privacy.entry.regex"]()}
+                  value={e.regex}
+                  maxLength={512}
+                  hint={m["my_privacy.entry.regex_hint"]()}
+                  className="font-mono"
+                  onChange={(event) => patch(index, { regex: event.target.value })}
+                />
+              </>
             )}
             <div>
-              <Button size="sm" variant="ghost" onClick={() => setEntries(entries.filter((_, i) => i !== index))}>
-                {m["my_redaction.rules.remove"]()}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setEntries(entries.filter((_, i) => i !== index))}
+              >
+                {m["my_privacy.entry.remove"]()}
               </Button>
             </div>
           </div>
         ))}
         <div>
-          <Button
-            onClick={() =>
-              setEntries([...entries, { kind: "mode", name: "", regex: "" }])
-            }
-          >
+          <Button onClick={() => setEntries([...entries, EMPTY_ENTRY])}>
             {m["my_privacy.policy.add_entry"]()}
           </Button>
         </div>
-        <p className={`m-0 text-small ${MUTED}`}>{m["policy_fields.placeholder_note"]()}</p>
+        <p className={`m-0 text-small ${MUTED}`}>{m["my_privacy.entry.only_finds"]()}</p>
       </div>
     </Dialog>
   );
 }
 
-function MyPolicies() {
+export function MyPolicies() {
   const policies = useMyPolicies();
   const remove = useDeleteMyPolicy();
   const [editing, setEditing] = useState<UserPolicy | "new" | null>(null);
@@ -244,6 +256,8 @@ function MyPolicies() {
   };
   const items = policies.data?.items ?? [];
   return (
+    <div className={PAGE}>
+      <MyPrivacyHeader tab="policies" />
     <section className="flex flex-col gap-3" aria-label={m["my_privacy.policies.title"]()}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 flex items-center gap-2 text-heading font-semibold">
@@ -327,6 +341,7 @@ function MyPolicies() {
         />
       )}
     </section>
+    </div>
   );
 }
 
@@ -340,19 +355,14 @@ export function MyPrivacy() {
   const items = mine.data?.items ?? [];
   return (
     <div className={PAGE}>
-      <PageHeader
-        title={m["my_privacy.title"]()}
-        subtitle={m["my_privacy.subtitle"]()}
+      <MyPrivacyHeader
+        tab="pipelines"
         actions={
-          <>
-            <HowItWorks own />
-            <Button variant="primary" onClick={() => navigate("/privacy/pipelines/new")}>
-              {m["privacy.pipelines.new"]()}
-            </Button>
-          </>
+          <Button variant="primary" onClick={() => navigate("/privacy/pipelines/new")}>
+            {m["privacy.pipelines.new"]()}
+          </Button>
         }
       />
-      <MyNav tab="pipelines" />
       <p className={`m-0 flex items-center gap-2 text-small ${MUTED}`}>
         {m["my_privacy.lead"]()}
         <Tip text={m["my_privacy.lead_tip"]()} />
@@ -390,8 +400,6 @@ export function MyPrivacy() {
             ))}
         </section>
       ))}
-
-      <MyPolicies />
 
       <section className="flex flex-col gap-3" aria-label={m["my_privacy.admin.title"]()}>
         <div className="flex flex-wrap items-baseline gap-2">
@@ -435,8 +443,7 @@ export function MyPrivacy() {
 export function MyPrivacyTest() {
   return (
     <div className={PAGE}>
-      <PageHeader title={m["my_privacy.title"]()} subtitle={m["my_privacy.subtitle"]()} actions={<HowItWorks own />} />
-      <MyNav tab="test" />
+      <MyPrivacyHeader tab="test" />
       <PrivacyTestBox area="me" />
     </div>
   );

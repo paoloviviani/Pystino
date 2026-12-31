@@ -8,7 +8,7 @@ What you have spent, and on what.
 |---|---|
 | **Your usage** | spend and tokens per day, and a table by model, provider, group or API key (**Group by**), with each row's share |
 | **Your requests** | one line per request: time, group, model, tokens, cost, latency, status. CSV export. No prompt or reply text |
-| **Redactions** | what was [hidden](your-privacy.md) from providers in your requests |
+| **Privacy**, **Redactions report** | what was [hidden](your-privacy.md) from providers in your requests |
 
 Money shows three decimals and a real amount never shows as zero (`< €0.001`).
 

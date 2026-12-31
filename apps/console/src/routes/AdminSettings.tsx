@@ -47,6 +47,7 @@ import {
   SECRET_ROW,
 } from "../lib/layout";
 import { Message } from "../components/Message";
+import { TabBar } from "../components/TabBar";
 import { m } from "../paraglide/messages.js";
 
 type SettingsTab = "signin" | "capabilities" | "email" | "about";
@@ -75,25 +76,14 @@ export function AdminSettings() {
         title={m["admin_settings.title"]()}
         subtitle={m["admin_settings.subtitle"]()}
       />
-      <nav aria-label={m["admin_settings.tab.label"]()} className="border-b border-line">
-        <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
-          {SETTINGS_TABS.map((entry) => (
-            <li key={entry.tab}>
-              <Link
-                to={entry.tab === "signin" ? "?" : `?tab=${entry.tab}`}
-                aria-current={entry.tab === tab ? "page" : undefined}
-                className={`-mb-px inline-block border-b-2 px-3 py-2 text-body no-underline ${
-                  entry.tab === tab
-                    ? "border-accent font-semibold text-ink"
-                    : "border-transparent text-ink-muted hover:text-ink"
-                }`}
-              >
-                {entry.label()}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <TabBar
+        label={m["admin_settings.tab.label"]()}
+        tabs={SETTINGS_TABS.map((entry) => ({
+          to: entry.tab === "signin" ? "?" : `?tab=${entry.tab}`,
+          label: entry.label(),
+          current: entry.tab === tab,
+        }))}
+      />
       {tab === "signin" ? (
         <>
           <ProvidersCard />

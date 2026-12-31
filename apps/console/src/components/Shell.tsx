@@ -67,7 +67,6 @@ const NAV_YOU_FIRST: NavItem[] = [
 ];
 
 const NAV_YOU_LAST: NavItem[] = [
-  { to: "/redactions", label: m["shell.nav.your_redactions"], icon: ShieldIcon },
   { to: "/privacy", label: m["shell.nav.your_privacy"], icon: ShieldIcon },
   { to: "/profile", label: m["shell.nav.profile"], icon: UserIcon },
 ];
@@ -370,6 +369,9 @@ export function otherViewPath(pathname: string, inAdmin: boolean): string {
     if (inAdmin && path === admin) return user;
     if (!inAdmin && path === user) return admin;
   }
+  // The privacy tabs and pipelines have no exact twin each, but one area does.
+  if (!inAdmin && path.startsWith("/privacy/")) return "/admin/privacy";
+  if (inAdmin && path.startsWith("/admin/privacy/")) return "/privacy";
   return inAdmin ? "/" : "/admin";
 }
 

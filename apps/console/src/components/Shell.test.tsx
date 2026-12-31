@@ -293,6 +293,8 @@ describe("Shell", () => {
     expect(screen.getByRole("link", { name: "User view" })).toHaveAttribute("href", "/");
     expect(otherViewPath("/requests", false)).toBe("/admin/requests");
     expect(otherViewPath("/", false)).toBe("/admin");
+    expect(otherViewPath("/privacy/redactions", false)).toBe("/admin/privacy");
+    expect(otherViewPath("/admin/privacy/policies", true)).toBe("/privacy");
   });
 
   it("hides the view switch from a non-administrator", () => {

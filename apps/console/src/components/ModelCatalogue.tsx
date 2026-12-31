@@ -29,6 +29,7 @@ import {
   TagIcon,
   WrenchIcon,
 } from "./icons";
+import { TAB_BASE, TAB_OFF, TAB_ON } from "./TabBar";
 
 /**
  * The Models screen's body: a tab per kind, one table per tab, rows grouped by
@@ -236,10 +237,9 @@ export function ModelCatalogue({
                 }
               }}
               className={cx(
-                "-mb-px flex cursor-pointer items-center gap-2 border-b-2 bg-transparent px-3 py-2.5 text-body whitespace-nowrap",
-                on
-                  ? "border-accent font-semibold text-ink"
-                  : "border-transparent text-ink-muted hover:text-ink",
+                TAB_BASE,
+                "flex cursor-pointer items-center gap-2 bg-transparent py-2.5 whitespace-nowrap",
+                on ? TAB_ON : TAB_OFF,
               )}
             >
               {titleOf(tab.kind)}

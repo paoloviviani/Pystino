@@ -47,7 +47,7 @@ Firefox shows a status number, not the gateway's explanation:
 | Firefox shows | Likely cause |
 |---|---|
 | `HTTP 401` | the key is wrong, expired or revoked |
-| `HTTP 403` | a [privacy rule](your-privacy.md#your-own-pipelines) blocked the content, or your account may not use API keys |
+| `HTTP 403` | a [privacy rule](your-privacy.md#your-own-pipelines-and-policies) blocked the content, or your account may not use API keys |
 | `HTTP 404` | the model's name is wrong, you may not use that model with this key, or the endpoint lacks `/v1` |
 | `HTTP 429` | a [quota](your-quotas.md#when-a-quota-runs-out) is used up, or too many requests; **Try Again** helps only for the second |
 

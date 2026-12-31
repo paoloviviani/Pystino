@@ -11,8 +11,7 @@ The console at `/console` is where users see their own account and administrator
 | **Your requests** | your requests, one per line |
 | **API keys** | your [API keys](byok.md#api-keys), and how to use them with [coding agents](coding-agents.md) |
 | **Your providers and models** | your [own providers](byok.md), if you have the capability |
-| **Redactions** | what was hidden from providers |
-| **Privacy pipelines** | your own [privacy rules](your-privacy.md) |
+| **Privacy** | your own [pipelines and policies](your-privacy.md), a test box and the redactions report: what was hidden from providers. Tabs **Pipelines**, **Policies**, **Test**, **Redactions report** |
 | **User profile** | your groups, the one billed by default, and your password |
 
 The account menu at the top right has **User profile**, **Dark theme** and **Sign out**. Administrators also have **Exact figures** there, which shows every decimal.

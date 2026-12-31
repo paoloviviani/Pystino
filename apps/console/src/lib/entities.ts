@@ -42,6 +42,7 @@ const ENTITIES: Record<string, EntityInfo> = {
   IBAN_CODE: { label: m["entity_type.iban_code"], source: "pattern" },
   IP_ADDRESS: { label: m["entity_type.ip_address"], source: "pattern" },
   PHONE_NUMBER: { label: m["entity_type.phone_number"], source: "pattern" },
+  MAC_ADDRESS: { label: m["entity_type.mac_address"], source: "pattern" },
   MEDICAL_LICENSE: { label: m["entity_type.medical_license"], source: "pattern" },
   URL: { label: m["entity_type.url"], source: "pattern" },
   IT_FISCAL_CODE: { label: m["entity_type.it_fiscal_code"], source: "pattern" },
@@ -73,6 +74,9 @@ const ENTITIES: Record<string, EntityInfo> = {
   IN_VOTER: { label: m["entity_type.in_voter"], source: "pattern" },
   IN_VEHICLE_REGISTRATION: { label: m["entity_type.in_vehicle_registration"], source: "pattern" },
 };
+
+/** Every type this console has a name for, for when the gateway cannot say what exists. */
+export const KNOWN_ENTITY_TYPES = Object.keys(ENTITIES);
 
 /** The plain-English name, or the raw label when nothing here knows it. */
 export function entityLabel(entityType: string): string {
