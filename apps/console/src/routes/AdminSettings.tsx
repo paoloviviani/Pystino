@@ -12,8 +12,10 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
   EmptyState,
+  FieldGroup,
   Input,
   Notice,
   Select,
@@ -38,13 +40,16 @@ import { useOptionalToast } from "../lib/toast";
 import { PageHeader } from "../components/PageHeader";
 import { ProvisioningPolicySection } from "./AdminIdentity";
 import {
+  BESIDE_FIELD,
   CHIPS,
   CODE,
+  DETAIL_COLUMNS,
   DETAIL_LABEL,
   FORM,
   MUTED,
   PAGE,
   SECRET_ROW,
+  SUBHEADING,
 } from "../lib/layout";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -165,32 +170,32 @@ function EmailCard() {
         </Notice>
       ) : email.data ? (
         <div className={FORM}>
-          <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
-            <div>
-              <div className={DETAIL_LABEL}>{m["admin_settings.email.host"]()}</div>
-              <div className={CODE}>{email.data.host || m["admin_settings.email.not_set"]()}</div>
-            </div>
-            <div>
-              <div className={DETAIL_LABEL}>{m["admin_settings.email.port"]()}</div>
-              <div className={CODE}>{email.data.port}</div>
-            </div>
-          </div>
-          <div>
-            <div className={DETAIL_LABEL}>{m["admin_settings.email.username"]()}</div>
-            <div className={CODE}>{email.data.username || m["admin_settings.email.none"]()}</div>
-          </div>
-          <div>
-            <div className={DETAIL_LABEL}>{m["admin_settings.email.password"]()}</div>
-            <div className={CODE}>
-              {email.data.has_password ? m["admin_settings.email.set"]() : m["admin_settings.email.none"]()}
-            </div>
-          </div>
-          <div>
-            <div className={DETAIL_LABEL}>{m["admin_settings.email.from_address"]()}</div>
-            <div className={CODE}>
-              {email.data.from_address || m["admin_settings.email.not_set"]()}
-            </div>
-          </div>
+          <dl className={`m-0 ${DETAIL_COLUMNS}`}>
+            {(
+              [
+                [m["admin_settings.email.host"](), email.data.host, m["admin_settings.email.not_set"]()],
+                [m["admin_settings.email.port"](), String(email.data.port), ""],
+                [m["admin_settings.email.username"](), email.data.username, m["admin_settings.email.none"]()],
+                [
+                  m["admin_settings.email.password"](),
+                  email.data.has_password ? m["admin_settings.email.set"]() : "",
+                  m["admin_settings.email.none"](),
+                ],
+                [
+                  m["admin_settings.email.from_address"](),
+                  email.data.from_address,
+                  m["admin_settings.email.not_set"](),
+                ],
+              ] as const
+            ).map(([label, value, absent]) => (
+              <div key={label}>
+                <dt className={DETAIL_LABEL}>{label}</dt>
+                <dd className="m-0 [overflow-wrap:anywhere]">
+                  {value || <span className={MUTED}>{absent}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <div className="flex flex-wrap items-end gap-2">
             <Input
               label={m["admin_settings.email.test_to"]()}
@@ -198,6 +203,7 @@ function EmailCard() {
               onChange={(e) => setTestTo(e.target.value)}
             />
             <Button
+              className={BESIDE_FIELD}
               busy={test.isPending}
               disabled={!testTo.trim()}
               onClick={() =>
@@ -274,14 +280,14 @@ export function RedirectUri({ name }: { name: string }) {
     <div>
       <div className={DETAIL_LABEL}>{m["admin_settings.redirect_uri.label"]()}</div>
       <div className={SECRET_ROW}>
-        <code className={CODE}>{uri}</code>
+        <code className={`text-dense ${CODE}`}>{uri}</code>
         {slug && (
           <Button onClick={copy}>
             {copied ? m["admin_settings.redirect_uri.copied"]() : m["admin_settings.redirect_uri.copy"]()}
           </Button>
         )}
       </div>
-      <p className="mt-1 text-body text-ink-muted">{m["admin_settings.redirect_uri.note"]()}</p>
+      <p className="m-0 mt-1 text-small text-ink-faint">{m["admin_settings.redirect_uri.note"]()}</p>
       {copied === false && (
         <p className="text-body text-warn">{m["admin_settings.redirect_uri.clipboard"]()}</p>
       )}
@@ -327,7 +333,18 @@ function ProvidersCard() {
       ) : rows.length === 0 ? (
         <EmptyState
           title={m["admin_settings.providers.empty_title"]()}
-          detail={m["admin_settings.providers.empty_detail"]()}
+          detail={
+            <Message
+              message={m["admin_settings.providers.empty_detail"]}
+              markup={{
+                link: (children) => (
+                  <Link to="?tab=about" className="underline">
+                    {children}
+                  </Link>
+                ),
+              }}
+            />
+          }
         />
       ) : (
         <div className="flex flex-col gap-4">
@@ -398,7 +415,7 @@ function ProviderRow({
           {/* i18n: server text — the provider kind is the API's enum value. */}
           <Badge tone="neutral">{provider.kind}</Badge>
           {provider.admin_source === "claim" && (
-            <Badge tone="warn">{m["admin_settings.badge.admin_from_idp"]()}</Badge>
+            <Badge tone="neutral">{m["admin_settings.badge.admin_from_idp"]()}</Badge>
           )}
           {provider.link_by_email && (
             <Badge tone="danger">{m["admin_settings.badge.email_link"]()}</Badge>
@@ -417,7 +434,7 @@ function ProviderRow({
             </Badge>
           )}
         </div>
-        <div className={`mt-1 text-body ${MUTED}`}>{provider.issuer}</div>
+        <div className={`mt-1 text-dense ${CODE} ${MUTED}`}>{provider.issuer}</div>
         <div className="mt-1 text-dense text-ink-faint">
           {/* ADR 0095: one mapping surface, the Groups page — this line only
               points there now. The link and the claim are inside the message, so
@@ -456,7 +473,7 @@ function ProviderRow({
         {!provider.is_enabled && provider.kept_reason && (
           <div className={`mt-1 text-body ${MUTED}`}>{provider.kept_reason}</div>
         )}
-        <div className="mt-2 max-w-md">
+        <div className="mt-3">
           <RedirectUri name={provider.name} />
         </div>
       </div>
@@ -465,7 +482,7 @@ function ProviderRow({
             yet) has no real id to call these endpoints with, and a bundled or
             disabled row has no user sync to open (see `syncable` above). */}
         {provider.source === "console" && syncable && (
-          <Button variant="ghost" onClick={onDirectory}>
+          <Button variant="secondary" onClick={onDirectory}>
             {m["admin_settings.provider_row.user_sync"]()}
           </Button>
         )}
@@ -641,7 +658,13 @@ function CapabilityDefaultsCard() {
       description={
         <Message
           message={m["admin_settings.capabilities.description"]}
-          markup={{ link: (children) => <Link to="/admin/groups">{children}</Link> }}
+          markup={{
+            link: (children) => (
+              <Link to="/admin/groups" className="underline">
+                {children}
+              </Link>
+            ),
+          }}
         />
       }
     >
@@ -656,10 +679,8 @@ function CapabilityDefaultsCard() {
               className="flex flex-col gap-3 rounded-md border border-line p-4"
             >
               <div className="min-w-0">
-                <div className={CHIPS}>
-                  <span className="font-medium">{entry.title()}</span>
-                </div>
-                <div className={`mt-1 text-body ${MUTED}`}>{entry.hint()}</div>
+                <div className={SUBHEADING}>{entry.title()}</div>
+                <div className={`mt-1 text-dense ${MUTED}`}>{entry.hint()}</div>
               </div>
               {/* Always the second line of the card, whatever the width or the
                   length of the description: the controls never sit beside the title. */}
@@ -697,13 +718,11 @@ function CapabilityDefaultsCard() {
                     <option value="off">{m["admin_settings.capability.option_off"]()}</option>
                   </Select>
                 </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-body font-medium">
-                    {m["admin_settings.capability.all_groups_label"]()}
-                  </span>
+                <FieldGroup label={m["admin_settings.capability.all_groups_label"]()}>
                   <div className="flex flex-wrap gap-2">
                 <Button
                   variant="secondary"
+                  className={BESIDE_FIELD}
                   onClick={() => {
                     preview.mutate(
                       { bulk_capability: entry.key, bulk_value: true },
@@ -732,6 +751,7 @@ function CapabilityDefaultsCard() {
                 </Button>
                 <Button
                   variant="secondary"
+                  className={BESIDE_FIELD}
                   onClick={() => {
                     preview.mutate(
                       { bulk_capability: entry.key, bulk_value: false },
@@ -759,7 +779,7 @@ function CapabilityDefaultsCard() {
                   {m["admin_settings.capability.turn_off_all"]()}
                 </Button>
                   </div>
-                </div>
+                </FieldGroup>
               </div>
             </div>
           );
@@ -769,39 +789,33 @@ function CapabilityDefaultsCard() {
             by default: with it on, a user can point the gateway, with their own
             key, at any address it can reach. */}
         <div className="flex flex-col gap-3 rounded-md border border-line p-4">
-          <label className="inline-flex items-center gap-2 text-body font-medium">
-            <input
-              type="checkbox"
-              checked={policy.data?.byok_private_networks === true}
-              disabled={save.isPending}
-              onChange={(event) =>
-                save.mutate(
-                  { byok_private_networks: event.target.checked },
-                  {
-                    onSuccess: () =>
-                      toast?.add({
-                        title: m["admin_settings.byok_private_networks.toast_saved"](),
-                        type: "success",
-                      }),
-                    onError: (caught: unknown) =>
-                      toast?.add({
-                        // i18n: server text — the gateway's own error message.
-                        title:
-                          caught instanceof Error
-                            ? caught.message
-                            : m["admin_settings.capability.toast_save_failed"](),
-                        type: "error",
-                      }),
-                  },
-                )
-              }
-              className="accent-accent"
-            />
-            {m["admin_settings.byok_private_networks.label"]()}
-          </label>
-          <div className={`text-body ${MUTED}`}>
-            {m["admin_settings.byok_private_networks.hint"]()}
-          </div>
+          <Checkbox
+            label={m["admin_settings.byok_private_networks.label"]()}
+            hint={m["admin_settings.byok_private_networks.hint"]()}
+            checked={policy.data?.byok_private_networks === true}
+            disabled={save.isPending}
+            onChange={(event) =>
+              save.mutate(
+                { byok_private_networks: event.target.checked },
+                {
+                  onSuccess: () =>
+                    toast?.add({
+                      title: m["admin_settings.byok_private_networks.toast_saved"](),
+                      type: "success",
+                    }),
+                  onError: (caught: unknown) =>
+                    toast?.add({
+                      // i18n: server text — the gateway's own error message.
+                      title:
+                        caught instanceof Error
+                          ? caught.message
+                          : m["admin_settings.capability.toast_save_failed"](),
+                      type: "error",
+                    }),
+                },
+              )
+            }
+          />
           {policy.data?.byok_private_networks === true && (
             <Notice tone="warn" title={m["admin_settings.byok_private_networks.warning_title"]()}>
               {m["admin_settings.byok_private_networks.warning"]()}
