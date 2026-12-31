@@ -427,7 +427,7 @@ export function AdminProviders() {
           </Notice>
         ) : (
           <>
-            <div className="p-5">
+            <div className="px-5 py-3">
               <SummaryStrip
                 headline={m["admin_providers.count"]({ count: items.length })}
                 detail={providerState(items)}

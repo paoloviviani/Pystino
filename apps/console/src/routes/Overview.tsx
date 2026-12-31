@@ -132,7 +132,7 @@ export function Overview({ me }: OverviewProps) {
                 </Notice>
               </div>
             ) : (
-              <div className="p-5">
+              <div className="px-5 pb-3">
                 <SummaryStrip
                   headline={m["overview.keys.count"]({ count: (keys.data?.items ?? []).length })}
                   detail={

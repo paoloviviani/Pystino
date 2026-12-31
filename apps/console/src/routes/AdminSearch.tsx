@@ -162,7 +162,7 @@ export function AdminSearch() {
             {/* The strip carries the count, the state and the action, so the
                 card header stays a title and the table starts with its
                 summary rather than its first row. */}
-            <div className="p-5">
+            <div className="px-5 pb-3">
               <SummaryStrip
                 headline={m["admin_search.count"]({ count: backends.length })}
                 detail={

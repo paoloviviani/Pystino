@@ -10,16 +10,19 @@ export interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, actions, level = "page" }: PageHeaderProps) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div>
+    <header className="flex flex-col gap-1">
+      {/* The actions sit level with the title, not at the foot of a wrapped subtitle. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {level === "section" ? (
           <h2 className="text-heading font-semibold leading-tight">{title}</h2>
         ) : (
-          <h1 className="text-title font-bold leading-tight tracking-[-0.02em]">{title}</h1>
+          <h1 className="min-w-0 text-title font-bold leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]">
+            {title}
+          </h1>
         )}
-        {subtitle && <p className="mt-1 max-w-[60ch] text-body text-ink-muted">{subtitle}</p>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {subtitle && <p className="max-w-[75ch] text-body text-ink-muted">{subtitle}</p>}
     </header>
   );
 }

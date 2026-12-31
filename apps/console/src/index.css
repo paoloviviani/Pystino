@@ -93,6 +93,12 @@ select {
   color: revert-layer;
 }
 
+/* One accent for every native box and radio, including those no component draws yet. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--colour-accent);
+}
+
 /*
  * Chart palette (components/UsagePlots.tsx). The Okabe-Ito set, chosen because
  * its hues stay distinguishable under protanopia, deuteranopia and tritanopia;

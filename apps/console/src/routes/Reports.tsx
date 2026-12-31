@@ -267,7 +267,7 @@ export function Reports() {
         ) : (
           <>
             {report.data && (
-              <div className="p-5">
+              <div className="px-5 pb-3">
                 <SummaryStrip
                   headline={m["reports.row_count"]({ count: report.data.rows.length })}
                   detail={m["reports.summary_detail"]({

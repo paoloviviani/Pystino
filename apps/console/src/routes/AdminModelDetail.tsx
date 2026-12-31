@@ -997,7 +997,7 @@ function Pricing({ model }: { model: AdminModel }) {
           </Notice>
         ) : (
           <>
-            <div className="p-5">
+            <div className="px-5 pb-3">
               <SummaryStrip
                 headline={m["model_detail.price.count"]({
                   count: items.length,

@@ -96,3 +96,15 @@ export { ToastProvider, useToast } from "./components/Toast";
 
 export { Tooltip } from "./components/Tooltip";
 export type { TooltipProps } from "./components/Tooltip";
+
+export { Checkbox, Radio } from "./components/Choice";
+export type { CheckboxProps, RadioProps } from "./components/Choice";
+
+export { Disclosure } from "./components/Disclosure";
+export type { DisclosureProps } from "./components/Disclosure";
+
+export { FieldGroup } from "./components/FieldGroup";
+export type { FieldGroupProps } from "./components/FieldGroup";
+
+export { Textarea } from "./components/Textarea";
+export type { TextareaProps } from "./components/Textarea";

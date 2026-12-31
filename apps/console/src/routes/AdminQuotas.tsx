@@ -213,7 +213,7 @@ export function AdminQuotas() {
                 any of them is currently refusing requests. No actions — "New
                 rule" stays in the page header, and a second one here would be
                 the button duplicated rather than relocated. */}
-            <div className="p-5">
+            <div className="px-5 py-3">
               <SummaryStrip
                 headline={m["admin_quotas.count"]({ count: (limits.data?.items ?? []).length })}
                 detail={quotaState(limits.data?.items ?? [])}

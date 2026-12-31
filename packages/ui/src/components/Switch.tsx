@@ -16,9 +16,9 @@ export interface SwitchProps {
  * change rather than a form value, and `aria-checked` already says which.
  */
 export function Switch({ label, checked, onChange, disabled, size = "md", className }: SwitchProps) {
-  const track = size === "sm" ? "h-6 w-11" : "h-7 w-12";
-  const knob = size === "sm" ? "size-4.5" : "size-5.5";
-  const move = size === "sm" ? "translate-x-5" : "translate-x-5";
+  const track = size === "sm" ? "h-5 w-9" : "h-6 w-11";
+  const knob = size === "sm" ? "size-3.5" : "size-4.5";
+  const move = size === "sm" ? "translate-x-4" : "translate-x-5";
   return (
     <button
       type="button"

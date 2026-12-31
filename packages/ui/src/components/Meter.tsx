@@ -86,10 +86,10 @@ export function Meter({ value, limit, reserved = 0, reservedLabel, label, captio
         // Under the bar, not beside it: stacked, the cell's width demand is
         // `max(bar, caption)` and no font metric or locale can make the caption
         // compete with the bar for horizontal space.
-        <span className="text-body whitespace-nowrap text-ink-muted tabular-nums">{caption}</span>
+        <span className="text-dense whitespace-nowrap text-ink-muted tabular-nums">{caption}</span>
       )}
       {showReserved && (
-        <span className="text-body flex items-center gap-1.5 whitespace-nowrap text-ink-muted">
+        <span className="text-dense flex items-center gap-1.5 whitespace-nowrap text-ink-muted">
           <span
             aria-hidden="true"
             data-segment="reserved-key"

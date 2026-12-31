@@ -12,10 +12,31 @@
  * sit in a row on a laptop and stack on a phone without a media query per
  * breakpoint. The one breakpoint that is written out is `max-[40rem]`, the
  * width the CSS Modules this replaces used to break at.
+ *
+ * Type roles (the scale is in index.css), the same on every page:
+ *
+ * - page title: `text-title` (PageHeader)
+ * - card title: `text-heading` semibold (Card)
+ * - sub-heading inside a card: `text-control` semibold (SUBHEADING)
+ * - body copy and control labels: `text-control`
+ * - field labels and group legends: `@llmp/ui`'s label style
+ * - hints: `text-small` faint
+ * - table cells: `text-dense`, everything in them
+ * - monospace: only ids, names sent in requests, and URLs
+ *
+ * Choices are `Checkbox`/`Radio`, groups of them a `FieldGroup`, folded detail
+ * a `Disclosure`: a page does not style its own.
  */
 
 /** The page column: a stack of cards. */
 export const PAGE = "flex flex-col gap-5";
+
+/** A heading inside a card, under its title. */
+export const SUBHEADING = "text-control font-semibold";
+
+/** Read-only facts as columns, each a label over its value, using the width a card has. */
+export const DETAIL_COLUMNS =
+  "grid gap-x-6 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]";
 
 /** Filters / pickers above a listing. */
 export const FILTERS =

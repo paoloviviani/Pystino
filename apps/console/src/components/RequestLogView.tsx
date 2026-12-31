@@ -299,7 +299,7 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
           </div>
         ) : (
           <>
-            <div className="p-5">
+            <div className="px-5 py-3">
               <SummaryStrip
                 headline={m["request_log.row_count"]({ count: page?.total ?? 0 })}
                 detail={m["request_log.no_content"]()}
