@@ -1978,7 +1978,6 @@
       }
     }
   ],
-  "admin_models.search_hint_default": "[Ḿáťćȟéś ńáḿé áńď úþśťŕéáḿ íď.]",
   "admin_models.loading": "[Ĺóáďíńǧ ťȟé ćáťáľóǧúé]",
   "admin_models.load_error.title": "[Ćóúľď ńóť ľóáď ťȟé ćáťáľóǧúé]",
   "admin_models.empty_query": "[Ńó ḿóďéľ ḿáťćȟéś ťȟáť.]",
@@ -2008,7 +2007,7 @@
   "admin_models.delete.toast_done": "[Ḿóďéľ ďéľéťéď]",
   "admin_models.delete.toast_failed": "[Ćóúľď ńóť ďéľéťé ťȟé ḿóďéľ]",
   "admin_models.delete.body": "[Ŕéḿóǚéď ƒŕóḿ ťȟé ćáťáľóǧúé áńď ƒŕóḿ {#code}/ǚ1/ḿóďéľś{/code}; íťś þŕíćéś áńď áććéśś ǧŕáńťś ǧó ŵíťȟ íť. Ćáľľéŕś áśķíńǧ ƒóŕ {#code}{name}{/code} ǧéť \"ḿóďéľ ńóť ƒóúńď\" ƒŕóḿ ťȟé ńéẋť ŕéǫúéśť óń. Ťȟíś ćáńńóť ƀé úńďóńé.]",
-  "admin_models.delete.spend_note": "[Ŕéćóŕďéď śþéńď íś úńáƒƒéćťéď: þáśť úśáǧé ķééþś ťȟé ḿóďéľ'ś ńáḿé áńď śťáýś áťťŕíƀúťéď ťó ťȟé úśéŕś áńď ǧŕóúþś ťȟáť ŕáń íť.]",
+  "admin_models.delete.spend_note": "[Ŕéćóŕďéď śþéńď íś úńáƒƒéćťéď: þáśť úśáǧé ķééþś ťȟé ḿóďéľ'ś ńáḿé, úśéŕ áńď ǧŕóúþ.]",
   "admin_models.create.title": "[Ńéŵ ḿóďéľ]",
   "admin_models.create.cancel": "[Ćáńćéľ]",
   "admin_models.create.submit": "[Áďď]",
@@ -2019,29 +2018,26 @@
   "admin_models.create.no_provider": "[Ńó áćťíǚé þŕóǚíďéŕ. Áďď óńé óń ťȟé Þŕóǚíďéŕś þáǧé ƒíŕśť.]",
   "admin_models.create.name": "[Ńáḿé]",
   "admin_models.create.name_placeholder": "[ƒáśť-śúḿḿáŕíśéŕ]",
-  "admin_models.create.name_hint": "[Ŵȟáť ćáľľéŕś śéńď áś `ḿóďéľ`. Ćáńńóť ƀé ćȟáńǧéď ľáťéŕ.]",
+  "admin_models.create.name_hint": "[Ŵȟáť ćáľľéŕś śéńď áś ḿóďéľ. Ćáńńóť ƀé ćȟáńǧéď ľáťéŕ.]",
   "admin_models.create.upstream": "[Úþśťŕéáḿ ḿóďéľ]",
   "admin_models.create.upstream_placeholder": "[þŕóǚíďéŕ/ḿóďéľ-íď]",
-  "admin_models.create.upstream_hint": "[Ŵȟáť ťȟé ǧáťéŵáý áśķś ťȟé þŕóǚíďéŕ ƒóŕ.]",
+  "admin_models.create.upstream_hint": "[Ťȟé þŕóǚíďéŕ'ś íď ƒóŕ íť.]",
   "admin_models.create.kind": "[Ķíńď]",
-  "admin_models.create.kind_hint": "[Ŵȟíćȟ ŕóúťéś ŵíľľ śéŕǚé íť. Á ďéćíśíóń ḿóďéľ ńééďś á þŕóǚíďéŕ ťýþé ťȟáť śúþþóŕťś ďéćíśíóńś (Ćóŕťéćś ďóéś); ťȟé ǧáťéŵáý śáýś śó íƒ íť ďóéś ńóť.]",
-  "admin_models.kind.chat": "[Ćȟáť — /ǚ1/ćȟáť/ćóḿþľéťíóńś, /ǚ1/ŕéśþóńśéś, /ǚ1/ḿéśśáǧéś]",
-  "admin_models.kind.embedding": "[Éḿƀéďďíńǧ — /ǚ1/éḿƀéďďíńǧś]",
-  "admin_models.kind.rerank": "[Ŕéŕáńķ — /ǚ1/ŕéŕáńķ]",
-  "admin_models.kind.image": "[Íḿáǧé — /ǚ1/íḿáǧéś/ǧéńéŕáťíóńś]",
-  "admin_models.kind.transcription": "[Ťŕáńśćŕíþťíóń — /ǚ1/áúďíó/ťŕáńśćŕíþťíóńś]",
-  "admin_models.kind.speech": "[Śþééćȟ — /ǚ1/áúďíó/śþééćȟ]",
-  "admin_models.kind.decision": "[Ďéćíśíóń — /ǚ1/ďéćíśíóńś, /ǚ1/śýśťéḿóńé]",
+  "admin_models.create.kind_hint": "[Ńééďś á þŕóǚíďéŕ ťýþé ťȟáť śúþþóŕťś ďéćíśíóńś, śúćȟ áś Ćóŕťéćś.]",
+  "admin_models.kind.chat": "[Ćȟáť (/ǚ1/ćȟáť/ćóḿþľéťíóńś, /ǚ1/ŕéśþóńśéś, /ǚ1/ḿéśśáǧéś)]",
+  "admin_models.kind.embedding": "[Éḿƀéďďíńǧ (/ǚ1/éḿƀéďďíńǧś)]",
+  "admin_models.kind.rerank": "[Ŕéŕáńķ (/ǚ1/ŕéŕáńķ)]",
+  "admin_models.kind.image": "[Íḿáǧé (/ǚ1/íḿáǧéś/ǧéńéŕáťíóńś)]",
+  "admin_models.kind.transcription": "[Ťŕáńśćŕíþťíóń (/ǚ1/áúďíó/ťŕáńśćŕíþťíóńś)]",
+  "admin_models.kind.speech": "[Śþééćȟ (/ǚ1/áúďíó/śþééćȟ)]",
+  "admin_models.kind.decision": "[Ďéćíśíóń (/ǚ1/ďéćíśíóńś, /ǚ1/śýśťéḿóńé)]",
   "admin_models.create.accepts": "[Áććéþťś]",
   "admin_models.create.accepts_other": "[Óťȟéŕ íńþúť ḿóďáľíťíéś]",
-  "admin_models.create.accepts_hint": "[Ŵȟáť ćáń ƀé śéńť ťó íť.]",
   "admin_models.create.produces": "[Þŕóďúćéś]",
   "admin_models.create.produces_other": "[Óťȟéŕ óúťþúť ḿóďáľíťíéś]",
-  "admin_models.create.produces_hint": "[Ŵȟáť ćóḿéś ƀáćķ.]",
   "admin_models.create.features": "[Ƒéáťúŕéś]",
   "admin_models.create.features_other": "[Óťȟéŕ ƒéáťúŕéś]",
-  "admin_models.create.features_hint": "[Ńóť ľíḿíťéď ťó ťȟé ƀóẋéś áƀóǚé.]",
-  "admin_models.create.starting_note": "[Ńó ǧŕóúþ íś ǧŕáńťéď áććéśś, áńď ńó þŕíćé íś śéť.]",
+  "admin_models.create.starting_note": "[Śťáŕťś ŵíťȟ ńó áććéśś áńď ńó þŕíćé.]",
   "admin_models.discover.title": "[Þŕóǚíďéŕ ćáťáľóǧúé]",
   "admin_models.discover.close": "[Ćľóśé]",
   "admin_models.discover.toast_done": "[Ḿóďéľś íḿþóŕťéď]",
@@ -2103,7 +2099,7 @@
         "input name"
       ],
       "match": {
-        "*": "[{name} íḿþóŕťéď — ḿéťéŕéď þéŕ ŕéǫúéśť, ńó ťóķéń þŕíćé]"
+        "*": "[{name} íḿþóŕťéď: ḿéťéŕéď þéŕ ŕéǫúéśť, ńó ťóķéń þŕíćé]"
       }
     }
   ],
@@ -2113,7 +2109,7 @@
         "input name"
       ],
       "match": {
-        "*": "[{name} śķíþþéď — {reason}]"
+        "*": "[{name} śķíþþéď: {reason}]"
       }
     }
   ],
@@ -2132,7 +2128,7 @@
     }
   ],
   "admin_models.discover.search_models": "[Śéáŕćȟ ḿóďéľś]",
-  "admin_models.discover.search_models_body": "[Éáćȟ íś á śéáŕćȟ éńǧíńé ťȟíś ƀáćķéńď ćáń ŕúń. Śéáŕćȟ íś ḿéťéŕéď þéŕ ŕéǫúéśť, áť ťȟé þéŕ-ŕéǫúéśť þŕíćé śȟóŵń, ŵȟíćȟ íś ŕéćóŕďéď ƒóŕ ťȟáť éńǧíńé ŵȟéń ýóú íḿþóŕť íť. Íḿþóŕťíńǧ ǧŕáńťś ńóťȟíńǧ: ǧŕáńť éáćȟ ḿóďéľ ťó á ǧŕóúþ óń ťȟé Ŵéƀ śéáŕćȟ śćŕééń, áńď ťȟé ǧŕóúþ’ś śéáŕćȟ þóľíćý ďéćíďéś ŵȟíćȟ éńǧíńé ŕúńś.]",
+  "admin_models.discover.search_models_body": "[Śéáŕćȟ éńǧíńéś ťȟíś ƀáćķéńď ćáń ŕúń, ḿéťéŕéď þéŕ ŕéǫúéśť áť ťȟé þŕíćé śȟóŵń, ŵȟíćȟ íḿþóŕťíńǧ ŕéćóŕďś. Íḿþóŕťíńǧ ǧŕáńťś ńóťȟíńǧ: ǧŕáńť éáćȟ ťó á ǧŕóúþ óń ťȟé Ŵéƀ śéáŕćȟ śćŕééń, ŵȟóśé śéáŕćȟ þóľíćý ďéćíďéś ŵȟíćȟ éńǧíńé ŕúńś.]",
   "admin_models.discover.caption_search_models": [
     {
       "declarations": [
@@ -2544,9 +2540,9 @@
   "admin_models.discover.manual_rate.per_minute": "[Þéŕ ḿíńúťé óƒ áúďíó]",
   "admin_models.discover.manual_rate.per_mchar": "[Þéŕ ḿíľľíóń ćȟáŕáćťéŕś]",
   "admin_models.discover.manual_rate.per_image": "[Þéŕ íḿáǧé]",
-  "admin_models.discover.manual_rate.image_hint": "[Íḿáǧé ḿóďéľś áŕé þŕíćéď þéŕ íḿáǧé óŕ þéŕ ťóķéń: ǧíǚé á þéŕ-íḿáǧé ŕáťé, óŕ ƀóťȟ íńþúť áńď óúťþúť ŕáťéś. Þŕóǚíďéŕś śúćȟ áś Ćóŕťéćś ćȟáŕǧé þéŕ íḿáǧé; ÓþéńÁÍ'ś ńéŵéŕ íḿáǧé ḿóďéľś ćȟáŕǧé þéŕ ťóķéń.]",
+  "admin_models.discover.manual_rate.image_hint": "[Ǧíǚé á ŕáťé þéŕ íḿáǧé, óŕ ƀóťȟ íńþúť áńď óúťþúť ŕáťéś.]",
   "admin_models.discover.manual_rate.image_needs_one": "[Áń íḿáǧé ḿóďéľ ńééďś á ŕáťé þéŕ íḿáǧé, óŕ ƀóťȟ íńþúť áńď óúťþúť ŕáťéś þéŕ ḿíľľíóń ťóķéńś.]",
-  "admin_models.discover.manual_rate.speech_hint": "[Śþééćȟ ḿóďéľś áŕé þŕíćéď þéŕ ćȟáŕáćťéŕ óŕ þéŕ íńþúť ťóķéń: ǧíǚé á ŕáťé þéŕ ḿíľľíóń ćȟáŕáćťéŕś, áń íńþúť ŕáťé, óŕ ƀóťȟ (ƀóťȟ áŕé ćȟáŕǧéď).]",
+  "admin_models.discover.manual_rate.speech_hint": "[Ǧíǚé á ŕáťé þéŕ ḿíľľíóń ćȟáŕáćťéŕś, áń íńþúť ŕáťé, óŕ ƀóťȟ (ƀóťȟ áŕé ćȟáŕǧéď).]",
   "admin_models.discover.manual_rate.speech_needs_one": "[Á śþééćȟ ḿóďéľ ńééďś á ŕáťé þéŕ ḿíľľíóń ćȟáŕáćťéŕś óŕ áń íńþúť ŕáťé þéŕ ḿíľľíóń ťóķéńś.]",
   "admin_models.discover.manual_rate.per_extra_megapixel": "[Þéŕ éẋťŕá ḿéǧáþíẋéľ (óþťíóńáľ)]",
   "admin_models.discover.manual_rate.per_extra_megapixel_hint": "[Áďďéď þéŕ ḿéǧáþíẋéľ áƀóǚé ťȟé ƒíŕśť. Ĺéáǚé éḿþťý íƒ ľáŕǧéŕ íḿáǧéś ćóśť ťȟé śáḿé.]",
@@ -2555,7 +2551,7 @@
   "admin_models.discover.manual_rate.cache_hint": "[Ĺéáǚé éḿþťý ťó ƀíľľ ćáćȟéď ťóķéńś áť ťȟé íńþúť ŕáťé.]",
   "admin_models.discover.manual_rate.currency": "[Ćúŕŕéńćý]",
   "admin_models.discover.manual_rate.rate_hint": "[þéŕ ḿíľľíóń ťóķéńś]",
-  "admin_models.discover.manual_rate.currency_hint": "[Ĺéáǚé éḿþťý ƒóŕ ťȟé ǧáťéŵáý'ś ƀíľľíńǧ ćúŕŕéńćý. Áńý óťȟéŕ íś ćóńǚéŕťéď áť ťȟé ďáý'ś ÉĆƁ ŕáťé.]",
+  "admin_models.discover.manual_rate.currency_hint": "[Éḿþťý: ťȟé ƀíľľíńǧ ćúŕŕéńćý. Óťȟéŕś áŕé ćóńǚéŕťéď áť ťȟé ďáý'ś ÉĆƁ ŕáťé.]",
   "admin_models.discover.manual_rate.required": "[Éńťéŕ á ŕáťé.]",
   "admin_models.discover.manual_rate.amount_invalid": "[Ďíǧíťś áńď áń óþťíóńáľ ďéćíḿáľ þóíńť.]",
   "admin_models.discover.manual_rate.currency_invalid": "[Ťȟŕéé ľéťťéŕś, é.ǧ. ÉÚŔ.]",
@@ -2563,11 +2559,11 @@
   "admin_models.discover.manual_rate.more": "[Ḿóŕé þŕíćé óþťíóńś]",
   "admin_models.discover.price_for_other_kind": "[Ťȟé þŕóǚíďéŕ'ś þŕíćé íś ƒóŕ á {kind} ḿóďéľ.]",
   "admin_models.discover.kind.label": "[Ķíńď]",
-  "admin_models.discover.kind.found": "[Ƒóúńď: {kind}. Ćȟáńǧé íť íƒ ťȟíś ḿóďéľ íś śóḿéťȟíńǧ éľśé.]",
+  "admin_models.discover.kind.found": "[Ƒóúńď: {kind}.]",
   "admin_models.discover.kind.bulk": "[Śéť ťȟé ķíńď óƒ áľľ śéľéćťéď ḿóďéľś]",
   "admin_models.discover.kind.bulk_choose": "[Ćȟóóśé á ķíńď…]",
   "admin_models.discover.own_server.title": "[Íś ťȟíś á śéŕǚéŕ ýóú ŕúń ýóúŕśéľƒ?]",
-  "admin_models.discover.own_server.body": "[Íťś ḿóďéľś ŵóúľď íḿþóŕť ƒŕéé, ŵíťȟ ńó þŕíćé ťó éńťéŕ, íƒ ťȟé þŕóǚíďéŕ'ś ťýþé íś ǚĹĹḾ, ŚǦĹáńǧ, ľľáḿá.ćþþ óŕ Ķóķóŕó. Ćȟáńǧé ťȟé ťýþé óń ťȟé Þŕóǚíďéŕś śćŕééń áńď óþéń ťȟíś ľíśť áǧáíń.]",
+  "admin_models.discover.own_server.body": "[ǚĹĹḾ, ŚǦĹáńǧ, ľľáḿá.ćþþ áńď Ķóķóŕó þŕóǚíďéŕś íḿþóŕť ḿóďéľś ƒŕéé, ŵíťȟ ńó þŕíćé ťó éńťéŕ. Ćȟáńǧé ťȟé ťýþé óń ťȟé Þŕóǚíďéŕś śćŕééń áńď óþéń ťȟíś ľíśť áǧáíń.]",
   "admin_models.discover.own_server.link": "[Þŕóǚíďéŕś]",
   "admin_models.discover.manual_rate.field_problem": [
     {
@@ -3579,7 +3575,7 @@
   "admin_providers.field.notes_title": "[Śťáŕťíńǧ ťȟé {name} śéŕǚéŕ]",
   "admin_models.discover.badge.server_warning": "[Śéŕǚéŕ]",
   "admin_models.discover.server_title": "[Śéŕǚéŕ: {server}]",
-  "admin_models.discover.server_ok": "[Ťȟé śéŕǚéŕ áńśŵéŕéď áńď ńóťȟíńǧ ńééďś ƒíẋíńǧ. Ćóńťéẋť ŵíńďóŵś áńď ťóóľ śúþþóŕť ƀéľóŵ áŕé ŵȟáť íť ŕéþóŕťéď; ýóú ćóńƒíŕḿ ťȟéḿ ƀý íḿþóŕťíńǧ.]",
+  "admin_models.discover.server_ok": "[Ńóťȟíńǧ ńééďś ƒíẋíńǧ. Íḿþóŕťíńǧ ćóńƒíŕḿś ťȟé ćóńťéẋť ŵíńďóŵś áńď ťóóľ śúþþóŕť ťȟé śéŕǚéŕ ŕéþóŕťéď.]",
   "model_detail.probe.button": "[Ćȟéćķ ťȟé śéŕǚéŕ]",
   "model_detail.probe.title": "[Śéŕǚéŕ: {server}]",
   "model_detail.probe.tools_yes": "[Ťóóľ ćáľľś ŵóŕķ.]",
@@ -3781,7 +3777,7 @@
         "input name"
       ],
       "match": {
-        "*": "[{name} íḿþóŕťéď — íťś ćóśť ćóḿéś ƒŕóḿ ťȟé óťȟéŕ ǧáťéŵáý]"
+        "*": "[{name} íḿþóŕťéď: íťś ćóśť ćóḿéś ƒŕóḿ ťȟé óťȟéŕ ǧáťéŵáý]"
       }
     }
   ],

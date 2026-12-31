@@ -1978,7 +1978,6 @@
       }
     }
   ],
-  "admin_models.search_hint_default": "Matches name and upstream id.",
   "admin_models.loading": "Loading the catalogue",
   "admin_models.load_error.title": "Could not load the catalogue",
   "admin_models.empty_query": "No model matches that.",
@@ -2008,7 +2007,7 @@
   "admin_models.delete.toast_done": "Model deleted",
   "admin_models.delete.toast_failed": "Could not delete the model",
   "admin_models.delete.body": "Removed from the catalogue and from {#code}/v1/models{/code}; its prices and access grants go with it. Callers asking for {#code}{name}{/code} get \"model not found\" from the next request on. This cannot be undone.",
-  "admin_models.delete.spend_note": "Recorded spend is unaffected: past usage keeps the model's name and stays attributed to the users and groups that ran it.",
+  "admin_models.delete.spend_note": "Recorded spend is unaffected: past usage keeps the model's name, user and group.",
   "admin_models.create.title": "New model",
   "admin_models.create.cancel": "Cancel",
   "admin_models.create.submit": "Add",
@@ -2019,29 +2018,26 @@
   "admin_models.create.no_provider": "No active provider. Add one on the Providers page first.",
   "admin_models.create.name": "Name",
   "admin_models.create.name_placeholder": "fast-summariser",
-  "admin_models.create.name_hint": "What callers send as `model`. Cannot be changed later.",
+  "admin_models.create.name_hint": "What callers send as model. Cannot be changed later.",
   "admin_models.create.upstream": "Upstream model",
   "admin_models.create.upstream_placeholder": "provider/model-id",
-  "admin_models.create.upstream_hint": "What the gateway asks the provider for.",
+  "admin_models.create.upstream_hint": "The provider's id for it.",
   "admin_models.create.kind": "Kind",
-  "admin_models.create.kind_hint": "Which routes will serve it. A decision model needs a provider type that supports decisions (Cortecs does); the gateway says so if it does not.",
-  "admin_models.kind.chat": "Chat — /v1/chat/completions, /v1/responses, /v1/messages",
-  "admin_models.kind.embedding": "Embedding — /v1/embeddings",
-  "admin_models.kind.rerank": "Rerank — /v1/rerank",
-  "admin_models.kind.image": "Image — /v1/images/generations",
-  "admin_models.kind.transcription": "Transcription — /v1/audio/transcriptions",
-  "admin_models.kind.speech": "Speech — /v1/audio/speech",
-  "admin_models.kind.decision": "Decision — /v1/decisions, /v1/systemone",
+  "admin_models.create.kind_hint": "Needs a provider type that supports decisions, such as Cortecs.",
+  "admin_models.kind.chat": "Chat (/v1/chat/completions, /v1/responses, /v1/messages)",
+  "admin_models.kind.embedding": "Embedding (/v1/embeddings)",
+  "admin_models.kind.rerank": "Rerank (/v1/rerank)",
+  "admin_models.kind.image": "Image (/v1/images/generations)",
+  "admin_models.kind.transcription": "Transcription (/v1/audio/transcriptions)",
+  "admin_models.kind.speech": "Speech (/v1/audio/speech)",
+  "admin_models.kind.decision": "Decision (/v1/decisions, /v1/systemone)",
   "admin_models.create.accepts": "Accepts",
   "admin_models.create.accepts_other": "Other input modalities",
-  "admin_models.create.accepts_hint": "What can be sent to it.",
   "admin_models.create.produces": "Produces",
   "admin_models.create.produces_other": "Other output modalities",
-  "admin_models.create.produces_hint": "What comes back.",
   "admin_models.create.features": "Features",
   "admin_models.create.features_other": "Other features",
-  "admin_models.create.features_hint": "Not limited to the boxes above.",
-  "admin_models.create.starting_note": "No group is granted access, and no price is set.",
+  "admin_models.create.starting_note": "Starts with no access and no price.",
   "admin_models.discover.title": "Provider catalogue",
   "admin_models.discover.close": "Close",
   "admin_models.discover.toast_done": "Models imported",
@@ -2103,7 +2099,7 @@
         "input name"
       ],
       "match": {
-        "*": "{name} imported — metered per request, no token price"
+        "*": "{name} imported: metered per request, no token price"
       }
     }
   ],
@@ -2113,7 +2109,7 @@
         "input name"
       ],
       "match": {
-        "*": "{name} skipped — {reason}"
+        "*": "{name} skipped: {reason}"
       }
     }
   ],
@@ -2132,7 +2128,7 @@
     }
   ],
   "admin_models.discover.search_models": "Search models",
-  "admin_models.discover.search_models_body": "Each is a search engine this backend can run. Search is metered per request, at the per-request price shown, which is recorded for that engine when you import it. Importing grants nothing: grant each model to a group on the Web search screen, and the group’s search policy decides which engine runs.",
+  "admin_models.discover.search_models_body": "Search engines this backend can run, metered per request at the price shown, which importing records. Importing grants nothing: grant each to a group on the Web search screen, whose search policy decides which engine runs.",
   "admin_models.discover.caption_search_models": [
     {
       "declarations": [
@@ -2544,9 +2540,9 @@
   "admin_models.discover.manual_rate.per_minute": "Per minute of audio",
   "admin_models.discover.manual_rate.per_mchar": "Per million characters",
   "admin_models.discover.manual_rate.per_image": "Per image",
-  "admin_models.discover.manual_rate.image_hint": "Image models are priced per image or per token: give a per-image rate, or both input and output rates. Providers such as Cortecs charge per image; OpenAI's newer image models charge per token.",
+  "admin_models.discover.manual_rate.image_hint": "Give a rate per image, or both input and output rates.",
   "admin_models.discover.manual_rate.image_needs_one": "An image model needs a rate per image, or both input and output rates per million tokens.",
-  "admin_models.discover.manual_rate.speech_hint": "Speech models are priced per character or per input token: give a rate per million characters, an input rate, or both (both are charged).",
+  "admin_models.discover.manual_rate.speech_hint": "Give a rate per million characters, an input rate, or both (both are charged).",
   "admin_models.discover.manual_rate.speech_needs_one": "A speech model needs a rate per million characters or an input rate per million tokens.",
   "admin_models.discover.manual_rate.per_extra_megapixel": "Per extra megapixel (optional)",
   "admin_models.discover.manual_rate.per_extra_megapixel_hint": "Added per megapixel above the first. Leave empty if larger images cost the same.",
@@ -2555,7 +2551,7 @@
   "admin_models.discover.manual_rate.cache_hint": "Leave empty to bill cached tokens at the input rate.",
   "admin_models.discover.manual_rate.currency": "Currency",
   "admin_models.discover.manual_rate.rate_hint": "per million tokens",
-  "admin_models.discover.manual_rate.currency_hint": "Leave empty for the gateway's billing currency. Any other is converted at the day's ECB rate.",
+  "admin_models.discover.manual_rate.currency_hint": "Empty: the billing currency. Others are converted at the day's ECB rate.",
   "admin_models.discover.manual_rate.required": "Enter a rate.",
   "admin_models.discover.manual_rate.amount_invalid": "Digits and an optional decimal point.",
   "admin_models.discover.manual_rate.currency_invalid": "Three letters, e.g. EUR.",
@@ -2563,11 +2559,11 @@
   "admin_models.discover.manual_rate.more": "More price options",
   "admin_models.discover.price_for_other_kind": "The provider's price is for a {kind} model.",
   "admin_models.discover.kind.label": "Kind",
-  "admin_models.discover.kind.found": "Found: {kind}. Change it if this model is something else.",
+  "admin_models.discover.kind.found": "Found: {kind}.",
   "admin_models.discover.kind.bulk": "Set the kind of all selected models",
   "admin_models.discover.kind.bulk_choose": "Choose a kind…",
   "admin_models.discover.own_server.title": "Is this a server you run yourself?",
-  "admin_models.discover.own_server.body": "Its models would import free, with no price to enter, if the provider's type is vLLM, SGLang, llama.cpp or Kokoro. Change the type on the Providers screen and open this list again.",
+  "admin_models.discover.own_server.body": "vLLM, SGLang, llama.cpp and Kokoro providers import models free, with no price to enter. Change the type on the Providers screen and open this list again.",
   "admin_models.discover.own_server.link": "Providers",
   "admin_models.discover.manual_rate.field_problem": [
     {
@@ -3579,7 +3575,7 @@
   "admin_providers.field.notes_title": "Starting the {name} server",
   "admin_models.discover.badge.server_warning": "Server",
   "admin_models.discover.server_title": "Server: {server}",
-  "admin_models.discover.server_ok": "The server answered and nothing needs fixing. Context windows and tool support below are what it reported; you confirm them by importing.",
+  "admin_models.discover.server_ok": "Nothing needs fixing. Importing confirms the context windows and tool support the server reported.",
   "model_detail.probe.button": "Check the server",
   "model_detail.probe.title": "Server: {server}",
   "model_detail.probe.tools_yes": "Tool calls work.",
@@ -3781,7 +3777,7 @@
         "input name"
       ],
       "match": {
-        "*": "{name} imported — its cost comes from the other gateway"
+        "*": "{name} imported: its cost comes from the other gateway"
       }
     }
   ],

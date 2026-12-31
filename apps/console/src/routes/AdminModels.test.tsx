@@ -990,7 +990,7 @@ describe("AdminModels", () => {
       within(within(createDialog).getByLabelText("Provider"))
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["Choose an endpoint…", "acme — https://pr1.test/v1"]);
+    ).toEqual(["Choose an endpoint…", "acme (https://pr1.test/v1)"]);
     await user.click(within(createDialog).getByRole("button", { name: "Cancel" }));
 
     await user.click(screen.getByRole("button", { name: "Discover from providers" }));

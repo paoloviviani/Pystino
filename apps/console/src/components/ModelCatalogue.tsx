@@ -1,4 +1,4 @@
-import { Badge, Money, Select, Tooltip } from "@llmp/ui";
+import { Checkbox, Badge, Money, Select, Tooltip } from "@llmp/ui";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -17,7 +17,7 @@ import type {
 } from "../lib/modelCatalogue";
 import type { AdminModel, AdminProvider } from "../lib/types";
 import { formatDateTime } from "../lib/format";
-import { CODE, MUTED } from "../lib/layout";
+import { BESIDE_FIELD, CODE, MUTED } from "../lib/layout";
 import { m } from "../paraglide/messages.js";
 import { ApiName } from "./ApiName";
 import {
@@ -143,14 +143,13 @@ export function ModelFilters({
           ))}
         </Select>
       </div>
-      <label className="flex cursor-pointer items-center gap-2 pb-2 text-body">
-        <input
-          type="checkbox"
+      <div className={cx(BESIDE_FIELD, "flex items-center")}>
+        <Checkbox
           checked={filters.localOnly}
           onChange={(event) => onChange({ ...filters, localOnly: event.target.checked })}
+          label={m["admin_models.filter.local_only"]()}
         />
-        {m["admin_models.filter.local_only"]()}
-      </label>
+      </div>
     </>
   );
 }
@@ -236,7 +235,7 @@ export function ModelCatalogue({
                 }
               }}
               className={cx(
-                "-mb-px flex cursor-pointer items-center gap-2 border-b-2 bg-transparent px-3 py-2.5 text-body whitespace-nowrap",
+                "-mb-px flex cursor-pointer items-center gap-2 border-b-2 bg-transparent px-3 py-2.5 text-control whitespace-nowrap",
                 on
                   ? "border-accent font-semibold text-ink"
                   : "border-transparent text-ink-muted hover:text-ink",
@@ -246,7 +245,7 @@ export function ModelCatalogue({
               <span
                 className={cx(
                   "rounded-full px-2 text-small tabular-nums",
-                  on ? "bg-accent-subtle text-accent" : "bg-sunken text-ink-muted",
+                  on ? "bg-selected text-ink" : "bg-sunken text-ink-muted",
                 )}
               >
                 {tab.count}
@@ -271,15 +270,14 @@ export function ModelCatalogue({
         id="models-panel"
         aria-labelledby={`models-tab-${selected}`}
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-5 pb-3">
-          <h2 className="text-heading font-semibold leading-tight">{title}</h2>
-          {endpointOf(selected) && (
-            <span className={`${CODE} ${MUTED} text-small`}>{endpointOf(selected)}</span>
-          )}
-        </div>
+        {/* The tab already shows the kind: the heading is for screen readers. */}
+        <h2 className="sr-only">{title}</h2>
+        {endpointOf(selected) && (
+          <p className={`${CODE} ${MUTED} px-5 py-2 text-small`}>{endpointOf(selected)}</p>
+        )}
 
         {rows.length === 0 ? (
-          <p className={`${MUTED} px-5 pb-6 text-center`}>
+          <p className={`${MUTED} px-5 py-6 text-center text-control`}>
             {emptyFiltered ? m["admin_models.empty_filtered"]() : m["admin_models.empty"]()}
           </p>
         ) : (
@@ -316,8 +314,8 @@ export function ModelCatalogue({
                             className={cx("size-4 shrink-0 transition-transform", closed && "-rotate-90")}
                           />
                           <span className="font-semibold">{name}</span>
-                          {group.selfHosted && <Tag tone="ok">{m["admin_models.tag.local"]()}</Tag>}
-                          {group.eu && <Tag tone="accent">{m["admin_models.tag.eu"]()}</Tag>}
+                          {group.selfHosted && <Tag>{m["admin_models.tag.local"]()}</Tag>}
+                          {group.eu && <Tag>{m["admin_models.tag.eu"]()}</Tag>}
                           {group.router && <Tag>{m["admin_models.tag.router"]()}</Tag>}
                           <span className={MUTED}>
                             <span aria-hidden="true">· </span>
@@ -364,7 +362,7 @@ const HIDE = {
 } as const;
 const ROW =
   "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1.5 " +
-  "max-sm:border-b max-sm:border-line-quiet max-sm:px-4 max-sm:py-3 " +
+  "max-sm:border-b max-sm:border-line-quiet max-sm:px-5 max-sm:py-3 " +
   "max-sm:before:order-3 max-sm:before:basis-full max-sm:before:content-[''] " +
   "max-sm:after:order-6 max-sm:after:basis-full max-sm:after:content-['']";
 
@@ -413,18 +411,9 @@ function PriceHeads({ unit }: { unit: PriceUnit }) {
   }
 }
 
-function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: "ok" | "accent" | "neutral" }) {
+function Tag({ children }: { children: ReactNode }) {
   return (
-    <span
-      className={cx(
-        "rounded-full px-2 text-small font-medium",
-        tone === "ok" && "bg-ok-subtle text-ok",
-        tone === "accent" && "bg-accent-subtle text-accent",
-        tone === "neutral" && "border border-line text-ink-muted",
-      )}
-    >
-      {children}
-    </span>
+    <span className="rounded-full border border-line px-2 text-small font-medium text-ink-muted">{children}</span>
   );
 }
 
@@ -464,7 +453,8 @@ function ModelRow({
             )}
           </div>
         ) : (
-          row.model && (
+          row.model &&
+          row.model.upstream_model !== row.name && (
             <div
               className={`${CODE} ${MUTED} block max-w-36 truncate text-small sm:max-w-[min(26rem,70vw)]`}
               title={row.model.upstream_model}
@@ -560,7 +550,7 @@ function PriceCells({ row, unit }: { row: CatalogueRow; unit: PriceUnit }) {
   const zero = (value: string | null) => value === null || Number(value) === 0;
   if (row.selfHosted && zero(rates.primary) && zero(rates.secondary)) {
     return (
-      <td className={cx(base, "text-ok")} colSpan={span}>
+      <td className={base} colSpan={span}>
         {m["admin_models.price.free_self_hosted"]()}
       </td>
     );

@@ -2,7 +2,9 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
+  Disclosure,
   Input,
   Notice,
   Pagination,
@@ -49,7 +51,7 @@ import {
   useProviders,
   useUpdateModel,
 } from "../lib/admin";
-import { CHIPS, CODE, FORM, MUTED, PAGE, ROW_ACTIONS } from "../lib/layout";
+import { CHIPS, CODE, FORM, MUTED, PAGE, ROW_ACTIONS, SUBHEADING } from "../lib/layout";
 import { usePaginated } from "../lib/paging";
 import type {
   AdminModel,
@@ -244,16 +246,6 @@ export function AdminModels() {
         </Notice>
       ) : null}
 
-      {aliasCount > 0 ? (
-        <p className={`${MUTED} text-body`}>
-          <Message
-            message={m["admin_models.aliases_elsewhere"]}
-            markup={{ link: (children) => <Link to="/admin/routing">{children}</Link> }}
-            inputs={{ count: aliasCount }}
-          />
-        </p>
-      ) : null}
-
       <Card>
         {/* The search row and its growing field are a one-off shape (a lone
             input that must shrink before the row wraps), so they are inline
@@ -271,11 +263,22 @@ export function AdminModels() {
         </div>
         {/* Under the row, not under the field: a hint there lifts the search
             box above the filters, which are aligned by their bottom edges. */}
-        <p role="status" className="mt-2 text-small text-ink-faint">
-          {models.data
-            ? m["admin_models.search_hint_matching"]({ count: tabs.reduce((n, tab) => n + tab.count, 0) })
-            : m["admin_models.search_hint_default"]()}
-        </p>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-small text-ink-faint">
+          {models.data ? (
+            <p role="status">
+              {m["admin_models.search_hint_matching"]({ count: tabs.reduce((n, tab) => n + tab.count, 0) })}
+            </p>
+          ) : null}
+          {aliasCount > 0 ? (
+            <p>
+              <Message
+                message={m["admin_models.aliases_elsewhere"]}
+                markup={{ link: (children) => <Link to="/admin/routing">{children}</Link> }}
+                inputs={{ count: aliasCount }}
+              />
+            </p>
+          ) : null}
+        </div>
       </Card>
 
       <Card flush>
@@ -498,7 +501,7 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <option value="">{m["admin_models.create.choose_provider"]()}</option>
           {choices.map((provider) => (
             <option key={provider.id} value={provider.id}>
-              {provider.name} — {provider.base_url}
+              {provider.name} ({provider.base_url})
             </option>
           ))}
         </Select>
@@ -531,7 +534,7 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
           label={m["admin_models.create.kind"]()}
           value={kind}
           onChange={(e) => setKind(e.target.value as ModelKind)}
-          hint={m["admin_models.create.kind_hint"]()}
+          hint={kind === "decision" ? m["admin_models.create.kind_hint"]() : undefined}
         >
           <option value="chat">{m["admin_models.kind.chat"]()}</option>
           <option value="embedding">{m["admin_models.kind.embedding"]()}</option>
@@ -550,7 +553,6 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
           key={`inputs-${generation}`}
           label={m["admin_models.create.accepts"]()}
           otherLabel={m["admin_models.create.accepts_other"]()}
-          hint={m["admin_models.create.accepts_hint"]()}
           known={KNOWN_INPUTS}
           value={inputs}
           onChange={(next) => {
@@ -571,7 +573,6 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
           key={`outputs-${generation}`}
           label={m["admin_models.create.produces"]()}
           otherLabel={m["admin_models.create.produces_other"]()}
-          hint={m["admin_models.create.produces_hint"]()}
           known={KNOWN_OUTPUTS}
           value={outputs}
           onChange={setOutputs}
@@ -580,7 +581,6 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
           key={`features-${generation}`}
           label={m["admin_models.create.features"]()}
           otherLabel={m["admin_models.create.features_other"]()}
-          hint={m["admin_models.create.features_hint"]()}
           known={KNOWN_FEATURES}
           value={features}
           onChange={setFeatures}
@@ -589,9 +589,9 @@ function CreateModelDialog({ open, onClose }: { open: boolean; onClose: () => vo
 
         {/* Both are deliberate: a new model is invisible until someone chooses to
             expose it, and an unpriced model would record a cost of zero. */}
-        <Notice tone="info">
+        <p className={`${MUTED} text-control`}>
           {mine ? m["byok_models.create.starting_note"]() : m["admin_models.create.starting_note"]()}
-        </Notice>
+        </p>
       </div>
     </Dialog>
   );
@@ -894,22 +894,19 @@ function ManualPriceFields({
   const megapixel = takesExtraMegapixel(row);
   const more = cache || megapixel;
   return (
-    <div className="mt-2 flex w-full flex-col gap-2">
+    <div className="mt-2 flex w-full flex-col gap-4">
       <p className={MUTED}>{m["admin_models.discover.manual_rate.enter_price"]()}</p>
       {/* The main rates side by side: a chat model's two figures are one
           decision, and stacked they filled a whole screen per model. */}
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {fields.map((field) => rate(field))}
         {either?.fields.map((field) =>
           rate(field, true, field === either.hintOn ? either.hint() : undefined),
         )}
       </div>
       {more && (
-        <details>
-          <summary className={`${MUTED} cursor-pointer`}>
-            {m["admin_models.discover.manual_rate.more"]()}
-          </summary>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <Disclosure flush summary={m["admin_models.discover.manual_rate.more"]()}>
+          <div className="grid gap-4 sm:grid-cols-2">
             {megapixel && (
               <Input
                 label={m["admin_models.discover.manual_rate.per_extra_megapixel"]()}
@@ -946,7 +943,7 @@ function ManualPriceFields({
               </>
             )}
           </div>
-        </details>
+        </Disclosure>
       )}
       <Input
         label={m["admin_models.discover.manual_rate.currency"]()}
@@ -1052,15 +1049,12 @@ function DiscoveryFilters({
             ? m["admin_models.discover.deselect_shown"]()
             : m["admin_models.discover.select_shown"]()}
         </Button>
-        <label className="flex cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            checked={selectedOnly}
-            disabled={selectedCount === 0 && !selectedOnly}
-            onChange={(event) => onSelectedOnly(event.target.checked)}
-          />
-          {m["admin_models.discover.selected_only"]()}
-        </label>
+        <Checkbox
+          checked={selectedOnly}
+          disabled={selectedCount === 0 && !selectedOnly}
+          onChange={(event) => onSelectedOnly(event.target.checked)}
+          label={m["admin_models.discover.selected_only"]()}
+        />
       </div>
     </div>
   );
@@ -1351,21 +1345,24 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
     return (
       <li
         key={row.upstream_model}
-        className="flex flex-col gap-1.5 border-b border-line py-3 first:pt-1 last:border-b-0"
+        className="flex flex-col gap-1.5 border-b border-line-quiet py-3 text-control first:pt-1 last:border-b-0"
       >
         <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-          <input
-            type="checkbox"
-            className="mt-1"
+          <Checkbox
+            className="min-w-0 flex-1 basis-48"
             checked={selected.includes(row.upstream_model)}
             disabled={row.blocked_reason !== null && !needsManualPrice(row)}
             aria-label={m["admin_models.discover.import_aria"]({ name: row.suggested_name })}
             onChange={() => toggle(row.upstream_model)}
+            label={
+              <>
+                <span className="block break-words">{row.suggested_name}</span>
+                {row.upstream_model !== row.suggested_name && (
+                  <span className={`${MUTED} ${CODE} block break-all`}>{row.upstream_model}</span>
+                )}
+              </>
+            }
           />
-          <div className="min-w-0 flex-1 basis-40">
-            <div className="break-words">{row.suggested_name}</div>
-            <div className={`${MUTED} ${CODE} break-all`}>{row.upstream_model}</div>
-          </div>
           {/* Shown before importing, because "does this one do tool calling"
               and "can it read an image" are the questions asked at exactly
               this moment. */}
@@ -1386,7 +1383,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
             </span>
           ) : null}
         </div>
-        <div className="flex flex-col gap-1 pl-7 text-body">
+        <div className="flex flex-col gap-2 pl-6">
           <DiscoveryPrice
             row={selected.includes(row.upstream_model) ? effective(row) : row}
             exact={exact}
@@ -1518,23 +1515,20 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
             doing rather than by explaining. The first version said all of that in
             three lines of prose above the list, on a dialog that has to fit a
             phone: the rationale belongs here, in the comment. */}
-        <label className="flex cursor-pointer items-baseline gap-2">
-          <input
-            type="checkbox"
-            checked={fillMissing}
-            onChange={(event) => {
-              setFillMissing(event.target.checked);
-              setSelected([]);
-              forgetManualPrices();
-            }}
-          />
-          <span>
-            {m["admin_models.discover.fill_missing"]()}
-            <span className={`${MUTED} ml-1 text-body`}>
-              {m["admin_models.discover.community_gloss"]()}
-            </span>
-          </span>
-        </label>
+        <Checkbox
+          checked={fillMissing}
+          onChange={(event) => {
+            setFillMissing(event.target.checked);
+            setSelected([]);
+            forgetManualPrices();
+          }}
+          label={
+            <>
+              {m["admin_models.discover.fill_missing"]()}
+              <span className={`${MUTED} ml-1`}>{m["admin_models.discover.community_gloss"]()}</span>
+            </>
+          }
+        />
 
         {providerId && discovery.isPending && (
           <Spinner label={m["admin_models.discover.asking"]()} />
@@ -1587,10 +1581,10 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                     {/* i18n: server text — a manual price the catalogue or the
                         community file outranked is the API's own sentence. A
                         skipped row's reason is already in the message above. */}
-                    {result.imported && result.reason ? ` — ${result.reason}` : ""}
+                    {result.imported && result.reason ? `: ${result.reason}` : ""}
                     {/* i18n: server text — what the server probe found. */}
                     {result.imported && (result.warnings ?? []).length > 0
-                      ? ` — ${(result.warnings ?? []).join(" ")}`
+                      ? `. ${(result.warnings ?? []).join(" ")}`
                       : ""}
                   </div>
                 ))}
@@ -1605,7 +1599,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
             {allRows.some(listedUnpriced) && !chosenProviderSelfHosted && (
               <Notice tone="info" title={m["admin_models.discover.own_server.title"]()}>
                 {m["admin_models.discover.own_server.body"]()}{" "}
-                <Link to="/admin/providers">{m["admin_models.discover.own_server.link"]()}</Link>
+                <Link className="underline" to="/admin/providers">{m["admin_models.discover.own_server.link"]()}</Link>
               </Notice>
             )}
             {/* A self-hosted server's own identity, and what is wrong with it as a whole. */}
@@ -1745,11 +1739,11 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                       </ul>
                     ))}
                   {searchRows.length > 0 && (
-                    <div className="mt-4">
-                      <h4 className="mb-1 text-body font-semibold">
+                    <div>
+                      <h4 className={`${SUBHEADING} mb-1`}>
                         {m["admin_models.discover.search_models"]()}
                       </h4>
-                      <p className={`${MUTED} mb-2 text-body`}>
+                      <p className={`${MUTED} mb-2 text-control`}>
                         {m["admin_models.discover.search_models_body"]()}
                       </p>
                       <ul
