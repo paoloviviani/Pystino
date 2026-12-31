@@ -753,6 +753,23 @@ async def remove_group_member(
     await session.commit()
 
 
+async def _lock_group(session: AsyncSession, group_id: uuid.UUID) -> Group | None:
+    """The group's row, locked until commit, as it is now.
+
+    Everything that reads or changes a group's search choice or its grants takes
+    this lock first, so no two of them interleave. ``populate_existing`` because
+    an administrator who belongs to the group already has it loaded, and the
+    locking select would otherwise hand back that older copy.
+    """
+    stmt = (
+        select(Group)
+        .where(Group.id == group_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
 async def _add_group_grant(
     session: AsyncSession, admin: User, group: Group, model: ModelDef
 ) -> None:
@@ -813,7 +830,7 @@ async def grant_model_access(
     group_id: uuid.UUID, model_id: uuid.UUID, admin: AdminUserDep, session: SessionDep
 ) -> None:
     """Let a group use a model. Idempotent."""
-    group = (await session.execute(select(Group).where(Group.id == group_id))).scalar_one_or_none()
+    group = await _lock_group(session, group_id)
     if group is None:
         raise NotFoundError(f"No group with id {group_id}.")
     granted = await _load_model(session, model_id, grantable=True)
@@ -833,16 +850,10 @@ async def revoke_model_access(
     # group's unified searches would start 404ing with no administrator action
     # recording why. The choice is changed where it is made, and changing it
     # removes the grant.
-    policy = (
-        await session.execute(
-            select(Group.id, Group.name).where(
-                Group.id == group_id, Group.search_model_id == model_id
-            )
-        )
-    ).first()
-    if policy is not None:
+    group = await _lock_group(session, group_id)
+    if group is not None and group.search_model_id == model_id:
         raise ConflictError(
-            f"Group {policy.name!r} searches with this backend. Choose another "
+            f"Group {group.name!r} searches with this backend. Choose another "
             "backend or Off for the group on Web search before revoking access.",
         )
     await _remove_group_grant(session, admin, group_id, model_id)
@@ -864,11 +875,7 @@ async def set_group_search_backend(
     Off removes the previous default's grant too. Every other grant the group
     holds is left alone: those are for programs that name a backend themselves.
     """
-    # Locked: two replacements running at once would each remove the same old
-    # grant and leave the loser's new one behind.
-    group = (
-        await session.execute(select(Group).where(Group.id == group_id).with_for_update())
-    ).scalar_one_or_none()
+    group = await _lock_group(session, group_id)
     if group is None:
         raise NotFoundError(f"No group with id {group_id}.")
     model: ModelDef | None = None

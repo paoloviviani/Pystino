@@ -536,14 +536,16 @@ async def delete_provider(
         await _refuse_while_quota_rules(session, model_ids=tier_ids, what="tier")
     # Annotated for mypy: an inline conditional's bare-list branch gives strict
     # mode nothing to infer a row type from.
-    pointed: Sequence[Row[tuple[uuid.UUID, str]]] = []
+    pointed: Sequence[Row[tuple[uuid.UUID, str, str]]] = []
     if tier_ids:
         pointed = (
             await session.execute(
-                select(Group.id, Group.name).where(Group.search_model_id.in_(tier_ids))
+                select(Group.id, Group.name, ModelDef.name)
+                .join(ModelDef, ModelDef.id == Group.search_model_id)
+                .where(Group.search_model_id.in_(tier_ids))
             )
         ).all()
-    cleared = sorted(name for (_group_id, name) in pointed)
+    cleared = sorted(name for (_group_id, name, _backend) in pointed)
 
     # The cascade, in one transaction: the policy first (it names a tier that is
     # about to stop existing), then the tiers' children, then the tiers, then
@@ -553,9 +555,19 @@ async def delete_provider(
     if pointed:
         await session.execute(
             update(Group)
-            .where(Group.id.in_([group_id for (group_id, _name) in pointed]))
+            .where(Group.id.in_([group_id for (group_id, _name, _backend) in pointed]))
             .values(search_model_id=None)
         )
+        for group_id, group_name, backend_name in pointed:
+            scope.audit(
+                session,
+                "group.update",
+                "group",
+                group_id,
+                group_name,
+                before={"search_backend": backend_name},
+                after={"search_backend": None},
+            )
     if tier_ids:
         await session.execute(delete(ModelPrice).where(ModelPrice.model_id.in_(tier_ids)))
         await session.execute(

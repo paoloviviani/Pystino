@@ -55,6 +55,14 @@ def _model(
     return key
 
 
+def _target(conn: sqlite3.Connection, alias: str, target: str, position: int = 0) -> None:
+    conn.execute(
+        "INSERT INTO model_route_targets (id, alias_id, target_model_id, position, weight, "
+        "created_at) VALUES (?, ?, ?, ?, 1, ?)",
+        (uuid.uuid4().hex, alias, target, position, T0),
+    )
+
+
 def _group(conn: sqlite3.Connection, name: str, *granted: str, chosen: str | None = None) -> None:
     key = uuid.uuid4().hex
     conn.execute(
@@ -92,6 +100,13 @@ def test_the_one_usable_granted_backend_becomes_the_default(tmp_path: Path) -> N
         banned = _model(conn, "banned", _provider(conn, "banned", held=True))
         alias = _model(conn, "web", None)
         chat = _model(conn, "chat", _provider(conn, "chat"), kind="chat")
+        # One dead target and one live one: the alias serves.
+        _target(conn, alias, retired)
+        _target(conn, alias, linkup, 1)
+        orphan = _model(conn, "orphan", None)
+        broken = _model(conn, "broken", None)
+        for position, dead in enumerate((retired, held, dark, banned)):
+            _target(conn, broken, dead, position)
 
         _group(conn, "t-none")
         _group(conn, "t-one", jina, chat)
@@ -101,6 +116,9 @@ def test_the_one_usable_granted_backend_becomes_the_default(tmp_path: Path) -> N
         _group(conn, "t-mixed", jina, retired, held, dark, banned)
         _group(conn, "t-unusable", retired, held, dark, banned)
         _group(conn, "t-chat", chat)
+        _group(conn, "t-dead-alias", orphan)
+        _group(conn, "t-broken-alias", broken)
+        _group(conn, "t-alias-beside", jina, broken, orphan)
         conn.commit()
 
     up = _alembic(url, "upgrade", "0102")
@@ -114,11 +132,14 @@ def test_the_one_usable_granted_backend_becomes_the_default(tmp_path: Path) -> N
         "t-mixed": "jina",
         "t-unusable": None,
         "t-chat": None,
+        "t-dead-alias": None,
+        "t-broken-alias": None,
+        "t-alias-beside": "jina",
     }
     assert _defaults(path) == expected
     with closing(sqlite3.connect(path)) as conn:
         # Data only: nothing is granted or revoked.
-        assert conn.execute("SELECT count(*) FROM group_model_access").fetchone()[0] == 16
+        assert conn.execute("SELECT count(*) FROM group_model_access").fetchone()[0] == 21
 
     assert _alembic(url, "downgrade", "0101").returncode == 0
     assert _defaults(path) == expected

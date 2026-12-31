@@ -1052,6 +1052,56 @@ class TestAdminPolicy:
             in refused.json()["error"]["message"]
         )
 
+    async def test_deleting_an_alias_a_group_searches_with_is_blocked(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        target = await add_backend(session, seeded, granted=False)
+        alias = await add_search_alias(session, "web", target)
+        assert (await choose(client, seeded, alias, admin_session)).status_code == 204
+
+        refused = await client.delete(f"/api/admin/aliases/{alias.id}", headers=admin_session)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"]["message"] == (
+            "Groups 'research' search with this backend. Choose another backend or "
+            "Off for them on Web search before deleting it."
+        )
+        assert await search_state(session_factory, seeded) == ("web", {"web"})
+
+        assert (await choose(client, seeded, None, admin_session)).status_code == 204
+        deleted = await client.delete(f"/api/admin/aliases/{alias.id}", headers=admin_session)
+        assert deleted.status_code == 204, deleted.text
+
+    async def test_deleting_a_backend_audits_each_group_it_switches_off(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        anchor = await add_backend(session, seeded)
+        await set_policy(session, seeded.group.id, anchor)
+
+        deleted = await client.delete(
+            f"/api/admin/providers/{anchor.provider_id}", headers=admin_session
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json()["cleared_groups"] == ["research"]
+
+        async with session_factory() as fresh:
+            (row,) = (
+                await fresh.scalars(
+                    select(AdminAuditEvent).where(AdminAuditEvent.action == "group.update")
+                )
+            ).all()
+        assert (row.target_type, row.target_id) == ("group", str(seeded.group.id))
+        assert row.changes == {"search_backend": {"before": "linkup", "after": None}}
+
     async def test_unknown_group_is_404(
         self,
         client: httpx.AsyncClient,

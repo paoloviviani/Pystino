@@ -12,7 +12,8 @@ default. A group granted several stays Off and keeps its grants: nobody chose
 which one it should spend on, and this cannot choose for them.
 
 "Usable" is what the gateway would serve: an active search model, not held by
-an administrator, that is an alias or sits behind an active, unheld provider.
+an administrator, behind an active, unheld provider; or an active, unheld search
+alias with at least one such model among its targets.
 The downgrade does nothing: a default set here cannot be told apart from one an
 administrator set.
 """
@@ -52,6 +53,31 @@ def upgrade() -> None:
         sa.column("is_active", sa.Boolean),
         sa.column("admin_disabled", sa.Boolean),
     )
+    routes = sa.table(
+        "model_route_targets",
+        sa.column("alias_id", sa.Uuid),
+        sa.column("target_model_id", sa.Uuid),
+    )
+    target = models.alias("target")
+    target_provider = providers.alias("target_provider")
+    # An alias serves only through a target; one with none left is a name that
+    # answers nothing.
+    servable_alias = sa.exists(
+        sa.select(routes.c.alias_id)
+        .select_from(
+            routes.join(target, target.c.id == routes.c.target_model_id).join(
+                target_provider, target_provider.c.id == target.c.provider_id
+            )
+        )
+        .where(
+            routes.c.alias_id == models.c.id,
+            target.c.owner_id.is_(None),
+            target.c.is_active.is_(True),
+            target.c.admin_disabled.is_(False),
+            target_provider.c.is_active.is_(True),
+            target_provider.c.admin_disabled.is_(False),
+        )
+    )
     bind = op.get_bind()
     rows = bind.execute(
         sa.select(access.c.group_id, access.c.model_id)
@@ -67,7 +93,7 @@ def upgrade() -> None:
             models.c.is_active.is_(True),
             models.c.admin_disabled.is_(False),
             sa.or_(
-                models.c.is_alias.is_(True),
+                sa.and_(models.c.is_alias.is_(True), servable_alias),
                 sa.and_(providers.c.is_active.is_(True), providers.c.admin_disabled.is_(False)),
             ),
         )

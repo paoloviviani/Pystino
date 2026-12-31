@@ -57,7 +57,6 @@ from gateway.fx import FXService
 from gateway.model_status import ModelStatus, model_status, price_fits_kind
 from gateway.models import (
     BillingMode,
-    Group,
     GroupModelAccess,
     LimitRule,
     ModelDef,
@@ -110,6 +109,7 @@ from gateway.routers.admin_common import (
     _model_response,
     _plugin_is_self_hosted,
     _price_response,
+    _refuse_while_searched_with,
     _require_decision_provider,
     _user_grants_by_model,
     logger,
@@ -483,18 +483,7 @@ async def delete_model(model_id: uuid.UUID, scope: CatalogueScopeDep, session: S
         # reason: this is the deployment's own infrastructure, and "delete"
         # would only be undone by the next fresh install's seed.
         raise ConflictError(BUILTIN_READER_KEPT)
-    # A group's default search backend cannot go quietly either: the column
-    # is ON DELETE SET NULL, which would silently switch those groups' search
-    # off. Name them instead, so the administrator chooses again first.
-    pointed = (
-        await session.execute(select(Group.name).where(Group.search_model_id == model_id))
-    ).all()
-    if pointed:
-        names = ", ".join(sorted(f"{name!r}" for (name,) in pointed))
-        raise ConflictError(
-            f"Groups {names} search with this backend. Choose another backend or "
-            "Off for them on Web search before deleting it.",
-        )
+    await _refuse_while_searched_with(session, model_id)
     # A quota rule that names the model is a cost cap: deleting the model would
     # remove it (or, were the column nulled, widen it to all usage). Name the
     # rules instead, so the administrator deletes or changes them first.
