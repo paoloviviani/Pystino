@@ -95,9 +95,6 @@ export const DETAIL_VALUE =
 export const CHECK_LIST =
   "grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]";
 
-export const CHECK_ITEM =
-  "flex cursor-pointer items-center gap-2 rounded-md border border-line p-2 transition-colors hover:bg-hover";
-
 /**
  * The administration landing page. Two columns on a laptop, one on a phone —
  * six cards in three columns read as a toolbar rather than a set of places.

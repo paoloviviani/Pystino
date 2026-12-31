@@ -157,7 +157,7 @@ function Log() {
       key: "id",
       header: m["my_redaction.log.column.request"](),
       hideBelow: "lg",
-      render: (event) => <code className="block max-w-32 break-all text-small">{event.request_id}</code>,
+      render: (event) => <code className="block min-w-36 break-all text-small">{event.request_id}</code>,
     },
   ];
 

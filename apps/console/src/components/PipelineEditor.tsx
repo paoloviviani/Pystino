@@ -949,7 +949,7 @@ export function PipelineEditorPage({ area }: { area: Area }) {
                   <span className={`w-5 text-right text-small ${MUTED}`} aria-hidden="true">
                     {index + 1}
                   </span>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-48 flex-1">
                     <strong className="text-control font-semibold">{rule.name}</strong>
                     <span className={`block text-control ${MUTED}`}>
                       {ruleSentence(kind, rule, labels)}
@@ -962,33 +962,35 @@ export function PipelineEditorPage({ area }: { area: Area }) {
                       </span>
                     )}
                   </span>
-                  <Button
-                    size="sm"
-                    aria-label={m["privacy.row.up"]({ name: rule.name })}
-                    disabled={index === 0}
-                    onClick={() => moveRule(index, -1)}
-                  >
-                    ↑
-                  </Button>
-                  <Button
-                    size="sm"
-                    aria-label={m["privacy.row.down"]({ name: rule.name })}
-                    disabled={index === rules.length - 1}
-                    onClick={() => moveRule(index, 1)}
-                  >
-                    ↓
-                  </Button>
-                  <Button size="sm" onClick={() => setOpen(isOpen ? null : rule.uid)}>
-                    {isOpen ? m["privacy.edit.close"]() : m["privacy.row.edit"]()}
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="text-danger"
-                    aria-label={m["privacy.edit.delete_rule"]({ name: rule.name })}
-                    onClick={() => setRules(rules.filter((r) => r.uid !== rule.uid))}
-                  >
-                    {m["privacy.row.delete"]()}
-                  </Button>
+                  <div className="ml-auto flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      aria-label={m["privacy.row.up"]({ name: rule.name })}
+                      disabled={index === 0}
+                      onClick={() => moveRule(index, -1)}
+                    >
+                      ↑
+                    </Button>
+                    <Button
+                      size="sm"
+                      aria-label={m["privacy.row.down"]({ name: rule.name })}
+                      disabled={index === rules.length - 1}
+                      onClick={() => moveRule(index, 1)}
+                    >
+                      ↓
+                    </Button>
+                    <Button size="sm" onClick={() => setOpen(isOpen ? null : rule.uid)}>
+                      {isOpen ? m["privacy.edit.close"]() : m["privacy.row.edit"]()}
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="text-danger"
+                      aria-label={m["privacy.edit.delete_rule"]({ name: rule.name })}
+                      onClick={() => setRules(rules.filter((r) => r.uid !== rule.uid))}
+                    >
+                      {m["privacy.row.delete"]()}
+                    </Button>
+                  </div>
                 </div>
                 {isOpen && (
                   <div className="mt-3 flex flex-col gap-3 border-t border-line-quiet pt-3">

@@ -8,7 +8,7 @@ On the console's **API keys** page, create a key (it is shown once), choose when
 
 ## Your own providers
 
-With the `byok` capability, **Your providers and models** adds providers and models that only you can see and use. Their usage is recorded for you only: no deployment or administrator quota counts it and no group or administrator report includes it. You can [limit them yourself](your-quotas.md#limit-yourself); delete such a quota before you delete the provider or model it names.
+With the `byok` capability, **Your providers and models** adds providers and models that only you can see and use. No deployment or administrator quota counts their usage and no group or administrator report includes it; administrators see its totals under **Private providers**. You can [limit them yourself](your-quotas.md#limit-yourself); delete such a quota before you delete the provider or model it names.
 
 Without the capability, your providers stay saved and stop working until it returns. The capability also needs console access.
 

@@ -49,7 +49,7 @@ export function ApiKeys({ me }: { me: Me }) {
                 </Notice>
               </div>
             ) : (
-              <div className="px-5 pb-3">
+              <div className="px-5 py-3">
                 <SummaryStrip
                   headline={m["overview.keys.count"]({ count: (keys.data?.items ?? []).length })}
                   detail={
@@ -72,6 +72,7 @@ export function ApiKeys({ me }: { me: Me }) {
             )}
 
             <Table
+              stack
               columns={keyColumns(setRevoking, setDeleting, setLimiting)}
               rows={keys.data?.items ?? []}
               rowKey={(key) => key.id}
