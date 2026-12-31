@@ -9,8 +9,7 @@ The console at `/console` is where users see their own account and administrator
 | **Overview** | your quotas (and your own), groups and API keys |
 | **Your usage** | your spend ([your usage](your-usage.md)) |
 | **Your requests** | your requests, one per line |
-| **Redactions** | what was hidden from providers |
-| **Privacy pipelines** | your own [privacy rules](your-privacy.md) |
+| **Privacy** | your own [pipelines and policies](your-privacy.md), a test box and the redactions report: what was hidden from providers. Tabs **Pipelines**, **Policies**, **Test**, **Redactions report** |
 | **Your providers and models** | your [own providers](byok.md), if you have the capability |
 
 The **Exact figures** toggle in your account menu shows every decimal.

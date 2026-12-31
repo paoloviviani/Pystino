@@ -2,17 +2,26 @@
 
 Your administrator decides what is hidden from model providers. You can see what was done, and add more protection of your own.
 
-## Redactions
+## The Privacy page
 
-The **Redactions** page lists what was hidden from providers in your requests: how many items of each type, the mode, which rule decided and where (message, tool result or document). It never stores the values. A request blocked by a rule is listed too. See [the redaction log](redaction-log.md).
+| Tab | What it has |
+|---|---|
+| **Pipelines** | your own pipelines, then the administrators' pipelines that already apply to you (read-only) |
+| **Policies** | your own policies |
+| **Test** | a test box |
+| **Redactions report** | what was hidden from providers in your requests |
 
-## Your own pipelines
+## Redactions report
 
-On **Privacy pipelines** you can write pipelines and policies for your own requests, see the administrators' pipelines that already apply to you (read-only), and try them in a test box.
+It lists, for each request, how many items of each type were hidden, the mode, which policy found them and where (message, tool result or document). It never stores the values. A request blocked by a rule is listed too. See [the redaction log](redaction-log.md). The old `/console/redactions` address leads here.
+
+## Your own pipelines and policies
+
+A **policy** says what to look for. A **pipeline** says when, and what happens to what the policies find.
 
 - They can only **add** protection: administrators' rules come first. You cannot remove anything they hide or allow something they block.
-- A **policy** says what to look for: your own patterns (regular expressions) and the entity types your administrator made available.
-- A **pipeline** says when: its rules use your policies or an administrator's policy marked as shared.
+- In a policy, each entry is either **a known type of data**, picked from a list you can search (only types your administrator made available and the service finds now), or **your own pattern**: a name and a regular expression. A policy only finds; add it to a pipeline to hide or block what it finds.
+- A pipeline's rules use your policies or an administrator's policy marked as shared.
 - Extractors are only ones you are granted. "Classified as" conditions are for administrators only.
 - At most 25 pipelines, 10 policies and 25 entries per policy.
 - While your administrator has privacy switched off, nothing is screened, your policies included.
@@ -21,7 +30,7 @@ A pipeline rule that blocks makes your own matching requests fail with a 403 nam
 
 The test box runs the real evaluation on a text or a file's facts, without storing it, up to 30 times a minute.
 
-The kinds, rules and conditions are on [Privacy pipelines](privacy-routing.md).
+The kinds, rules and conditions are described in [Privacy pipelines](privacy-routing.md).
 
 ## For client developers
 
