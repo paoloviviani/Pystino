@@ -5,6 +5,7 @@ import { RequireAdmin } from "./components/RequireAdmin";
 import { Shell } from "./components/Shell";
 import { NotAuthenticatedError } from "./lib/api";
 import { useMe } from "./lib/queries";
+import { ApiKeys } from "./routes/ApiKeys";
 import { AdminAudit } from "./routes/AdminAudit";
 import { AdminModelDetail } from "./routes/AdminModelDetail";
 import { AdminModels } from "./routes/AdminModels";
@@ -34,7 +35,8 @@ import { AdminSettings } from "./routes/AdminSettings";
 import { AdminUsers } from "./routes/AdminUsers";
 import { Login } from "./routes/Login";
 import { NotFound } from "./routes/NotFound";
-import { Overview } from "./routes/Overview";
+import { Profile } from "./routes/Profile";
+import { Quotas } from "./routes/Quotas";
 import { Reports } from "./routes/Reports";
 
 /**
@@ -94,7 +96,9 @@ export function App() {
   return (
     <Shell me={me_}>
       <Routes>
-        <Route path="/" element={<Overview me={me_} />} />
+        <Route path="/" element={<Quotas />} />
+        <Route path="/keys" element={<ApiKeys me={me_} />} />
+        <Route path="/profile" element={<Profile me={me_} />} />
         {/* A person's own consumption. Not admin-gated: everyone has usage,
             including administrators, whose own spend is not administration. */}
         <Route path="/reports" element={<Reports />} />

@@ -94,7 +94,7 @@ export function useMyReport(
 }
 
 export function useMyKeys() {
-  // One person's keys, so the whole set fits in a page and the overview does
+  // One person's keys, so the whole set fits in a page and the API keys page does
   // not need a pager. It still reads the envelope, because the endpoint
   // returns one.
   const search = pageParams({ limit: MAX_LIMIT });
