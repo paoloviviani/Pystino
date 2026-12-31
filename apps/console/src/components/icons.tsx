@@ -37,6 +37,15 @@ function Svg({ children, ...rest }: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function ArrowLeftIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="m12 19-7-7 7-7" />
+      <path d="M19 12H5" />
+    </Svg>
+  );
+}
+
 export function HouseIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Svg {...props}>

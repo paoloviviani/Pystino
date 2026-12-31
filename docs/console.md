@@ -1,6 +1,6 @@
 # The console
 
-The console at `/console` is where users see their own account and administrators run the gateway. Administrators switch between **User** and **Admin** in the top bar.
+The console at `/console` is where users see their own account and administrators run the gateway. Administrators switch between **User** and **Admin** in the top bar. When Pystino is installed with Cerea, **Back to Cerea** in the top bar returns to the chat (`GATEWAY_CHAT__URL`, which the deploy kit sets).
 
 ## For everyone
 

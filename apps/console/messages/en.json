@@ -478,6 +478,8 @@
   "shell.sidebar.expand": "Expand the navigation",
   "shell.sidebar.close": "Close the navigation",
   "shell.menu": "Menu",
+  "shell.back_to_chat": "Back to Cerea",
+  "shell.back_to_chat_short": "Cerea",
   "shell.account_aria": "Account — {name}",
   "shell.signed_in": "Signed in",
   "shell.billing_to": "Billing to {group}",
