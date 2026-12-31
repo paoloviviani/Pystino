@@ -171,7 +171,7 @@ function ModelPage({ model }: { model: AdminModel }) {
                 {m["model_detail.action.refresh_price"]()}
               </Button>
             )}
-            <Button variant="ghost" onClick={() => setConfirming(true)}>
+            <Button variant="ghost" tone="danger" onClick={() => setConfirming(true)}>
               {m["model_detail.action.delete"]()}
             </Button>
           </>

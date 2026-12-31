@@ -477,7 +477,7 @@ function ProviderRow({
           </Button>
         )}
         {onRemove && !provider.is_enabled && provider.removable && (
-          <Button variant="ghost" onClick={onRemove}>
+          <Button variant="ghost" tone="danger" onClick={onRemove}>
             {m["admin_settings.provider_row.remove"]()}
           </Button>
         )}
