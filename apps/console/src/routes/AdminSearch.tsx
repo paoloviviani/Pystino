@@ -195,7 +195,7 @@ export function AdminSearch() {
         )}
       </Card>
 
-      {/* Nothing to price, grant or set as a policy until a backend exists, so
+      {/* Nothing to price or choose for a group until a backend exists, so
           the page ends at the list and its Add button until then. */}
       {backends.length > 0 ? (
         <>
