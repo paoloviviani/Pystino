@@ -43,7 +43,7 @@ export function PolicyTemplatePicker({
       }
     >
       <div className="flex flex-col gap-3">
-        <p className={`m-0 text-body ${MUTED}`}>{m["policy_template.lead"]()}</p>
+        <p className={`m-0 text-control ${MUTED}`}>{m["policy_template.lead"]()}</p>
         {POLICY_TEMPLATES.map((template) => {
           const note = skippedNote(skippedFor(template));
           return (
@@ -52,8 +52,8 @@ export function PolicyTemplatePicker({
               className="flex flex-wrap items-start justify-between gap-3 border-b border-line-quiet pb-3"
             >
               <div className="min-w-0 flex-1 basis-56">
-                <strong>{template.name()}</strong>
-                <p className={`m-0 text-body ${MUTED}`}>{template.description()}</p>
+                <strong className="text-control font-semibold">{template.name()}</strong>
+                <p className={`m-0 text-control ${MUTED}`}>{template.description()}</p>
                 {note && (
                   <p className="m-0 text-small text-warn" data-testid={`skipped-${template.id}`}>
                     {note}

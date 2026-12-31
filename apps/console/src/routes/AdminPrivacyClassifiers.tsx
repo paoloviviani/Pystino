@@ -1,10 +1,10 @@
-import { Badge, Button, Card, Dialog, EmptyState, Input, Notice, Select, Spinner } from "@llmp/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Notice, Select, Spinner, Textarea } from "@llmp/ui";
 import { useState } from "react";
 import { Link } from "react-router";
 
 import { PrivacyHeader } from "../components/PrivacyHeader";
 import { Tip } from "../components/Tip";
-import { FIELD_LABEL, FORM, MUTED, PAGE, TEXTAREA } from "../lib/layout";
+import { FORM, MUTED, PAGE } from "../lib/layout";
 import { useClassifiers, useDeleteClassifier, useSaveClassifier } from "../lib/privacy";
 import type { PrivacyClassifier } from "../lib/types";
 import { m } from "../paraglide/messages.js";
@@ -36,7 +36,7 @@ function ClassifierDialog({
   return (
     <Dialog
       open
-      title={classifier ? m["classifiers.edit"]() : m["classifiers.new"]()}
+      title={classifier ? m["classifiers.edit"]({ name: classifier.name }) : m["classifiers.new"]()}
       onClose={onClose}
       footer={
         <>
@@ -72,21 +72,17 @@ function ClassifierDialog({
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <label htmlFor="classifier-topic" className={FIELD_LABEL}>
-              {m["classifiers.topic"]()}
-            </label>
-            <Tip text={m["classifiers.topic_tip"]()} />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Textarea
+              label={m["classifiers.topic"]()}
+              rows={4}
+              value={topic}
+              placeholder={m["classifiers.topic_placeholder"]()}
+              onChange={(event) => setTopic(event.target.value)}
+            />
           </div>
-          <textarea
-            id="classifier-topic"
-            rows={4}
-            className={TEXTAREA}
-            value={topic}
-            placeholder={m["classifiers.topic_placeholder"]()}
-            onChange={(event) => setTopic(event.target.value)}
-          />
+          <Tip text={m["classifiers.topic_tip"]()} />
         </div>
         <Select
           label={m["classifiers.model"]()}
@@ -124,16 +120,17 @@ export function AdminPrivacyClassifiers() {
     <div className={PAGE}>
       <PrivacyHeader
         tab="classifiers"
+        lead={
+          <>
+            {m["classifiers.lead"]()} <Tip text={m["classifiers.lead_tip"]()} />
+          </>
+        }
         actions={
           <Button variant="primary" disabled={noModels} onClick={() => setEditing("new")}>
             {m["classifiers.new"]()}
           </Button>
         }
       />
-      <p className={`m-0 flex items-center gap-2 text-small ${MUTED}`}>
-        {m["classifiers.lead"]()}
-        <Tip text={m["classifiers.lead_tip"]()} />
-      </p>
       {list.isPending && <Spinner label={m["privacy.loading"]()} />}
       {Boolean(list.error) && (
         <Notice tone="danger" title={m["privacy.load_error"]()}>
@@ -162,9 +159,9 @@ export function AdminPrivacyClassifiers() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 {/* i18n: server text, the name an administrator gave the classifier. */}
-                <strong>{c.name}</strong>
+                <strong className="text-control font-semibold">{c.name}</strong>
                 {c.available ? (
-                  <Badge tone="ok">{m["classifiers.available"]()}</Badge>
+                  <Badge>{m["classifiers.available"]()}</Badge>
                 ) : (
                   <Badge tone="warn">{m["classifiers.unavailable"]()}</Badge>
                 )}
@@ -180,7 +177,7 @@ export function AdminPrivacyClassifiers() {
               </div>
             </div>
             {/* i18n: server text, written by the administrator. */}
-            {c.topic && <p className="m-0 text-body">{c.topic}</p>}
+            {c.topic && <p className="m-0 text-control">{c.topic}</p>}
             <p className={`m-0 text-small ${MUTED}`}>
               {c.model_name
                 ? m["classifiers.model_line"]({

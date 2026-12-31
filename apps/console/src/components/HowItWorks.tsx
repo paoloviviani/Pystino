@@ -22,7 +22,7 @@ export function HowItWorks({ own = false }: { own?: boolean }) {
         onClose={() => setOpen(false)}
         footer={<Button onClick={() => setOpen(false)}>{m["privacy.how.close"]()}</Button>}
       >
-        <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-body">
+        <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-control">
           <li>
             <strong>{m["privacy.how.objects_title"]()}</strong> {m["privacy.how.objects"]()}
           </li>

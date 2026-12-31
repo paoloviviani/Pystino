@@ -3095,7 +3095,7 @@
   "privacy.row.down": "Move {name} down",
   "privacy.row.edit": "Edit",
   "privacy.error.unknown": "Unknown error.",
-  "privacy.how.title": "How it works",
+  "privacy.how.title": "How privacy works",
   "privacy.how.close": "Close",
   "privacy.delete.title": "Delete {name}?",
   "privacy.delete.body": "The pipeline stops applying at once.",
@@ -3269,10 +3269,8 @@
   "privacy.user_types.title": "What users may add",
   "privacy.user_types.hint": "A user's own policy uses custom patterns and only the entity types you list here.",
   "privacy.user_types.label": "Entity types users may name",
-  "privacy.user_types.field_hint": "Tick the types users may name.",
   "privacy.user_types.search": "Search entity types",
   "privacy.user_types.selected": "Allowed: {count}",
-  "privacy.user_types.any": "Users may name any type the detectors offer.",
   "privacy.user_types.none": "No type is picked: users may name none.",
   "privacy.user_types.scope_any": "Any type the detectors offer",
   "privacy.user_types.scope_only": "Only the types I pick",
@@ -3492,7 +3490,7 @@
   "privacy.tab.service": "Detectors",
   "privacy.service.subtitle": "What the redaction service can find, as it reports it. Switch a detector off to stop policies from using it.",
   "classifiers.new": "New classifier",
-  "classifiers.edit": "Edit classifier",
+  "classifiers.edit": "Edit {name}",
   "classifiers.save": "Save",
   "classifiers.name": "Name",
   "classifiers.topic": "Topic",
@@ -3625,12 +3623,12 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "used by {n} policy",
-        "countPlural=other": "used by {n} policies"
+        "countPlural=one": "Used by {n} policy",
+        "countPlural=other": "Used by {n} policies"
       }
     }
   ],
-  "detectors.unused": "not used by any policy",
+  "detectors.unused": "Not used by any policy",
   "detectors.not_installed": "Not installed",
   "detectors.how_spacy": "Run the NER image with REDACTION_NLP_ENGINE=spacy (with the Cerea kit: ./configure --redaction).",
   "detectors.how_gliner": "Build the redaction image with the GLiNER model (--build-arg GLINER_MODEL=...; dev/build.sh --ner).",
