@@ -389,11 +389,12 @@ class Group(Base):
         Boolean, default=True, server_default=text("true")
     )
 
-    # The one search backend this group searches through on the unified
-    # ``POST /v1/search`` route. Null means no policy: the group cannot use
-    # that route at all, instead of searching through whatever backend happens
-    # to be granted. Validated where it is written — the admin route refuses a
-    # backend the group is not granted — so a stale value cannot send a search
+    # The one search backend this group searches with on the unified
+    # ``POST /v1/search`` route. Null is Off: the group cannot use that route
+    # without naming a backend, instead of searching through whatever backend
+    # happens to be granted. The admin route grants the backend it writes here
+    # and removes the grant of the one it replaces (ADR 0136, amendment), and
+    # the route checks the grant again, so a stale value cannot send a search
     # somewhere the group may not go.
     search_model_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("models.id", ondelete="SET NULL"), default=None

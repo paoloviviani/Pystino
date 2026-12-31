@@ -168,7 +168,7 @@ async def _policy_backend(
     if model.kind != ModelKind.SEARCH:
         raise BadRequestError(
             f"{model.name!r} is a {model.kind.value} model, not a search backend. "
-            "Point the group's search policy at a search backend.",
+            "Choose a search backend for the group on Web search.",
             code="wrong_model_kind",
         )
     provider = model.provider

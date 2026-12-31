@@ -483,18 +483,17 @@ async def delete_model(model_id: uuid.UUID, scope: CatalogueScopeDep, session: S
         # reason: this is the deployment's own infrastructure, and "delete"
         # would only be undone by the next fresh install's seed.
         raise ConflictError(BUILTIN_READER_KEPT)
-    # A model a search policy points at cannot go quietly either: the column
-    # is ON DELETE SET NULL, which would silently unconfigure those groups'
-    # unified search. Name them instead, so the administrator re-points or
-    # clears the policies first.
+    # A group's default search backend cannot go quietly either: the column
+    # is ON DELETE SET NULL, which would silently switch those groups' search
+    # off. Name them instead, so the administrator chooses again first.
     pointed = (
         await session.execute(select(Group.name).where(Group.search_model_id == model_id))
     ).all()
     if pointed:
         names = ", ".join(sorted(f"{name!r}" for (name,) in pointed))
         raise ConflictError(
-            f"Groups {names} search through this backend. Point their search "
-            "policies elsewhere, or clear them, before deleting it.",
+            f"Groups {names} search with this backend. Choose another backend or "
+            "Off for them on Web search before deleting it.",
         )
     # A quota rule that names the model is a cost cap: deleting the model would
     # remove it (or, were the column nulled, widen it to all usage). Name the

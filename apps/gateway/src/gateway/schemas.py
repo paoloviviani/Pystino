@@ -746,6 +746,9 @@ class SearchCapability(ResponseModel):
     """
 
     unified: bool = True
+    #: True on the one backend the caller's billing group searches with when a
+    #: request names none. False everywhere else and for anonymous callers.
+    default: bool = False
     #: The unified options the backend acts on; the others are accepted and
     #: answered as warnings.
     options: list[str] = Field(default_factory=list)
@@ -2286,13 +2289,12 @@ class SeenGroupMapRequest(BaseModel):
 
 
 class GroupSearchBackendRequest(BaseModel):
-    """Point a group's unified-search policy at a backend, or clear it.
+    """Choose the search backend a group searches with, or switch it off.
 
-    ``model_id`` is the backend's anchor row. Setting it requires the group to
-    already be granted that backend — a policy the group may not use would
-    resolve to a 404 on every search, which is a misconfiguration, not a
-    permission. Null clears the policy: the group loses the unified route,
-    and keeps the passthrough exactly as granted.
+    ``model_id`` is the backend's anchor row. Setting it also grants the
+    backend to the group and removes the grant of the one it replaces. Null is
+    Off: it clears the default and removes that backend's grant, leaving the
+    group's other grants as they are.
     """
 
     model_config = ConfigDict(extra="forbid", protected_namespaces=())

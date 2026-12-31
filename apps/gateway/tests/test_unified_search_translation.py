@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import pytest
 from conftest import FakeUpstream, Seeded, without_charge
-from gateway.models import SearchPrice, UsageRecord
+from gateway.models import GroupModelAccess, SearchPrice, UsageRecord
 from gateway.plugins.edenai_search import EdenAISearchPlugin
 from gateway.plugins.exa import ExaSearchPlugin
 from gateway.plugins.linkup import LinkupSearchPlugin
@@ -22,7 +22,7 @@ from gateway.plugins.search import SearchQuery, vendor_error
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_search_surface import add_backend, latest_record, linkup_body
-from test_unified_search import set_policy
+from test_unified_search import add_search_alias, set_policy
 
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
@@ -500,6 +500,7 @@ class TestCapabilityAdvertised:
         cards = await self._cards(client, seeded)
         assert cards["linkup"]["search"] == {
             "unified": True,
+            "default": False,
             "options": ["exclude_domains", "freshness", "include_domains", "include_text"],
             "vendor_fields": [],
         }
@@ -507,6 +508,7 @@ class TestCapabilityAdvertised:
         assert "include_text" in cards["exa"]["search"]["options"]
         assert cards["edenai_search"]["search"] == {
             "unified": True,
+            "default": False,
             "options": ["exclude_domains", "include_domains"],
             # The legacy anchor runs linkup, which takes no country; the
             # per-engine cards are asserted in test_eden_search_engines.
@@ -514,7 +516,60 @@ class TestCapabilityAdvertised:
         }
         # A backend with no translation is still unified (the route accepts the
         # options and warns) but acts on none.
-        assert cards["jina"]["search"] == {"unified": True, "options": [], "vendor_fields": []}
+        assert cards["jina"]["search"] == {
+            "unified": True,
+            "default": False,
+            "options": [],
+            "vendor_fields": [],
+        }
+
+    async def test_the_billing_groups_backend_is_marked_default(
+        self, client: httpx.AsyncClient, seeded: Seeded, session: AsyncSession
+    ) -> None:
+        jina = await add_backend(session, seeded, plugin="jina")
+        await add_backend(session, seeded)
+        await set_policy(session, seeded.group.id, jina)
+
+        cards = await self._cards(client, seeded)
+        assert {name: card["search"]["default"] for name, card in cards.items()} == {
+            "jina": True,
+            "linkup": False,
+        }
+        for name, expected in (("jina", True), ("linkup", False)):
+            one = await client.get(f"/v1/models/{name}", headers=seeded.auth)
+            assert one.status_code == 200, one.text
+            assert one.json()["search"]["default"] is expected
+
+    async def test_nothing_is_default_when_the_group_is_off(
+        self, client: httpx.AsyncClient, seeded: Seeded, session: AsyncSession
+    ) -> None:
+        await add_backend(session, seeded)
+        cards = await self._cards(client, seeded)
+        assert cards["linkup"]["search"]["default"] is False
+
+    async def test_an_anonymous_caller_has_no_default(
+        self, client: httpx.AsyncClient, seeded: Seeded, session: AsyncSession
+    ) -> None:
+        anchor = await add_backend(session, seeded)
+        await set_policy(session, seeded.group.id, anchor)
+        response = await client.get("/v1/models?include=search")
+        assert response.status_code == 200, response.text
+        assert [card["search"]["default"] for card in response.json()["data"]] == [False]
+
+    async def test_an_alias_chosen_as_default_is_marked_and_not_its_target(
+        self, client: httpx.AsyncClient, seeded: Seeded, session: AsyncSession
+    ) -> None:
+        target = await add_backend(session, seeded)
+        alias = await add_search_alias(session, "web", target)
+        session.add(GroupModelAccess(group_id=seeded.group.id, model_id=alias.id))
+        await session.commit()
+        await set_policy(session, seeded.group.id, alias)
+
+        cards = await self._cards(client, seeded)
+        assert cards["web"]["search"]["default"] is True
+        assert cards["linkup"]["search"]["default"] is False
+        one = await client.get("/v1/models/web", headers=seeded.auth)
+        assert one.json()["search"]["default"] is True
 
     async def test_a_chat_model_has_no_search_capability(
         self, client: httpx.AsyncClient, seeded: Seeded

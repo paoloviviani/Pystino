@@ -588,12 +588,13 @@ export interface paths {
         get?: never;
         /**
          * Set Group Search Backend
-         * @description Point a group's unified-search policy at a backend, or clear it.
+         * @description Choose the search backend a group searches with, or switch it off.
          *
-         *     Setting requires the group to already be granted the backend: a policy
-         *     the group may not use would 404 every unified search, which is a
-         *     misconfiguration, not a permission. The grant is made on the Models
-         *     screen first; this screen only chooses among granted backends.
+         *     One choice, not two settings (ADR 0136, amendment): choosing a backend
+         *     also grants it to the group, and the backend it replaces loses the group's
+         *     grant, so a group that changes vendor does not keep spending on the old one.
+         *     Off removes the previous default's grant too. Every other grant the group
+         *     holds is left alone: those are for programs that name a backend themselves.
          */
         put: operations["set_group_search_backend_api_admin_groups__group_id__search_backend_put"];
         post?: never;
@@ -5978,13 +5979,12 @@ export interface components {
         };
         /**
          * GroupSearchBackendRequest
-         * @description Point a group's unified-search policy at a backend, or clear it.
+         * @description Choose the search backend a group searches with, or switch it off.
          *
-         *     ``model_id`` is the backend's anchor row. Setting it requires the group to
-         *     already be granted that backend — a policy the group may not use would
-         *     resolve to a 404 on every search, which is a misconfiguration, not a
-         *     permission. Null clears the policy: the group loses the unified route,
-         *     and keeps the passthrough exactly as granted.
+         *     ``model_id`` is the backend's anchor row. Setting it also grants the
+         *     backend to the group and removes the grant of the one it replaces. Null is
+         *     Off: it clears the default and removes that backend's grant, leaving the
+         *     group's other grants as they are.
          */
         GroupSearchBackendRequest: {
             /** Model Id */
@@ -9415,6 +9415,11 @@ export interface components {
          *     reads the card instead of probing the route for a 400.
          */
         SearchCapability: {
+            /**
+             * Default
+             * @default false
+             */
+            default: boolean;
             /** Options */
             options: string[];
             /**
