@@ -17,7 +17,7 @@ import { OpencodeSetup } from "../components/OpencodeSetup";
 import { PageHeader } from "../components/PageHeader";
 import { KeyLimitsDialog } from "../components/SelfQuotas";
 import { formatDate } from "../lib/format";
-import { CODE, PAGE, ROW_ACTIONS, SECRET, SECRET_DETAIL, SECRET_ROW } from "../lib/layout";
+import { CODE, FORM, PAGE, ROW_ACTIONS, SECRET, SECRET_DETAIL, SECRET_ROW } from "../lib/layout";
 import { useDeleteKey, useMintKey, useMyKeys, useRevokeKey } from "../lib/queries";
 import { useOptionalToast } from "../lib/toast";
 import type { ApiKey, Me, MintedApiKey } from "../lib/types";
@@ -161,7 +161,7 @@ function MintKeyDialog({
       {minted ? (
         <MintedSecret minted={minted} />
       ) : (
-        <>
+        <div className={FORM}>
           {mint.error ? (
             <Notice tone="danger">
               {/* i18n: server text — the API's own error message. */}
@@ -216,7 +216,7 @@ function MintKeyDialog({
             <option value="90">{m["overview.mint.expires.90"]()}</option>
             <option value="365">{m["overview.mint.expires.365"]()}</option>
           </Select>
-        </>
+        </div>
       )}
     </Dialog>
   );

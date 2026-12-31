@@ -324,12 +324,12 @@ describe("AdminSearch group policy", () => {
     const select = await screen.findByLabelText("Search backend for cerea");
     const texts = [...(select as unknown as HTMLSelectElement).options].map((o) => o.text);
     // exa is a backend but not granted to cerea: never offered.
-    expect(texts).toEqual(["Unset — no unified search", "linkup"]);
+    expect(texts).toEqual(["Unset: no unified search", "linkup"]);
     expect((select as unknown as HTMLSelectElement).value).toBe("m-linkup");
 
     const other = await screen.findByLabelText("Search backend for other");
     expect([...(other as unknown as HTMLSelectElement).options].map((o) => o.text)).toEqual([
-      "Unset — no unified search",
+      "Unset: no unified search",
     ]);
   });
 

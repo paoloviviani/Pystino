@@ -6,7 +6,7 @@ import { MyPrivacyHeader } from "../components/MyPrivacyHeader";
 import { kindLabel } from "../lib/privacy";
 import { entityLabel, modeLabel } from "../lib/entities";
 import { formatDateTime } from "../lib/format";
-import { MUTED, NOWRAP, PAGE } from "../lib/layout";
+import { MUTED, PAGE } from "../lib/layout";
 import { useRedactionEvents } from "../lib/myRedaction";
 import type { RedactionEvent } from "../lib/types";
 import { m } from "../paraglide/messages.js";
@@ -123,7 +123,7 @@ function Log() {
       hideBelow: "md",
       render: (event) =>
         event.entities.map((entity) => (
-          <span key={entity.type} className="block text-small">
+          <span key={entity.type} className="block">
             {entity.rule
               ? entity.rule.owner === "user"
                 ? m["my_redaction.log.rule_you"]({ name: entity.rule.name })
@@ -150,21 +150,24 @@ function Log() {
         ) : event.entities.length === 0 ? (
           <Badge>{m["my_redaction.log.seen"]()}</Badge>
         ) : (
-          <Badge tone="ok">{m["my_redaction.log.hidden"]()}</Badge>
+          <Badge>{m["my_redaction.log.hidden"]()}</Badge>
         ),
     },
     {
       key: "id",
       header: m["my_redaction.log.column.request"](),
       hideBelow: "lg",
-      render: (event) => <code className={`${NOWRAP} text-small`}>{event.request_id}</code>,
+      render: (event) => <code className="block max-w-32 break-all text-small">{event.request_id}</code>,
     },
   ];
 
   return (
-    <Card title={m["my_redaction.log.title"]()} flush>
-      <div className="flex flex-col gap-4 p-5">
-        <p className={`m-0 ${MUTED}`}>{m["my_redaction.log.intro"]()}</p>
+    <Card
+      title={m["my_redaction.log.title"]()}
+      description={m["my_redaction.log.intro"]()}
+      flush
+    >
+      <div className="flex max-w-sm flex-col gap-4 px-5 pb-4">
         <Input
           label={m["my_redaction.log.filter"]()}
           value={requestId}

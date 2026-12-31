@@ -206,15 +206,15 @@ export const SAMPLE =
 export const SECRET_ROW = "flex flex-wrap items-center gap-3";
 export const SECRET =
   "min-w-48 flex-1 rounded-md border border-line bg-sunken p-3 font-mono [overflow-wrap:anywhere]";
-export const SECRET_DETAIL = "text-dense text-ink-muted";
+export const SECRET_DETAIL = "text-control text-ink-muted";
 
 /** Quotas, one per row: a meter is read left to right, and two side by side
  * invite a comparison between different metrics that does not mean anything. */
 export const QUOTA_LIST = "grid gap-4";
 export const QUOTA = "grid gap-1";
 export const QUOTA_HEAD = "flex flex-wrap items-center gap-2";
-export const QUOTA_NAME = "font-medium";
-export const QUOTA_DETAIL = "m-0 text-dense text-ink-muted";
+export const QUOTA_NAME = "text-control font-semibold";
+export const QUOTA_DETAIL = "m-0 text-control text-ink-muted";
 
 /* -- Login ------------------------------------------------------------------ */
 

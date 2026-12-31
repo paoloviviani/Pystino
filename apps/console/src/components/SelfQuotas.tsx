@@ -8,6 +8,7 @@ import {
   useMyLimitProviders,
   useUpdateMyLimit,
 } from "../lib/queries";
+import { FORM } from "../lib/layout";
 import { quotaFilter } from "../lib/quota-filter";
 import type { ApiKey } from "../lib/types";
 import { useOptionalToast } from "../lib/toast";
@@ -119,6 +120,7 @@ export function AddQuotaDialog({
         </>
       }
     >
+      <div className={FORM}>
       <p>{apiKey ? m["selfquota.add_key_intro"]() : m["selfquota.add_intro"]()}</p>
       {create.error ? <Notice tone="danger">{errorText(create.error)}</Notice> : null}
       <Input
@@ -180,6 +182,7 @@ export function AddQuotaDialog({
           />
         </>
       ) : null}
+      </div>
     </Dialog>
   );
 }
@@ -301,7 +304,7 @@ export function KeyLimitsDialog({
         {limits.isPending ? <Spinner /> : null}
         {limits.error ? <Notice tone="danger">{errorText(limits.error)}</Notice> : null}
         {limits.data && rules.length === 0 ? <p>{m["selfquota.key_none"]()}</p> : null}
-        <ul className="flex flex-col gap-3">
+        <ul className="m-0 flex list-none flex-col gap-3 p-0 text-control">
           {rules.map((rule) => (
             <li key={rule.id} className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-1">

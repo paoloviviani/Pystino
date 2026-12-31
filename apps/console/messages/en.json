@@ -355,7 +355,7 @@
   "identity_directory.save": "Save",
   "identity_directory.scim.detail": "SCIM endpoint and token",
   "identity_directory.scim.body": "Give the identity provider's provisioning settings this endpoint and a token. Map the user's object id to {#code}externalId{/code} so accounts can exist before their first sign-in.",
-  "identity_directory.scim.once_title": "Shown once — copy it now",
+  "identity_directory.scim.once_title": "Shown once: copy it now",
   "identity_directory.scim.generate": "Generate token (replaces the previous one)",
   "identity_directory.runs.detail": "Runs",
   "identity_directory.runs.first_run_title": "The first run is a dry run",
@@ -480,7 +480,7 @@
   "shell.menu": "Menu",
   "shell.back_to_chat": "Back to Cerea",
   "shell.back_to_chat_short": "Cerea",
-  "shell.account_aria": "Account — {name}",
+  "shell.account_aria": "Account: {name}",
   "shell.signed_in": "Signed in",
   "shell.administrator": "Administrator",
   "shell.preferences": "Preferences",
@@ -635,7 +635,7 @@
         "input hint"
       ],
       "match": {
-        "*": "{label} — {hint}"
+        "*": "{label}: {hint}"
       }
     }
   ],
@@ -791,7 +791,7 @@
   ],
   "admin_providers.badge.active": "Active",
   "admin_providers.badge.inactive": "Inactive",
-  "admin_providers.test.tooltip": "Calls /models with the stored credential — no model request is made.",
+  "admin_providers.test.tooltip": "Calls /models with the stored credential. No model request is made.",
   "admin_providers.test.failed": "Test failed",
   "admin_providers.test.models": [
     {
@@ -827,7 +827,7 @@
   "admin_providers.action.activate": "Activate",
   "admin_providers.action.delete": "Delete",
   "admin_providers.delete.builtin_hint": "The built-in reader can't be removed; deactivate it or limit who may use it instead.",
-  "admin_providers.internal.tooltip": "This deployment's own infrastructure — deactivate it instead of deleting it.",
+  "admin_providers.internal.tooltip": "This deployment's own infrastructure: deactivate it instead of deleting it.",
   "admin_providers.title": "Providers",
   "admin_providers.subtitle": "The endpoints models are served from. API keys are encrypted and never shown again.",
   "admin_providers.add": "Add provider",
@@ -973,7 +973,7 @@
   "admin_search.add_backend": "Add backend",
   "admin_search.backends_empty": "No backends yet.",
   "admin_search.grants_heading": "Who may search",
-  "admin_search.grants_body": "One grant per backend — creating the backend made its row. What the caller sends inside the body (a depth, a result count) is the vendor's own pricing, not a decision this screen makes.",
+  "admin_search.grants_body": "One grant per backend. What the caller sends inside the body (a depth, a result count) is the vendor's own pricing, not a decision this screen makes.",
   "admin_search.loading_tiers": "Loading tiers",
   "admin_search.tier_column.grants": "Groups that may run it",
   "admin_search.no_groups_yet": "no groups yet",
@@ -986,7 +986,7 @@
   "admin_search.group_column.group": "Group",
   "admin_search.group_column.backend": "Searches through",
   "admin_search.backend_for_group": "Search backend for {group}",
-  "admin_search.backend_unset": "Unset — no unified search",
+  "admin_search.backend_unset": "Unset: no unified search",
   "admin_search.groups_empty": "No groups yet.",
   "admin_search.toast.updated": "Backend updated",
   "admin_search.toast.update_failed": "Could not update the backend",
@@ -1440,8 +1440,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} person would gain {capability} — everyone holding no flagged group today. Administrators hold it either way.",
-        "countPlural=other": "{count} people would gain {capability} — everyone holding no flagged group today. Administrators hold it either way."
+        "countPlural=one": "{count} person would gain {capability}: everyone holding no flagged group today. Administrators hold it either way.",
+        "countPlural=other": "{count} people would gain {capability}: everyone holding no flagged group today. Administrators hold it either way."
       }
     }
   ],
@@ -1456,8 +1456,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} person would lose {capability} at their next request — everyone whose only flagged group is this one being cleared. Administrators are exempt.",
-        "countPlural=other": "{count} people would lose {capability} at their next request — everyone whose only flagged group is this one being cleared. Administrators are exempt."
+        "countPlural=one": "{count} person would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt.",
+        "countPlural=other": "{count} people would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt."
       }
     }
   ],
@@ -1471,7 +1471,7 @@
   "admin_search.how_body": "A search backend answers {#code}POST /v1/search/\\{backend\\}{/code}: the server counts the request, attaches the backend's own credential, forwards the caller's body to the vendor unchanged and returns the vendor's answer unchanged. Backends are absent from {#code}/v1/models{/code} unless a client asks for them by name, so no client mistakes one for a chat model.",
   "overview.keys_description": "The secret is shown once, at creation.",
   "overview.keys.denied_title": "Your account may not use API keys on this deployment",
-  "overview.keys.denied_body": "Ask an administrator to grant the capability. Your existing keys keep working the moment it is granted — nothing was deleted.",
+  "overview.keys.denied_body": "Ask an administrator to grant the capability. Nothing was deleted: your keys work again once it is granted.",
   "overview.keys.count": [
     {
       "declarations": [
@@ -1488,7 +1488,7 @@
       }
     }
   ],
-  "overview.keys.none_yet": "none yet — mint the first one",
+  "overview.keys.none_yet": "none yet: mint the first one",
   "overview.keys.working": [
     {
       "declarations": [
@@ -1509,16 +1509,16 @@
   "overview.quotas.scope.global": "Everyone",
   "overview.quotas.scope.group": "Your group",
   "overview.quotas.scope.user": "You",
-  "overview.quotas.unavailable": "Consumption is unavailable — the counter store could not be reached.",
+  "overview.quotas.unavailable": "Consumption is unavailable: the counter store could not be reached.",
   "overview.quotas.cost_of": "of",
-  "overview.quotas.count_line": "{used: number} of {limit: number} {unit} · {window}",
+  "overview.quotas.count_line": "{used: number} of {limit: number} {unit}",
   "overview.quotas.notices_saved": "Notices saved",
   "overview.quotas.notices_failed": "Could not save the notices",
   "overview.quotas.thresholds_placeholder": "e.g. 50, 80, 95",
   "overview.quotas.thresholds_aria": "Notice thresholds for {name}",
   "overview.quotas.cancel": "Cancel",
   "overview.quotas.save": "Save",
-  "overview.quotas.threshold_set": "Email me at {thresholds}% — change",
+  "overview.quotas.threshold_set": "Email me at {thresholds}% (change)",
   "overview.quotas.threshold_unset": "Email me when this reaches…",
   "overview.mint.title": "New API key",
   "overview.mint.title_minted": "Your new API key",
@@ -1533,10 +1533,10 @@
   "overview.mint.billing_group": "Billing group",
   "overview.mint.billing_group_hint": "Which group's budget this key spends from.",
   "overview.mint.default_group": "My default group",
-  "overview.mint.default_group_current": "My default group — currently {group}",
+  "overview.mint.default_group_current": "My default group (now {group})",
   "overview.mint.no_default_warning": "You have no default billing group. Choose a group above.",
   "overview.mint.expires": "Expires",
-  "overview.mint.expires_hint": "An expiring key fails closed on its own.",
+  "overview.mint.expires_hint": "An expired key stops working.",
   "overview.mint.expires.never": "Never",
   "overview.mint.expires.1": "In 1 day",
   "overview.mint.expires.7": "In 7 days",
@@ -1566,7 +1566,7 @@
   "overview.delete.confirm": "Delete permanently",
   "overview.delete.toast_done": "Key deleted",
   "overview.delete.toast_failed": "Could not delete the key",
-  "overview.delete.body": "{#code}{prefix}{/code} is removed from this list and stops working immediately. This cannot be undone — revoking is the reversible-looking cousin, and even it cannot be restored.",
+  "overview.delete.body": "{#code}{prefix}{/code} is removed from this list and stops working immediately. This cannot be undone, and neither can revoking.",
   "overview.delete.history_note": "Past usage stays in the ledger, still attributed to you and your billing group. Those rows simply stop carrying this key's name in the by-key breakdown.",
   "overview.key_column.name": "Name",
   "overview.key_column.prefix": "Prefix",
@@ -2159,7 +2159,7 @@
   "admin_redaction.config.source_console": "This console",
   "admin_redaction.config.source_env": "The deployment's environment",
   "admin_redaction.config.endpoint": "Detection endpoint",
-  "admin_redaction.config.endpoint_none": "none — in-process engine",
+  "admin_redaction.config.endpoint_none": "none: in-process engine",
   "admin_redaction.config.failure_mode": "Failure mode",
   "admin_redaction.config.fail_open": "Forward unredacted",
   "admin_redaction.config.fail_closed": "Refuse the request",
@@ -2371,7 +2371,7 @@
   "admin_users.delete.chat_unavailable_title": "Chat counts unavailable",
   "admin_users.delete.chat_unavailable_body": "The erasure will be queued and retried.",
   "admin_users.delete.body": "The account's keys stop working immediately and cannot be restored. Their quota and redaction rules keep their scope but stop matching anyone until you delete or re-point them.",
-  "admin_users.delete.ledger_note": "Past usage stays in the ledger, attributed to their groups as it was billed — only the name on the per-user breakdown goes.",
+  "admin_users.delete.ledger_note": "Past usage stays in the ledger, attributed to their groups as billed; only the name on the per-user breakdown goes.",
   "admin_users.delete.shared_confirm_attributed": "This account has content shared with others (including some that can no longer be attributed to anyone). I understand it will disappear for them too.",
   "admin_users.delete.shared_confirm_named": "This account has content shared with others (shared with other users, named above). I understand it will disappear for them too.",
   "admin_users.merge.title": "Merge {name} into…",
@@ -2380,7 +2380,7 @@
   "admin_users.merge.confirm": "Merge, irreversibly",
   "admin_users.merge.toast_done": "Accounts merged",
   "admin_users.merge.toast_failed": "Could not merge",
-  "admin_users.merge.body": "Moves every membership, key, ledger row and identity of {#strong}{name}{/strong} onto the target, then deletes it. There is no undo but restoring a backup taken beforehand (the README's volume tar) — take one now if you have not today.",
+  "admin_users.merge.body": "Moves every membership, key, ledger row and identity of {#strong}{name}{/strong} onto the target, then deletes it. The only undo is restoring a backup taken beforehand (the README's volume tar): take one now if you have not today.",
   "admin_users.merge.target_label": "Merge into…",
   "admin_users.merge.target_placeholder": "Search by email, name or username",
   "admin_users.merge.no_match": "No match.",
@@ -3021,7 +3021,7 @@
   "admin_byok.toast.released": "Enabled",
   "admin_byok.toast.failed": "Could not change it",
   "byok.title": "Your providers and models",
-  "byok.note": "Bring your own key: models you add here run on your own API key. Only you can see or use them. Their usage is shown to you only and doesn't count against your group's limits.",
+  "byok.note": "Models you add here run on your own API key. Only you can use them. Their usage doesn't count against your group's limits; administrators see its totals.",
   "byok.tabs_aria": "Your providers and models",
   "byok.tab.providers": "Providers",
   "byok.tab.models": "Models",
@@ -3132,7 +3132,7 @@
   "my_privacy.policies.empty": "No policies of yours yet. A pipeline can also apply your administrator's policies.",
   "my_privacy.policies.no_entries": "Nothing in it yet",
   "my_privacy.policy.new": "New policy",
-  "my_privacy.policy.edit": "Edit policy",
+  "my_privacy.policy.edit": "Edit {name}",
   "my_privacy.policy.name": "Name",
   "my_privacy.policy.save": "Save policy",
   "my_privacy.policy.add_entry": "Add an entry",
