@@ -2702,7 +2702,22 @@
   "request_log.loading": "[Ĺóáďíńǧ ŕéǫúéśťś]",
   "request_log.error.title": "[Ťȟé ŕéǫúéśťś ćóúľď ńóť ƀé ľóáďéď]",
   "request_log.error.unknown": "[Śóḿéťȟíńǧ ŵéńť ŵŕóńǧ.]",
-  "request_log.row_count": "[{count} ŕéǫúéśťś]",
+  "request_log.row_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ŕéǫúéśť]",
+        "countPlural=other": "[{n} ŕéǫúéśťś]"
+      }
+    }
+  ],
   "request_log.no_content": "[Ńó þŕóḿþť óŕ ŕéþľý ťéẋť íś śťóŕéď íń ťȟíś ľóǧ.]",
   "request_log.export_csv": "[Éẋþóŕť ĆŚǙ]",
   "request_log.empty": "[Ńó ŕéǫúéśťś ḿáťćȟ ťȟéśé ƒíľťéŕś.]",
@@ -2928,7 +2943,7 @@
   "admin_groups.capability.byok_aria": "[{name}: ƀŕíńǧ ýóúŕ óŵń ķéý]",
   "admin_settings.capability.byok": "[Ɓŕíńǧ ýóúŕ óŵń ķéý]",
   "admin_settings.capability.byok_lower": "[ƀŕíńǧ ýóúŕ óŵń ķéý]",
-  "admin_settings.capability.byok_hint": "[Úśéŕś áďď ťȟéíŕ óŵń þŕóǚíďéŕś áńď ḿóďéľś, ŵíťȟ ťȟéíŕ óŵń ÁÞÍ ķéý, áńď úśé ťȟéḿ þŕíǚáťéľý. Ťȟéíŕ úśáǧé íś śȟóŵń ťó ťȟéḿ óńľý áńď ďóéś ńóť ćóúńť áǧáíńśť áńý ľíḿíť.]",
+  "admin_settings.capability.byok_hint": "[Úśéŕś áďď ťȟéíŕ óŵń þŕóǚíďéŕś áńď ḿóďéľś, ŵíťȟ ťȟéíŕ óŵń ÁÞÍ ķéý, áńď úśé ťȟéḿ þŕíǚáťéľý. Úśáǧé ćóúńťś óńľý íń ǫúóťáś ťȟéý śéť óń ťȟéḿ; áďḿíńíśťŕáťóŕś śéé ťóťáľś úńďéŕ Þŕíǚáťé þŕóǚíďéŕś.]",
   "admin_settings.byok_private_networks.label": "[Ĺéť þŕíǚáťé þŕóǚíďéŕś úśé þŕíǚáťé ńéťŵóŕķś]",
   "admin_settings.byok_private_networks.hint": "[Óƒƒ, á úśéŕ'ś þŕóǚíďéŕ ḿúśť ŕéśóľǚé ťó á þúƀľíć áďďŕéśś. Óń áľśó áľľóŵś ťȟéíŕ óŵń ńéťŵóŕķ, śúćȟ áś á ľáƀ'ś ḿóďéľ śéŕǚéŕ. Ťȟíś ďéþľóýḿéńť'ś óŵń ḿáćȟíńé, śéŕǚíćéś áńď ńéťŵóŕķś, áńď ťȟé ćľóúď ḿéťáďáťá áďďŕéśś, śťáý ŕéƒúśéď.]",
   "admin_settings.byok_private_networks.warning_title": "[Íńťéŕńáľ áďďŕéśśéś áŕé ŕéáćȟáƀľé]",
@@ -2960,8 +2975,38 @@
   "admin_byok.badge.held": "[Ȟéľď ƀý áń áďḿíńíśťŕáťóŕ]",
   "admin_byok.badge.off": "[Śŵíťćȟéď óƒƒ ƀý ťȟé óŵńéŕ]",
   "admin_byok.never_used": "[Ńéǚéŕ]",
-  "admin_byok.usage.requests": "[{count} ŕéǫúéśťś]",
-  "admin_byok.usage.tokens": "[{count} ťóķéńś]",
+  "admin_byok.usage.requests": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ŕéǫúéśť]",
+        "countPlural=other": "[{n} ŕéǫúéśťś]"
+      }
+    }
+  ],
+  "admin_byok.usage.tokens": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ťóķéń]",
+        "countPlural=other": "[{n} ťóķéńś]"
+      }
+    }
+  ],
   "admin_byok.usage.cost_mixed": "[Ćóśťś íń śéǚéŕáľ ćúŕŕéńćíéś]",
   "admin_byok.usage.cost_unpriced": "[Ńó þŕíćéď úśáǧé]",
   "admin_byok.action.disable": "[Ďíśáƀľé]",
@@ -2999,9 +3044,9 @@
   "byok_error.kind_not_allowed": "[Ťȟáť ķíńď óƒ ḿóďéľ ćáńńóť ƀé úśéď ŵíťȟ ýóúŕ óŵń ķéý. Ćȟáť, éḿƀéďďíńǧ, íḿáǧé, ťŕáńśćŕíþťíóń áńď śþééćȟ ḿóďéľś ćáń.]",
   "byok_error.reserved_prefix": "[Á ńáḿé ćáńńóť śťáŕť ŵíťȟ ḿý/. Ťȟé ǧáťéŵáý áďďś ťȟáť þŕéƒíẋ íťśéľƒ ŵȟéń ýóú úśé ťȟé ḿóďéľ.]",
   "request_log.own_keys.label": "[Óńľý ḿý óŵń ķéýś]",
-  "request_log.own_keys.hint": "[Ŕéǫúéśťś ḿáďé ŵíťȟ ýóúŕ óŵń þŕóǚíďéŕś. Ťȟéý ďó ńóť ćóúńť áǧáíńśť ýóúŕ ľíḿíťś áńď áŕé óťȟéŕŵíśé ľéƒť óúť.]",
+  "request_log.own_keys.hint": "[Ŕéǫúéśťś ḿáďé ŵíťȟ ýóúŕ óŵń þŕóǚíďéŕś. Óńľý ǫúóťáś ýóú śéť óń ťȟéḿ ćóúńť ťȟéśé.]",
   "reports.own_keys.title": "[Ýóúŕ óŵń ķéýś]",
-  "reports.own_keys.description": "[Úśáǧé óń þŕóǚíďéŕś ýóú áďďéď ŵíťȟ ýóúŕ óŵń ķéý. Íť íś śȟóŵń ťó ýóú óńľý áńď íś ńóť ćóúńťéď áǧáíńśť ýóúŕ ǧŕóúþ'ś ľíḿíťś óŕ íń ťȟé ƒíǧúŕéś áƀóǚé.]",
+  "reports.own_keys.description": "[Úśáǧé óń þŕóǚíďéŕś ýóú áďďéď ŵíťȟ ýóúŕ óŵń ķéý. Íť íś ńóť ćóúńťéď áǧáíńśť ýóúŕ ǧŕóúþ'ś ľíḿíťś óŕ íń ťȟé ƒíǧúŕéś áƀóǚé.]",
   "reports.own_keys.requests": "[Ŕéǫúéśťś óń ýóúŕ óŵń ķéýś]",
   "reports.own_keys.cost": "[Ćóśť óń ýóúŕ óŵń ķéýś]",
   "reports.own_keys.cost_detail": "[Áť ťȟé þŕíćéś ýóú śéť; á ḿóďéľ ŵíťȟ ńó þŕíćé ȟáś ńó ćóśť]",
@@ -3321,10 +3366,55 @@
   "policy_fields.custom_mode_label": "[Ćúśťóḿ ťýþé {number} áćťíóń]",
   "policy_fields.custom_threshold_label": "[Ćúśťóḿ ťýþé {number} ćóńƒíďéńćé]",
   "policy_fields.custom_placeholder_label": "[Ćúśťóḿ ťýþé {number} þľáćéȟóľďéŕ]",
-  "policy_summary.formats": "[{count} ƒóŕḿáťś]",
-  "policy_summary.keywords": "[{count} ķéýŵóŕď ľíśťś]",
+  "policy_summary.formats": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ƒóŕḿáť]",
+        "countPlural=other": "[{n} ƒóŕḿáťś]"
+      }
+    }
+  ],
+  "policy_summary.keywords": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ķéýŵóŕď ľíśť]",
+        "countPlural=other": "[{n} ķéýŵóŕď ľíśťś]"
+      }
+    }
+  ],
   "policy_summary.engine": "[{engine}]",
-  "rule_summary.keywords": "[{count} ķéýŵóŕď ľíśťś]",
+  "rule_summary.keywords": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ķéýŵóŕď ľíśť]",
+        "countPlural=other": "[{n} ķéýŵóŕď ľíśťś]"
+      }
+    }
+  ],
   "policy_try.title": "[Ťŕý íť]",
   "policy_try.tip": "[Ŕúńś ťȟíś þóľíćý áś íť íś ńóŵ, śáǚéď óŕ ńóť, óń ťȟé ťéẋť ƀéľóŵ ŵíťȟ ŕéáľ ďéťéćťíóń. Ńóťȟíńǧ íś śťóŕéď. Ťȟé ťéẋť ǧóéś ťó ťȟé ŕéďáćťíóń śéŕǚíćé óńľý.]",
   "policy_try.label": "[Śáḿþľé ťéẋť]",
@@ -3353,8 +3443,38 @@
   "privacy.cond.classifiers_link": "[Áďď óńé]",
   "privacy.cond.items": "[íťéḿś]",
   "privacy.cond.finds_count": "[Ńúḿƀéŕ óƒ íťéḿś]",
-  "privacy.phrase.finds": "[íť ƒíńďś áť ľéáśť {count} íťéḿś]",
-  "privacy.phrase.finds_fewer": "[íť ƒíńďś ƒéŵéŕ ťȟáń {count} íťéḿś]",
+  "privacy.phrase.finds": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[íť ƒíńďś áť ľéáśť {n} íťéḿ]",
+        "countPlural=other": "[íť ƒíńďś áť ľéáśť {n} íťéḿś]"
+      }
+    }
+  ],
+  "privacy.phrase.finds_fewer": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[íť ƒíńďś ƒéŵéŕ ťȟáń {n} íťéḿ]",
+        "countPlural=other": "[íť ƒíńďś ƒéŵéŕ ťȟáń {n} íťéḿś]"
+      }
+    }
+  ],
   "privacy.phrase.classified": "[íť íś ćľáśśíƒíéď áś {classifier}]",
   "privacy.phrase.not_classified": "[íť íś ńóť ćľáśśíƒíéď áś {classifier}]",
   "privacy.rule.note_title": "[Ĺéƒť ƀý ťȟé ḿíǧŕáťíóń]",
@@ -3390,14 +3510,44 @@
   "classifiers.empty_hint": "[Áďď óńé ťó ľéť á ŕúľé ďéćíďé óń ŵȟáť á ťéẋť íś áƀóúť.]",
   "classifiers.available": "[Áǚáíľáƀľé]",
   "classifiers.unavailable": "[Úńáǚáíľáƀľé]",
-  "classifiers.rules_using": "[Úśéď ƀý {count} ŕúľéś]",
+  "classifiers.rules_using": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[Úśéď ƀý {n} ŕúľé]",
+        "countPlural=other": "[Úśéď ƀý {n} ŕúľéś]"
+      }
+    }
+  ],
   "classifiers.model_line": "[Ḿóďéľ: {model}]",
   "classifiers.delete_title": "[Ďéľéťé {name}?]",
   "classifiers.delete_body": "[Á ćľáśśíƒíéŕ á ŕúľé śťíľľ ńáḿéś ćáńńóť ƀé ďéľéťéď.]",
   "policy_fields.no_ner": "[Ńó ŃÉŔ éńǧíńé íś íńśťáľľéď íń ťȟé ŕéďáćťíóń śéŕǚíćé; éńťíťíéś ńééď óńé.]",
   "policy_fields.no_ner_docs": "[Ȟóŵ ťó éńáƀľé íť]",
   "policy_fields.no_ner_how": "[Ŕúń ťȟé ŃÉŔ íḿáǧé ŵíťȟ ŔÉĎÁĆŤÍÓŃ_ŃĹÞ_ÉŃǦÍŃÉ=śþáćý. Ŵíťȟ ťȟé Ćéŕéá ķíť: ./ćóńƒíǧúŕé --ŕéďáćťíóń, óŕ ďéǚ/ƀúíľď.śȟ --ńéŕ ŵȟéń ƀúíľďíńǧ ƒŕóḿ śóúŕćé.]",
-  "policy_fields.no_ner_kept": "[Ťȟíś þóľíćý śťíľľ ľíśťś {count} éńťíťý íťéḿś. Ťȟéý áŕé ķéþť, ƀúť ďó ńóťȟíńǧ úńťíľ áń ŃÉŔ éńǧíńé íś íńśťáľľéď.]",
+  "policy_fields.no_ner_kept": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[Ťȟíś þóľíćý śťíľľ ľíśťś {n} éńťíťý íťéḿ. Íť íś ķéþť, ƀúť ďóéś ńóťȟíńǧ úńťíľ áń ŃÉŔ éńǧíńé íś íńśťáľľéď.]",
+        "countPlural=other": "[Ťȟíś þóľíćý śťíľľ ľíśťś {n} éńťíťý íťéḿś. Ťȟéý áŕé ķéþť, ƀúť ďó ńóťȟíńǧ úńťíľ áń ŃÉŔ éńǧíńé íś íńśťáľľéď.]"
+      }
+    }
+  ],
   "policy_fields.formats_retired": "[Ťȟé ŕéďáćťíóń śéŕǚíćé ńó ľóńǧéŕ óƒƒéŕś ťȟéśé ƒóŕḿáťś, śó ťȟéý áŕé ķéþť ťúŕńéď óƒƒ: {names}. Ŕéḿóǚé ťȟéḿ, óŕ ľéáǚé ťȟéḿ óƒƒ.]",
   "policy_fields.formats_moved": "[Ḿóǚéď ƒŕóḿ ƒóŕḿáťś ťó éńťíťíéś, ƀéćáúśé ťȟé éńǧíńé ƒíńďś ťȟéḿ: {names}.]",
   "policy_fields.format_unlisted": "[Ńóť óƒƒéŕéď ƀý ťȟé ŕéďáćťíóń śéŕǚíćé. Ķéþť óƒƒ.]",
@@ -3440,7 +3590,22 @@
   "privacy.master.confirm_off": "[Ťúŕń þŕíǚáćý óƒƒ]",
   "detectors.patterns.title": "[Þáťťéŕńś]",
   "detectors.patterns.hint": "[Ƒáśť áńď ďéťéŕḿíńíśťíć: ŕéǧúľáŕ éẋþŕéśśíóńś áńď ćȟéćķśúḿś, ťȟé śáḿé íń áńý ľáńǧúáǧé.]",
-  "detectors.patterns.count": "[{count} ƒóŕḿáťś]",
+  "detectors.patterns.count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} ƒóŕḿáť]",
+        "countPlural=other": "[{n} ƒóŕḿáťś]"
+      }
+    }
+  ],
   "detectors.spacy.title": "[śþáĆý]",
   "detectors.spacy.hint": "[Ńáḿéď-éńťíťý ŕéćóǧńíťíóń (ŃÉŔ): ńáḿéś, þľáćéś áńď óŕǧáńíśáťíóńś ƒŕóḿ á ľáńǧúáǧé ḿóďéľ. Ƒáśť.]",
   "detectors.gliner.title": "[ǦĹíŃÉŔ]",
@@ -3448,7 +3613,22 @@
   "detectors.switch": "[{name} śŵíťćȟ]",
   "detectors.on": "[Óń]",
   "detectors.off": "[Óƒƒ]",
-  "detectors.used_by": "[úśéď ƀý {count} þóľíćíéś]",
+  "detectors.used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[úśéď ƀý {n} þóľíćý]",
+        "countPlural=other": "[úśéď ƀý {n} þóľíćíéś]"
+      }
+    }
+  ],
   "detectors.unused": "[ńóť úśéď ƀý áńý þóľíćý]",
   "detectors.not_installed": "[Ńóť íńśťáľľéď]",
   "detectors.how_spacy": "[Ŕúń ťȟé ŃÉŔ íḿáǧé ŵíťȟ ŔÉĎÁĆŤÍÓŃ_ŃĹÞ_ÉŃǦÍŃÉ=śþáćý (ŵíťȟ ťȟé Ćéŕéá ķíť: ./ćóńƒíǧúŕé --ŕéďáćťíóń).]",
@@ -3493,7 +3673,22 @@
   "privacy.rule.override_type": "[Éńťíťý ťýþé]",
   "privacy.rule.override_mode": "[Ḿóďé ƒóŕ {type}]",
   "privacy.rule.override_remove": "[Ŕéḿóǚé óǚéŕŕíďé ƒóŕ {type}]",
-  "privacy.rule.overrides_count": "[{count} óǚéŕŕíďéś]",
+  "privacy.rule.overrides_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[{n} óǚéŕŕíďé]",
+        "countPlural=other": "[{n} óǚéŕŕíďéś]"
+      }
+    }
+  ],
   "privacy.rule.sentence": "[Ŵȟéń {policies}{conditions} → {mode}]",
   "privacy.rule.sentence_extract": "[Ŵȟéń {conditions} → {action}]",
   "privacy.rule.all_requests": "[áńý ƒíľé]",

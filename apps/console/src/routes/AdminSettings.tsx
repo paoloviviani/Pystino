@@ -861,14 +861,14 @@ function CapabilityDefaultsCard() {
       {
         onSuccess: (result) => {
           toast?.add({
-            title: `Updated ${result.updated} groups`,
+            title: m["admin_settings.capability.toast_updated"]({ count: result.updated }),
             type: "success",
           });
           setPending(null);
         },
         onError: (caught: unknown) =>
           toast?.add({
-            title: caught instanceof Error ? caught.message : "Could not apply",
+            title: caught instanceof Error ? caught.message : m["admin_settings.capability.toast_apply_failed"](),
             type: "error",
           }),
       },

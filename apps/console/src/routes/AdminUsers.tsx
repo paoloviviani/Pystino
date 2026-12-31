@@ -1179,7 +1179,7 @@ function BundledAddUserDialog({ open, onClose }: { open: boolean; onClose: () =>
     >
       {create.error ? (
         <Notice tone="danger" title={m["admin_users.add.load_error.title"]()}>
-          {taken ?? (create.error instanceof Error ? create.error.message : "Unknown error.")}
+          {taken ?? (create.error instanceof Error ? create.error.message : m["admin_users.unknown_error"]())}
         </Notice>
       ) : null}
 
@@ -1281,7 +1281,7 @@ function CreateSignInDialog({ user, onClose }: { user: AdminUser | null; onClose
     >
       {create.error ? (
         <Notice tone="danger" title={m["admin_users.signin.load_error.title"]()}>
-          {taken ?? (create.error instanceof Error ? create.error.message : "Unknown error.")}
+          {taken ?? (create.error instanceof Error ? create.error.message : m["admin_users.unknown_error"]())}
         </Notice>
       ) : null}
 
@@ -1338,7 +1338,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser | null; onClos
     >
       {reset.error ? (
         <Notice tone="danger" title={m["admin_users.reset.load_error.title"]()}>
-          {reset.error instanceof Error ? reset.error.message : "Unknown error."}
+          {reset.error instanceof Error ? reset.error.message : m["admin_users.unknown_error"]()}
         </Notice>
       ) : null}
 
@@ -1489,7 +1489,7 @@ function ActivityDialog({ user, onClose }: { user: AdminUser | null; onClose: ()
         <Spinner label={m["admin_users.activity.loading"]()} />
       ) : events.error ? (
         <Notice tone="danger" title={m["admin_users.activity.load_error.title"]()}>
-          {events.error instanceof Error ? events.error.message : "Unknown error."}
+          {events.error instanceof Error ? events.error.message : m["admin_users.unknown_error"]()}
         </Notice>
       ) : events.data && events.data.items.length > 0 ? (
         <ul className="flex flex-col gap-3">

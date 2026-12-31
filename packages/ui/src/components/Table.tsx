@@ -128,8 +128,9 @@ export function Table<Row>({
     );
   }
 
-  const cellTone = (numeric?: boolean) =>
-    cx(numeric && "text-right tabular-nums");
+  // A column with no header holds a row's actions: it ends the row, so it sits at the right.
+  const cellTone = (column: Column<Row>) =>
+    cx(column.numeric && "text-right tabular-nums", column.header === "" && "text-right");
   const cellWrap = (column: Column<Row>) =>
     (column.nowrap || column.numeric) && "whitespace-nowrap";
   const hide = (column: Column<Row>) =>
@@ -154,7 +155,7 @@ export function Table<Row>({
                 className={cx(
                   "border-b border-line bg-sunken py-1.5 text-left text-dense font-semibold tracking-[0.01em] whitespace-nowrap text-ink",
                   CELL_X,
-                  cellTone(column.numeric),
+                  cellTone(column),
                   hide(column),
                 )}
               >
@@ -178,7 +179,7 @@ export function Table<Row>({
                     // card's own edge closes the table, and a line above it
                     // read as a border under a border.
                     index < rows.length - 1 && "border-b border-line-quiet",
-                    cellTone(column.numeric),
+                    cellTone(column),
                     cellWrap(column),
                     hide(column),
                   )}
@@ -205,7 +206,7 @@ export function Table<Row>({
                     // looking at the real console, not by a test.
                     CELL_X,
                     "border-t border-line-strong py-2 font-bold",
-                    cellTone(column.numeric),
+                    cellTone(column),
                     cellWrap(column),
                     // Not optional. Hiding a column in the head and body but
                     // not here leaves the total row one cell wider than the

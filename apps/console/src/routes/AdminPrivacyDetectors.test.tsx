@@ -154,7 +154,7 @@ describe("Detectors: the cards", () => {
     expect(within(gliner).getByText("Custom types allowed")).toBeInTheDocument();
     expect(within(gliner).getByText("14.4 ms per token")).toBeInTheDocument();
     expect(within(gliner).getByText(/used by 2 policies: Health, Names/)).toBeInTheDocument();
-    expect(within(screen.getByTestId("detector-patterns")).getByText(/used by 1 policies/)).toBeInTheDocument();
+    expect(within(screen.getByTestId("detector-patterns")).getByText(/used by 1 policy/)).toBeInTheDocument();
     expect(within(screen.getByTestId("detector-spacy")).getByText("not used by any policy")).toBeInTheDocument();
   });
 

@@ -2702,7 +2702,22 @@
   "request_log.loading": "Loading requests",
   "request_log.error.title": "The requests could not be loaded",
   "request_log.error.unknown": "Something went wrong.",
-  "request_log.row_count": "{count} requests",
+  "request_log.row_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} request",
+        "countPlural=other": "{n} requests"
+      }
+    }
+  ],
   "request_log.no_content": "No prompt or reply text is stored in this log.",
   "request_log.export_csv": "Export CSV",
   "request_log.empty": "No requests match these filters.",
@@ -2928,7 +2943,7 @@
   "admin_groups.capability.byok_aria": "{name}: bring your own key",
   "admin_settings.capability.byok": "Bring your own key",
   "admin_settings.capability.byok_lower": "bring your own key",
-  "admin_settings.capability.byok_hint": "Users add their own providers and models, with their own API key, and use them privately. Their usage is shown to them only and does not count against any limit.",
+  "admin_settings.capability.byok_hint": "Users add their own providers and models, with their own API key, and use them privately. Usage counts only in quotas they set on them; administrators see totals under Private providers.",
   "admin_settings.byok_private_networks.label": "Let private providers use private networks",
   "admin_settings.byok_private_networks.hint": "Off, a user's provider must resolve to a public address. On also allows their own network, such as a lab's model server. This deployment's own machine, services and networks, and the cloud metadata address, stay refused.",
   "admin_settings.byok_private_networks.warning_title": "Internal addresses are reachable",
@@ -2960,8 +2975,38 @@
   "admin_byok.badge.held": "Held by an administrator",
   "admin_byok.badge.off": "Switched off by the owner",
   "admin_byok.never_used": "Never",
-  "admin_byok.usage.requests": "{count} requests",
-  "admin_byok.usage.tokens": "{count} tokens",
+  "admin_byok.usage.requests": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} request",
+        "countPlural=other": "{n} requests"
+      }
+    }
+  ],
+  "admin_byok.usage.tokens": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} token",
+        "countPlural=other": "{n} tokens"
+      }
+    }
+  ],
   "admin_byok.usage.cost_mixed": "Costs in several currencies",
   "admin_byok.usage.cost_unpriced": "No priced usage",
   "admin_byok.action.disable": "Disable",
@@ -2999,9 +3044,9 @@
   "byok_error.kind_not_allowed": "That kind of model cannot be used with your own key. Chat, embedding, image, transcription and speech models can.",
   "byok_error.reserved_prefix": "A name cannot start with my/. The gateway adds that prefix itself when you use the model.",
   "request_log.own_keys.label": "Only my own keys",
-  "request_log.own_keys.hint": "Requests made with your own providers. They do not count against your limits and are otherwise left out.",
+  "request_log.own_keys.hint": "Requests made with your own providers. Only quotas you set on them count these.",
   "reports.own_keys.title": "Your own keys",
-  "reports.own_keys.description": "Usage on providers you added with your own key. It is shown to you only and is not counted against your group's limits or in the figures above.",
+  "reports.own_keys.description": "Usage on providers you added with your own key. It is not counted against your group's limits or in the figures above.",
   "reports.own_keys.requests": "Requests on your own keys",
   "reports.own_keys.cost": "Cost on your own keys",
   "reports.own_keys.cost_detail": "At the prices you set; a model with no price has no cost",
@@ -3321,10 +3366,55 @@
   "policy_fields.custom_mode_label": "Custom type {number} action",
   "policy_fields.custom_threshold_label": "Custom type {number} confidence",
   "policy_fields.custom_placeholder_label": "Custom type {number} placeholder",
-  "policy_summary.formats": "{count} formats",
-  "policy_summary.keywords": "{count} keyword lists",
+  "policy_summary.formats": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} format",
+        "countPlural=other": "{n} formats"
+      }
+    }
+  ],
+  "policy_summary.keywords": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} keyword list",
+        "countPlural=other": "{n} keyword lists"
+      }
+    }
+  ],
   "policy_summary.engine": "{engine}",
-  "rule_summary.keywords": "{count} keyword lists",
+  "rule_summary.keywords": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} keyword list",
+        "countPlural=other": "{n} keyword lists"
+      }
+    }
+  ],
   "policy_try.title": "Try it",
   "policy_try.tip": "Runs this policy as it is now, saved or not, on the text below with real detection. Nothing is stored. The text goes to the redaction service only.",
   "policy_try.label": "Sample text",
@@ -3353,8 +3443,38 @@
   "privacy.cond.classifiers_link": "Add one",
   "privacy.cond.items": "items",
   "privacy.cond.finds_count": "Number of items",
-  "privacy.phrase.finds": "it finds at least {count} items",
-  "privacy.phrase.finds_fewer": "it finds fewer than {count} items",
+  "privacy.phrase.finds": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "it finds at least {n} item",
+        "countPlural=other": "it finds at least {n} items"
+      }
+    }
+  ],
+  "privacy.phrase.finds_fewer": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "it finds fewer than {n} item",
+        "countPlural=other": "it finds fewer than {n} items"
+      }
+    }
+  ],
   "privacy.phrase.classified": "it is classified as {classifier}",
   "privacy.phrase.not_classified": "it is not classified as {classifier}",
   "privacy.rule.note_title": "Left by the migration",
@@ -3390,14 +3510,44 @@
   "classifiers.empty_hint": "Add one to let a rule decide on what a text is about.",
   "classifiers.available": "Available",
   "classifiers.unavailable": "Unavailable",
-  "classifiers.rules_using": "Used by {count} rules",
+  "classifiers.rules_using": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Used by {n} rule",
+        "countPlural=other": "Used by {n} rules"
+      }
+    }
+  ],
   "classifiers.model_line": "Model: {model}",
   "classifiers.delete_title": "Delete {name}?",
   "classifiers.delete_body": "A classifier a rule still names cannot be deleted.",
   "policy_fields.no_ner": "No NER engine is installed in the redaction service; entities need one.",
   "policy_fields.no_ner_docs": "How to enable it",
   "policy_fields.no_ner_how": "Run the NER image with REDACTION_NLP_ENGINE=spacy. With the Cerea kit: ./configure --redaction, or dev/build.sh --ner when building from source.",
-  "policy_fields.no_ner_kept": "This policy still lists {count} entity items. They are kept, but do nothing until an NER engine is installed.",
+  "policy_fields.no_ner_kept": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "This policy still lists {n} entity item. It is kept, but does nothing until an NER engine is installed.",
+        "countPlural=other": "This policy still lists {n} entity items. They are kept, but do nothing until an NER engine is installed."
+      }
+    }
+  ],
   "policy_fields.formats_retired": "The redaction service no longer offers these formats, so they are kept turned off: {names}. Remove them, or leave them off.",
   "policy_fields.formats_moved": "Moved from formats to entities, because the engine finds them: {names}.",
   "policy_fields.format_unlisted": "Not offered by the redaction service. Kept off.",
@@ -3440,7 +3590,22 @@
   "privacy.master.confirm_off": "Turn privacy off",
   "detectors.patterns.title": "Patterns",
   "detectors.patterns.hint": "Fast and deterministic: regular expressions and checksums, the same in any language.",
-  "detectors.patterns.count": "{count} formats",
+  "detectors.patterns.count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} format",
+        "countPlural=other": "{n} formats"
+      }
+    }
+  ],
   "detectors.spacy.title": "spaCy",
   "detectors.spacy.hint": "Named-entity recognition (NER): names, places and organisations from a language model. Fast.",
   "detectors.gliner.title": "GLiNER",
@@ -3448,7 +3613,22 @@
   "detectors.switch": "{name} switch",
   "detectors.on": "On",
   "detectors.off": "Off",
-  "detectors.used_by": "used by {count} policies",
+  "detectors.used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "used by {n} policy",
+        "countPlural=other": "used by {n} policies"
+      }
+    }
+  ],
   "detectors.unused": "not used by any policy",
   "detectors.not_installed": "Not installed",
   "detectors.how_spacy": "Run the NER image with REDACTION_NLP_ENGINE=spacy (with the Cerea kit: ./configure --redaction).",
@@ -3493,7 +3673,22 @@
   "privacy.rule.override_type": "Entity type",
   "privacy.rule.override_mode": "Mode for {type}",
   "privacy.rule.override_remove": "Remove override for {type}",
-  "privacy.rule.overrides_count": "{count} overrides",
+  "privacy.rule.overrides_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} override",
+        "countPlural=other": "{n} overrides"
+      }
+    }
+  ],
   "privacy.rule.sentence": "When {policies}{conditions} → {mode}",
   "privacy.rule.sentence_extract": "When {conditions} → {action}",
   "privacy.rule.all_requests": "any file",

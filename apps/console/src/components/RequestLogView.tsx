@@ -296,7 +296,7 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
           <>
             <div className="px-5 py-3">
               <SummaryStrip
-                headline={m["request_log.row_count"]({ count: formatNumber(page?.total ?? 0) })}
+                headline={m["request_log.row_count"]({ count: page?.total ?? 0 })}
                 detail={m["request_log.no_content"]()}
                 active={(page?.total ?? 0) > 0}
                 actions={
@@ -307,6 +307,7 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
               />
             </div>
             <Table
+              stack
               columns={columns}
               rows={page?.items ?? []}
               rowKey={(row, index) => `${row.request_id}-${index}`}
