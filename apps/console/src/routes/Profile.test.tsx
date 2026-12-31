@@ -36,7 +36,8 @@ function renderProfile(user: Me = me()) {
   );
 }
 
-const chooseButtons = () => screen.queryAllByRole("button", { name: /^Bill by default/ });
+const save = () => screen.getByRole("button", { name: "Save" });
+const billing = () => screen.getByRole("combobox", { name: "Default billing group" });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -57,30 +58,41 @@ describe("Profile", () => {
     expect(screen.queryByText("Administrator")).not.toBeInTheDocument();
   });
 
-  it("lists the groups, marks the billed one and offers the others", () => {
+  it("only lists the groups", () => {
     renderProfile();
     const [research, finance] = screen.getAllByRole("listitem");
     expect(within(research!).getByText("The research lab")).toBeInTheDocument();
-    expect(within(research!).getByText("Billed by default")).toBeInTheDocument();
-    expect(within(research!).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(finance!).queryByText("Billed by default")).not.toBeInTheDocument();
-    expect(within(finance!).getByRole("button", { name: "Bill by default: finance" })).toBeInTheDocument();
+    expect(finance).toHaveTextContent(/^finance$/);
+    expect(within(screen.getByRole("list")).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("offers nothing when the only group is already the default", () => {
+  it("shows the default billing group in a select of the user's groups", () => {
+    renderProfile();
+    expect(billing()).toHaveDisplayValue("research");
+    expect(within(billing()).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "research",
+      "finance",
+    ]);
+  });
+
+  it("shows the only group as text", () => {
     renderProfile(me({ groups: [RESEARCH] }));
-    expect(chooseButtons()).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "Default billing group" })).toBeInTheDocument();
+    expect(screen.getAllByText("research")).toHaveLength(2);
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("offers the only group when there is no default yet", () => {
+  it("asks for a choice when there is no default yet", () => {
     renderProfile(me({ groups: [RESEARCH], default_billing_group: null }));
-    expect(chooseButtons()).toHaveLength(1);
+    expect(billing()).toHaveDisplayValue("Choose a group");
+    expect(save()).toBeDisabled();
   });
 
   it("says so in one sentence when the user is in no group", () => {
     renderProfile(me({ groups: [], default_billing_group: null }));
     expect(screen.getByText("You are not in any group.")).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByText("Default billing group")).not.toBeInTheDocument();
   });
 
   it("saves the chosen group through the self-service endpoint", async () => {
@@ -88,7 +100,8 @@ describe("Profile", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderProfile();
 
-    await userEvent.click(screen.getByRole("button", { name: "Bill by default: finance" }));
+    await userEvent.selectOptions(billing(), "finance");
+    await userEvent.click(save());
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -110,18 +123,45 @@ describe("Profile", () => {
     );
     renderProfile();
 
-    await userEvent.click(screen.getByRole("button", { name: "Bill by default: finance" }));
+    await userEvent.selectOptions(billing(), "finance");
+    await userEvent.click(save());
 
     expect(await screen.findByText("You are not a member of that group.")).toBeInTheDocument();
+    expect(billing()).toHaveDisplayValue("finance");
+    expect(save()).toBeEnabled();
   });
 
-  it("offers a password change only for a bundled login", async () => {
-    const first = renderProfile();
-    expect(screen.queryByRole("button", { name: "Change password…" })).not.toBeInTheDocument();
-    first.unmount();
+  it("saves nothing until the button is pressed", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderProfile();
+    expect(save()).toBeDisabled();
+    await userEvent.selectOptions(billing(), "finance");
+    expect(save()).toBeEnabled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
+  it("changes the password of a bundled login", async () => {
     renderProfile(me({ bundled_login: "alice" }));
+    expect(screen.getByRole("heading", { name: "Password" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Change password…" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Current password");
+  });
+
+  it("says where an external password is managed", () => {
+    renderProfile(me({ issuer: "https://git.example.org/realm" }));
+    expect(
+      screen.getByText(
+        "Your password is managed by your sign-in provider (git.example.org). Change it there.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change password…" })).not.toBeInTheDocument();
+  });
+
+  it("gives no address for an issuer that has none", () => {
+    renderProfile(me({ issuer: "local" }));
+    expect(
+      screen.getByText("Your password is managed by your sign-in provider. Change it there."),
+    ).toBeInTheDocument();
   });
 });
