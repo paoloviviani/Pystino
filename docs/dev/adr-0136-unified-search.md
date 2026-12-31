@@ -175,3 +175,32 @@ table. The passthrough records no tier and cannot redact the query, as in 0071.
   the vendor's message now reads `error.message`, which includes it.
 - The unified route never offers a depth, so the ledger records a tier only for
   page text.
+
+## Amendment 2026-12-31: one choice per group
+
+Three settings answered one question, "what does this group search with?": the
+grants per backend, the group's default backend (`groups.search_model_id`), and
+in Cerea a default of its own (its backend selector and `WEB_SEARCH_MODEL`).
+They could disagree: a backend granted but not chosen left chats without
+search, a choice needed the grant first, a change of vendor left the old grant
+spending, and the chat could name a backend the group's policy did not.
+
+**Decision.** A group has one choice, made on the gateway: a backend, or Off.
+Grants stay, per backend row, but choosing writes them. Other grants remain for
+programs that name a backend themselves.
+
+- **Replaces on change.** `PUT /api/admin/groups/{id}/search-backend` with a
+  backend makes it the default and grants it; the previous default's group
+  grant is removed. The same choice again changes nothing, except that it
+  restores a missing grant. Null is Off: the default is cleared and its grant
+  removed. Other grants are never touched. Grant changes and the change of
+  default are audited.
+- **Migration 0102.** A group with no default and exactly one usable granted
+  search model gets it. A group with several stays Off and keeps them: nobody
+  chose which one it should spend on.
+- **`search.default`.** The model card's `search` object says which backend the
+  caller's billing group searches with, so a client learns whether search works
+  without a failed request.
+- **Cerea's selector and `WEB_SEARCH_MODEL` go away** in the Cerea release that
+  follows: the chat names no backend, and the group's choice applies.
+

@@ -4,6 +4,17 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Web search has one table, *Who searches with what* (gateway, console).** It replaces *Who may search* and *Which backend each group searches through*. Each group has one choice, **Searches with** (a backend, or **Off**), and **Also allowed** for programs that ask for another backend by name. Choosing a backend grants it to the group and removes the grant of the one it replaces; **Off** removes that grant too. [Web search](https://paoloviviani.github.io/Pystino/search/#who-searches-with-what) has the details.
+- **Check the table on Web search after the update.** A group granted exactly one usable search backend and with none chosen now searches with it, so its chats and requests can search. A group granted several stays **Off**, with its grants under **Also allowed**, until an administrator chooses. New migration `0102` (data only).
+- **Going back to 0.52.0 takes a step first.** Migration `0102` is new, and 0.52.0 does not start on the new database. Run this before you change the version. Nothing is lost; the choices the migration made stay:
+
+  ```bash
+  docker compose stop gateway
+  docker compose run --rm migrate alembic -c apps/gateway/alembic.ini downgrade 0101
+  ```
+
+  Then put the 0.52.0 files back and run `docker compose up -d --wait`.
+- **For API clients (gateway).** A search backend's model card has a new field, `search.default`. `PUT /api/admin/groups/{id}/search-backend` now grants the backend itself (no more 409 for one not granted), replaces the previous grant, and accepts an alias of a search backend. The change of a group's backend is now in the audit log (`group.update`), which can be filtered to groups.
 - **A price can be added with only the rates the model's kind is billed by (gateway, console).** The price form on a model's page, and `POST /api/…/models/{id}/prices`, asked for input and output token rates on every model. A transcription model now needs only its rate per minute (or both token rates), an OCR model its rate per page, an embedding or rerank model only the input rate, and image and speech models their own unit; the unused token rates are stored as zero. Chat and decision models still need both. An OCR price without a rate per page is now refused, since OCR is billed per page only (except on a self-hosted server). The page's price summary shows the rates the model is billed by.
 - **Changing a model's kind at import no longer keeps a price that cannot bill it (gateway, console).** A provider's token price stayed on a row changed to Transcription or OCR: the row's price was kept and its requests were recorded at zero cost when the provider's reply has no token count. Such a row now asks for the new kind's rate. Models already imported this way are listed as "Needs a price" on **Models**: add a price per minute (per page for OCR) on the model's page. The exception is a transcription model that is really billed per token (`gpt-4o-transcribe`), whose token price keeps working. Usage already recorded keeps its cost.
 
