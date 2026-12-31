@@ -131,6 +131,9 @@ export function AdminRouting() {
   const create = useCreateAlias();
   const update = useUpdateAlias();
   const remove = useDeleteAlias();
+  // The dialog's Public box saves at once. Held here, not in the dialog: a
+  // failure has to be said even when the dialog is closed before the answer.
+  const publish = useUpdateAlias();
   const toast = useOptionalToast();
 
   // The id, not the row: the dialog's access section saves at once, and has to
@@ -263,7 +266,10 @@ export function AdminRouting() {
       header: "",
       render: (alias) => (
         <div className={ROW_ACTIONS}>
-          <Button variant="secondary" onClick={() => setEditingId(alias.id)}>
+          <Button variant="secondary" onClick={() => {
+              if (!publish.isPending) publish.reset();
+              setEditingId(alias.id);
+            }}>
             {m["admin_routing.action.edit"]()}
           </Button>
           <RowActions
@@ -331,6 +337,12 @@ export function AdminRouting() {
           {update.error instanceof Error ? update.error.message : m["admin_routing.unknown_error"]()}
         </Notice>
       ) : null}
+      {publish.error && !editing ? (
+        <Notice tone="danger" title={m["admin_routing.toast.update_failed"]()}>
+          {/* i18n: server text — the API's own error message. */}
+          {publish.error.message}
+        </Notice>
+      ) : null}
       {remove.error ? (
         <Notice tone="danger" title={m["admin_routing.toast.delete_failed"]()}>
           {/* i18n: server text — the API's own error message. */}
@@ -376,6 +388,19 @@ export function AdminRouting() {
         <AliasDialog
           alias={editing}
           busy={create.isPending || update.isPending}
+          publishing={publish.isPending}
+          publishError={publish.variables?.id === editing?.id ? publish.error : null}
+          onPublish={(id, isPublic) =>
+            publish.mutate(
+              { id, is_public: isPublic },
+              {
+                onSuccess: () =>
+                  toast?.add({ title: m["admin_routing.toast.updated"](), type: "success" }),
+                onError: () =>
+                  toast?.add({ title: m["admin_routing.toast.update_failed"](), type: "error" }),
+              },
+            )
+          }
           onClose={() => {
             setCreating(false);
             setEditingId(null);
@@ -479,11 +504,17 @@ interface TargetRow {
 function AliasDialog({
   alias,
   busy,
+  publishing,
+  publishError,
+  onPublish,
   onClose,
   onSubmit,
 }: {
   alias: AdminAlias | null;
   busy: boolean;
+  publishing: boolean;
+  publishError: Error | null;
+  onPublish: (id: string, isPublic: boolean) => void;
   onClose: () => void;
   onSubmit: (body: {
     name: string;
@@ -512,10 +543,10 @@ function AliasDialog({
   const [description, setDescription] = useState(alias?.description ?? "");
   // Only for a new alias; an existing one reads and saves its own.
   const [isPublic, setIsPublic] = useState(false);
-  const publish = useUpdateAlias();
-  const toast = useOptionalToast();
   const [rule, setRule] = useState<string>(alias?.route_rule ?? "first_available");
-  const initialMinutes = minutesOf(alias?.route_sticky_ttl_seconds ?? 3600);
+  // As the dialog opened: the alias is refetched under it, and Save sends the
+  // window only if the administrator changed it.
+  const [initialMinutes] = useState(() => minutesOf(alias?.route_sticky_ttl_seconds ?? 3600));
   const [minutes, setMinutes] = useState(String(initialMinutes));
   const [inputWeight, setInputWeight] = useState(String(alias?.route_price_input_weight ?? 1));
   const [outputWeight, setOutputWeight] = useState(String(alias?.route_price_output_weight ?? 1));
@@ -884,8 +915,8 @@ function AliasDialog({
         name={alias?.name ?? ""}
         grantedToUsers={alias?.granted_to_users ?? []}
         isPublic={alias ? alias.is_public : isPublic}
-        publicBusy={publish.isPending}
-        publicError={publish.error}
+        publicBusy={publishing}
+        publicError={publishError}
         onPublicChange={(next) => {
           // An alias that exists saves at once, like its grants; a new one
           // takes the box with it when it is created.
@@ -893,15 +924,7 @@ function AliasDialog({
             setIsPublic(next);
             return;
           }
-          publish.mutate(
-            { id: alias.id, is_public: next },
-            {
-              onSuccess: () =>
-                toast?.add({ title: m["admin_routing.toast.updated"](), type: "success" }),
-              onError: () =>
-                toast?.add({ title: m["admin_routing.toast.update_failed"](), type: "error" }),
-            },
-          );
+          onPublish(alias.id, next);
         }}
       />
 

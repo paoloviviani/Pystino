@@ -1279,6 +1279,147 @@ describe("AdminModelDetail price form", () => {
     await ready();
     expect(await screen.findByText("free (self-hosted)")).toBeInTheDocument();
   });
+
+  async function copyCurrentValues(user: ReturnType<typeof userEvent.setup>) {
+    const copy = screen.getByRole("button", { name: "Copy current values" });
+    await waitFor(() => expect(copy).toBeEnabled());
+    await user.click(copy);
+  }
+
+  it.each([
+    [
+      "rerank",
+      { output_per_mtok: "3", cache_read_per_mtok: "0.1" },
+      ["Output per Mtok", "Cache read per Mtok"],
+    ],
+    ["embedding", { output_per_mtok: "3" }, ["Output per Mtok"]],
+    [
+      "transcription",
+      {
+        per_minute: "0.006",
+        input_per_mtok: "0",
+        output_per_mtok: "0",
+        cache_read_per_mtok: "0.1",
+      },
+      ["Cache read per Mtok"],
+    ],
+    [
+      "image",
+      {
+        per_image: "0.04",
+        input_per_mtok: "0",
+        output_per_mtok: "0",
+        cache_write_per_mtok: "0.2",
+      },
+      ["Cache write per Mtok"],
+    ],
+    [
+      "image",
+      {
+        per_image: "0.04",
+        input_per_mtok: "0",
+        output_per_mtok: "0",
+        cache_read_per_mtok: "0.2",
+      },
+      [],
+    ],
+  ] as const)(
+    "keeps a %s model's charged rates that its kind does not list (%#)",
+    async (kind, rates, extra) => {
+      const user = userEvent.setup({ delay: null });
+      const captured: Captured = { bodies: [], prices: [] };
+      vi.stubGlobal(
+        "fetch",
+        routes(model({ kind }), [price({ ...rates })], captured),
+      );
+      renderScreen();
+      await ready();
+
+      // There before anything is copied.
+      for (const box of extra) {
+        expect(await screen.findByLabelText(box)).toBeInTheDocument();
+      }
+      await copyCurrentValues(user);
+      await user.click(screen.getByRole("button", { name: "Append price" }));
+
+      await waitFor(() => expect(captured.prices.length).toBe(1));
+      const charged = Object.fromEntries(
+        Object.entries(rates).filter(([, rate]) => rate !== "0"),
+      );
+      expect(captured.prices[0]).toMatchObject(charged);
+    },
+  );
+
+  it.each([
+    ["ocr", { per_page: "0.01", input_per_mtok: "2", per_minute: "3" }],
+    ["decision", { per_search: "0.01", per_page: "1", per_image: "1" }],
+  ] as const)(
+    "shows no box for a rate a %s model can never be billed",
+    async (kind, rates) => {
+      vi.stubGlobal("fetch", routes(model({ kind }), [price({ ...rates })]));
+      renderScreen();
+      await ready();
+      await screen.findByRole("table");
+
+      for (const box of ["Per minute of audio", "Per search", "Per image"]) {
+        expect(screen.queryByLabelText(box), box).toBeNull();
+      }
+      if (kind === "ocr") {
+        expect(screen.queryByLabelText("Input per Mtok")).toBeNull();
+      }
+    },
+  );
+
+  it("does not take blank sizes as an image model's price", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal("fetch", routes(model({ kind: "image" }), [price()]));
+    renderScreen();
+    await ready();
+
+    await user.type(screen.getByLabelText("Per image, by size"), "  ");
+    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+  });
+
+  it("does not fold token rates away while one is filled in", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal(
+      "fetch",
+      routes(model({ kind: "transcription" }), [price()]),
+    );
+    renderScreen();
+    await ready();
+
+    const summary = screen.getByText("Priced by token instead");
+    const folded = summary.closest("details")!;
+    await user.click(summary);
+    expect(folded.open).toBe(true);
+    await user.type(screen.getByLabelText("Input per Mtok"), "1");
+    await user.click(summary);
+    expect(folded.open).toBe(true);
+    await user.clear(screen.getByLabelText("Input per Mtok"));
+    await user.click(summary);
+    await waitFor(() => expect(folded.open).toBe(false));
+  });
+
+  it.each([
+    ["search", false],
+    ["chat", true],
+  ] as const)(
+    "hides the per-search column of a %s model on a narrow screen: %s",
+    async (kind, hidden) => {
+      vi.stubGlobal(
+        "fetch",
+        routes(model({ kind }), [price({ per_search: "0.005" })]),
+      );
+      renderScreen();
+      await ready();
+
+      const header = await screen.findByRole("columnheader", {
+        name: "Per search",
+      });
+      expect(header.classList.contains("hidden")).toBe(hidden);
+    },
+  );
 });
 
 describe("parseSizeRates", () => {

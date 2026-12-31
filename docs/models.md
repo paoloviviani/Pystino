@@ -25,7 +25,7 @@ Self-hosted servers import free ([Self-hosted servers](self-hosted.md)). A model
 ## On a model's page
 
 - **Capabilities:** kind, input and output types, features (**Other features**, including `realtime_transcription`), **Images in tool results**, default and declared reasoning efforts.
-- **Price history** and **New price**; past requests keep their rate ([Prices](prices.md)). The form asks only for the rates the model's [kind](prices.md#what-is-billed) is billed by. A transcription or image model billed per token has those rates under **Priced by token instead**. The history shows the kind's columns, and any other column that holds a rate in an older price.
+- **Price history** and **New price**; past requests keep their rate ([Prices](prices.md)). The form asks only for the rates the model's [kind](prices.md#what-is-billed) is billed by, plus any token rate the current price already charges (not for OCR or search, which never count tokens). A transcription or image model billed per token has those rates under **Priced by token instead**. The history shows the kind's columns, and any other column that holds a rate in an older price.
 - **Access:** **Public** (every user can use it, without a grant), groups and users. Each change is saved at once.
 - **Refresh price from provider**, **Check the server** (self-hosted), or **Update from the other gateway** (a Pystino provider).
 - The aliases that point here, so you see what deleting or deactivating would break.

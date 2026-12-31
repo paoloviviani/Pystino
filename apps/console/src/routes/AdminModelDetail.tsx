@@ -959,7 +959,8 @@ function Pricing({ model }: { model: AdminModel }) {
       render: (price) => (
         <Rate amount={price.per_search} currency={price.currency} />
       ),
-      hideBelow: "lg",
+      // A search model has no other rate.
+      hideBelow: model.kind === "search" ? undefined : "lg",
     },
     {
       key: "source",
@@ -1125,25 +1126,26 @@ function AppendPrice({
   const [byTokenOpen, setByTokenOpen] = useState(false);
 
   // Only what the gateway bills this kind by is shown, read or sent.
-  const form = priceForm(model.kind);
+  const form = priceForm(model.kind, current);
   const shown = new Set<PriceField>([...form.fields, ...form.byToken]);
   const typed = (field: PriceField) =>
     shown.has(field) ? (values[field] ?? "") : "";
   const sizes = parseSizeRates(typed("per_image_by_size"));
   const complete =
-    sizes !== undefined && form.complete((field) => typed(field) !== "");
+    sizes !== undefined &&
+    form.complete((field) =>
+      // Blank space in the sizes box is no rate at all.
+      field === "per_image_by_size" ? sizes !== null : typed(field) !== "",
+    );
+  // A rate that will be sent is never folded out of sight.
+  const holdsByToken = form.byToken.some((field) => typed(field) !== "");
 
   // A new row replaces the whole current price, never merges with it, so
   // starting from the current figures is how a one-unit change is made without
   // dropping the rest.
   const copyCurrent = () => {
     if (!current) return;
-    const copy = copiedRates(model.kind, current);
-    setValues(copy);
-    // A token rate that is charged must not be copied out of sight.
-    if (form.byToken.some((field) => Number(copy[field] ?? "") !== 0)) {
-      setByTokenOpen(true);
-    }
+    setValues(copiedRates(model.kind, current));
   };
 
   const submit = () => {
@@ -1257,10 +1259,15 @@ function AppendPrice({
 
         {form.byToken.length > 0 && (
           <details
-            open={byTokenOpen}
+            open={byTokenOpen || holdsByToken}
             onToggle={(event) => setByTokenOpen(event.currentTarget.open)}
           >
-            <summary className="cursor-pointer text-body font-medium">
+            <summary
+              className="cursor-pointer text-body font-medium"
+              onClick={(event) => {
+                if (holdsByToken) event.preventDefault();
+              }}
+            >
               {m["model_detail.append.by_token"]()}
             </summary>
             <div className={`mt-3 ${FORM_ROW}`}>{form.byToken.map(box)}</div>

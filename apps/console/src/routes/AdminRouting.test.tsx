@@ -103,6 +103,8 @@ interface Captured {
   models: AdminModel[];
   /** When set, every alias PATCH is refused with this message. */
   refuse?: string;
+  /** Alias PATCHes are answered once this settles. */
+  hold?: Promise<void>;
 }
 
 function routes(captured: Captured) {
@@ -142,6 +144,7 @@ function routes(captured: Captured) {
       return jsonResponse(alias({ id: "a-new" }), 201);
     }
     if (url.includes("/api/admin/aliases") && method === "PATCH") {
+      await captured.hold;
       if (captured.refuse) return jsonResponse({ error: { message: captured.refuse } }, 409);
       captured.aliases = [{ ...captured.aliases[0]!, ...JSON.parse(String(init?.body)) }];
       return jsonResponse(captured.aliases[0]);
@@ -396,6 +399,42 @@ describe("the Routing tab", () => {
 
     expect(await within(dialog).findByText("Not while the moon is up.")).toBeInTheDocument();
     expect(within(dialog).getByRole("checkbox", { name: "Public" })).not.toBeChecked();
+  });
+
+  it("still says a Public change failed after the dialog has closed", async () => {
+    const { captured, user } = await open([alias()]);
+    let answer = () => {};
+    captured.hold = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    captured.refuse = "Not while the moon is up.";
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Public" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    answer();
+
+    expect(await screen.findByText("Not while the moon is up.")).toBeInTheDocument();
+  });
+
+  it("compares stickiness with what the dialog opened with, not what was refetched", async () => {
+    const { captured, user } = await open([alias()]);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    // Changed by someone else while the dialog is open; the refetch after the
+    // Public toggle brings it in.
+    captured.aliases = [alias({ route_sticky_ttl_seconds: 600 })];
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Public" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("checkbox", { name: "Public" })).toBeChecked(),
+    );
+    await user.click(within(dialog).getByRole("button", { name: /Save alias/ }));
+
+    await waitFor(() => expect(captured.bodies).toHaveLength(2));
+    expect(captured.bodies[1]!.body).not.toHaveProperty("route_sticky_ttl_seconds");
   });
 
   it("sends Public with a new alias, and offers grants only once it exists", async () => {

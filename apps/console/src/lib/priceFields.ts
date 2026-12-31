@@ -76,8 +76,33 @@ const FORMS: Record<string, PriceForm> = {
   search: { fields: ["per_search"], byToken: [], complete: (has) => has("per_search") },
 };
 
-export function priceForm(kind: string): PriceForm {
-  return FORMS[kind] ?? CHAT;
+/**
+ * The token rates, which the gateway bills from whatever usage a provider
+ * reports, on any route that reads a reply's usage. OCR is metered on pages and
+ * a search on requests: neither ever counts a token. The other units are only
+ * counted by their own kind's route.
+ */
+const TOKEN_RATES: readonly PriceField[] = [IN, OUT, ...CACHE];
+const NEVER_COUNTS_TOKENS = new Set(["ocr", "search"]);
+
+/**
+ * The form for a kind. With the model's current price, a token rate it charges
+ * that the kind does not usually take is offered too, beside the other token
+ * rates: a new price replaces the whole old one, and would drop it unseen.
+ */
+export function priceForm(kind: string, current?: Price): PriceForm {
+  const form = FORMS[kind] ?? CHAT;
+  if (!current || NEVER_COUNTS_TOKENS.has(kind)) return form;
+  const extra = TOKEN_RATES.filter(
+    (field) =>
+      !form.fields.includes(field) &&
+      !form.byToken.includes(field) &&
+      nonzero(current, field),
+  );
+  if (extra.length === 0) return form;
+  return form.byToken.length > 0
+    ? { ...form, byToken: [...form.byToken, ...extra] }
+    : { ...form, fields: [...form.fields, ...extra] };
 }
 
 /** A rate as the form writes it: per-size rates as `size=rate` pairs. */
@@ -105,7 +130,7 @@ function nonzero(price: Price, field: PriceField): boolean {
  * (or the other way round), so the unused side's zeros come out blank.
  */
 export function copiedRates(kind: string, price: Price): Partial<Record<PriceField, string>> {
-  const { fields, byToken, choice } = priceForm(kind);
+  const { fields, byToken, choice } = priceForm(kind, price);
   const copy: Partial<Record<PriceField, string>> = {};
   for (const field of new Set([...fields, ...byToken])) copy[field] = written(price, field);
   if (choice) {
