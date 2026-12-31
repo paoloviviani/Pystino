@@ -42,6 +42,7 @@ from gateway.identity_registry import active_bundled_provider, reseed_from_env
 from gateway.models import DirectoryEntry, IdentityEventAction, IdentityEventActor, User
 from gateway.oidc import PENDING_USER_ISSUER, other_active_admin_exists
 from gateway.secrets import SecretBox
+from gateway.stored_keys import forget_copies
 
 
 class AdminCommandError(RuntimeError):
@@ -236,6 +237,9 @@ async def break_glass(
         target.admin_source = "manual"
         target.is_active = True
         target.deactivated_by = None
+        # Whoever ran this holds a password that signs in as this user, new or
+        # reset, so their stored API key copies go with this transaction.
+        await forget_copies(session, [target.id])
         # A pending user has never had a membership (to-do item 1): being an
         # administrator authenticates through the console's session cookie,
         # never a billing group, but this person may still want to call

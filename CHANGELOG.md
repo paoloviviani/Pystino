@@ -4,6 +4,15 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Users can be shown an API key again, if you turn it on (gateway, console).** With `GATEWAY_SHOW_API_KEYS=true` (off by default; needs `GATEWAY_SECRET_KEY`), a new key is also stored encrypted, and its owner can see it on **API keys** after signing in again. Whoever has both the database and the encryption key can then read those keys. It needs an identity provider that sends `auth_time`. Read [Showing API keys again](https://paoloviviani.github.io/Pystino/deployment/#showing-api-keys-again) first.
+- **Migration `0103` (one new column, `api_keys.secret_encrypted`).** To go back to a release without it, run this before you change the version. The stored copies are lost; the keys keep working:
+
+  ```bash
+  docker compose stop gateway
+  docker compose run --rm migrate alembic -c apps/gateway/alembic.ini downgrade 0102
+  ```
+
+  Then put that release's files back and run `docker compose up -d --wait`. If a key was ever shown again, the older release also cannot read the `api_key.show` audit entries: **Activity** fails for those users until you remove the entries (`docker compose exec postgres psql -U gateway -d gateway -c "DELETE FROM identity_events WHERE action = 'api_key.show'"`).
 - **Web search has one table, *Who searches with what* (gateway, console).** It replaces *Who may search* and *Which backend each group searches through*. Each group has one choice, **Searches with** (a backend, or **Off**), and **Also allowed** for programs that ask for another backend by name. Choosing a backend grants it to the group and removes the grant of the one it replaces; **Off** removes that grant too. [Web search](https://paoloviviani.github.io/Pystino/search/#who-searches-with-what) has the details.
 - **Check the table on Web search after the update.** A group granted exactly one usable search backend and with none chosen now searches with it, so its chats and requests can search. A group granted several stays **Off**, with its grants under **Also allowed**, until an administrator chooses. New migration `0102` (data only).
 - **Going back to 0.52.0 takes a step first.** Migration `0102` is new, and 0.52.0 does not start on the new database. Run this before you change the version. Nothing is lost; the choices the migration made stay:

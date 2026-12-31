@@ -826,6 +826,16 @@ class ApiKey(Base):
     # and carries no pinned billing group, both enforced in the routes.
     minted_by: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
 
+    # The key itself, encrypted (SecretBox), so its owner can be shown it again.
+    # Filled only by `POST /api/me/keys` with `GATEWAY_SHOW_API_KEYS` on, never
+    # for a minted or seeded key, and cleared again by stored_keys.py. Never read
+    # to authenticate: `key_hash` alone does that. Deferred, so that no `/v1`
+    # request loads it; raiseload, so that a read that did not ask for it fails
+    # loudly instead of querying.
+    secret_encrypted: Mapped[str | None] = mapped_column(
+        Text, default=None, deferred=True, deferred_raiseload=True
+    )
+
     user: Mapped[User] = relationship(back_populates="api_keys", lazy="joined")
     billing_group: Mapped[Group | None] = relationship(
         foreign_keys=[billing_group_id], lazy="joined"
@@ -2416,6 +2426,8 @@ class IdentityEventAction(enum.StrEnum):
     ADMIN_REVOKE = "admin.revoke"
     ADMIN_REFUSED_LAST = "admin.refused_last"
     PASSWORD_RESET = "password.reset"  # noqa: S105 -- an action name, not a credential
+    #: A user was shown one of their own API keys again (`GATEWAY_SHOW_API_KEYS`).
+    API_KEY_SHOW = "api_key.show"
     LOGIN_CREATE = "login.create"
     LOGIN_DELETE = "login.delete"
     LOGIN_DISABLE = "login.disable"

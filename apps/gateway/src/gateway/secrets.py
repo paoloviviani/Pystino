@@ -1,16 +1,20 @@
-"""Encrypting provider credentials at rest.
+"""Encrypting the secrets that have to be read back.
 
 A provider created through the console has an API key, and that key has to be
 readable by the gateway and unreadable in a database dump. Fernet does the
 boring parts correctly — authenticated AES-CBC, a random IV per message, a
 version byte — and getting those wrong by hand is how this kind of code fails.
 
+With ``GATEWAY_SHOW_API_KEYS`` on, the stored copies of users' API keys are
+encrypted the same way (stored_keys.py).
+
 Two properties the rest of the codebase depends on
 (ADR 0027):
 
 * **Rotation is possible.** ``GATEWAY_SECRET_KEY`` takes a comma-separated list.
   The first key encrypts; any key decrypts. So rotating is: prepend a new key,
-  restart, re-save each provider at leisure, drop the old key. Without this,
+  restart, re-save each provider at leisure, drop the old key (stored API key
+  copies are re-encrypted by their own sweep). Without this,
   rotation means re-entering every credential by hand, which means it never
   happens.
 * **Failure is loud.** A gateway that cannot decrypt a key must say so, not fall
@@ -66,6 +70,18 @@ class SecretBox:
         # is exactly the rotation story above.
         self._fernet = MultiFernet([Fernet(_fernet_key(key)) for key in usable]) if usable else None
         self._key_count = len(usable)
+        self._primary = Fernet(_fernet_key(usable[0])) if usable else None
+
+    def readable_with_primary(self, ciphertext: str) -> bool:
+        """Is this already encrypted under the first key? What a re-encrypting
+        sweep asks, so that it rewrites only what still needs an older one."""
+        if self._primary is None or not ciphertext.startswith(_PREFIX):
+            return False
+        try:
+            self._primary.decrypt(ciphertext[len(_PREFIX) :].encode())
+        except InvalidToken:
+            return False
+        return True
 
     @property
     def enabled(self) -> bool:
@@ -78,16 +94,15 @@ class SecretBox:
     def encrypt(self, plaintext: str) -> str:
         if self._fernet is None:
             raise SecretsUnavailableError(
-                "GATEWAY_SECRET_KEY is not set, so provider credentials cannot be "
-                "stored. Set it to a long random string before creating a provider "
-                "with an API key."
+                "GATEWAY_SECRET_KEY is not set, so secrets cannot be stored. Set it "
+                "to a long random string before creating a provider with an API key."
             )
         return _PREFIX + self._fernet.encrypt(plaintext.encode()).decode()
 
     def decrypt(self, ciphertext: str) -> str:
         if self._fernet is None:
             raise SecretsUnavailableError(
-                "GATEWAY_SECRET_KEY is not set, so a stored provider credential cannot be read."
+                "GATEWAY_SECRET_KEY is not set, so a stored secret cannot be read."
             )
         if not ciphertext.startswith(_PREFIX):
             raise SecretDecryptionError(
@@ -98,10 +113,10 @@ class SecretBox:
             return self._fernet.decrypt(ciphertext[len(_PREFIX) :].encode()).decode()
         except InvalidToken as exc:
             raise SecretDecryptionError(
-                "a stored provider credential could not be decrypted with any "
+                "a stored secret could not be decrypted with any "
                 "configured key, which usually means GATEWAY_SECRET_KEY changed. "
-                "Add the previous value to the comma-separated list, or re-enter "
-                "the provider's API key."
+                "Add the previous value to the comma-separated list, or, for a "
+                "provider's credential, re-enter its API key."
             ) from exc
 
     def rotate(self, ciphertext: str) -> str:

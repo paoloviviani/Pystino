@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router";
+import { StrictMode, type ReactElement } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiKey, Me, UsageReport } from "../lib/types";
 import { jsonResponse } from "../test-helpers";
@@ -23,6 +23,7 @@ const ME: Me = {
   issuer: "local",
   has_password: true,
   capabilities: { code_agents: true, api_keys: true, local_connectors: true, byok: false, console: true },
+  api_keys_can_be_shown: false,
   chat_enabled: true,
   chat_url: "",
   bundled_login: null,
@@ -112,6 +113,7 @@ function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     expires_at: null,
     revoked_at: null,
     last_used_at: null,
+    can_be_shown: false,
     ...overrides,
   };
 }
@@ -476,5 +478,174 @@ describe("ApiKeys", () => {
       // The command is not the secret: the key must still appear exactly once.
       expect(screen.getAllByText("sk-live-THE-ONLY-COPY")).toHaveLength(1);
     });
+  });
+});
+
+describe("showing a key again", () => {
+  const setup = () => userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+  const SHOWN: Me = { ...ME, api_keys_can_be_shown: true };
+  const originalLocation = window.location;
+  let assign: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    assign = vi.fn();
+    Object.defineProperty(window, "location", {
+      writable: true,
+      value: { ...originalLocation, assign },
+    });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "location", { writable: true, value: originalLocation });
+  });
+
+  /** The listing, plus whatever the show request is answered with. */
+  function routes(items: ApiKey[], answer: () => Response, shows: string[] = []) {
+    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/show")) {
+        shows.push(`${init?.method} ${url}`);
+        return answer();
+      }
+      if (url.includes("/api/me/keys")) {
+        return jsonResponse({ items, total: items.length, limit: 200, offset: 0 });
+      }
+      return jsonResponse([]);
+    });
+  }
+
+  function refusal(status: number, code: string, message: string) {
+    return () =>
+      new Response(JSON.stringify({ error: { message, code } }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+  }
+
+  function Address() {
+    return <output data-testid="address">{useLocation().search}</output>;
+  }
+
+  /** Under StrictMode, as the console runs: effects fire twice. */
+  function renderAt(path: string, me: Me = SHOWN) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={[path]}>
+            <ApiKeys me={me} />
+            <Address />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    return client;
+  }
+
+  it("changes nothing when the deployment does not show keys", async () => {
+    const shows: string[] = [];
+    vi.stubGlobal("fetch", routes([apiKey()], () => jsonResponse({ secret: "x" }), shows));
+    renderAt("/keys?show=k1", ME);
+
+    await screen.findByText("laptop");
+    expect(screen.queryByRole("button", { name: "Show key" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText(/can't be shown/)).not.toBeInTheDocument();
+    expect(screen.getByText("The secret is shown once, at creation.")).toBeInTheDocument();
+    expect(shows).toEqual([]);
+  });
+
+  it("says a sign-in comes first, then leaves the page for it", async () => {
+    const user = setup();
+    vi.stubGlobal("fetch", routes([apiKey({ can_be_shown: true })], () => jsonResponse({})));
+    renderAt("/keys");
+
+    await user.click(await screen.findByRole("button", { name: "Show key" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/asked to sign in again/)).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Continue" }));
+    expect(assign).toHaveBeenCalledWith("/auth/login?show_key=k1");
+  });
+
+  it("says why some active keys have no button, and only then", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routes(
+        [apiKey({ can_be_shown: true }), apiKey({ id: "k2", revoked_at: "2026-08-02T10:00:00Z" })],
+        () => jsonResponse({}),
+      ),
+    );
+    renderAt("/keys");
+    await screen.findByRole("button", { name: "Show key" });
+    expect(screen.queryByText(/can't be shown/)).not.toBeInTheDocument();
+  });
+
+  it("says why when an active key has no copy", async () => {
+    vi.stubGlobal("fetch", routes([apiKey()], () => jsonResponse({})));
+    renderAt("/keys");
+    expect(await screen.findByText(/can't be shown/)).toBeInTheDocument();
+  });
+
+  it("asks once on coming back, drops the parameter and keeps the secret out of the cache", async () => {
+    const user = setup();
+    const shows: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      routes(
+        [apiKey({ can_be_shown: true })],
+        () => jsonResponse({ secret: "sk-live-SHOWN-AGAIN" }),
+        shows,
+      ),
+    );
+    const client = renderAt("/keys?show=k1");
+
+    expect(await screen.findByText("sk-live-SHOWN-AGAIN")).toBeInTheDocument();
+    expect(shows).toEqual(["POST /api/me/keys/k1/show"]);
+    expect(screen.getByTestId("address").textContent).toBe("");
+    const cached = JSON.stringify([
+      client.getQueryCache().getAll().map((query) => query.state.data),
+      client.getMutationCache().getAll().map((mutation) => mutation.state),
+    ]);
+    expect(cached).not.toContain("SHOWN-AGAIN");
+
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    await user.click(dialog.getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(screen.queryByText("sk-live-SHOWN-AGAIN")).not.toBeInTheDocument();
+  });
+
+  it("offers to sign in again, and never does it by itself", async () => {
+    const user = setup();
+    vi.stubGlobal(
+      "fetch",
+      routes([apiKey()], refusal(403, "sign_in_again", "Sign in again to see this key.")),
+    );
+    renderAt("/keys?show=k1");
+
+    expect(await screen.findByText("Sign in again to see this key.")).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(assign).toHaveBeenCalledWith("/auth/login?show_key=k1");
+  });
+
+  it("shows any other refusal as the server put it", async () => {
+    vi.stubGlobal("fetch", routes([apiKey()], refusal(400, "key_revoked", "This key was revoked.")));
+    renderAt("/keys?show=k1");
+
+    expect(await screen.findByText("This key was revoked.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeInTheDocument();
+  });
+
+  it("no longer says a new key cannot be shown again", async () => {
+    const user = setup();
+    vi.stubGlobal("fetch", keyRoutes([]));
+    renderAt("/keys");
+
+    await user.click(await screen.findByRole("button", { name: "New key" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Create" }),
+    );
+    expect(await screen.findByText(/show it again from this page/)).toBeInTheDocument();
+    expect(screen.queryByText(/cannot be shown again/)).not.toBeInTheDocument();
   });
 });

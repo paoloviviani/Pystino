@@ -4,7 +4,7 @@ For administrators and operators: merging and deleting accounts, the identity au
 
 ## Merging and deleting accounts
 
-**Merge into…** (a user's edit panel) moves one account's identities, memberships, model access, keys, spend history and rules onto another. You confirm by typing the source's address. **A merge cannot be undone**, except by restoring a backup, so take one first. Before you confirm, the preview names any identity that is dropped because both accounts have one at the same provider, and says whether the result is an administrator: it is if either account was. The target must be active, both users must have signed in at least once, and you cannot merge your own account into another.
+**Merge into…** (a user's edit panel) moves one account's identities, memberships, model access, keys, spend history and rules onto another. You confirm by typing the source's address. Where API keys [can be shown again](deployment.md#showing-api-keys-again), a merge deletes the stored copies of both users' keys (the keys keep working). **A merge cannot be undone**, except by restoring a backup, so take one first. Before you confirm, the preview names any identity that is dropped because both accounts have one at the same provider, and says whether the result is an administrator: it is if either account was. The target must be active, both users must have signed in at least once, and you cannot merge your own account into another.
 
 **Delete** erases the user everywhere, the chat included: conversations, files, projects, assistants, knowledge bases, memories, skills, connectors, settings, sessions and machine links. The preview lists what goes and what is shared with others. If others use what the user shared, you must confirm that it disappears for them too. Spend history stays, anonymised. If the chat cannot be reached, the erasure is retried (30 seconds up to an hour) until confirmed; `pystino erasure list` and `retry <id>` show and force it.
 
@@ -14,7 +14,7 @@ Reply text is removed from usage records after `GATEWAY_TRANSCRIPT_RETENTION_HOU
 
 ## The audit trail
 
-Every identity action (users, administrators, passwords, links, merges, break-glass, provider changes, bootstrap) is recorded with actor, target and reason, and cannot be changed or deleted. It is kept forever. Read it per user under **Activity** on **Users**, or with `GET /api/admin/identity-events?user_id=…&action=…&before=…`.
+Every identity action (users, administrators, passwords, links, merges, break-glass, provider changes, bootstrap, showing an API key again) is recorded with actor, target and reason, and cannot be changed or deleted. It is kept forever. Read it per user under **Activity** on **Users**, or with `GET /api/admin/identity-events?user_id=…&action=…&before=…`.
 
 ## Break-glass
 
@@ -46,7 +46,7 @@ The `break-glass` command finds or creates the account, creates or re-enables it
 
 To return to your provider, restore the values from the backup file and run `docker compose up -d` again. Users get their old accounts back.
 
-**If you think the deployment was compromised**, rotate `GATEWAY_SESSION_SECRET` (`openssl rand -hex 32`, restart) to sign everyone out. Do not replace `GATEWAY_SECRET_KEY`: without the old value the stored provider keys cannot be read.
+**If you think the deployment was compromised**, rotate `GATEWAY_SESSION_SECRET` (`openssl rand -hex 32`, restart) to sign everyone out. Do not replace `GATEWAY_SECRET_KEY`: without the old value the stored provider keys and [stored API keys](deployment.md#showing-api-keys-again) cannot be read.
 
 If sign-in works and only the administrator is missing, none of this is needed. Sign in once, then run `docker compose exec gateway pystino admin grant you@example.org`.
 

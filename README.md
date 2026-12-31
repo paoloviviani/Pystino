@@ -101,7 +101,7 @@ Settings come from the environment (`deploy/.env`; a gateway setting that
 |---|---|
 | Origin and TLS | `PUBLIC_ORIGIN`, `TLS_MODE` (`acme`, `internal`, or `upstream` when TLS ends in front) |
 | Identity | `OIDC_ISSUER`, `OIDC_CONSOLE_CLIENT_*`, `PYSTINO_BOOTSTRAP_ADMIN_EMAIL`; the `authelia` profile for the bundled IdP |
-| Secrets | `GATEWAY_SECRET_KEY` (encrypts provider keys at rest), `GATEWAY_SESSION_SECRET`, `POSTGRES_PASSWORD` |
+| Secrets | `GATEWAY_SECRET_KEY` (encrypts provider keys at rest, and API keys where they can be shown again), `GATEWAY_SESSION_SECRET`, `POSTGRES_PASSWORD` |
 | Features | `GATEWAY_ACCOUNTING__ENABLED`, `GATEWAY_QUOTA__ENABLED`, `GATEWAY_REDACTION__ENGINE` and the `redaction` profile |
 | First provider | `GATEWAY_UPSTREAM__BASE_URL`, `GATEWAY_UPSTREAM__API_KEY`; more are added in the console |
 

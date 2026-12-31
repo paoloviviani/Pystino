@@ -2620,7 +2620,8 @@ export interface paths {
         put?: never;
         /**
          * Create Key
-         * @description Mint a key. The secret is in this response and nowhere else, ever.
+         * @description Mint a key. The secret is in this response; it can be had again only
+         *     with `GATEWAY_SHOW_API_KEYS` on, from `show_key`.
          */
         post: operations["create_key_api_me_keys_post"];
         delete?: never;
@@ -2697,6 +2698,30 @@ export interface paths {
          *     removing the key and the trade the caller is choosing.
          */
         delete: operations["delete_key_api_me_keys__key_id__permanent_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/keys/{key_id}/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show Key
+         * @description Show a user one of their own keys again (`GATEWAY_SHOW_API_KEYS`).
+         *
+         *     Needs the console session *and* the proof that `/auth/login?show_key=`
+         *     leaves after a fresh sign-in, for this user and this key. No API key or
+         *     bearer token counts here: a leaked key must not be able to fetch another.
+         */
+        post: operations["show_key_api_me_keys__key_id__show_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3602,6 +3627,10 @@ export interface paths {
          *     quota rule should end at that rule, not at the overview with the reader
          *     navigating back to where they already were. ``provider`` names the IdP —
          *     required when several are enabled, optional when there is exactly one.
+         *
+         *     ``show_key`` signs in again, asking for the password, so as to see that API
+         *     key (`GATEWAY_SHOW_API_KEYS`); the browser then lands on the API keys page
+         *     and ``next`` is ignored. With the flag off it is an ordinary login.
          */
         get: operations["login_auth_login_get"];
         put?: never;
@@ -4627,10 +4656,16 @@ export interface components {
         };
         /**
          * ApiKeyCreatedResponse
-         * @description Includes the secret. Returned exactly once, never retrievable again.
+         * @description Includes the secret. Never returned again, except by
+         *     `POST /api/me/keys/{id}/show` with `GATEWAY_SHOW_API_KEYS` on.
          */
         ApiKeyCreatedResponse: {
             billing_group: components["schemas"]["GroupSummary"] | null;
+            /**
+             * Can Be Shown
+             * @default false
+             */
+            can_be_shown: boolean;
             /**
              * Created At
              * Format: date-time
@@ -4658,6 +4693,11 @@ export interface components {
         ApiKeyResponse: {
             billing_group: components["schemas"]["GroupSummary"] | null;
             /**
+             * Can Be Shown
+             * @default false
+             */
+            can_be_shown: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -4677,6 +4717,11 @@ export interface components {
             prefix: string;
             /** Revoked At */
             revoked_at: string | null;
+        };
+        /** ApiKeySecretResponse */
+        ApiKeySecretResponse: {
+            /** Secret */
+            secret: string;
         };
         /**
          * AuthMethods
@@ -6049,7 +6094,7 @@ export interface components {
          *     not to this enum, which is already exhaustive.
          * @enum {string}
          */
-        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "password.change" | "password.change_failed" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "quota.reconcile.auto" | "quota.sweep.abandoned" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
+        IdentityEventAction: "user.create" | "user.update" | "user.disable" | "user.enable" | "user.delete" | "user.invite" | "admin.grant" | "admin.revoke" | "admin.refused_last" | "password.reset" | "api_key.show" | "login.create" | "login.delete" | "login.disable" | "login.enable" | "identity.link" | "identity.bind" | "identity.drop" | "user.merge" | "break_glass" | "idp.reseed" | "idp.remove" | "bootstrap.admin" | "sessions.revoke" | "devices.revoke" | "password.change" | "password.change_failed" | "chat.erasure_done" | "chat.erasure_retrying" | "quota.reconcile" | "quota.reconcile.auto" | "quota.sweep.abandoned" | "group.import" | "group.dismiss" | "group.restore" | "group.map" | "group.capability_bulk" | "access.refused" | "alias.create" | "alias.update" | "alias.delete";
         /**
          * IdentityEventActor
          * @description Who caused an `identity_events` row (ADR 0093 §3.1).
@@ -6537,6 +6582,11 @@ export interface components {
         };
         /** MeResponse */
         MeResponse: {
+            /**
+             * Api Keys Can Be Shown
+             * @default false
+             */
+            api_keys_can_be_shown: boolean;
             /** Bundled Login */
             bundled_login: string | null;
             capabilities: components["schemas"]["CapabilityFlags"] | null;
@@ -14477,6 +14527,37 @@ export interface operations {
             };
         };
     };
+    show_key_api_me_keys__key_id__show_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeySecretResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     my_limits_api_me_limits_get: {
         parameters: {
             query?: {
@@ -15896,6 +15977,7 @@ export interface operations {
             query?: {
                 next?: string | null;
                 provider?: string | null;
+                show_key?: string | null;
             };
             header?: never;
             path?: never;

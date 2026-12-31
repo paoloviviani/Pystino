@@ -28,7 +28,7 @@ Sign-in routes are under `/auth`, the console's management API under `/api` (you
 
 `/v1` is for programs. Send `Authorization: Bearer …` with either:
 
-- an **API key** (`gwk_…`), created in the console and shown once. It bills the group it was created for. Revoking it takes effect at once.
+- an **API key** (`gwk_…`), created in the console and shown once (or [again after a new sign-in](deployment.md#showing-api-keys-again), where the deployment allows it). It bills the group it was created for. Revoking it takes effect at once.
 - an **OIDC access token** from your identity provider, issued for the audience in `OIDC_AUDIENCE` (default `pystino-api`) to an [accepted application](identity.md). It may choose the group to bill with `x-bill-to`; a key may not.
 
 `/api` is for the console and reads only its session cookie. Its lists answer `{items, total, limit, offset}`; `limit` is at most 200. There is no password sign-in.

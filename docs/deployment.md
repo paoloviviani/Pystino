@@ -63,6 +63,26 @@ Set `TLS_MODE`; `.env.example` gives the matching `SITE_ADDRESS` and `TLS_DIRECT
 
 Users sign in through one OpenID Connect provider: the bundled Authelia or your own, named by the `OIDC_*` variables. There is no password sign-in in the gateway. The gateway re-reads these variables at every start and shows the provider read-only in the console. Variables, administrators and startup checks are on [Identity](identity.md). The bundled Authelia's accounts are managed on the console's **Users** page ([Bundled accounts](bundled-accounts.md)). If nobody can administer, use [break-glass](accounts-recovery.md#break-glass).
 
+## Showing API keys again
+
+By default an API key is shown once: the gateway keeps only a hash. With `GATEWAY_SHOW_API_KEYS=true` (in [`compose.override.yaml`](#settings-that-envexample-does-not-list); default `false`), a key created from then on is also stored encrypted with `GATEWAY_SECRET_KEY`, and its owner can see it again on the console's **API keys** page. The gateway does not start with the setting on and no `GATEWAY_SECRET_KEY`. The hash is still the only thing that authenticates a request. Keys created before, keys the gateway issues itself and keys made by `gateway seed` have no stored copy.
+
+**What it costs.** Whoever has both the database and `GATEWAY_SECRET_KEY` can read those keys; without the setting, nobody can. A stolen database without the encryption key still gives no usable key. Someone who can write to the database can move a user's account or keys to themselves and read them in the console, so protect write access as you protect `.env`. The same goes for an administrator who can change the identity provider, who can sign in as any user.
+
+**The fresh sign-in.** **Show key** sends the user back to the identity provider to authenticate again, and the key is shown only if the ID token's `auth_time` says they just did. A provider that sends no `auth_time`, or answers from its own session without asking again, means keys cannot be shown; the gateway logs a warning naming the provider. Its clock and the gateway's must agree to within `GATEWAY_OIDC__LEEWAY_SECONDS` (default 60). Each showing is written to the [audit trail](accounts-recovery.md#the-audit-trail) as `api_key.show`, with the key's prefix.
+
+**When a stored copy is deleted.** The key itself keeps working as before:
+
+- the key is revoked, or deleted;
+- the key expires (within an hour);
+- the setting is turned off: every copy is deleted when the gateway next starts. Database backups made while it was on still hold them;
+- an administrator merges two accounts: both users' copies;
+- an administrator uses **Reset password** or creates a bundled login for an existing user, or `break-glass` gives that user a login or a new password.
+
+After one of these last two, the administrator knows a password that signs in as the user until the user changes it, so a key created before that change could be shown to the administrator.
+
+**Rotating `GATEWAY_SECRET_KEY`.** Put the new value first and keep the old one after a comma: the gateway re-encrypts the stored copies within an hour of starting. A copy that no listed key can read is kept, counted in a warning, and cannot be shown until its key is listed again.
+
 ## Serving chats deployed elsewhere
 
 One Pystino can serve chats that run elsewhere (the deploy kit's `satellite` preset): each runs only the chat, sets `OPENAI_BASE_URL` to this gateway's `/v1`, signs users in against this gateway's identity provider and reads usage with each user's own token. Quotas and model access stay here.
@@ -110,7 +130,7 @@ The first release with generated files keeps your `.env` and volumes. What you w
 
 Back up:
 
-- **`deploy/.env`**, kept somewhere safe and apart from the data, because it holds every secret. Without `GATEWAY_SECRET_KEY` the stored provider keys cannot be read. Without `AUTHELIA_STORAGE_KEY` every user of the bundled Authelia comes back as a new, empty account. `REDACTION_PLACEHOLDER_KEY` keeps placeholders consistent with stored conversations.
+- **`deploy/.env`**, kept somewhere safe and apart from the data, because it holds every secret. Without `GATEWAY_SECRET_KEY` the stored provider keys, and [stored API keys](#showing-api-keys-again), cannot be read. Without `AUTHELIA_STORAGE_KEY` every user of the bundled Authelia comes back as a new, empty account. `REDACTION_PLACEHOLDER_KEY` keeps placeholders consistent with stored conversations.
 - **The database**, in the volume `postgres-data`.
 - **The bundled Authelia's** users, signing key and user ids, in the volumes `authelia-config` and `authelia-data`.
 - Your own files in `deploy/proxy.d/`, `deploy/providers.d/` and `deploy/compose.override.yaml`.

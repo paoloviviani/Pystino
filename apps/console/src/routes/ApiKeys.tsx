@@ -11,16 +11,18 @@ import {
   Table,
 } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Message } from "../components/Message";
 import { OpencodeSetup } from "../components/OpencodeSetup";
 import { PageHeader } from "../components/PageHeader";
 import { KeyLimitsDialog } from "../components/SelfQuotas";
+import { ApiError, loginToShowKey, request } from "../lib/api";
 import { formatDate } from "../lib/format";
 import { CODE, FORM, PAGE, ROW_ACTIONS, SECRET, SECRET_DETAIL, SECRET_ROW } from "../lib/layout";
 import { useDeleteKey, useMintKey, useMyKeys, useRevokeKey } from "../lib/queries";
 import { useOptionalToast } from "../lib/toast";
-import type { ApiKey, Me, MintedApiKey } from "../lib/types";
+import type { ApiKey, Me, MintedApiKey, ShownApiKey } from "../lib/types";
 import { m } from "../paraglide/messages.js";
 
 export function ApiKeys({ me }: { me: Me }) {
@@ -29,10 +31,36 @@ export function ApiKeys({ me }: { me: Me }) {
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [deleting, setDeleting] = useState<ApiKey | null>(null);
   const [limiting, setLimiting] = useState<ApiKey | null>(null);
+  const [asking, setAsking] = useState<ApiKey | null>(null);
+  const canShow = me.api_keys_can_be_shown;
+  const allowed = me.capabilities === null || me.capabilities.api_keys;
+
+  // `?show=<id>` is how the sign-in for a key comes back. Taken once and removed
+  // from the address at once, so that a reload or a bookmark does not ask again.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showing, setShowing] = useState(() => (canShow ? searchParams.get("show") : null));
+  useEffect(() => {
+    if (!searchParams.has("show")) return;
+    const rest = new URLSearchParams(searchParams);
+    rest.delete("show");
+    setSearchParams(rest, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const unshowable =
+    canShow &&
+    allowed &&
+    (keys.data?.items ?? []).some(
+      (key) => !key.revoked_at && !isExpired(key) && !key.can_be_shown,
+    );
 
   return (
     <div className={PAGE}>
-      <PageHeader title={m["api_keys.title"]()} subtitle={m["overview.keys_description"]()} />
+      <PageHeader
+        title={m["api_keys.title"]()}
+        subtitle={
+          canShow ? m["overview.keys_description_shown_again"]() : m["overview.keys_description"]()
+        }
+      />
 
       <Card flush>
         {keys.isPending ? (
@@ -70,9 +98,20 @@ export function ApiKeys({ me }: { me: Me }) {
               </div>
             )}
 
+            {unshowable && (
+              <p className="px-5 pb-3 text-control text-ink-muted">
+                {m["api_keys.show.unshowable"]()}
+              </p>
+            )}
+
             <Table
               stack
-              columns={keyColumns(setRevoking, setDeleting, setLimiting)}
+              columns={keyColumns(
+                setRevoking,
+                setDeleting,
+                setLimiting,
+                canShow && allowed ? setAsking : null,
+              )}
               rows={keys.data?.items ?? []}
               rowKey={(key) => key.id}
               empty={m["overview.keys.empty"]()}
@@ -89,6 +128,8 @@ export function ApiKeys({ me }: { me: Me }) {
       <RevokeKeyDialog apiKey={revoking} onClose={() => setRevoking(null)} />
       <DeleteKeyDialog apiKey={deleting} onClose={() => setDeleting(null)} />
       <KeyLimitsDialog apiKey={limiting} onClose={() => setLimiting(null)} />
+      <AskShowDialog apiKey={asking} onClose={() => setAsking(null)} />
+      {showing !== null && <ShownKeyDialog keyId={showing} onClose={() => setShowing(null)} />}
     </div>
   );
 }
@@ -159,7 +200,7 @@ function MintKeyDialog({
       }
     >
       {minted ? (
-        <MintedSecret minted={minted} />
+        <MintedSecret minted={minted} canShowAgain={me.api_keys_can_be_shown} />
       ) : (
         <div className={FORM}>
           {mint.error ? (
@@ -222,19 +263,13 @@ function MintKeyDialog({
   );
 }
 
-/**
- * The secret, shown once.
- *
- * The gateway stores a hash, so this cannot be re-read, re-sent or recovered —
- * losing it means minting another. That is worth stating plainly at the moment
- * it can still be acted on, rather than discovered later.
- */
-function MintedSecret({ minted }: { minted: MintedApiKey }) {
+/** The secret, selectable, with a button that copies it. */
+function SecretRow({ secret }: { secret: string }) {
   const [copied, setCopied] = useState<boolean | null>(null);
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(minted.secret);
+      await navigator.clipboard.writeText(secret);
       setCopied(true);
     } catch {
       // Denied permission, or no clipboard API on an insecure origin. The
@@ -247,12 +282,8 @@ function MintedSecret({ minted }: { minted: MintedApiKey }) {
 
   return (
     <>
-      <Notice tone="warn" title={m["overview.minted.copy_title"]()}>
-        {m["overview.minted.copy_body"]()}
-      </Notice>
-
       <div className={SECRET_ROW}>
-        <code className={SECRET}>{minted.secret}</code>
+        <code className={SECRET}>{secret}</code>
         <Button onClick={copy}>
           {copied ? m["overview.minted.copied"]() : m["overview.minted.copy"]()}
         </Button>
@@ -261,6 +292,28 @@ function MintedSecret({ minted }: { minted: MintedApiKey }) {
         // Warn ink, small — a caveat about the fallback, not the failure itself.
         <p className="text-body text-warn">{m["overview.minted.clipboard"]()}</p>
       )}
+    </>
+  );
+}
+
+/**
+ * The secret, at creation.
+ *
+ * Unless the deployment keeps a copy to show again, the gateway stores a hash,
+ * so this cannot be re-read, re-sent or recovered: losing it means minting
+ * another. That is worth stating plainly at the moment it can still be acted
+ * on, rather than discovered later.
+ */
+function MintedSecret({ minted, canShowAgain }: { minted: MintedApiKey; canShowAgain: boolean }) {
+  return (
+    <>
+      <Notice tone="warn" title={m["overview.minted.copy_title"]()}>
+        {canShowAgain
+          ? m["overview.minted.copy_body_shown_again"]()
+          : m["overview.minted.copy_body"]()}
+      </Notice>
+
+      <SecretRow secret={minted.secret} />
 
       <p className={SECRET_DETAIL}>
         <Message
@@ -275,6 +328,82 @@ function MintedSecret({ minted }: { minted: MintedApiKey }) {
 
       <OpencodeSetup heading={m["overview.minted.next_heading"]()} />
     </>
+  );
+}
+
+/** Says what comes next before the browser leaves for the identity provider. */
+function AskShowDialog({ apiKey, onClose }: { apiKey: ApiKey | null; onClose: () => void }) {
+  return (
+    <Dialog
+      open={apiKey !== null}
+      title={m["api_keys.show.ask_title"]({
+        name: apiKey?.name || m["overview.revoke.title_fallback"](),
+      })}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{m["api_keys.show.cancel"]()}</Button>
+          <Button variant="primary" onClick={() => apiKey && loginToShowKey(apiKey.id)}>
+            {m["api_keys.show.continue"]()}
+          </Button>
+        </>
+      }
+    >
+      <p>{m["api_keys.show.ask_body"]()}</p>
+    </Dialog>
+  );
+}
+
+/**
+ * The key, after signing in again.
+ *
+ * The secret lives in this component's state and nowhere else: a plain request
+ * rather than a query or a mutation, both of which keep what they fetched.
+ */
+function ShownKeyDialog({ keyId, onClose }: { keyId: string; onClose: () => void }) {
+  const [secret, setSecret] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  // Asked once: StrictMode runs effects twice, and the proof of the sign-in is
+  // used up by the first answer.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    request<ShownApiKey>(`/api/me/keys/${encodeURIComponent(keyId)}/show`, {
+      method: "POST",
+    }).then(
+      (shown) => setSecret(shown.secret),
+      (failed: Error) => setError(failed),
+    );
+  }, [keyId]);
+
+  return (
+    <Dialog
+      open
+      title={m["api_keys.show.title"]()}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{m["api_keys.show.close"]()}</Button>
+          {/* Offered, never automatic: a provider that cannot confirm the
+              sign-in would send the browser round for ever. */}
+          {error instanceof ApiError && error.code === "sign_in_again" && (
+            <Button variant="primary" onClick={() => loginToShowKey(keyId)}>
+              {m["api_keys.show.sign_in_again"]()}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {error ? (
+        // i18n: server text, the API's own error message.
+        <Notice tone="danger">{error.message}</Notice>
+      ) : secret !== null ? (
+        <SecretRow secret={secret} />
+      ) : (
+        <Spinner />
+      )}
+    </Dialog>
   );
 }
 
@@ -403,6 +532,7 @@ const keyColumns = (
   onRevoke: (key: ApiKey) => void,
   onDelete: (key: ApiKey) => void,
   onLimits: (key: ApiKey) => void,
+  onShow: ((key: ApiKey) => void) | null,
 ): Column<ApiKey>[] => [
   {
     key: "name",
@@ -444,6 +574,11 @@ const keyColumns = (
     // having it — a revoked entry is exactly the clutter in question.
     render: (key) => (
       <div className={ROW_ACTIONS}>
+        {onShow && key.can_be_shown && (
+          <Button variant="ghost" onClick={() => onShow(key)}>
+            {m["api_keys.show.action"]()}
+          </Button>
+        )}
         {key.revoked_at ? null : (
           <Button variant="ghost" onClick={() => onLimits(key)}>
             {m["overview.key_action.limits"]()}

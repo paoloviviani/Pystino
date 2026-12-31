@@ -384,7 +384,13 @@ class OIDCClient:
         return self._jwks
 
     async def build_authorization_url(
-        self, *, state: str, nonce: str, code_challenge: str, prompt: str | None = None
+        self,
+        *,
+        state: str,
+        nonce: str,
+        code_challenge: str,
+        prompt: str | None = None,
+        max_age: int | None = None,
     ) -> str:
         metadata = await self.metadata()
         params = httpx.QueryParams(
@@ -398,6 +404,7 @@ class OIDCClient:
                 "code_challenge": code_challenge,
                 "code_challenge_method": "S256",
                 **({"prompt": prompt} if prompt else {}),
+                **({"max_age": max_age} if max_age is not None else {}),
             }
         )
         separator = "&" if "?" in metadata.authorization_endpoint else "?"

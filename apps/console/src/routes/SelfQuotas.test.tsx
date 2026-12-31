@@ -16,6 +16,7 @@ const KEY: ApiKey = {
   expires_at: null,
   revoked_at: null,
   last_used_at: null,
+  can_be_shown: false,
 };
 
 function rule(overrides: Record<string, unknown> = {}) {

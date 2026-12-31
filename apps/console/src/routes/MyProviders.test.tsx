@@ -28,6 +28,7 @@ function me(byok: boolean): Me {
     issuer: "local",
     has_password: true,
     capabilities: { code_agents: false, api_keys: true, local_connectors: false, byok, console: true },
+    api_keys_can_be_shown: false,
     chat_enabled: false,
     chat_url: "",
     bundled_login: null,
