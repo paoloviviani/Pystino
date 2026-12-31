@@ -1,9 +1,9 @@
-import { Button, Card, Notice } from "@llmp/ui";
+import { Button, Card, Notice, Textarea } from "@llmp/ui";
 import { useState } from "react";
 
 import { entityLabel } from "../lib/entities";
 import { withoutModes } from "../lib/privacy";
-import { CODE, FIELD_LABEL, MUTED, TEXTAREA } from "../lib/layout";
+import { CODE, MUTED } from "../lib/layout";
 import { useTryPolicy } from "../lib/privacy";
 import type { PolicyTryItem, PolicyTryResult, RedactionPolicy } from "../lib/types";
 import { m } from "../paraglide/messages.js";
@@ -33,20 +33,14 @@ export function PolicyTry({ policy }: { policy: RedactionPolicy }) {
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="policy-try-text" className={FIELD_LABEL}>
-            {m["policy_try.label"]()}
-          </label>
-          <textarea
-            id="policy-try-text"
-            rows={4}
-            value={text}
-            maxLength={TRY_MAX_CHARS}
-            placeholder={m["policy_try.placeholder"]()}
-            onChange={(event) => setText(event.target.value)}
-            className={TEXTAREA}
-          />
-        </div>
+        <Textarea
+          label={m["policy_try.label"]()}
+          rows={4}
+          value={text}
+          maxLength={TRY_MAX_CHARS}
+          placeholder={m["policy_try.placeholder"]()}
+          onChange={(event) => setText(event.target.value)}
+        />
         <div>
           <Button
             variant="primary"
@@ -73,7 +67,7 @@ function ItemList({ heading, items }: { heading: string; items: PolicyTryItem[] 
   return (
     <section className="flex flex-col gap-1" aria-label={heading}>
       <h3 className="m-0 text-dense font-medium text-ink-muted">{heading}</h3>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body">
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-control">
         {items.map((item, index) => (
           <li key={index} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <strong>{entityLabel(item.type)}</strong>
@@ -113,7 +107,7 @@ export function TryResult({ result }: { result: PolicyTryResult }) {
       {patterns.length > 0 && <ItemList heading={m["policy_try.group_pattern"]()} items={patterns} />}
       {entities.length > 0 && <ItemList heading={m["policy_try.group_entity"]()} items={entities} />}
       {result.items.length === 0 && !result.unavailable && (
-        <p className={`m-0 text-body ${MUTED}`}>{m["policy_try.none"]()}</p>
+        <p className={`m-0 text-control ${MUTED}`}>{m["policy_try.none"]()}</p>
       )}
       {result.redacted_text !== null && !result.blocked && (
         <div className="flex flex-col gap-1">
@@ -121,7 +115,7 @@ export function TryResult({ result }: { result: PolicyTryResult }) {
             {m["policy_try.redacted"]()}
           </h3>
           <pre
-            className={`m-0 max-h-64 overflow-auto rounded-md bg-sunken p-3 text-body whitespace-pre-wrap [overflow-wrap:anywhere] ${CODE}`}
+            className={`m-0 max-h-64 overflow-auto rounded-md bg-sunken p-3 text-control whitespace-pre-wrap [overflow-wrap:anywhere] ${CODE}`}
             data-testid="policy-try-output"
           >
             {result.redacted_text}

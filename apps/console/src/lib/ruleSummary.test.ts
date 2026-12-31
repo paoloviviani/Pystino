@@ -98,7 +98,11 @@ describe("an allowlist the gateway ignores", () => {
 
 describe("isWideRoute", () => {
   it("is wide for the list and for one rule's page, new or edit", () => {
-    expect(isWideRoute("/admin/privacy/policies")).toBe(true);
+    // Every Privacy tab has one width, so the page does not jump between them.
+    expect(isWideRoute("/admin/privacy")).toBe(false);
+    expect(isWideRoute("/admin/privacy/policies")).toBe(false);
+    // A model's page keeps its list's width, on your own providers too.
+    expect(isWideRoute("/me/models/3f2c")).toBe(true);
     // Usage and summary pages match the listing pages' width.
     expect(isWideRoute("/reports")).toBe(true);
     expect(isWideRoute("/admin/reports")).toBe(true);

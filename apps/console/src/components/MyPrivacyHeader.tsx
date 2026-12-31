@@ -16,7 +16,16 @@ const TABS: { tab: MyPrivacyTab; to: string; label: () => string }[] = [
   { tab: "redactions", to: "/privacy/redactions", label: m["my_privacy.tab.redactions"] },
 ];
 
-export function MyPrivacyHeader({ tab, actions }: { tab: MyPrivacyTab; actions?: ReactNode }) {
+export function MyPrivacyHeader({
+  tab,
+  actions,
+  lead,
+}: {
+  tab: MyPrivacyTab;
+  actions?: ReactNode;
+  /** What the open tab is for, as on the administrators' Privacy tabs. */
+  lead?: ReactNode;
+}) {
   return (
     <>
       <PageHeader
@@ -33,6 +42,7 @@ export function MyPrivacyHeader({ tab, actions }: { tab: MyPrivacyTab; actions?:
         label={m["privacy.tab.label"]()}
         tabs={TABS.map((item) => ({ to: item.to, label: item.label(), current: item.tab === tab }))}
       />
+      {lead && <p className="m-0 max-w-[75ch] text-body text-ink-muted">{lead}</p>}
     </>
   );
 }

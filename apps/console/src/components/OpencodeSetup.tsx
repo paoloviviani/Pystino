@@ -1,6 +1,6 @@
 import { Button } from "@llmp/ui";
 import { useState } from "react";
-import { CODE, SECRET, SECRET_DETAIL, SECRET_ROW } from "../lib/layout";
+import { CODE, SECRET, SECRET_DETAIL, SECRET_ROW, SUBHEADING } from "../lib/layout";
 import { Message } from "./Message";
 import { m } from "../paraglide/messages.js";
 
@@ -78,7 +78,7 @@ export function OpencodeSetup({ heading }: { heading?: string }) {
 
   return (
     <div className={heading ? "grid gap-3 border-t border-line pt-4" : "grid gap-3"}>
-      {heading ? <h3 className="text-body font-semibold">{heading}</h3> : null}
+      {heading ? <h3 className={SUBHEADING}>{heading}</h3> : null}
 
       <p className={SECRET_DETAIL}>{m["opencode_setup.endpoint_intro"]()}</p>
       <div className={SECRET_ROW}>

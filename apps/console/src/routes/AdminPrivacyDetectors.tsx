@@ -1,4 +1,15 @@
-import { Badge, Button, Input, Card, Notice } from "@llmp/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Disclosure,
+  FieldGroup,
+  Input,
+  Notice,
+  Radio,
+  Switch,
+} from "@llmp/ui";
 import { useState } from "react";
 
 import { PrivacyHeader } from "../components/PrivacyHeader";
@@ -83,32 +94,26 @@ function UserTypes() {
   return (
     <Card title={m["privacy.user_types.title"]()} description={m["privacy.user_types.hint"]()}>
       <div className="flex flex-col gap-3" data-testid="user-types">
-        <div role="radiogroup" aria-label={m["privacy.user_types.title"]()} className="flex flex-col gap-1">
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="radio"
-              name="user-types-scope"
-              checked={shownScope === "any"}
-              onChange={() => {
-                if (chosen.length > 0 && shownScope === "only") setConfirmAny(true);
-                else setScope("any");
-              }}
-            />
-            {m["privacy.user_types.scope_any"]()}
-          </label>
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="radio"
-              name="user-types-scope"
-              checked={shownScope === "only"}
-              onChange={() => {
-                setConfirmAny(false);
-                setScope("only");
-              }}
-            />
-            {m["privacy.user_types.scope_only"]()}
-          </label>
-        </div>
+        <FieldGroup label={m["privacy.user_types.title"]()} hideLabel>
+          <Radio
+            name="user-types-scope"
+            label={m["privacy.user_types.scope_any"]()}
+            checked={shownScope === "any"}
+            onChange={() => {
+              if (chosen.length > 0 && shownScope === "only") setConfirmAny(true);
+              else setScope("any");
+            }}
+          />
+          <Radio
+            name="user-types-scope"
+            label={m["privacy.user_types.scope_only"]()}
+            checked={shownScope === "only"}
+            onChange={() => {
+              setConfirmAny(false);
+              setScope("only");
+            }}
+          />
+        </FieldGroup>
         {confirmAny && (
           <Notice tone="warn">
             <div className="flex flex-col gap-2">
@@ -132,13 +137,13 @@ function UserTypes() {
             </div>
           </Notice>
         )}
-        <p className={`m-0 text-small ${MUTED}`}>
-          {shownScope === "any"
-            ? m["privacy.user_types.any"]()
-            : chosen.length
+        {shownScope === "only" && (
+          <p className="m-0 text-control">
+            {chosen.length
               ? m["privacy.user_types.selected"]({ count: chosen.length })
               : m["privacy.user_types.none"]()}
-        </p>
+          </p>
+        )}
         {shownScope === "only" && chosen.length > 0 && (
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={m["privacy.user_types.label"]()}>
             {chosen.map((type) => (
@@ -165,29 +170,29 @@ function UserTypes() {
           <>
             <Input
               label={m["privacy.user_types.search"]()}
-              hint={m["privacy.user_types.field_hint"]()}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             <div className="flex max-h-72 flex-col gap-3 overflow-y-auto">
-              {visible.length === 0 && <p className={`m-0 text-small ${MUTED}`}>{m["privacy.user_types.none_match"]()}</p>}
+              {visible.length === 0 && <p className={`m-0 text-control ${MUTED}`}>{m["privacy.user_types.none_match"]()}</p>}
               {visible.map((group) => (
-                <fieldset key={group.detector} className="m-0 border-0 p-0" data-testid={`types-${group.detector}`}>
-                  <legend className="mb-1 p-0 text-small font-semibold">{groupTitle(group.detector)}</legend>
-                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                <FieldGroup key={group.detector} label={groupTitle(group.detector)} data-testid={`types-${group.detector}`}>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {group.types.map((type) => (
-                      <label key={type} className="flex items-center gap-2 text-small">
-                        <input
-                          type="checkbox"
-                          checked={chosen.some((t) => t.toUpperCase() === type)}
-                          onChange={(event) => toggle(type, event.target.checked)}
-                        />
-                        <span>{entityLabel(type)}</span>
-                        {entityLabel(type) !== type && <code className={MUTED}>{type}</code>}
-                      </label>
+                      <Checkbox
+                        key={type}
+                        checked={chosen.some((t) => t.toUpperCase() === type)}
+                        onChange={(event) => toggle(type, event.target.checked)}
+                        label={
+                          <>
+                            {entityLabel(type)}
+                            {entityLabel(type) !== type && <code className={`ml-2 font-mono ${MUTED}`}>{type}</code>}
+                          </>
+                        }
+                      />
                     ))}
                   </div>
-                </fieldset>
+                </FieldGroup>
               ))}
             </div>
           </>
@@ -270,58 +275,52 @@ function DetectorCard({
       ? `detector-${which}-badge detector-${which}-how`
       : undefined;
   return (
-    <Card>
-      <div className="flex flex-col gap-3" data-testid={`detector-${which}`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="m-0 flex flex-wrap items-center gap-2 text-body font-semibold">
-              {title}
-              {reachable && !installed && (
-                <span id={`detector-${which}-badge`}>
-                  <Badge tone="warn">{m["detectors.not_installed"]()}</Badge>
-                </span>
-              )}
-            </h3>
-            <p className={`m-0 text-small ${MUTED}`}>{hint}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <span aria-hidden className={`text-body ${MUTED}`}>
+    <div data-testid={`detector-${which}`}>
+      <Card
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            {title}
+            {reachable && !installed && (
+              <span id={`detector-${which}-badge`}>
+                <Badge tone="warn">{m["detectors.not_installed"]()}</Badge>
+              </span>
+            )}
+          </span>
+        }
+        description={hint}
+        actions={
+          <div className="flex items-center gap-2">
+            <span aria-hidden className={`text-control ${MUTED}`}>
               {shown ? m["detectors.on"]() : m["detectors.off"]()}
             </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={shown}
-              aria-label={m["detectors.switch"]({ name: title })}
+            <Switch
+              label={m["detectors.switch"]({ name: title })}
               aria-describedby={reason}
               disabled={pending || !runnable}
-              onClick={() => onToggle(!enabled)}
-              data-checked={shown}
-              className="relative h-9 w-16 shrink-0 cursor-pointer rounded-full border border-line-strong bg-sunken transition-colors data-[checked=true]:border-accent data-[checked=true]:bg-accent disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:shadow-focus"
-            >
-              <span
-                aria-hidden
-                className={`absolute top-1 left-1 size-7 rounded-full border border-line-strong bg-surface transition-transform ${shown ? "translate-x-7" : "translate-x-0"}`}
-              />
-            </button>
+              checked={shown}
+              onChange={() => onToggle(!enabled)}
+            />
           </div>
+        }
+      >
+        <div className="flex flex-col gap-2 text-control">
+          {runnable && (
+            <p className="m-0">
+              {usedBy.length > 0
+                ? `${m["detectors.used_by"]({ count: usedBy.length })}: ${usedBy.join(", ")}`
+                : m["detectors.unused"]()}
+            </p>
+          )}
+          {children}
         </div>
-        {runnable && (
-          <p className={`m-0 text-small ${MUTED}`}>
-            {usedBy.length > 0
-              ? `${m["detectors.used_by"]({ count: usedBy.length })}: ${usedBy.join(", ")}`
-              : m["detectors.unused"]()}
-          </p>
-        )}
-        {children}
-      </div>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
 function NerDetails({ engine }: { engine: PrivacyEngine }) {
   return (
-    <div className={`flex flex-col gap-1 text-small ${MUTED}`}>
+    <div className={`flex flex-col gap-1 ${MUTED}`}>
       {engine.ms_per_token !== null && (
         <span>{m["detectors.speed"]({ ms: String(engine.ms_per_token) })}</span>
       )}
@@ -340,7 +339,7 @@ function NerDetails({ engine }: { engine: PrivacyEngine }) {
 
 function NotInstalled({ how, id }: { how: string; id: string }) {
   return (
-    <p id={id} className={`m-0 text-small ${MUTED}`}>
+    <p id={id} className={`m-0 ${MUTED}`}>
       {how}{" "}
       <a href={DOCS_URL} target="_blank" rel="noreferrer" className="underline">
         {m["detectors.docs"]()}
@@ -420,16 +419,13 @@ export function DetectorCards({
         pending={setEngine.isPending}
         onToggle={(next) => toggle("patterns", next)}
       >
-        <details>
-          <summary className="cursor-pointer text-small font-medium">
-            {m["detectors.patterns.count"]({ count: (engines.pattern_entities ?? []).length })}
-            {" · "}
-            {m["detectors.formats_list"]()}
-          </summary>
-          <p className={`mt-2 text-small ${MUTED}`}>
+        <Disclosure
+          summary={`${m["detectors.patterns.count"]({ count: (engines.pattern_entities ?? []).length })} · ${m["detectors.formats_list"]()}`}
+        >
+          <p className={`m-0 ${MUTED}`}>
             {(engines.pattern_entities ?? []).map((type) => entityLabel(type)).join(", ")}
           </p>
-        </details>
+        </Disclosure>
       </DetectorCard>
       {(
         [
@@ -466,8 +462,7 @@ export function AdminPrivacyDetectors() {
   const loaded = typeof redaction.data?.enabled === "boolean" ? redaction.data : undefined;
   return (
     <div className={PAGE}>
-      <PrivacyHeader tab="service" />
-      <p className={`m-0 text-small ${MUTED}`}>{m["privacy.service.subtitle"]()}</p>
+      <PrivacyHeader tab="service" lead={m["privacy.service.subtitle"]()} />
       {redaction.error ? (
         <Notice tone="danger" title={m["admin_redaction.load_error.title"]()}>
           {/* i18n: server text, the API's own error message. */}

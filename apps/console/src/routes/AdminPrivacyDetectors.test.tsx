@@ -153,9 +153,9 @@ describe("Detectors: the cards", () => {
     const gliner = await screen.findByTestId("detector-gliner");
     expect(within(gliner).getByText("Custom types allowed")).toBeInTheDocument();
     expect(within(gliner).getByText("14.4 ms per token")).toBeInTheDocument();
-    expect(within(gliner).getByText(/used by 2 policies: Health, Names/)).toBeInTheDocument();
-    expect(within(screen.getByTestId("detector-patterns")).getByText(/used by 1 policies/)).toBeInTheDocument();
-    expect(within(screen.getByTestId("detector-spacy")).getByText("not used by any policy")).toBeInTheDocument();
+    expect(within(gliner).getByText(/Used by 2 policies: Health, Names/)).toBeInTheDocument();
+    expect(within(screen.getByTestId("detector-patterns")).getByText(/Used by 1 policy/)).toBeInTheDocument();
+    expect(within(screen.getByTestId("detector-spacy")).getByText("Not used by any policy")).toBeInTheDocument();
   });
 
   it("switches one detector and keeps the others as they are", async () => {

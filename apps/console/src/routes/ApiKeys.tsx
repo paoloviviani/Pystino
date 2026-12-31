@@ -17,7 +17,7 @@ import { OpencodeSetup } from "../components/OpencodeSetup";
 import { PageHeader } from "../components/PageHeader";
 import { KeyLimitsDialog } from "../components/SelfQuotas";
 import { formatDate } from "../lib/format";
-import { CODE, PAGE, ROW_ACTIONS, SECRET, SECRET_DETAIL, SECRET_ROW } from "../lib/layout";
+import { CODE, FORM, PAGE, ROW_ACTIONS, SECRET, SECRET_DETAIL, SECRET_ROW } from "../lib/layout";
 import { useDeleteKey, useMintKey, useMyKeys, useRevokeKey } from "../lib/queries";
 import { useOptionalToast } from "../lib/toast";
 import type { ApiKey, Me, MintedApiKey } from "../lib/types";
@@ -49,7 +49,7 @@ export function ApiKeys({ me }: { me: Me }) {
                 </Notice>
               </div>
             ) : (
-              <div className="p-5">
+              <div className="px-5 py-3">
                 <SummaryStrip
                   headline={m["overview.keys.count"]({ count: (keys.data?.items ?? []).length })}
                   detail={
@@ -61,7 +61,6 @@ export function ApiKeys({ me }: { me: Me }) {
                           ).length,
                         })
                   }
-                  active={(keys.data?.items ?? []).length > 0}
                   actions={
                     <Button variant="primary" onClick={() => setMinting(true)}>
                       {m["overview.keys.new_key"]()}
@@ -72,6 +71,7 @@ export function ApiKeys({ me }: { me: Me }) {
             )}
 
             <Table
+              stack
               columns={keyColumns(setRevoking, setDeleting, setLimiting)}
               rows={keys.data?.items ?? []}
               rowKey={(key) => key.id}
@@ -161,7 +161,7 @@ function MintKeyDialog({
       {minted ? (
         <MintedSecret minted={minted} />
       ) : (
-        <>
+        <div className={FORM}>
           {mint.error ? (
             <Notice tone="danger">
               {/* i18n: server text — the API's own error message. */}
@@ -216,7 +216,7 @@ function MintKeyDialog({
             <option value="90">{m["overview.mint.expires.90"]()}</option>
             <option value="365">{m["overview.mint.expires.365"]()}</option>
           </Select>
-        </>
+        </div>
       )}
     </Dialog>
   );
@@ -450,11 +450,11 @@ const keyColumns = (
           </Button>
         )}
         {key.revoked_at ? null : (
-          <Button variant="ghost" className="text-danger" onClick={() => onRevoke(key)}>
+          <Button variant="ghost" tone="danger" onClick={() => onRevoke(key)}>
             {m["overview.key_action.revoke"]()}
           </Button>
         )}
-        <Button variant="ghost" className="text-danger" onClick={() => onDelete(key)}>
+        <Button variant="ghost" tone="danger" onClick={() => onDelete(key)}>
           {m["overview.key_action.delete"]()}
         </Button>
       </div>

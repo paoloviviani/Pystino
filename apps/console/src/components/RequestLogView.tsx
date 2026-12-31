@@ -6,7 +6,7 @@
  * own view has no user filter, and the server pins the user regardless.
  */
 
-import { Badge, Button, Card, Money, Notice, Pagination, Select, Spinner, SummaryStrip, Table } from "@llmp/ui";
+import { Badge, Button, Card, Checkbox, Money, Notice, Pagination, Select, Spinner, SummaryStrip, Table } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { useState } from "react";
 
@@ -199,7 +199,7 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
         subtitle={admin ? m["request_log.admin.subtitle"]() : m["request_log.me.subtitle"]()}
       />
 
-      <Card title={m["request_log.filters"]()}>
+      <Card>
         <div className={FILTERS}>
           <Select
             label={m["request_log.filter.period"]()}
@@ -269,21 +269,16 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
           </Select>
         </div>
         {canOwnKeys && (
-          <label className="mt-4 flex items-start gap-2 text-body">
-            <input
-              type="checkbox"
-              checked={ownKeys}
-              onChange={(event) => {
-                setOwnKeys(event.target.checked);
-                setOffset(0);
-              }}
-              className="mt-1 accent-accent"
-            />
-            <span>
-              {m["request_log.own_keys.label"]()}
-              <span className={`block ${MUTED}`}>{m["request_log.own_keys.hint"]()}</span>
-            </span>
-          </label>
+          <Checkbox
+            className="mt-4"
+            checked={ownKeys}
+            onChange={(event) => {
+              setOwnKeys(event.target.checked);
+              setOffset(0);
+            }}
+            label={m["request_log.own_keys.label"]()}
+            hint={m["request_log.own_keys.hint"]()}
+          />
         )}
       </Card>
 
@@ -299,11 +294,10 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
           </div>
         ) : (
           <>
-            <div className="p-5">
+            <div className="px-5 py-3">
               <SummaryStrip
                 headline={m["request_log.row_count"]({ count: page?.total ?? 0 })}
                 detail={m["request_log.no_content"]()}
-                active={(page?.total ?? 0) > 0}
                 actions={
                   <Button onClick={() => downloadCsv(requestLogCsvPath(scope, query))}>
                     {m["request_log.export_csv"]()}
@@ -312,6 +306,7 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
               />
             </div>
             <Table
+              stack
               columns={columns}
               rows={page?.items ?? []}
               rowKey={(row, index) => `${row.request_id}-${index}`}

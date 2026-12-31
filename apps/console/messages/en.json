@@ -22,7 +22,7 @@
   "opencode_setup.clipboard_unavailable": "Could not reach the clipboard. Select the text and copy it by hand.",
   "opencode_setup.detail": "It asks for the key, shows what it will change and asks before writing. {#link}How it works{/link}",
   "admin.heading": "Summary",
-  "admin.subtitle": "What needs a look. Every screen is in the sidebar; switch to the User view for your own account.",
+  "admin.subtitle": "What needs a look. Switch to the User view for your own account.",
   "admin.sections.usage.title": "Usage",
   "admin.sections.usage.description": "What the whole deployment spent, by group, user, model or day.",
   "admin.sections.quotas.title": "Quotas",
@@ -91,7 +91,7 @@
   "capability_picker.gloss.tools": "function calling",
   "capability_picker.gloss.json_mode": "structured output",
   "capability_picker.tool_images.label": "Images in tool results",
-  "capability_picker.tool_images.help": "Lets the chat show this model page images from tools (for example a document's slides). Turn off if the model ignores or mishandles them.",
+  "capability_picker.tool_images.help": "The chat may show it images returned by tools, such as document pages. Turn off if the model mishandles them.",
   "capability_picker.tool_images.needs_image": "Available once the model accepts images.",
   "admin_reports.title": "Usage",
   "admin_reports.subtitle": "Spend over a calendar period, for chargeback.",
@@ -122,8 +122,8 @@
   "admin_reports.stat.tokens_detail": "{tokens: number} tokens",
   "admin_reports.stat.tokens_and_images_detail": "{tokens: number} tokens, {images: number} images",
   "admin_reports.stat.measured": "Measured",
-  "admin_reports.stat.measured_detail.complete": "exact usage from the provider",
-  "admin_reports.stat.measured_detail.incomplete": "the rest is estimated or missing",
+  "admin_reports.stat.measured_detail.complete": "Exact usage from the provider",
+  "admin_reports.stat.measured_detail.incomplete": "The rest is estimated or missing",
   "admin_reports.breakdown_card": "Breakdown",
   "admin_reports.row_count": [
     {
@@ -216,8 +216,8 @@
       }
     }
   ],
-  "reports.stat.measured_detail.complete": "exact usage from the provider",
-  "reports.stat.measured_detail.incomplete": "the rest is estimated or missing",
+  "reports.stat.measured_detail.complete": "Exact usage from the provider",
+  "reports.stat.measured_detail.incomplete": "The rest is estimated or missing",
   "reports.breakdown_card": "Breakdown",
   "reports.row_count": [
     {
@@ -341,21 +341,21 @@
       }
     }
   ],
-  "identity_directory.title": "User sync — {provider}",
+  "identity_directory.title": "User sync for {provider}",
   "identity_directory.close": "Close",
-  "identity_directory.intro": "Optional. Keeps this console's user list in step with your identity provider: users exist, with their groups and pre-assigned access, before their first sign-in, and are deactivated when removed there. You don't need this to add users — they appear at their first sign-in.",
+  "identity_directory.intro": "Optional. Keeps this console's user list in step with your identity provider: users exist, with groups and access, before their first sign-in, and are deactivated when removed there. Without it they appear at first sign-in.",
   "identity_directory.just_in_time.title": "Just-in-time only",
   "identity_directory.just_in_time.body": "A {kind} provider offers no way to list its users: OIDC itself has no listing API. Users appear here when they first sign in.",
   "identity_directory.adapter.label": "How this directory tells us about users",
-  "identity_directory.adapter.none": "Off (default) — users appear at their first sign-in",
-  "identity_directory.adapter.authelia_file": "Authelia users file (not needed: the Users page manages bundled accounts)",
-  "identity_directory.adapter.scim": "SCIM 2.0 — your identity provider pushes changes here",
+  "identity_directory.adapter.none": "Off (default): users appear at first sign-in",
+  "identity_directory.adapter.authelia_file": "Authelia users file (not needed: bundled accounts are managed on Users)",
+  "identity_directory.adapter.scim": "SCIM 2.0: the identity provider pushes changes here",
   "identity_directory.pull_every.label": "Pull every (minutes)",
   "identity_directory.pull_every.hint": "0 means only when run from here.",
   "identity_directory.save": "Save",
   "identity_directory.scim.detail": "SCIM endpoint and token",
   "identity_directory.scim.body": "Give the identity provider's provisioning settings this endpoint and a token. Map the user's object id to {#code}externalId{/code} so accounts can exist before their first sign-in.",
-  "identity_directory.scim.once_title": "Shown once — copy it now",
+  "identity_directory.scim.once_title": "Shown once: copy it now",
   "identity_directory.scim.generate": "Generate token (replaces the previous one)",
   "identity_directory.runs.detail": "Runs",
   "identity_directory.runs.first_run_title": "The first run is a dry run",
@@ -365,10 +365,16 @@
   "identity_directory.runs.sees": [
     {
       "declarations": [
-        "input people"
+        "input people",
+        "local countPlural = people: plural",
+        "local n = people: number"
+      ],
+      "selectors": [
+        "countPlural"
       ],
       "match": {
-        "*": "The adapter sees {people: number} people"
+        "countPlural=one": "The adapter sees 1 user",
+        "countPlural=other": "The adapter sees {n} users"
       }
     }
   ],
@@ -385,11 +391,11 @@
   "admin_identity.join_mode.open.label": "Open",
   "admin_identity.join_mode.open.hint": "Anyone who signs in through the identity provider gets an active account at once.",
   "admin_identity.join_mode.approval.label": "Approval",
-  "admin_identity.join_mode.approval.hint": "A first-time sign-in creates a disabled account in the Users page's Awaiting-approval queue; you enable the users you want.",
+  "admin_identity.join_mode.approval.hint": "A first sign-in creates a disabled account, listed on Users under Awaiting approval, for you to enable.",
   "admin_identity.join_mode.invite.label": "Invite",
   "admin_identity.join_mode.invite.hint": "Only users you invited (or a directory pushed) can sign in. Everyone else is refused.",
   "admin_identity.join_mode.group.label": "Group",
-  "admin_identity.join_mode.group.hint": "Only members of the required groups may sign in — checked at every sign-in and every API call.",
+  "admin_identity.join_mode.group.hint": "Only members of the required groups, checked at every sign-in and API call.",
   "admin_identity.toast.join_mode_updated": "Join mode updated",
   "admin_identity.toast.save_failed": "Could not save",
   "admin_identity.toast.preview_failed": "Could not preview the change",
@@ -402,7 +408,7 @@
   "admin_identity.join_mode_note": "Administrators are never refused by this gate, so a wrong group cannot lock you out.",
   "admin_identity.join_mode_source": "Join mode {source}.",
   "admin_identity.needs_groups.title": "Pick at least one required group first",
-  "admin_identity.needs_groups.body": "A group gate with no groups refuses everyone who is not an administrator — including the account that would fix it.",
+  "admin_identity.needs_groups.body": "With no required group, everyone but administrators would be refused.",
   "admin_identity.required_groups": "Required groups",
   "admin_identity.group.unmapped": "No IdP group maps to this: only members added here or by SCIM count.",
   "admin_identity.group.none": "No groups yet. An identity provider's name must first be mapped on the Groups page.",
@@ -480,7 +486,7 @@
   "shell.menu": "Menu",
   "shell.back_to_chat": "Back to Cerea",
   "shell.back_to_chat_short": "Cerea",
-  "shell.account_aria": "Account — {name}",
+  "shell.account_aria": "Account: {name}",
   "shell.signed_in": "Signed in",
   "shell.administrator": "Administrator",
   "shell.preferences": "Preferences",
@@ -635,7 +641,7 @@
         "input hint"
       ],
       "match": {
-        "*": "{label} — {hint}"
+        "*": "{label}: {hint}"
       }
     }
   ],
@@ -749,6 +755,7 @@
   "policy_fields.types_empty": "None yet. Every type follows the default above.",
   "policy_fields.col_type": "Type",
   "policy_fields.col_action": "Action",
+  "policy_fields.col_placeholder": "Placeholder",
   "policy_fields.col_confidence": "Confidence",
   "policy_fields.add_type": "Add a type",
   "policy_fields.add_type_choose": "Choose a type…",
@@ -775,9 +782,9 @@
   "admin_providers.column.api_key": "API key",
   "admin_providers.column.models": "Models",
   "admin_providers.column.status": "Status",
-  "admin_providers.badge.router": "router",
-  "admin_providers.badge.bills_from_provider": "bills from provider",
-  "admin_providers.badge.kind_mismatch": "kind mismatch",
+  "admin_providers.badge.router": "Router",
+  "admin_providers.badge.bills_from_provider": "Bills from provider",
+  "admin_providers.badge.kind_mismatch": "Kind mismatch",
   "admin_providers.badge.unpriced": [
     {
       "declarations": [
@@ -790,7 +797,7 @@
   ],
   "admin_providers.badge.active": "Active",
   "admin_providers.badge.inactive": "Inactive",
-  "admin_providers.test.tooltip": "Calls /models with the stored credential — no model request is made.",
+  "admin_providers.test.tooltip": "Calls /models with the stored credential. No model request is made.",
   "admin_providers.test.failed": "Test failed",
   "admin_providers.test.models": [
     {
@@ -826,7 +833,7 @@
   "admin_providers.action.activate": "Activate",
   "admin_providers.action.delete": "Delete",
   "admin_providers.delete.builtin_hint": "The built-in reader can't be removed; deactivate it or limit who may use it instead.",
-  "admin_providers.internal.tooltip": "This deployment's own infrastructure — deactivate it instead of deleting it.",
+  "admin_providers.internal.tooltip": "This deployment's own infrastructure: deactivate it instead of deleting it.",
   "admin_providers.title": "Providers",
   "admin_providers.subtitle": "The endpoints models are served from. API keys are encrypted and never shown again.",
   "admin_providers.add": "Add provider",
@@ -876,7 +883,7 @@
   "admin_providers.empty": "No providers configured. Nothing can be served until one exists.",
   "admin_providers.caption": "Inference endpoints, their credentials and how many models they serve.",
   "admin_providers.plugin.default_label": "OpenAI-compatible",
-  "admin_providers.dialog.edit_title": "Edit {provider}",
+  "admin_providers.dialog.edit_title": "Edit provider {provider}",
   "admin_providers.dialog.new_title": "New provider",
   "admin_providers.dialog.cancel": "Cancel",
   "admin_providers.dialog.save": "Save",
@@ -884,10 +891,10 @@
   "admin_providers.field.name": "Name",
   "admin_providers.field.name_placeholder": "cortecs",
   "admin_providers.field.name_hint.new": "Letters, digits, dot, dash and underscore.",
-  "admin_providers.field.name_hint.edit": "Letters, digits, dot, dash and underscore. Renaming is safe; it changes owned_by on this provider's /v1/models cards.",
+  "admin_providers.field.name_hint.edit": "Letters, digits, dot, dash and underscore. Renaming changes owned_by on /v1/models.",
   "admin_providers.field.prefix": "Model name prefix",
   "admin_providers.field.prefix_placeholder": "",
-  "admin_providers.field.prefix_hint": "Used exactly as typed; end it with - or / to separate.",
+  "admin_providers.field.prefix_hint": "Used as typed; end it with - or / to separate.",
   "admin_providers.field.type": "Type",
   "admin_providers.type.openai": "OpenAI-compatible",
   "admin_providers.type.anthropic": "Anthropic",
@@ -901,21 +908,21 @@
   "admin_providers.field.provider": "Provider",
   "admin_providers.field.provider_hint_legacy": "Set up by hand with {plugin}, no catalogue entry. The stored type is kept.",
   "admin_providers.field.type_hint": "How it is talked to, and whether its reported cost can be believed.",
-  "admin_providers.field.type_router_suffix": " — chooses an endpoint per request",
+  "admin_providers.field.type_router_suffix": " (chooses an endpoint per request)",
   "admin_providers.field.billing": "Billing",
   "admin_providers.field.billing_hint": "Which figure is charged. Both are recorded either way.",
-  "admin_providers.field.billing_own_prices": "Our prices — tokens counted here",
-  "admin_providers.field.billing_provider_reported": "The provider's reported cost — pass-through",
+  "admin_providers.field.billing_own_prices": "Our prices: tokens counted here",
+  "admin_providers.field.billing_provider_reported": "The provider's reported cost (pass-through)",
   "admin_providers.field.billing_warning": "Prices are still needed: an unpriced model reserves nothing, so no cost ceiling trips.",
   "admin_providers.field.base_url": "Base URL",
   "admin_providers.field.base_url_placeholder": "https://api.example.com/v1",
-  "admin_providers.field.base_url_hint": "Include the version path. Most OpenAI-compatible endpoints end in /v1.",
+  "admin_providers.field.base_url_hint": "Include the version path, usually /v1.",
   "admin_providers.field.description": "Description",
   "admin_providers.field.description_placeholder": "Commercial API, EU region",
   "admin_providers.field.api_key": "API key",
   "admin_providers.field.api_key_placeholder_none": "leave empty if none needed",
   "admin_providers.field.api_key_placeholder_unchanged": "unchanged",
-  "admin_providers.field.api_key_hint_new": "Encrypted before storage. A local vLLM or Ollama usually needs none.",
+  "admin_providers.field.api_key_hint_new": "Stored encrypted. A local vLLM or Ollama usually needs none.",
   "admin_providers.field.api_key_hint_edit": [
     {
       "declarations": [
@@ -928,18 +935,18 @@
   ],
   "admin_providers.field.remove_key": "Remove the stored key",
   "admin_providers.unknown_error": "Unknown error.",
-  "admin_providers.no_key": "none",
+  "admin_providers.no_key": "None",
   "admin_search.column.backend": "Backend",
   "admin_search.column.api_key": "API key",
   "admin_search.column.tiers": "Tiers",
   "admin_search.column.status": "Status",
-  "admin_search.no_key": "none — set one before searching",
+  "admin_search.no_key": "none: set one before searching",
   "admin_search.badge.active": "Active",
   "admin_search.badge.inactive": "Inactive",
   "admin_search.action.edit": "Edit",
   "admin_search.action.delete": "Delete",
   "admin_search.title": "Web search",
-  "admin_search.intro": "A search backend lets users search the web through this server. Each request is counted and uses the backend's own key. Which groups search, and with what, is chosen below; how much they may search is a request limit on Quotas.",
+  "admin_search.intro": "Users search the web through this server, on each backend's own key. Choose what each group searches with below; limit how much with a request limit on Quotas.",
   "admin_search.backends_card": "Backends",
   "admin_search.loading_backends": "Loading backends",
   "admin_search.count": [
@@ -958,7 +965,7 @@
       }
     }
   ],
-  "admin_search.state.none": "none yet — add the first one",
+  "admin_search.state.none": "add the first one",
   "admin_search.state.active": [
     {
       "declarations": [
@@ -1000,7 +1007,7 @@
   "admin_search.dialog.save": "Save",
   "admin_search.dialog.add": "Add",
   "admin_search.field.vendor": "Vendor",
-  "admin_search.field.vendor_hint": "The endpoint and the credential scheme are the vendor's own — configured here, not typed anywhere.",
+  "admin_search.field.vendor_hint": "The endpoint and credential scheme come with the vendor.",
   "admin_search.field.vendor_choose": "Choose a vendor…",
   "admin_search.field.endpoint": "Endpoint",
   "admin_search.field.endpoint_hint": "Which of the vendor's documented hosts the searches go to.",
@@ -1050,7 +1057,7 @@
   "admin_search.delete.spend_note": "Recorded spend is unaffected: past searches keep their attribution in the ledger.",
   "admin_search.unknown_error": "Unknown error.",
   "admin_search.price.heading": "Price per request",
-  "admin_search.price.body": "What one search through a backend costs, whatever the number of results. Until you set a price, searches through that backend are recorded at a cost of 0 and shown as unpriced in reports. Set it to 0 if you settle the vendor's invoice outside Pystino: that is recorded as \"billed out of band\", which is not the same as unpriced. A price applies from its start time and never changes what earlier searches were billed.",
+  "admin_search.price.body": "Per search, whatever the number of results. Without a price, searches are recorded at 0 and reported as unpriced. A price of 0 means billed out of band: you settle the vendor's invoice outside Pystino. A new price never changes what earlier searches were billed.",
   "admin_search.price.loading": "Loading prices",
   "admin_search.price.backends_empty": "No backends yet. Add one above.",
   "admin_search.price.column.backend": "Backend",
@@ -1071,13 +1078,13 @@
   "admin_search.price.dialog.title": "Set the price per request for {backend}",
   "admin_search.price.dialog.submit": "Set price",
   "admin_search.price.field.amount": "Price per request",
-  "admin_search.price.field.amount_hint": "For one search, not per thousand. 0 means billed out of band: you settle the vendor's invoice outside Pystino, and searches are recorded at no cost.",
+  "admin_search.price.field.amount_hint": "For one search, not per thousand. 0 means billed out of band: you settle the vendor's invoice outside Pystino.",
   "admin_search.price.field.currency": "Currency",
-  "admin_search.price.field.currency_hint": "Leave empty for the billing currency.",
+  "admin_search.price.field.currency_hint": "Empty: the billing currency.",
   "admin_search.price.field.tier": "Tier (optional)",
-  "admin_search.price.field.tier_hint": "Leave empty for the backend's own price. Name a tier only to price it differently from the rest.",
+  "admin_search.price.field.tier_hint": "Empty: the backend's own price. Name a tier to price it differently.",
   "admin_search.price.field.effective": "Applies from",
-  "admin_search.price.field.effective_hint": "Leave empty for now. A later time schedules the change.",
+  "admin_search.price.field.effective_hint": "Empty: now. A later time schedules it.",
   "admin_search.price.toast.saved": "Price saved",
   "admin_search.price.toast.failed": "Could not save the price",
   "quota_metric.unit.own_search_requests": "web searches",
@@ -1207,11 +1214,11 @@
   "admin_quotas.window.per_user": "per {window} per user",
   "admin_quotas.consumption.per_member_note": "per member · see health",
   "admin_quotas.consumption.per_user_note": "per user · see health",
-  "admin_quotas.consumption.counter_unavailable": "counter unavailable",
+  "admin_quotas.consumption.counter_unavailable": "Counter unavailable",
   "admin_quotas.consumption.caption": "{used} of {limit}",
   "admin_quotas.consumption.label": "{name} consumption",
   "admin_quotas.health.title": "Quota health",
-  "admin_quotas.health.body": "What each counter holds against what the ledger says. Requests still running hold a reservation in the counter that the ledger cannot see yet; it is shown on its own and is not drift. The difference is what is left, and Reconcile recomputes every active rule from the ledger.",
+  "admin_quotas.health.body": "Each counter against the ledger. What running requests have reserved is shown apart and is not drift. Reconcile recomputes every active rule from the ledger.",
   "admin_quotas.health.reconcile": "Reconcile",
   "admin_quotas.health.toast.match": "Counters already match the ledger",
   "admin_quotas.health.toast.corrected": [
@@ -1240,12 +1247,12 @@
   "admin_quotas.health.column.difference": "Drift",
   "admin_quotas.health.column.ttl": "Counter TTL",
   "admin_quotas.health.column.stale": "Stuck in progress",
-  "admin_quotas.health.unavailable": "unavailable",
+  "admin_quotas.health.unavailable": "Unavailable",
   "admin_quotas.health.rule_line": "{scope} · {metric} · {window}{member}{inactive}",
   "admin_quotas.health.inactive": "inactive",
-  "admin_quotas.health.counter_unavailable": "counter unavailable",
-  "admin_quotas.health.none": "none",
-  "admin_quotas.health.no_counter": "no counter",
+  "admin_quotas.health.counter_unavailable": "Counter unavailable",
+  "admin_quotas.health.none": "None",
+  "admin_quotas.health.no_counter": "No counter",
   "admin_quotas.health.ttl": [
     {
       "declarations": [
@@ -1280,9 +1287,9 @@
   "admin_quotas.create.provider_any": "Any provider",
   "admin_quotas.create.model": "Model",
   "admin_quotas.create.model_any": "Any model",
-  "admin_quotas.create.filter_help": "Counts only the requests this provider or model serves (an alias counts for its target). A member's own key is never counted. At the limit, requests are normally refused, not moved to another provider.",
+  "admin_quotas.create.filter_help": "Counts only what this provider or model serves (an alias counts for its target), never a user's own key. At the limit, requests are normally refused, not moved to another provider.",
   "admin_quotas.create.overrides": "Overrides everyone's ceiling",
-  "admin_quotas.create.overrides_help": "For this user, this limit replaces every \"each user separately\" rule with the same metric and window, whether it is higher or lower. Every other rule still applies: their groups, the everyone's total, and any other rule for them. Leave it off and the rule only adds a stricter limit.",
+  "admin_quotas.create.overrides_help": "For this user, replaces every \"each user separately\" rule with the same metric and window, higher or lower. Other rules still apply (their groups, everyone's total). Off: it only adds a stricter limit.",
   "admin_quotas.create.group": "Group",
   "admin_quotas.create.user": "User",
   "admin_quotas.create.choose": "Choose…",
@@ -1300,11 +1307,10 @@
   "admin_quotas.create.hours_hint": "Rolling, from now backwards",
   "admin_quotas.create.limit_eur": "Limit (EUR)",
   "admin_quotas.create.limit_unit": "Limit ({unit})",
-  "admin_quotas.create.limit_hint.period": "Resets on the calendar boundary, in the billing timezone.",
-  "admin_quotas.create.limit_hint.rolling": "Counted over the rolling window.",
+  "admin_quotas.create.limit_hint.period": "Resets at the calendar boundary, billing timezone.",
   "admin_quotas.create.volume_title": "This limits volume, not spend",
-  "admin_quotas.create.volume_body": "Counts calls to our own web-search backends. Their per-request prices differ by more than ten times between tiers, so a search budget does not bound what searches cost. Use a cost rule for that.",
-  "admin_quotas.history.title": "Resets · {name}",
+  "admin_quotas.create.volume_body": "Counts calls to our own web-search backends. Tier prices differ more than tenfold, so this does not bound what searches cost. Use a cost rule for that.",
+  "admin_quotas.history.title": "Reset history of {name}",
   "admin_quotas.history.title_fallback": "rule",
   "admin_quotas.history.empty": "This rule has never been reset.",
   "admin_quotas.history.column.when": "When",
@@ -1313,7 +1319,7 @@
   "admin_quotas.history.erased": "(erased user)",
   "admin_quotas.history.noun": "resets",
   "admin_settings.title": "Settings",
-  "admin_settings.subtitle": "The mail server, the identity providers, who may become a user, and what new groups start with. Each section saves on its own.",
+  "admin_settings.subtitle": "Who may sign in, what new groups start with, and mail. Each section saves on its own.",
   "admin_settings.provisioning_policy_card": "Provisioning policy",
   "admin_settings.email.card": "Email",
   "admin_settings.tab.label": "Settings sections",
@@ -1321,11 +1327,11 @@
   "admin_settings.tab.capabilities": "Capabilities",
   "admin_settings.tab.email": "Email",
   "admin_settings.tab.about": "About this server",
-  "admin_settings.email.description": "Used for quota notices and the bundled sign-in's password reset. Set by the server's environment, so nothing here is editable; use Send test to check that it works.",
+  "admin_settings.email.description": "For quota notices and the bundled sign-in's password reset. Set in the server's environment; Send test checks it.",
   "admin_settings.email.loading": "Loading the email settings",
   "admin_settings.email.load_error.title": "Could not load the email settings",
-  "admin_settings.email.enabled": "enabled",
-  "admin_settings.email.disabled": "disabled",
+  "admin_settings.email.enabled": "Enabled",
+  "admin_settings.email.disabled": "Disabled",
   "admin_settings.email.host": "SMTP host",
   "admin_settings.email.port": "Port",
   "admin_settings.email.username": "Username",
@@ -1341,22 +1347,22 @@
   "admin_settings.redirect_uri.label": "Redirect URI",
   "admin_settings.redirect_uri.copy": "Copy",
   "admin_settings.redirect_uri.copied": "Copied",
-  "admin_settings.redirect_uri.note": "Register exactly this at the provider — never a wildcard.",
+  "admin_settings.redirect_uri.note": "Register exactly this at the provider, never a wildcard.",
   "admin_settings.redirect_uri.clipboard": "Could not reach the clipboard; copy it by hand.",
   "admin_settings.providers.card": "Identity providers",
-  "admin_settings.providers.description": "Users from different providers are different accounts: a user is identified by provider and account together.",
+  "admin_settings.providers.description": "Accounts from different providers are separate accounts, even for the same user.",
   "admin_settings.providers.loading": "Loading providers",
   "admin_settings.providers.load_error.title": "Could not load the identity providers",
   "admin_settings.providers.empty_title": "No identity provider is configured",
-  "admin_settings.providers.empty_detail": "Nobody can sign in yet. Add a sign-in provider; \"About this server\" at the bottom of this page says how.",
+  "admin_settings.providers.empty_detail": "Nobody can sign in yet. Add a sign-in provider: the {#link}About this server{/link} tab says how.",
   "admin_settings.providers.disabled_heading": "Disabled previous providers",
-  "admin_settings.badge.enabled": "enabled",
-  "admin_settings.badge.disabled": "disabled",
-  "admin_settings.badge.admin_from_idp": "admin from IdP",
-  "admin_settings.badge.email_link": "links new sign-ins to existing accounts by verified email",
-  "admin_settings.badge.sync": "sync: {adapter}",
-  "admin_settings.badge.sync_unreviewed": "sync: {adapter} (awaiting review)",
-  "admin_settings.provider_row.line": "client {client} · groups claim {#code}{claim}{/code} · group mappings are decided on the {#link}Groups{/link} page · groups from {source} · sync every {cadence} · {users}",
+  "admin_settings.badge.enabled": "Enabled",
+  "admin_settings.badge.disabled": "Disabled",
+  "admin_settings.badge.admin_from_idp": "Admin from IdP",
+  "admin_settings.badge.email_link": "Links new sign-ins to existing accounts by verified email",
+  "admin_settings.badge.sync": "Sync: {adapter}",
+  "admin_settings.badge.sync_unreviewed": "Sync: {adapter} (awaiting review)",
+  "admin_settings.provider_row.line": "client {client} · groups claim {#code}{claim}{/code} · mapped on the {#link}Groups{/link} page · groups from {source} · sync every {cadence} · {users}",
   "admin_settings.provider_row.source.claim": "the token",
   "admin_settings.provider_row.source.directory": "the directory",
   "admin_settings.provider_row.source.console": "this console only",
@@ -1389,7 +1395,7 @@
   "admin_settings.remove.toast_failed": "Could not remove the identity provider",
   "admin_settings.remove.body": "Nobody ever signed in through {#code}{issuer}{/code}, so removing it unlinks no one. Its directory entries and sync history are deleted with it. Setting this provider up again in the server settings creates it afresh.",
   "admin_settings.capabilities.card": "Capabilities",
-  "admin_settings.capabilities.description": "A user holds a capability as an administrator, or through an active membership in a group carrying its flag. This sets what new groups start with; the toggles on the {#link}Groups{/link} page decide the existing ones. Grant or remove the flags in bulk below.",
+  "admin_settings.capabilities.description": "Users hold a capability through any active group that has it; administrators hold all of them. Set what new groups start with here; change one group on the {#link}Groups{/link} page, or all of them below.",
   "admin_settings.capabilities.loading": "Loading the capability defaults",
   "admin_settings.capabilities.load_error.title": "Could not load the capability defaults",
   "admin_settings.capability.code_agents": "Coding agents",
@@ -1443,8 +1449,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} person would gain {capability} — everyone holding no flagged group today. Administrators hold it either way.",
-        "countPlural=other": "{count} people would gain {capability} — everyone holding no flagged group today. Administrators hold it either way."
+        "countPlural=one": "{count} user would gain {capability}: everyone holding no flagged group today. Administrators hold it either way.",
+        "countPlural=other": "{count} users would gain {capability}: everyone holding no flagged group today. Administrators hold it either way."
       }
     }
   ],
@@ -1459,8 +1465,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} person would lose {capability} at their next request — everyone whose only flagged group is this one being cleared. Administrators are exempt.",
-        "countPlural=other": "{count} people would lose {capability} at their next request — everyone whose only flagged group is this one being cleared. Administrators are exempt."
+        "countPlural=one": "{count} user would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt.",
+        "countPlural=other": "{count} users would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt."
       }
     }
   ],
@@ -1474,7 +1480,7 @@
   "admin_search.how_body": "A search backend answers {#code}POST /v1/search/\\{backend\\}{/code}: the server counts the request, attaches the backend's own credential, forwards the caller's body to the vendor unchanged and returns the vendor's answer unchanged. Backends are absent from {#code}/v1/models{/code} unless a client asks for them by name, so no client mistakes one for a chat model.",
   "overview.keys_description": "The secret is shown once, at creation.",
   "overview.keys.denied_title": "Your account may not use API keys on this deployment",
-  "overview.keys.denied_body": "Ask an administrator to grant the capability. Your existing keys keep working the moment it is granted — nothing was deleted.",
+  "overview.keys.denied_body": "Ask an administrator to grant the capability. Nothing was deleted: your keys work again once it is granted.",
   "overview.keys.count": [
     {
       "declarations": [
@@ -1491,7 +1497,7 @@
       }
     }
   ],
-  "overview.keys.none_yet": "none yet — mint the first one",
+  "overview.keys.none_yet": "none yet: mint the first one",
   "overview.keys.working": [
     {
       "declarations": [
@@ -1512,16 +1518,16 @@
   "overview.quotas.scope.global": "Everyone",
   "overview.quotas.scope.group": "Your group",
   "overview.quotas.scope.user": "You",
-  "overview.quotas.unavailable": "Consumption is unavailable — the counter store could not be reached.",
+  "overview.quotas.unavailable": "Consumption is unavailable: the counter store could not be reached.",
   "overview.quotas.cost_of": "of",
-  "overview.quotas.count_line": "{used: number} of {limit: number} {unit} · {window}",
+  "overview.quotas.count_line": "{used: number} of {limit: number} {unit}",
   "overview.quotas.notices_saved": "Notices saved",
   "overview.quotas.notices_failed": "Could not save the notices",
   "overview.quotas.thresholds_placeholder": "e.g. 50, 80, 95",
   "overview.quotas.thresholds_aria": "Notice thresholds for {name}",
   "overview.quotas.cancel": "Cancel",
   "overview.quotas.save": "Save",
-  "overview.quotas.threshold_set": "Email me at {thresholds}% — change",
+  "overview.quotas.threshold_set": "Email me at {thresholds}% (change)",
   "overview.quotas.threshold_unset": "Email me when this reaches…",
   "overview.mint.title": "New API key",
   "overview.mint.title_minted": "Your new API key",
@@ -1536,10 +1542,10 @@
   "overview.mint.billing_group": "Billing group",
   "overview.mint.billing_group_hint": "Which group's budget this key spends from.",
   "overview.mint.default_group": "My default group",
-  "overview.mint.default_group_current": "My default group — currently {group}",
+  "overview.mint.default_group_current": "My default group (now {group})",
   "overview.mint.no_default_warning": "You have no default billing group. Choose a group above.",
   "overview.mint.expires": "Expires",
-  "overview.mint.expires_hint": "An expiring key fails closed on its own.",
+  "overview.mint.expires_hint": "An expired key stops working.",
   "overview.mint.expires.never": "Never",
   "overview.mint.expires.1": "In 1 day",
   "overview.mint.expires.7": "In 7 days",
@@ -1569,7 +1575,7 @@
   "overview.delete.confirm": "Delete permanently",
   "overview.delete.toast_done": "Key deleted",
   "overview.delete.toast_failed": "Could not delete the key",
-  "overview.delete.body": "{#code}{prefix}{/code} is removed from this list and stops working immediately. This cannot be undone — revoking is the reversible-looking cousin, and even it cannot be restored.",
+  "overview.delete.body": "{#code}{prefix}{/code} is removed from this list and stops working immediately. This cannot be undone, and neither can revoking.",
   "overview.delete.history_note": "Past usage stays in the ledger, still attributed to you and your billing group. Those rows simply stop carrying this key's name in the by-key breakdown.",
   "overview.key_column.name": "Name",
   "overview.key_column.prefix": "Prefix",
@@ -1577,7 +1583,7 @@
   "overview.key_column.group_fallback": "default group at request time",
   "overview.key_column.status": "Status",
   "overview.key_column.last_used": "Last used",
-  "overview.key_column.never": "never",
+  "overview.key_column.never": "Never",
   "overview.key_badge.revoked": "Revoked",
   "overview.key_badge.expired": "Expired",
   "overview.key_badge.active": "Active",
@@ -1608,12 +1614,12 @@
   "admin_groups.capability.api_keys": "API keys",
   "admin_groups.capability.local_connectors_aria": "{name}: local connectors",
   "admin_groups.capability.local_connectors": "Local connectors",
-  "admin_groups.models_none": "none granted",
+  "admin_groups.models_none": "None granted",
   "admin_groups.action.members": "Members",
   "admin_groups.action.delete": "Delete",
   "admin_groups.seen.how_title": "How groups from your identity provider arrive",
   "admin_groups.title": "Groups",
-  "admin_groups.subtitle": "Who belongs together, and what the group may use. Model access is granted per group, on the Models screen; what new groups start with is set under {#link}Settings{/link}.",
+  "admin_groups.subtitle": "Who belongs together and what they may use. Grant models per group on the Models screen; defaults for new groups are under {#link}Settings{/link}.",
   "admin_groups.new_group": "New group",
   "admin_groups.load_error.title": "Could not load groups",
   "admin_groups.unknown_error": "Unknown error.",
@@ -1644,7 +1650,7 @@
   "admin_groups.create.name_hint": "Shown wherever a group is named: pickers, listings, reports.",
   "admin_groups.create.description": "Description",
   "admin_groups.create.description_hint": "Optional. A sentence saying what the group is for.",
-  "admin_groups.members.title": "Members — {name}",
+  "admin_groups.members.title": "Members of {name}",
   "admin_groups.members.title_plain": "Members",
   "admin_groups.members.done": "Done",
   "admin_groups.members.add_search": "Add a member",
@@ -1662,8 +1668,8 @@
   "admin_groups.members.toast_removed": "Member removed",
   "admin_groups.members.toast_remove_failed": "Could not remove the member",
   "admin_groups.members.none_yet": "No members yet.",
-  "admin_groups.delete.title": "Delete {name}?",
-  "admin_groups.delete.title_fallback": "this group",
+  "admin_groups.delete.title": "Delete group {name}?",
+  "admin_groups.delete.title_fallback": "Delete this group?",
   "admin_groups.delete.cancel": "Cancel",
   "admin_groups.delete.confirm": "Delete permanently",
   "admin_groups.delete.toast_done": "Group deleted",
@@ -1738,7 +1744,7 @@
   "admin_groups.map.reason": "Reason (optional)",
   "admin_groups.map.reason_placeholder": "recorded on the policy history",
   "admin_groups.mode.auto": "Every name is mapped automatically at sign-in. Names listed here were seen before that was turned on.",
-  "admin_groups.mode.manual": "Nothing is created until you map it. Mapping creates the group (or names one that exists) and gives it to the users who carry it now — or at their next sign-in where the provider's groups only apply then.",
+  "admin_groups.mode.manual": "Nothing is created until you map it. Mapping creates the group (or names one that exists) and gives it to the users who carry it now, or at their next sign-in where the provider's groups only apply then.",
   "admin_groups.mode.everyone": "Everyone joins {#strong}{group}{/strong} at their first sign-in, so new users can use public models before anything is mapped.",
   "admin_groups.import.next_login": "Its members get it at their next sign-in. Grant it models on the Models screen.",
   "admin_groups.import.added_now": [
@@ -1752,8 +1758,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "1 person added now. Grant it models on the Models screen.",
-        "countPlural=other": "{n} people added now. Grant it models on the Models screen."
+        "countPlural=one": "1 user added now. Grant it models on the Models screen.",
+        "countPlural=other": "{n} users added now. Grant it models on the Models screen."
       }
     }
   ],
@@ -1769,13 +1775,13 @@
   "model_detail.action.deactivate": "Deactivate",
   "model_detail.action.activate": "Activate",
   "model_detail.action.delete": "Delete",
-  "model_detail.delete.title": "Delete {name}",
+  "model_detail.delete.title": "Delete model {name}",
   "model_detail.delete.cancel": "Cancel",
   "model_detail.delete.confirm": "Delete permanently",
   "model_detail.delete.body": "Removed from the catalogue and from {#code}/v1/models{/code}; its prices and access grants go with it. This cannot be undone.",
   "model_detail.delete.spend_note": "Recorded spend is unaffected: past usage keeps the model's name and stays attributed to the users and groups that ran it.",
   "model_detail.no_price.title": "This model has no price",
-  "model_detail.no_price.body": "It will serve requests and record a cost of zero. Append a price below.",
+  "model_detail.no_price.body": "It will serve requests and record a cost of zero. Add a price below.",
   "model_detail.provider_inactive.title": "{provider} is deactivated",
   "model_detail.provider_inactive.body": "Every model behind it is out of service.",
   "model_detail.out_of_credit.title": "{provider} is out of credit",
@@ -1790,35 +1796,36 @@
   "model_detail.detail.provider": "Provider",
   "model_detail.badge.active": "Active",
   "model_detail.badge.inactive": "Inactive",
-  "model_detail.display_name_hint": "What a client shows in a model picker, from /v1/models. Empty means the name above. It never changes what callers send.",
+  "model_detail.display_name_hint": "Shown in model pickers. Empty uses the model's name; callers still send that name.",
   "model_detail.describe.card": "Name and capabilities",
   "model_detail.describe.description": "What callers are told on /v1/models. Discover never overwrites an edit.",
   "model_detail.describe.saved": "Saved.",
   "model_detail.describe.kind": "Kind",
-  "model_detail.describe.kind_hint": "Which routes will serve it. Discovery can infer it wrong. A decision model needs a provider type that supports decisions.",
-  "model_detail.kind.chat": "Chat — /v1/chat/completions, /v1/responses, /v1/messages",
-  "model_detail.kind.embedding": "Embedding — /v1/embeddings",
-  "model_detail.kind.rerank": "Rerank — /v1/rerank",
-  "model_detail.kind.image": "Image — /v1/images/generations",
-  "model_detail.kind.transcription": "Transcription — /v1/audio/transcriptions",
-  "model_detail.kind.speech": "Speech — /v1/audio/speech",
-  "model_detail.kind.decision": "Decision — /v1/decisions, /v1/systemone",
-  "model_detail.describe.types_summary": "Accepts {accepts}, produces {produces}",
+  "model_detail.describe.kind_hint": "Which routes serve it. A decision model needs a provider type that supports decisions.",
+  "model_detail.kind.chat": "Chat: /v1/chat/completions, /v1/responses, /v1/messages",
+  "model_detail.kind.embedding": "Embedding: /v1/embeddings",
+  "model_detail.kind.rerank": "Rerank: /v1/rerank",
+  "model_detail.kind.image": "Image: /v1/images/generations",
+  "model_detail.kind.transcription": "Transcription: /v1/audio/transcriptions",
+  "model_detail.kind.speech": "Speech: /v1/audio/speech",
+  "model_detail.kind.decision": "Decision: /v1/decisions, /v1/systemone",
+  "model_detail.describe.types_summary": "{accepts}, {produces}",
+  "model_detail.describe.accepts_some": "Accepts {list}",
+  "model_detail.describe.accepts_none": "Accepts: not stated",
+  "model_detail.describe.produces_some": "produces {list}",
+  "model_detail.describe.produces_none": "produces: not stated",
   "model_detail.describe.accepts": "Accepts",
   "model_detail.describe.accepts_other": "Other input modalities",
-  "model_detail.describe.accepts_hint": "What can be sent to it.",
   "model_detail.describe.produces": "Produces",
   "model_detail.describe.produces_other": "Other output modalities",
-  "model_detail.describe.produces_hint": "What comes back.",
   "model_detail.describe.features": "Features",
   "model_detail.describe.features_other": "Other features",
-  "model_detail.describe.features_hint": "Whatever the provider reports is kept.",
   "model_detail.describe.context_window": "Context window",
-  "model_detail.describe.context_hint": "Total tokens, in and out. Leave empty if unknown.",
+  "model_detail.describe.context_hint": "Total tokens, in and out. Blank if unknown.",
   "model_detail.describe.max_input": "Max input tokens",
-  "model_detail.describe.max_input_hint": "Prompt cap the gateway enforces; set by hand, no catalogue reports it. Empty means no local limit.",
+  "model_detail.describe.max_input_hint": "The gateway refuses longer prompts. Blank for no limit.",
   "model_detail.describe.max_output": "Max output tokens",
-  "model_detail.describe.max_output_hint": "Completion cap reported on /v1/models. Empty if unknown.",
+  "model_detail.describe.max_output_hint": "Completion cap shown on /v1/models. Blank if unknown.",
   "model_detail.describe.save": "Save changes",
   "model_detail.describe.toast_saved": "Capabilities saved",
   "model_detail.describe.toast_failed": "Could not save the capabilities",
@@ -1879,51 +1886,52 @@
   "model_detail.append.card": "New price",
   "model_detail.price.source.self_hosted": "free (self-hosted)",
   "model_detail.append.replaces": "A new price replaces the whole current price. Rates are in the gateway's billing currency.",
-  "model_detail.append.self_hosted_blank": "This server is self-hosted: a unit left blank is stored as 0 (free), not as unknown.",
+  "model_detail.append.self_hosted_blank": "This server is self-hosted: blank units are stored as 0 (free).",
   "model_detail.append.copy_current": "Copy current values",
-  "model_detail.append.saved": "Price appended. It applies from its effective date.",
+  "model_detail.append.saved": "Price added. It applies from its effective date.",
   "model_detail.append.input": "Input per Mtok",
   "model_detail.append.output": "Output per Mtok",
   "model_detail.append.cache_read": "Cache read per Mtok",
-  "model_detail.append.cache_read_hint": "Empty bills cached input at the full input rate.",
+  "model_detail.append.cache_read_hint": "Blank bills cached input at the input rate.",
   "model_detail.append.cache_write": "Cache write per Mtok",
   "model_detail.append.per_image": "Per image",
   "model_detail.append.per_image_hint": "On top of any token rates.",
   "model_detail.append.per_image_by_size": "Per image, by size",
   "model_detail.append.per_image_by_size_placeholder": "1024x1024=0.04, 1792x1024=0.08",
-  "model_detail.append.per_image_by_size_hint": "Optional: size=rate pairs, comma-separated. A size not listed takes the per-image rate; an unknown size takes the highest.",
+  "model_detail.append.per_image_by_size_hint": "Optional size=rate pairs, comma-separated. Unlisted sizes take the per-image rate; unknown sizes the highest.",
   "model_detail.append.per_image_by_size_invalid": "Write size=rate pairs, e.g. 1024x1024=0.04, 1792x1024=0.08.",
   "model_detail.append.per_extra_megapixel": "Per extra megapixel",
-  "model_detail.append.per_extra_megapixel_hint": "For larger pictures that cost more: added to the per-image rate for each megapixel above the first (1536x1024 is 1.57 MP). A size listed above keeps its own rate.",
+  "model_detail.append.per_extra_megapixel_hint": "Added per megapixel above the first (1536x1024 is 1.57 MP). Listed sizes keep their own rate.",
   "model_detail.append.per_page": "Per page",
   "model_detail.append.per_page_hint": "Charged for each page read.",
   "model_detail.append.per_minute": "Per minute of audio",
   "model_detail.append.per_minute_hint": "Billed by the second.",
   "model_detail.append.per_mchar": "Per million characters",
-  "model_detail.append.per_mchar_hint": "Counted on the text sent, spaces included. An input rate set too is charged as well; give one of the two.",
+  "model_detail.append.per_mchar_hint": "Counted on text sent, spaces included. Give this or an input rate; both are charged.",
   "model_detail.append.per_search": "Per search",
-  "model_detail.append.per_search_hint": "Provider-side web search, charged per search on top of tokens. Providers publish it per thousand — $10 per 1,000 is 0.01 here.",
+  "model_detail.append.per_search_hint": "Web search run by the provider. $10 per 1,000 is 0.01.",
   "model_detail.append.per_search_hint_search_model": "Searches through /v1/search are billed at the backend's price on Web search, not at this rate.",
   "model_detail.append.by_token": "Priced by token instead",
   "model_detail.append.effective": "Effective from",
-  "model_detail.append.effective_hint": "Leave empty for now. A future date schedules the change.",
-  "model_detail.append.submit": "Append price",
-  "model_detail.append.toast_done": "Price appended",
-  "model_detail.append.toast_failed": "Could not append the price",
+  "model_detail.append.effective_hint": "Blank means now. A future date schedules it.",
+  "model_detail.append.submit": "Add price",
+  "model_detail.append.toast_done": "Price added",
+  "model_detail.append.toast_failed": "Could not add the price",
   "model_detail.access.card": "Access",
-  "model_detail.access.description": "Who can use this name. Changes here are saved at once.",
+  "model_detail.access.description": "Who can use this name. Changes save at once; revoking applies from the next request.",
   "model_detail.access.description_new": "Who can use this name.",
   "model_detail.access.public": "Public",
   "model_detail.access.public_hint": "Every user can use it, without a grant.",
   "model_detail.access.grant_later": "Give access to groups and users once the alias is created.",
   "model_detail.access.groups": "Groups",
-  "model_detail.access.individuals": "Individuals, in addition to their groups.",
+  "model_detail.access.individuals": "Individuals",
+  "model_detail.access.individuals_hint": "In addition to their groups.",
   "model_detail.access.person_search": "User search",
   "model_detail.access.person_placeholder": "email, name or subject",
   "model_detail.access.no_grants": "No individual grants.",
   "model_detail.access.type_to_find": "Type to find someone else.",
   "model_detail.access.searching": "Searching…",
-  "model_detail.access.no_match": "Nobody matches that.",
+  "model_detail.access.no_match": "No user matches that.",
   "model_detail.access.showing": [
     {
       "declarations": [
@@ -1934,7 +1942,6 @@
       }
     }
   ],
-  "model_detail.access.revoke_note": "Revoking takes effect on the next request.",
   "admin_models.section.chat": "Chat",
   "admin_models.section.embedding": "Embeddings",
   "admin_models.section.rerank": "Rerank",
@@ -1949,7 +1956,7 @@
   "admin_models.column.capabilities": "Capabilities",
   "admin_models.badge.no_price": "No price",
   "admin_models.column.access": "Access",
-  "admin_models.access.nobody": "nobody",
+  "admin_models.access.nobody": "Nobody",
   "admin_models.column.status": "Status",
   "admin_models.action.edit": "Edit",
   "admin_models.action.deactivate": "Deactivate",
@@ -1976,7 +1983,6 @@
       }
     }
   ],
-  "admin_models.search_hint_default": "Matches name and upstream id.",
   "admin_models.loading": "Loading the catalogue",
   "admin_models.load_error.title": "Could not load the catalogue",
   "admin_models.empty_query": "No model matches that.",
@@ -2006,7 +2012,7 @@
   "admin_models.delete.toast_done": "Model deleted",
   "admin_models.delete.toast_failed": "Could not delete the model",
   "admin_models.delete.body": "Removed from the catalogue and from {#code}/v1/models{/code}; its prices and access grants go with it. Callers asking for {#code}{name}{/code} get \"model not found\" from the next request on. This cannot be undone.",
-  "admin_models.delete.spend_note": "Recorded spend is unaffected: past usage keeps the model's name and stays attributed to the users and groups that ran it.",
+  "admin_models.delete.spend_note": "Recorded spend is unaffected: past usage keeps the model's name, user and group.",
   "admin_models.create.title": "New model",
   "admin_models.create.cancel": "Cancel",
   "admin_models.create.submit": "Add",
@@ -2017,29 +2023,26 @@
   "admin_models.create.no_provider": "No active provider. Add one on the Providers page first.",
   "admin_models.create.name": "Name",
   "admin_models.create.name_placeholder": "fast-summariser",
-  "admin_models.create.name_hint": "What callers send as `model`. Cannot be changed later.",
+  "admin_models.create.name_hint": "What callers send as model. Cannot be changed later.",
   "admin_models.create.upstream": "Upstream model",
   "admin_models.create.upstream_placeholder": "provider/model-id",
-  "admin_models.create.upstream_hint": "What the gateway asks the provider for.",
+  "admin_models.create.upstream_hint": "The provider's id for it.",
   "admin_models.create.kind": "Kind",
-  "admin_models.create.kind_hint": "Which routes will serve it. A decision model needs a provider type that supports decisions (Cortecs does); the gateway says so if it does not.",
-  "admin_models.kind.chat": "Chat — /v1/chat/completions, /v1/responses, /v1/messages",
-  "admin_models.kind.embedding": "Embedding — /v1/embeddings",
-  "admin_models.kind.rerank": "Rerank — /v1/rerank",
-  "admin_models.kind.image": "Image — /v1/images/generations",
-  "admin_models.kind.transcription": "Transcription — /v1/audio/transcriptions",
-  "admin_models.kind.speech": "Speech — /v1/audio/speech",
-  "admin_models.kind.decision": "Decision — /v1/decisions, /v1/systemone",
+  "admin_models.create.kind_hint": "Needs a provider type that supports decisions, such as Cortecs.",
+  "admin_models.kind.chat": "Chat (/v1/chat/completions, /v1/responses, /v1/messages)",
+  "admin_models.kind.embedding": "Embedding (/v1/embeddings)",
+  "admin_models.kind.rerank": "Rerank (/v1/rerank)",
+  "admin_models.kind.image": "Image (/v1/images/generations)",
+  "admin_models.kind.transcription": "Transcription (/v1/audio/transcriptions)",
+  "admin_models.kind.speech": "Speech (/v1/audio/speech)",
+  "admin_models.kind.decision": "Decision (/v1/decisions, /v1/systemone)",
   "admin_models.create.accepts": "Accepts",
   "admin_models.create.accepts_other": "Other input modalities",
-  "admin_models.create.accepts_hint": "What can be sent to it.",
   "admin_models.create.produces": "Produces",
   "admin_models.create.produces_other": "Other output modalities",
-  "admin_models.create.produces_hint": "What comes back.",
   "admin_models.create.features": "Features",
   "admin_models.create.features_other": "Other features",
-  "admin_models.create.features_hint": "Not limited to the boxes above.",
-  "admin_models.create.starting_note": "No group is granted access, and no price is set.",
+  "admin_models.create.starting_note": "Starts with no access and no price.",
   "admin_models.discover.title": "Provider catalogue",
   "admin_models.discover.close": "Close",
   "admin_models.discover.toast_done": "Models imported",
@@ -2101,7 +2104,7 @@
         "input name"
       ],
       "match": {
-        "*": "{name} imported — metered per request, no token price"
+        "*": "{name} imported: metered per request, no token price"
       }
     }
   ],
@@ -2111,12 +2114,12 @@
         "input name"
       ],
       "match": {
-        "*": "{name} skipped — {reason}"
+        "*": "{name} skipped: {reason}"
       }
     }
   ],
   "admin_models.discover.missing_title": "Served here, no longer offered upstream",
-  "admin_models.discover.badge.inactive": "inactive",
+  "admin_models.discover.badge.inactive": "Inactive",
   "admin_models.discover.missing_sr": "is no longer offered by this provider",
   "admin_models.discover.empty": "The provider offers nothing that is not already catalogued.",
   "admin_models.discover.caption_models": [
@@ -2130,7 +2133,7 @@
     }
   ],
   "admin_models.discover.search_models": "Search models",
-  "admin_models.discover.search_models_body": "Each is a search engine this backend can run. Search is metered per request, at the per-request price shown, which is recorded for that engine when you import it. Importing grants nothing: grant each model to a group on the Web search screen, and each group searches with the one chosen for it.",
+  "admin_models.discover.search_models_body": "Search engines this backend can run, metered per request at the price shown, which importing records. Importing grants nothing: on the Web search screen, choose what each group searches with.",
   "admin_models.discover.caption_search_models": [
     {
       "declarations": [
@@ -2165,7 +2168,7 @@
   "admin_redaction.config.source_console": "This console",
   "admin_redaction.config.source_env": "The deployment's environment",
   "admin_redaction.config.endpoint": "Detection endpoint",
-  "admin_redaction.config.endpoint_none": "none — in-process engine",
+  "admin_redaction.config.endpoint_none": "none: in-process engine",
   "admin_redaction.config.failure_mode": "Failure mode",
   "admin_redaction.config.fail_open": "Forward unredacted",
   "admin_redaction.config.fail_closed": "Refuse the request",
@@ -2287,9 +2290,9 @@
       }
     }
   ],
-  "admin_users.login_hint": "The name they'll type on the sign-in page. Lowercase letters, digits, '.', '_' or '-'.",
-  "admin_users.taken_login": "'{login}' is already another user's sign-in name — pick a different one.",
-  "admin_users.toast.approved": "Approved — they can sign in now",
+  "admin_users.login_hint": "What they type to sign in. Lowercase letters, digits, '.', '_' or '-'.",
+  "admin_users.taken_login": "'{login}' is already another user's sign-in name. Pick a different one.",
+  "admin_users.toast.approved": "Approved: they can sign in now",
   "admin_users.toast.approve_failed": "Could not approve",
   "admin_users.column.user": "User",
   "admin_users.column.groups": "Groups",
@@ -2297,8 +2300,8 @@
   "admin_users.column.keys": "Keys",
   "admin_users.column.status": "Status",
   "admin_users.column.last_login": "Last login",
-  "admin_users.groups_none": "none",
-  "admin_users.billing_unset": "unset",
+  "admin_users.groups_none": "None",
+  "admin_users.billing_unset": "Unset",
   "admin_users.bundled_login_line": "sign-in: {login}",
   "admin_users.badge.admin": "Admin",
   "admin_users.badge.invited": "Invited",
@@ -2307,7 +2310,7 @@
   "admin_users.badge.disabled": "Disabled",
   "admin_users.badge.expired": "Expired",
   "admin_users.badge.chat_only": "Chat only",
-  "admin_users.never": "never",
+  "admin_users.never": "Never",
   "admin_users.action.edit": "Edit",
   "admin_users.action.approve": "Approve",
   "admin_users.action.reinvite": "Re-invite",
@@ -2315,9 +2318,9 @@
   "admin_users.action.disable": "Disable",
   "admin_users.action.delete": "Delete",
   "admin_users.title": "Users",
-  "admin_users.subtitle.unknown": "Accounts live at the identity provider — this deployment cannot add a login or reset its password here. Disable and Enable still apply on the gateway side.",
-  "admin_users.subtitle.logins": "Users arrive at their first sign-in, or you can add one directly below.",
-  "admin_users.subtitle.invites": "Users arrive when you invite them, at their first sign-in, or when the directory pushes them.",
+  "admin_users.subtitle.unknown": "Accounts live at the identity provider: no new logins or password resets here. Disable and Enable still apply on this gateway.",
+  "admin_users.subtitle.logins": "Users appear at their first sign-in, or add one here.",
+  "admin_users.subtitle.invites": "Users appear when you invite them, at their first sign-in, or when the directory pushes them.",
   "admin_users.add_user": "Add user",
   "admin_users.invite": "Invite",
   "admin_users.erasures.title": "Erasures waiting for the chat",
@@ -2377,7 +2380,7 @@
   "admin_users.delete.chat_unavailable_title": "Chat counts unavailable",
   "admin_users.delete.chat_unavailable_body": "The erasure will be queued and retried.",
   "admin_users.delete.body": "The account's keys stop working immediately and cannot be restored. Their quota and redaction rules keep their scope but stop matching anyone until you delete or re-point them.",
-  "admin_users.delete.ledger_note": "Past usage stays in the ledger, attributed to their groups as it was billed — only the name on the per-user breakdown goes.",
+  "admin_users.delete.ledger_note": "Past usage stays in the ledger, attributed to their groups as billed; only the name on the per-user breakdown goes.",
   "admin_users.delete.shared_confirm_attributed": "This account has content shared with others (including some that can no longer be attributed to anyone). I understand it will disappear for them too.",
   "admin_users.delete.shared_confirm_named": "This account has content shared with others (shared with other users, named above). I understand it will disappear for them too.",
   "admin_users.merge.title": "Merge {name} into…",
@@ -2386,7 +2389,7 @@
   "admin_users.merge.confirm": "Merge, irreversibly",
   "admin_users.merge.toast_done": "Accounts merged",
   "admin_users.merge.toast_failed": "Could not merge",
-  "admin_users.merge.body": "Moves every membership, key, ledger row and identity of {#strong}{name}{/strong} onto the target, then deletes it. There is no undo but restoring a backup taken beforehand (the README's volume tar) — take one now if you have not today.",
+  "admin_users.merge.body": "Moves every membership, key, ledger row and identity of {#strong}{name}{/strong} onto the target, then deletes it. The only undo is restoring a backup taken beforehand (the README's volume tar): take one now if you have not today.",
   "admin_users.merge.target_label": "Merge into…",
   "admin_users.merge.target_placeholder": "Search by email, name or username",
   "admin_users.merge.no_match": "No match.",
@@ -2436,8 +2439,8 @@
   "admin_users.password.copy": "Copy",
   "admin_users.password.copied": "Copied",
   "admin_users.password.clipboard": "Could not reach the clipboard; copy it by hand.",
-  "admin_users.password.detail": "Share it over a one-time channel (a password manager share, or in person). Authelia can't force a change at first sign-in; ask them to change it from the sign-in page's reset link (needs SMTP) or keep it.",
-  "admin_users.invite.title": "Invite",
+  "admin_users.password.detail": "Share it over a one-time channel (in person, or a password manager share). Authelia can't force a change at first sign-in: they can use the sign-in page's reset link (needs SMTP).",
+  "admin_users.invite.title": "Invite a user",
   "admin_users.invite.done": "Done",
   "admin_users.invite.cancel": "Cancel",
   "admin_users.invite.submit": "Invite",
@@ -2446,17 +2449,17 @@
   "admin_users.invite.sent_title": "Invitation sent",
   "admin_users.invite.sent_body": "Emailed to {email}.",
   "admin_users.invite.email_failed_title": "Could not send the email",
-  "admin_users.invite.email_failed_body": "{error} — copy the text below instead.",
+  "admin_users.invite.email_failed_body": "{error}. Copy the text below instead.",
   "admin_users.invite.text_heading": "Invite text",
   "admin_users.invite.toast_copied": "Invite text copied",
-  "admin_users.invite.toast_copy_failed": "Copy failed — select the text above",
+  "admin_users.invite.toast_copy_failed": "Copy failed: select the text above",
   "admin_users.invite.copy": "Copy invite text",
   "admin_users.invite.copied": "Copied",
   "admin_users.invite.email": "Email",
   "admin_users.invite.display_name": "Display name",
   "admin_users.invite.groups": "Groups",
   "admin_users.invite.groups_placeholder": "comma separated",
-  "admin_users.invite.groups_hint": "Console groups — the same manual membership an administrator grants anywhere else.",
+  "admin_users.invite.groups_hint": "Console groups they join.",
   "admin_users.invite.email_them": "Email them the invitation",
   "admin_users.invite.email_unconfigured": "Email is not configured, so copy the invite text to send it yourself.",
   "admin_users.add.title": "Add user",
@@ -2469,14 +2472,14 @@
   "admin_users.add.display_name": "Display name",
   "admin_users.add.groups": "Groups",
   "admin_users.add.groups_placeholder": "comma separated",
-  "admin_users.add.groups_hint": "Console groups — the same manual membership an administrator grants anywhere else.",
-  "admin_users.signin.title": "Create sign-in — {name}",
+  "admin_users.add.groups_hint": "Console groups they join.",
+  "admin_users.signin.title": "Create a sign-in for {name}",
   "admin_users.signin.done": "Done",
   "admin_users.signin.cancel": "Cancel",
   "admin_users.signin.submit": "Create sign-in",
   "admin_users.signin.load_error.title": "Could not create the sign-in",
   "admin_users.signin.login": "Login",
-  "admin_users.reset.title": "Reset password — {name}",
+  "admin_users.reset.title": "Reset password for {name}",
   "admin_users.reset.done": "Done",
   "admin_users.reset.cancel": "Cancel",
   "admin_users.reset.submit": "Reset password",
@@ -2494,18 +2497,18 @@
   "admin_users.toggle.toast_enable_failed": "Could not enable the account",
   "admin_users.toggle.authelia_failed": "The bundled login could not be updated",
   "admin_users.toggle.disable_sessions": "Their console session, chat sessions and machine links are refused within about a minute. Refresh credentials and minted API keys are revoked at once.",
-  "admin_users.toggle.disable_keys": "Personal API keys are kept but stop admitting requests while the account is disabled — they return automatically if you re-enable it.",
+  "admin_users.toggle.disable_keys": "Personal API keys are kept but refused while the account is disabled. They return if you re-enable it.",
   "admin_users.toggle.disable_bundled": "Their bundled Authelia login is disabled too, under the same action.",
-  "admin_users.toggle.disable_idp": "This does not disable the user at the identity provider — do that there too, or they can still authenticate even though the gateway refuses them.",
-  "admin_users.toggle.enable_body": "They can sign in again immediately, and personal API keys admit requests again. Sessions, minted keys and devices stay revoked — they sign in again and re-enroll rather than resuming automatically.",
+  "admin_users.toggle.disable_idp": "This does not disable the user at the identity provider. Do that there too, or they can still authenticate, though the gateway refuses them.",
+  "admin_users.toggle.enable_body": "They can sign in again at once, and personal API keys work again. Sessions, minted keys and devices stay revoked: they sign in and re-enroll.",
   "admin_users.toggle.enable_bundled": "Their bundled Authelia login is re-enabled too, under the same action.",
-  "admin_users.activity.title": "Activity — {name}",
+  "admin_users.activity.title": "Activity of {name}",
   "admin_users.activity.close": "Close",
   "admin_users.activity.loading": "Loading activity",
   "admin_users.activity.load_error.title": "Could not load activity",
   "admin_users.activity.none": "No activity recorded yet.",
-  "admin_users.edit.title": "Edit — {name}",
-  "admin_users.edit.title_plain": "Edit",
+  "admin_users.edit.title": "Edit {name}",
+  "admin_users.edit.title_plain": "Edit user",
   "admin_users.edit.close": "Close",
   "admin_users.edit.save": "Save changes",
   "admin_users.edit.toast_done": "User updated",
@@ -2516,17 +2519,17 @@
   "admin_users.edit.badge_disabled": "Disabled",
   "admin_users.edit.kind_local": "local",
   "admin_users.edit.kind_idp": "IdP",
-  "admin_users.edit.identity_note": "— the login identity. Not editable here.",
+  "admin_users.edit.identity_note": "(the login identity, not editable)",
   "admin_users.edit.profile": "Profile",
   "admin_users.edit.email": "Email",
-  "admin_users.edit.email_hint_local": "Where mail about the account goes. A local account signs in with its identity, not this address.",
-  "admin_users.edit.email_hint_idp": "The identity provider refreshes this at sign-in. Editing it records your value, and sign-in stops changing it.",
+  "admin_users.edit.email_hint_local": "Where mail about the account goes, not used to sign in.",
+  "admin_users.edit.email_hint_idp": "Refreshed at sign-in. Editing it records your value, and sign-in stops changing it.",
   "admin_users.edit.display_name": "Display name",
-  "admin_users.edit.display_name_hint": "Refreshed at sign-in from the identity provider, unless edited here.",
+  "admin_users.edit.display_name_hint": "Refreshed at sign-in unless edited here.",
   "admin_users.edit.username": "Username",
-  "admin_users.edit.username_hint": "The directory's own name for the user (`preferred_username`). Follows the directory unless edited here.",
+  "admin_users.edit.username_hint": "The directory's preferred_username, unless edited here.",
   "admin_users.edit.admin_label": "Administrator",
-  "admin_users.edit.admin_note": "Granting this adds them to the admin group here, and it survives their next sign-in. Removing it works only if this console granted it — admin the identity provider granted has to be withdrawn there.",
+  "admin_users.edit.admin_note": "Adds them to the admin group, kept across sign-ins. Removable here only if granted here, otherwise withdraw it at the identity provider.",
   "admin_users.edit.actions": "Actions",
   "admin_users.edit.reset_password": "Reset password",
   "admin_users.edit.create_signin": "Create sign-in",
@@ -2542,9 +2545,9 @@
   "admin_models.discover.manual_rate.per_minute": "Per minute of audio",
   "admin_models.discover.manual_rate.per_mchar": "Per million characters",
   "admin_models.discover.manual_rate.per_image": "Per image",
-  "admin_models.discover.manual_rate.image_hint": "Image models are priced per image or per token: give a per-image rate, or both input and output rates. Providers such as Cortecs charge per image; OpenAI's newer image models charge per token.",
+  "admin_models.discover.manual_rate.image_hint": "Give a rate per image, or both input and output rates.",
   "admin_models.discover.manual_rate.image_needs_one": "An image model needs a rate per image, or both input and output rates per million tokens.",
-  "admin_models.discover.manual_rate.speech_hint": "Speech models are priced per character or per input token: give a rate per million characters, an input rate, or both (both are charged).",
+  "admin_models.discover.manual_rate.speech_hint": "Give a rate per million characters, an input rate, or both (both are charged).",
   "admin_models.discover.manual_rate.speech_needs_one": "A speech model needs a rate per million characters or an input rate per million tokens.",
   "admin_models.discover.manual_rate.per_extra_megapixel": "Per extra megapixel (optional)",
   "admin_models.discover.manual_rate.per_extra_megapixel_hint": "Added per megapixel above the first. Leave empty if larger images cost the same.",
@@ -2553,7 +2556,7 @@
   "admin_models.discover.manual_rate.cache_hint": "Leave empty to bill cached tokens at the input rate.",
   "admin_models.discover.manual_rate.currency": "Currency",
   "admin_models.discover.manual_rate.rate_hint": "per million tokens",
-  "admin_models.discover.manual_rate.currency_hint": "Leave empty for the gateway's billing currency. Any other is converted at the day's ECB rate.",
+  "admin_models.discover.manual_rate.currency_hint": "Empty: the billing currency. Others are converted at the day's ECB rate.",
   "admin_models.discover.manual_rate.required": "Enter a rate.",
   "admin_models.discover.manual_rate.amount_invalid": "Digits and an optional decimal point.",
   "admin_models.discover.manual_rate.currency_invalid": "Three letters, e.g. EUR.",
@@ -2561,11 +2564,11 @@
   "admin_models.discover.manual_rate.more": "More price options",
   "admin_models.discover.price_for_other_kind": "The provider's price is for a {kind} model.",
   "admin_models.discover.kind.label": "Kind",
-  "admin_models.discover.kind.found": "Found: {kind}. Change it if this model is something else.",
+  "admin_models.discover.kind.found": "Found: {kind}.",
   "admin_models.discover.kind.bulk": "Set the kind of all selected models",
   "admin_models.discover.kind.bulk_choose": "Choose a kind…",
   "admin_models.discover.own_server.title": "Is this a server you run yourself?",
-  "admin_models.discover.own_server.body": "Its models would import free, with no price to enter, if the provider's type is vLLM, SGLang, llama.cpp or Kokoro. Change the type on the Providers screen and open this list again.",
+  "admin_models.discover.own_server.body": "vLLM, SGLang, llama.cpp and Kokoro providers import models free, with no price to enter. Change the type on the Providers screen and open this list again.",
   "admin_models.discover.own_server.link": "Providers",
   "admin_models.discover.manual_rate.field_problem": [
     {
@@ -2599,7 +2602,7 @@
     }
   ],
   "admin_routing.title": "Routing",
-  "admin_routing.subtitle": "Aliases — names your callers send that resolve to one or more models. Access is granted on the alias, billing follows the model that served the request.",
+  "admin_routing.subtitle": "Names callers send that resolve to one or more models. Access is granted on the alias; billing follows the model that served the request.",
   "admin_routing.add_alias": "Add alias",
   "admin_routing.loading": "Loading aliases",
   "admin_routing.empty": "No aliases yet.",
@@ -2620,7 +2623,7 @@
   "admin_routing.badge.target_inactive": "Target inactive",
   "admin_routing.badge.target_provider_inactive": "Target provider inactive",
   "admin_routing.badge.target_is_alias": "Target is itself an alias",
-  "admin_routing.reason.target_deleted": "The model this alias pointed at was deleted. The name still exists and still has its grants, but nothing can serve it — point it at a model again.",
+  "admin_routing.reason.target_deleted": "The model this alias pointed at was deleted. The name and its grants remain, but nothing can serve it: point it at a model again.",
   "admin_routing.reason.unknown_reason": "The gateway reports a reason this console does not recognise ({code}). Update the console, or check the gateway's log for this alias.",
   "admin_routing.reason.target_inactive": "The model this alias points at is inactive. Activate it, or point the alias somewhere else.",
   "admin_routing.reason.target_provider_inactive": "The provider behind the model this alias points at is inactive. Activate the provider, or point the alias somewhere else.",
@@ -2632,14 +2635,16 @@
   "admin_routing.action.deactivate": "Deactivate",
   "admin_routing.action.save": "Save alias",
   "admin_routing.action.create": "Create alias",
+  "admin_routing.dialog.edit": "Edit alias {name}",
+  "admin_routing.dialog.new": "New alias",
   "admin_routing.form.name": "Name",
-  "admin_routing.form.name_hint": "What callers send as {#code}model{/code}. Callers cannot tell an alias from a model.",
+  "admin_routing.form.name_hint": "Callers send it as {#code}model{/code}, and cannot tell it from a model.",
   "admin_routing.form.display_name": "Display name",
-  "admin_routing.form.display_name_hint": "Optional. How this name appears in a model picker.",
+  "admin_routing.form.display_name_hint": "Optional. Shown in model pickers.",
   "admin_routing.form.description": "Description",
-  "admin_routing.form.target_none": "No target — pick a model",
+  "admin_routing.form.target_none": "No target: pick a model",
   "admin_routing.form.kind": "Kind",
-  "admin_routing.form.kind_hint": "Taken from the targets. An alias can only point at models that serve the same API surfaces, so this cannot be changed here.",
+  "admin_routing.form.kind_hint": "From the targets, which must all serve the same API.",
   "admin_routing.form.no_targets": "No model to point at. Add a model first.",
   "admin_routing.toast.created": "Alias created",
   "admin_routing.toast.create_failed": "Could not create the alias",
@@ -2670,10 +2675,9 @@
   "admin.sections.requests.description": "One line per request across the deployment, without any prompt or reply text.",
   "shell.nav.your_requests": "Your requests",
   "request_log.admin.title": "Requests",
-  "request_log.admin.subtitle": "Every request, newest first: who, which model, what it cost and how it ended. Prompts and replies are never recorded here.",
+  "request_log.admin.subtitle": "Every request, newest first: who, which model, what it cost and how it ended.",
   "request_log.me.title": "Your requests",
-  "request_log.me.subtitle": "Your own requests, newest first. Only you see this list, and it never contains what you asked or what came back.",
-  "request_log.filters": "Filters",
+  "request_log.me.subtitle": "Your own requests, newest first. Only you see this list.",
   "request_log.filter.period": "Period",
   "request_log.filter.user": "User",
   "request_log.filter.all_users": "Everyone",
@@ -2708,7 +2712,22 @@
   "request_log.loading": "Loading requests",
   "request_log.error.title": "The requests could not be loaded",
   "request_log.error.unknown": "Something went wrong.",
-  "request_log.row_count": "{count} requests",
+  "request_log.row_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} request",
+        "countPlural=other": "{n} requests"
+      }
+    }
+  ],
   "request_log.no_content": "No prompt or reply text is stored in this log.",
   "request_log.export_csv": "Export CSV",
   "request_log.empty": "No requests match these filters.",
@@ -2717,8 +2736,7 @@
   "admin.sections.audit.title": "Audit log",
   "admin.sections.audit.description": "What administrators changed in models, prices, aliases, grants, providers and quotas, and who did it.",
   "admin_audit.title": "Audit log",
-  "admin_audit.subtitle": "Changes administrators made to models, prices, aliases, grants, providers and quota rules. Credentials are never recorded: a changed key shows as rotated.",
-  "admin_audit.filters": "Filters",
+  "admin_audit.subtitle": "Changes to models, prices, aliases, grants, providers and quota rules. Credentials are never recorded: a changed key shows as rotated.",
   "admin_audit.filter.from": "From",
   "admin_audit.filter.to": "To",
   "admin_audit.filter.actor": "Administrator",
@@ -2757,14 +2775,14 @@
   "admin_routing.rule.first_available": "First available",
   "admin_routing.rule.weighted": "Weighted",
   "admin_routing.rule.cheapest": "Cheapest",
-  "admin_routing.rule.first_available_hint": "Try the targets in the order listed; the first that is up and admitted serves.",
+  "admin_routing.rule.first_available_hint": "The first target listed that is up and admitted serves.",
   "admin_routing.rule.weighted_hint": "Pick a target at random in proportion to its weight; the draw also sets the fallback order.",
   "admin_routing.rule.cheapest_hint": "Pick the target with the lowest list price (input plus output). A target with no price is tried last.",
   "admin_routing.row.weight": "weight {weight}",
   "admin_routing.row.sticky": "sticky {minutes} min",
   "admin_routing.row.not_sticky": "not sticky",
   "admin_routing.defaults.title": "Failover defaults",
-  "admin_routing.defaults.subtitle": "What every alias with more than one target does when an upstream fails, unless the alias or the model says otherwise. A model on its own, or an alias with one target, always shows users every error.",
+  "admin_routing.defaults.subtitle": "For aliases with several targets, unless the alias or model says otherwise. With a single target, users always see the error.",
   "admin_routing.defaults.saved": "Failover defaults saved",
   "admin_routing.defaults.save_failed": "Could not save the failover defaults",
   "admin_routing.defaults.save": "Save defaults",
@@ -2773,7 +2791,9 @@
   "admin_routing.errmode.standard": "Fall back on provider-side failures",
   "admin_routing.errmode.passthrough": "Show users every upstream error",
   "admin_routing.errmode.all": "Fall back on every upstream error",
-  "admin_routing.errmode.hint": "Fall back: connection errors, timeouts, 5xx, 408, 429 and credit or credential refusals move to the next target; other 4xx errors are shown to users. Show: the upstream's answer is always relayed, and only a failure with no answer moves on. Every error: any error status moves to the next target.",
+  "admin_routing.errmode.standard_hint": "Connection errors, timeouts, 408, 429, 5xx and refusals of our key or credit try the next target. Other 4xx errors reach the user.",
+  "admin_routing.errmode.passthrough_hint": "The upstream's answer reaches the user. Only a failure with no answer tries the next target.",
+  "admin_routing.errmode.all_hint": "Any error status tries the next target.",
   "admin_routing.attempts.label": "Targets tried per request",
   "admin_routing.breaker.failures": "Failures before a target is skipped",
   "admin_routing.breaker.cooldown": "Seconds a target is skipped",
@@ -2784,7 +2804,7 @@
   "admin_routing.row.breaker_probing": "Failing, being tested",
   "admin_routing.row.price_weights": "price weights {input}:{output}",
   "admin_routing.form.targets": "Targets",
-  "admin_routing.form.targets_hint": "In order of preference. If a target fails for its own reasons (unreachable, timeout, 429, 5xx, or our credential or balance at its provider: 401, 402) or is not admitted by quota, the next one is tried, up to three in all. A streamed answer never switches target once it has started.",
+  "admin_routing.form.targets_hint": "In order of preference. The next target is tried when one fails or a quota does not admit it, except a provider or model quota on the first choice, which refuses. A stream never switches once started.",
   "admin_routing.form.target_n": "Target {n}",
   "admin_routing.form.weight_n": "Weight {n}",
   "admin_routing.form.add_target": "Add target",
@@ -2793,15 +2813,15 @@
   "admin_routing.form.remove_target": "Remove target {n}",
   "admin_routing.form.rule": "Selection rule",
   "admin_routing.form.sticky": "Session stickiness (minutes)",
-  "admin_routing.form.sticky_hint": "A session that sends a session id stays on the target that served it for this long. 0 turns stickiness off.",
+  "admin_routing.form.sticky_hint": "A session that sends a session id stays on its target this long. 0 turns it off.",
   "admin_routing.form.price_input_weight": "Input price weight",
   "admin_routing.form.price_output_weight": "Output price weight",
-  "admin_routing.form.price_weight_hint": "Cheapest ranks targets by input rate × this + output rate × the output weight. 1:1 adds them; 10:1 suits long prompts with short answers.",
+  "admin_routing.form.price_weight_hint": "Cheapest ranks by input rate × this + output rate × the output weight. 10:1 suits long prompts with short answers.",
   "request_log.attempt": "try {n}",
-  "admin_providers.badge.region": "region {region}",
-  "admin_providers.badge.zero_retention": "zero data retention",
-  "admin_providers.badge.catalogue_missing": "catalogue entry missing",
-  "admin_providers.badge.endpoint_differs": "catalogue endpoint differs",
+  "admin_providers.badge.region": "Region {region}",
+  "admin_providers.badge.zero_retention": "Zero data retention",
+  "admin_providers.badge.catalogue_missing": "Catalogue entry missing",
+  "admin_providers.badge.endpoint_differs": "Catalogue endpoint differs",
   "admin_providers.action.use_catalogue_endpoint": "Use catalogue endpoint",
   "admin_providers.catalogue.unknown": "unknown",
   "admin_providers.catalogue.various": "Various",
@@ -2814,7 +2834,7 @@
   "reports.heading.provider": "Provider",
   "reports.heading_lower.provider": "provider",
   "plots.title": "Usage over time",
-  "plots.subtitle": "One bar per day in the selected period. Same figures as the tables, in the billing currency.",
+  "plots.subtitle": "One bar per day, in the billing currency.",
   "plots.filter.metric": "Show",
   "plots.filter.split": "Chart breakdown",
   "plots.metric.cost": "Spend",
@@ -2841,7 +2861,7 @@
   "quotas.tab.rules": "Rules",
   "quotas.tab.usage": "Usage and resets",
   "quotas.tab.health": "Health",
-  "quota_usage.subtitle": "Which quotas apply to each user and how much of each they have used. This is the one place quotas are reset: open a user to reset any quota that applies to them, or use Shared quotas for a total.",
+  "quota_usage.subtitle": "What each user has used of their quotas. Quotas are reset only here: open a user, or use Shared quotas for a total.",
   "quota_usage.search": "Search users",
   "quota_usage.search_placeholder": "Email, name or username",
   "quota_usage.loading": "Loading quota usage",
@@ -2855,12 +2875,12 @@
   "quota_usage.column.usage": "Used",
   "quota_usage.column.rules": "Quotas",
   "quota_usage.no_rules": "No quotas apply",
-  "quota_usage.unavailable": "counter unavailable",
-  "quota_usage.disabled": "disabled",
+  "quota_usage.unavailable": "Counter unavailable",
+  "quota_usage.disabled": "Disabled",
   "quota_usage.detail.link": "Quota usage for {name}",
   "quota_usage.detail.back": "All users",
   "quota_usage.detail.title": "Quota usage: {name}",
-  "quota_usage.detail.subtitle": "Every quota that applies to this user, each with its reset. A shared quota's reset is for everyone it counts, not only this user.",
+  "quota_usage.detail.subtitle": "Every quota that applies to this user. Resetting a shared one resets it for everyone it counts.",
   "quota_usage.detail.empty": "No quota applies to this user.",
   "quota_usage.detail.caption": "Quotas that apply to this user",
   "quota_usage.detail.load_error": "Could not load this user's quotas",
@@ -2878,7 +2898,7 @@
   "quota_usage.shared.group": "Shared total of the group {group}",
   "quota_usage.shared.global": "Shared total of the whole deployment",
   "quota_usage.replaced_by": "Replaced by {name}",
-  "quota_usage.replaced_note": "Resetting this quota for them would change nothing: they are held to their own rule instead",
+  "quota_usage.replaced_note": "Held to their own rule instead: resetting this would change nothing for them",
   "quota_usage.window.rolling": "{window}, rolling",
   "quota_usage.resets_at": "Resets {date}",
   "quota_usage.resets_rolling": "usage starts falling ~{date} (estimate)",
@@ -2892,9 +2912,9 @@
   "quota_usage.reset.title_own": "Reset {rule}",
   "quota_usage.reset.title_shared": "Reset {rule} for everyone",
   "quota_usage.reset.notice_title_own": "This user's own quota is reset",
-  "quota_usage.reset.notice_body_own": "This quota counts only {user}. Its count goes back to zero now. Every bill is unchanged: usage records do not change.",
+  "quota_usage.reset.notice_body_own": "This quota counts only {user}. Its count goes back to zero now. Every bill is unchanged.",
   "quota_usage.reset.notice_title_shared": "This resets the quota for everyone it counts",
-  "quota_usage.reset.notice_body_shared": "The counter goes back to zero now for {who}, not only for one user. Every bill is unchanged: usage records do not change.",
+  "quota_usage.reset.notice_body_shared": "The count goes back to zero now for {who}, not only for one user. Every bill is unchanged.",
   "quota_usage.reset.scope_group": "all members of {group}",
   "quota_usage.reset.scope_all": "all users",
   "quota_usage.reset.submit_own": "Reset this user's own quota",
@@ -2906,7 +2926,7 @@
   "quota_usage.action.reset": "Reset for this user",
   "quota_usage.reset.title": "Reset {rule} for {user}",
   "quota_usage.reset.notice_title": "Only this user's consumption is reset",
-  "quota_usage.reset.notice_body": "This user's count for this quota goes back to zero now. Other users' counts are untouched, and so is every bill: usage records do not change.",
+  "quota_usage.reset.notice_body": "This user's count goes back to zero now. Other users' counts are untouched, and every bill is unchanged.",
   "quota_usage.reset.reason": "Reason (optional)",
   "quota_usage.reset.reason_placeholder": "grant extension approved",
   "quota_usage.reset.reason_hint": "Kept permanently in the audit log when given.",
@@ -2935,14 +2955,14 @@
   "admin_groups.capability.byok_aria": "{name}: bring your own key",
   "admin_settings.capability.byok": "Bring your own key",
   "admin_settings.capability.byok_lower": "bring your own key",
-  "admin_settings.capability.byok_hint": "Users add their own providers and models, with their own API key, and use them privately. Their usage is shown to them only and does not count against any limit.",
+  "admin_settings.capability.byok_hint": "Users add their own providers and models, with their own API key, and use them privately. Usage counts only in quotas they set on them; administrators see totals under Private providers.",
   "admin_settings.byok_private_networks.label": "Let private providers use private networks",
-  "admin_settings.byok_private_networks.hint": "By default a user's provider must resolve to public addresses only. Turn this on for a deployment whose users legitimately run endpoints on their own network, such as a lab's model server. It allows a user's LAN, never this deployment's own services: this machine, the cloud metadata address, the service names and the networks the gateway itself is on stay refused.",
+  "admin_settings.byok_private_networks.hint": "Off, a user's provider must resolve to a public address. On also allows their own network, such as a lab's model server. This deployment's own machine, services and networks, and the cloud metadata address, stay refused.",
   "admin_settings.byok_private_networks.warning_title": "Internal addresses are reachable",
   "admin_settings.byok_private_networks.warning": "With this on, a user holding the capability can point the gateway, with a credential and a body they choose, at other machines on the private networks it can reach. The deployment's own services stay refused, but anything else on those networks is reachable. Turn it on only if you trust everyone who holds the capability.",
   "admin_settings.byok_private_networks.toast_saved": "Private networks setting saved",
   "admin_byok.title": "Private providers",
-  "admin_byok.subtitle": "What users added with their own keys. Only the owner can use these. Their usage counts only in quotas the owner set on it, is left out of every other report, and is shown here for oversight. A key is never shown.",
+  "admin_byok.subtitle": "Providers and models users added with their own keys, each usable only by its owner. Their usage counts only in quotas the owner set on them, appears in no other administrator report, and is shown here for oversight. Keys are never shown.",
   "admin_byok.providers_card": "Providers",
   "admin_byok.models_card": "Models",
   "admin_byok.noun_providers": "providers",
@@ -2952,7 +2972,7 @@
   "admin_byok.loading": "Loading private providers",
   "admin_byok.load_error": "Could not load the list",
   "admin_byok.unknown_error": "Unknown error.",
-  "admin_byok.empty": "Nothing here. No user has added a private provider.",
+  "admin_byok.empty": "No user has added a private provider.",
   "admin_byok.column.owner": "Owner",
   "admin_byok.column.provider": "Provider",
   "admin_byok.column.model": "Model",
@@ -2967,8 +2987,38 @@
   "admin_byok.badge.held": "Held by an administrator",
   "admin_byok.badge.off": "Switched off by the owner",
   "admin_byok.never_used": "Never",
-  "admin_byok.usage.requests": "{count} requests",
-  "admin_byok.usage.tokens": "{count} tokens",
+  "admin_byok.usage.requests": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} request",
+        "countPlural=other": "{n} requests"
+      }
+    }
+  ],
+  "admin_byok.usage.tokens": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} token",
+        "countPlural=other": "{n} tokens"
+      }
+    }
+  ],
   "admin_byok.usage.cost_mixed": "Costs in several currencies",
   "admin_byok.usage.cost_unpriced": "No priced usage",
   "admin_byok.action.disable": "Disable",
@@ -2982,7 +3032,7 @@
   "admin_byok.toast.released": "Enabled",
   "admin_byok.toast.failed": "Could not change it",
   "byok.title": "Your providers and models",
-  "byok.note": "Bring your own key: models you add here run on your own API key. Only you can see or use them. Their usage is shown to you only and doesn't count against your group's limits.",
+  "byok.note": "Models you add here run on your own API key. Only you can use them. Their usage doesn't count against your group's limits; administrators see its totals.",
   "byok.tabs_aria": "Your providers and models",
   "byok.tab.providers": "Providers",
   "byok.tab.models": "Models",
@@ -2995,7 +3045,7 @@
   "byok_providers.title": "Providers",
   "byok_providers.subtitle": "The endpoints your models are served from. Your API key is encrypted and never shown again.",
   "byok_models.title": "Models",
-  "byok_models.subtitle": "Your models. Send them to the API as my/ followed by the name. They have no price until you set one, and then cost is shown to you only.",
+  "byok_models.subtitle": "Your models. Send them to the API as my/ followed by the name. They have no price until you set one, so no cost is shown until then.",
   "byok_models.create.name_hint": "Your name for it. Callers send it as {example}. Cannot be changed later.",
   "byok_models.create.starting_note": "Only you can use it, straight away. No price is set, so no cost is shown until you add one.",
   "byok_error.url_blocked": "The gateway refused this address: private and internal addresses are blocked so that a provider cannot be used to reach the network the gateway runs on. Use a public address, or ask an administrator to allow private networks.",
@@ -3006,9 +3056,9 @@
   "byok_error.kind_not_allowed": "That kind of model cannot be used with your own key. Chat, embedding, image, transcription and speech models can.",
   "byok_error.reserved_prefix": "A name cannot start with my/. The gateway adds that prefix itself when you use the model.",
   "request_log.own_keys.label": "Only my own keys",
-  "request_log.own_keys.hint": "Show only the requests made with your own providers. They are not counted against your limits, and they are left out of the list otherwise.",
+  "request_log.own_keys.hint": "Show only requests made with your own providers. Only quotas you set on them count these, and they are left out of the list unless this is ticked.",
   "reports.own_keys.title": "Your own keys",
-  "reports.own_keys.description": "Usage on providers you added with your own key. It is shown to you only and is not counted against your group's limits or in the figures above.",
+  "reports.own_keys.description": "Usage on providers you added with your own key. It is not counted against your group's limits or in the figures above.",
   "reports.own_keys.requests": "Requests on your own keys",
   "reports.own_keys.cost": "Cost on your own keys",
   "reports.own_keys.cost_detail": "At the prices you set; a model with no price has no cost",
@@ -3056,7 +3106,7 @@
   "privacy.row.down": "Move {name} down",
   "privacy.row.edit": "Edit",
   "privacy.error.unknown": "Unknown error.",
-  "privacy.how.title": "How it works",
+  "privacy.how.title": "How privacy works",
   "privacy.how.close": "Close",
   "privacy.delete.title": "Delete {name}?",
   "privacy.delete.body": "The pipeline stops applying at once.",
@@ -3093,7 +3143,7 @@
   "my_privacy.policies.empty": "No policies of yours yet. A pipeline can also apply your administrator's policies.",
   "my_privacy.policies.no_entries": "Nothing in it yet",
   "my_privacy.policy.new": "New policy",
-  "my_privacy.policy.edit": "Edit policy",
+  "my_privacy.policy.edit": "Edit {name}",
   "my_privacy.policy.name": "Name",
   "my_privacy.policy.save": "Save policy",
   "my_privacy.policy.add_entry": "Add an entry",
@@ -3212,14 +3262,29 @@
   "privacy.policies.new": "New policy",
   "privacy.policies.empty": "No redaction policies yet",
   "privacy.policies.empty_hint": "Until a pipeline applies one, nothing is hidden.",
-  "privacy.policies.used_by": "used by {count}",
+  "privacy.policies.used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Used by 1 pipeline",
+        "countPlural=other": "Used by {n} pipelines"
+      }
+    }
+  ],
   "privacy.policies.used_by_names": "Used by: {names}",
   "privacy.policies.delete_title": "Delete {name}?",
   "privacy.policies.delete_body": "No pipeline applies it, so deleting it changes nothing that is in force.",
   "privacy.policies.in_use": "In use, cannot delete: {names}. Change those pipelines first.",
   "privacy.policy.title_new": "New redaction policy",
   "privacy.policy.subtitle": "What to find: patterns, and entities read by an engine. Pipelines decide what happens to it, and for which requests.",
-  "privacy.policy.name_card": "Name",
+  "privacy.policy.name_card": "Policy",
   "privacy.policy.name_hint": "Pipelines show this name in their rules.",
   "privacy.policy.name": "Name",
   "privacy.policy.reason": "Reason (optional)",
@@ -3230,10 +3295,8 @@
   "privacy.user_types.title": "What users may add",
   "privacy.user_types.hint": "A user's own policy uses custom patterns and only the entity types you list here.",
   "privacy.user_types.label": "Entity types users may name",
-  "privacy.user_types.field_hint": "Tick the types users may name.",
   "privacy.user_types.search": "Search entity types",
   "privacy.user_types.selected": "Allowed: {count}",
-  "privacy.user_types.any": "Users may name any type the detectors offer.",
   "privacy.user_types.none": "No type is picked: users may name none.",
   "privacy.user_types.scope_any": "Any type the detectors offer",
   "privacy.user_types.scope_only": "Only the types I pick",
@@ -3258,7 +3321,7 @@
   "privacy.test.real_path": "Runs the real path, with no side effects.",
   "privacy.test.in_scope": "Pipelines in scope",
   "privacy.test.none_in_scope": "No pipeline of this kind covers this user and target.",
-  "privacy.test.hop": "after reroute {n}",
+  "privacy.test.hop": "After reroute {n}",
   "privacy.test.pending": "waiting for the file to be read",
   "privacy.test.skipped": "{count} not in scope",
   "privacy.test.rerouted": "Extractor changed to {reader}",
@@ -3328,10 +3391,55 @@
   "policy_fields.custom_mode_label": "Custom type {number} action",
   "policy_fields.custom_threshold_label": "Custom type {number} confidence",
   "policy_fields.custom_placeholder_label": "Custom type {number} placeholder",
-  "policy_summary.formats": "{count} formats",
-  "policy_summary.keywords": "{count} keyword lists",
+  "policy_summary.formats": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} format",
+        "countPlural=other": "{n} formats"
+      }
+    }
+  ],
+  "policy_summary.keywords": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} keyword list",
+        "countPlural=other": "{n} keyword lists"
+      }
+    }
+  ],
   "policy_summary.engine": "{engine}",
-  "rule_summary.keywords": "{count} keyword lists",
+  "rule_summary.keywords": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} keyword list",
+        "countPlural=other": "{n} keyword lists"
+      }
+    }
+  ],
   "policy_try.title": "Try it",
   "policy_try.tip": "Runs this policy as it is now, saved or not, on the text below with real detection. Nothing is stored. The text goes to the redaction service only.",
   "policy_try.label": "Sample text",
@@ -3360,8 +3468,38 @@
   "privacy.cond.classifiers_link": "Add one",
   "privacy.cond.items": "items",
   "privacy.cond.finds_count": "Number of items",
-  "privacy.phrase.finds": "it finds at least {count} items",
-  "privacy.phrase.finds_fewer": "it finds fewer than {count} items",
+  "privacy.phrase.finds": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "it finds at least {n} item",
+        "countPlural=other": "it finds at least {n} items"
+      }
+    }
+  ],
+  "privacy.phrase.finds_fewer": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "it finds fewer than {n} item",
+        "countPlural=other": "it finds fewer than {n} items"
+      }
+    }
+  ],
   "privacy.phrase.classified": "it is classified as {classifier}",
   "privacy.phrase.not_classified": "it is not classified as {classifier}",
   "privacy.rule.note_title": "Left by the migration",
@@ -3378,7 +3516,7 @@
   "privacy.tab.service": "Detectors",
   "privacy.service.subtitle": "What the redaction service can find, as it reports it. Switch a detector off to stop policies from using it.",
   "classifiers.new": "New classifier",
-  "classifiers.edit": "Edit classifier",
+  "classifiers.edit": "Edit {name}",
   "classifiers.save": "Save",
   "classifiers.name": "Name",
   "classifiers.topic": "Topic",
@@ -3397,14 +3535,44 @@
   "classifiers.empty_hint": "Add one to let a rule decide on what a text is about.",
   "classifiers.available": "Available",
   "classifiers.unavailable": "Unavailable",
-  "classifiers.rules_using": "Used by {count} rules",
+  "classifiers.rules_using": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Used by {n} rule",
+        "countPlural=other": "Used by {n} rules"
+      }
+    }
+  ],
   "classifiers.model_line": "Model: {model}",
   "classifiers.delete_title": "Delete {name}?",
   "classifiers.delete_body": "A classifier a rule still names cannot be deleted.",
   "policy_fields.no_ner": "No NER engine is installed in the redaction service; entities need one.",
   "policy_fields.no_ner_docs": "How to enable it",
   "policy_fields.no_ner_how": "Run the NER image with REDACTION_NLP_ENGINE=spacy. With the Cerea kit: ./configure --redaction, or dev/build.sh --ner when building from source.",
-  "policy_fields.no_ner_kept": "This policy still lists {count} entity items. They are kept, but do nothing until an NER engine is installed.",
+  "policy_fields.no_ner_kept": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "This policy still lists {n} entity item. It is kept, but does nothing until an NER engine is installed.",
+        "countPlural=other": "This policy still lists {n} entity items. They are kept, but do nothing until an NER engine is installed."
+      }
+    }
+  ],
   "policy_fields.formats_retired": "The redaction service no longer offers these formats, so they are kept turned off: {names}. Remove them, or leave them off.",
   "policy_fields.formats_moved": "Moved from formats to entities, because the engine finds them: {names}.",
   "policy_fields.format_unlisted": "Not offered by the redaction service. Kept off.",
@@ -3447,7 +3615,22 @@
   "privacy.master.confirm_off": "Turn privacy off",
   "detectors.patterns.title": "Patterns",
   "detectors.patterns.hint": "Fast and deterministic: regular expressions and checksums, the same in any language.",
-  "detectors.patterns.count": "{count} formats",
+  "detectors.patterns.count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} format",
+        "countPlural=other": "{n} formats"
+      }
+    }
+  ],
   "detectors.spacy.title": "spaCy",
   "detectors.spacy.hint": "Named-entity recognition (NER): names, places and organisations from a language model. Fast.",
   "detectors.gliner.title": "GLiNER",
@@ -3455,8 +3638,23 @@
   "detectors.switch": "{name} switch",
   "detectors.on": "On",
   "detectors.off": "Off",
-  "detectors.used_by": "used by {count} policies",
-  "detectors.unused": "not used by any policy",
+  "detectors.used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Used by {n} policy",
+        "countPlural=other": "Used by {n} policies"
+      }
+    }
+  ],
+  "detectors.unused": "Not used by any policy",
   "detectors.not_installed": "Not installed",
   "detectors.how_spacy": "Run the NER image with REDACTION_NLP_ENGINE=spacy (with the Cerea kit: ./configure --redaction).",
   "detectors.how_gliner": "Build the redaction image with the GLiNER model (--build-arg GLINER_MODEL=...; dev/build.sh --ner).",
@@ -3500,7 +3698,22 @@
   "privacy.rule.override_type": "Entity type",
   "privacy.rule.override_mode": "Mode for {type}",
   "privacy.rule.override_remove": "Remove override for {type}",
-  "privacy.rule.overrides_count": "{count} overrides",
+  "privacy.rule.overrides_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} override",
+        "countPlural=other": "{n} overrides"
+      }
+    }
+  ],
   "privacy.rule.sentence": "When {policies}{conditions} → {mode}",
   "privacy.rule.sentence_extract": "When {conditions} → {action}",
   "privacy.rule.all_requests": "any file",
@@ -3522,7 +3735,7 @@
   "admin_providers.field.notes_title": "Starting the {name} server",
   "admin_models.discover.badge.server_warning": "Server",
   "admin_models.discover.server_title": "Server: {server}",
-  "admin_models.discover.server_ok": "The server answered and nothing needs fixing. Context windows and tool support below are what it reported; you confirm them by importing.",
+  "admin_models.discover.server_ok": "Nothing needs fixing. Importing confirms the context windows and tool support the server reported.",
   "model_detail.probe.button": "Check the server",
   "model_detail.probe.title": "Server: {server}",
   "model_detail.probe.tools_yes": "Tool calls work.",
@@ -3538,8 +3751,8 @@
   "model_detail.describe.default_effort": "Default reasoning effort",
   "model_detail.describe.efforts": "Reasoning efforts the model accepts",
   "model_detail.describe.efforts_example": "off, low, high, xhigh",
-  "model_detail.describe.efforts_hint": "Comma-separated, from off, none, minimal, low, medium, high, xhigh, max. Servers such as vLLM do not say which they accept, and a client that offers another gets a 400, so list them here. Shown on /v1/models. Leave blank when unknown; the default effort above must be one of them.",
-  "model_detail.describe.default_effort_hint": "Applied by the gateway when a request names no reasoning effort; a request's own choice always wins. Also shown on /v1/models.",
+  "model_detail.describe.efforts_hint": "Comma-separated: off, none, minimal, low, medium, high, xhigh, max. Include the default effort. Blank if unknown.",
+  "model_detail.describe.default_effort_hint": "Used when a request names none.",
   "model_detail.describe.effort_none": "No default",
   "admin_models.endpoint.chat": "/v1/chat/completions · /v1/responses · /v1/messages",
   "admin_models.endpoint.embedding": "/v1/embeddings",
@@ -3618,9 +3831,9 @@
       }
     }
   ],
-  "admin_models.tag.local": "local",
+  "admin_models.tag.local": "Local",
   "admin_models.tag.eu": "EU",
-  "admin_models.tag.router": "router",
+  "admin_models.tag.router": "Router",
   "admin_models.group.count": [
     {
       "declarations": [
@@ -3724,7 +3937,7 @@
         "input name"
       ],
       "match": {
-        "*": "{name} imported — its cost comes from the other gateway"
+        "*": "{name} imported: its cost comes from the other gateway"
       }
     }
   ],
@@ -3987,7 +4200,6 @@
   "admin_speech.title": "Speech synthesis",
   "admin_speech.subtitle": "Turn text into an audio file with a speech model.",
   "admin_speech.form_title": "Synthesize speech",
-  "admin_speech.intro": "Choose a model, a voice and a speaking speed, then play or download the generated audio.",
   "admin_speech.loading_models": "Loading speech models",
   "admin_speech.models_error": "Could not load speech models",
   "admin_speech.no_models": "No speech model is available. Add a provider and a speech model first.",
@@ -4000,7 +4212,7 @@
   "admin_speech.voice_loading": "Loading voices",
   "admin_speech.voice_unavailable": "The voice list could not be loaded. You can enter a voice ID instead.",
   "admin_speech.speed": "Speaking speed",
-  "admin_speech.speed_hint": "1 is normal speed. Choose between 0.25 and 4.",
+  "admin_speech.speed_hint": "1 is normal; 0.25 to 4.",
   "admin_speech.speed_invalid": "Speaking speed must be between 0.25 and 4.",
   "admin_speech.format": "Audio format",
   "admin_speech.submit": "Synthesize speech",

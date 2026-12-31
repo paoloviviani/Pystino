@@ -1,8 +1,7 @@
-import { Card, Input, Notice, Spinner } from "@llmp/ui";
-import { useId } from "react";
+import { Card, Checkbox, FieldGroup, Input, Notice, Spinner } from "@llmp/ui";
 import { useGroups, useModelAccess, useUserModelAccess, useUsers } from "../lib/admin";
 import { formatNumber } from "../lib/format";
-import { CHECK_ITEM, CHECK_LIST, MUTED } from "../lib/layout";
+import { CHECK_LIST, FORM } from "../lib/layout";
 import { usePaginated } from "../lib/paging";
 import { m } from "../paraglide/messages.js";
 
@@ -42,8 +41,6 @@ export function ModelAccess({
   publicBusy?: boolean;
   publicError?: Error | null;
 }) {
-  const hint = useId();
-
   return (
     <Card
       title={m["model_detail.access.card"]()}
@@ -53,32 +50,26 @@ export function ModelAccess({
           : m["model_detail.access.description"]()
       }
     >
-      <div className="mb-3">
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={isPublic}
-            disabled={publicBusy}
-            aria-describedby={hint}
-            onChange={(event) => onPublicChange(event.target.checked)}
-          />
-          <span>{m["model_detail.access.public"]()}</span>
-        </label>
-        <p id={hint} className={MUTED}>
-          {m["model_detail.access.public_hint"]()}
-        </p>
-        {publicError ? (
-          <Notice tone="danger">
-            {/* i18n: server text — the API's own error message. */}
-            {publicError.message}
-          </Notice>
-        ) : null}
-      </div>
+      <div className={FORM}>
+      <Checkbox
+        checked={isPublic}
+        disabled={publicBusy}
+        onChange={(event) => onPublicChange(event.target.checked)}
+        label={m["model_detail.access.public"]()}
+        hint={m["model_detail.access.public_hint"]()}
+      />
+      {publicError ? (
+        <Notice tone="danger">
+          {/* i18n: server text — the API's own error message. */}
+          {publicError.message}
+        </Notice>
+      ) : null}
       {id === null ? (
-        <p className={MUTED}>{m["model_detail.access.grant_later"]()}</p>
+        <p className="text-control text-ink-muted">{m["model_detail.access.grant_later"]()}</p>
       ) : (
         <Grants id={id} name={name} grantedToUsers={grantedToUsers} />
       )}
+      </div>
     </Card>
   );
 }
@@ -113,53 +104,55 @@ function Grants({
         </Notice>
       ) : null}
 
-      <p className={MUTED}>{m["model_detail.access.groups"]()}</p>
-      {groups.isPending ? (
-        <Spinner />
-      ) : (
-        <div className={CHECK_LIST}>
-          {(groups.data?.items ?? []).map((group) => {
-            const has = group.models.includes(name);
-            return (
-              <label key={group.id} className={CHECK_ITEM}>
-                <input
-                  type="checkbox"
+      <FieldGroup label={m["model_detail.access.groups"]()}>
+        {groups.isPending ? (
+          <Spinner />
+        ) : (
+          <div className={CHECK_LIST}>
+            {(groups.data?.items ?? []).map((group) => {
+              const has = group.models.includes(name);
+              return (
+                <Checkbox
+                  key={group.id}
+                  boxed
                   checked={has}
                   disabled={access.isPending}
                   onChange={() =>
                     access.mutate({ groupId: group.id, modelId: id, grant: !has })
                   }
+                  label={group.name}
                 />
-                <span>{group.name}</span>
-              </label>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
+      </FieldGroup>
 
-      <p className={MUTED}>{m["model_detail.access.individuals"]()}</p>
+      <FieldGroup
+        label={m["model_detail.access.individuals"]()}
+        hint={m["model_detail.access.individuals_hint"]()}
+      >
       {granted.length > 0 && (
         <div className={CHECK_LIST}>
           {granted.map((email) => (
-            <label key={email} className={CHECK_ITEM}>
-              <input
-                type="checkbox"
-                checked
-                disabled={userAccess.isPending}
-                onChange={() => {
-                  // Revoking needs the id, and the grant list carries only the
-                  // label — so find the account by searching for it. Exact,
-                  // because an email is unique.
-                  const match = users.data?.items.find((entry) => entry.email === email);
-                  if (match) {
-                    userAccess.mutate({ userId: match.id, modelId: id, grant: false });
-                  } else {
-                    finder.setSearch(email);
-                  }
-                }}
-              />
-              <span>{email}</span>
-            </label>
+            <Checkbox
+              key={email}
+              boxed
+              checked
+              disabled={userAccess.isPending}
+              onChange={() => {
+                // Revoking needs the id, and the grant list carries only the
+                // label — so find the account by searching for it. Exact,
+                // because an email is unique.
+                const match = users.data?.items.find((entry) => entry.email === email);
+                if (match) {
+                  userAccess.mutate({ userId: match.id, modelId: id, grant: false });
+                } else {
+                  finder.setSearch(email);
+                }
+              }}
+              label={email}
+            />
           ))}
         </div>
       )}
@@ -182,21 +175,20 @@ function Grants({
         {matching.map((user) => {
           const has = granted.includes(user.email ?? "");
           return (
-            <label key={user.id} className={CHECK_ITEM}>
-              <input
-                type="checkbox"
-                checked={has}
-                disabled={userAccess.isPending}
-                onChange={() =>
-                  userAccess.mutate({ userId: user.id, modelId: id, grant: !has })
-                }
-              />
-              <span>{user.email ?? user.display_name ?? user.subject}</span>
-            </label>
+            <Checkbox
+              key={user.id}
+              boxed
+              checked={has}
+              disabled={userAccess.isPending}
+              onChange={() =>
+                userAccess.mutate({ userId: user.id, modelId: id, grant: !has })
+              }
+              label={user.email ?? user.display_name ?? user.subject}
+            />
           );
         })}
         {matching.length === 0 && (
-          <span className={MUTED}>
+          <span className={STATUS}>
             {!finder.query.trim()
               ? granted.length === 0
                 ? m["model_detail.access.no_grants"]()
@@ -207,7 +199,7 @@ function Grants({
           </span>
         )}
         {users.data && users.data.total > matching.length && (
-          <span className={MUTED}>
+          <span className={STATUS}>
             {m["model_detail.access.showing"]({
               shown: formatNumber(matching.length),
               total: formatNumber(users.data.total),
@@ -215,10 +207,9 @@ function Grants({
           </span>
         )}
       </div>
-
-      {/* Deactivating the model instead takes it away from everyone at once, and
-          keeps historical spend attributable. */}
-      <p className={`${MUTED} mt-3`}>{m["model_detail.access.revoke_note"]()}</p>
+      </FieldGroup>
     </>
   );
 }
+
+const STATUS = "text-small text-ink-faint";

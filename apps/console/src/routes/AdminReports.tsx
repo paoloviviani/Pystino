@@ -132,7 +132,7 @@ export function AdminReports() {
                     ? m["admin_reports.stat.measured_detail.incomplete"]()
                     : m["admin_reports.stat.measured_detail.complete"]()
                 }
-                tone={measuredPercent(report.data.totals) < 100 ? "warn" : "ok"}
+                tone={measuredPercent(report.data.totals) < 100 ? "warn" : undefined}
               />
             </div>
 
@@ -224,14 +224,13 @@ export function AdminReports() {
         ) : (
           <>
             {report.data && (
-              <div className="p-5">
+              <div className="px-5 pb-3">
                 <SummaryStrip
                   headline={m["admin_reports.row_count"]({ count: report.data.rows.length })}
                   detail={m["admin_reports.summary_detail"]({
                     period: report.data.period.label,
                     breakdown: headingLowerFor(groupBy),
                   })}
-                  active={report.data.rows.length > 0}
                   actions={
                     <Button
                       onClick={() => downloadCsv(`/api/admin/reports/usage.csv?${reportQueryString(query)}`)}
@@ -243,6 +242,7 @@ export function AdminReports() {
               </div>
             )}
             <Table
+              stack
               columns={columns}
               rows={report.data?.rows ?? []}
               rowKey={(row, index) => row.key ?? `row-${index}`}

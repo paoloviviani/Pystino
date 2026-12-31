@@ -1,4 +1,4 @@
-import { Button, Card, Input, Notice, Spinner } from "@llmp/ui";
+import { Button, Card, Checkbox, Input, Notice, Spinner } from "@llmp/ui";
 import { useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 
@@ -140,19 +140,19 @@ export function AdminPolicy() {
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
               />
-              <label className="flex items-center gap-2 text-body">
-                <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-                {m["privacy.policy.active"]()}
-              </label>
-              <label className="flex items-center gap-2 text-body">
-                <input
-                  type="checkbox"
+              <Checkbox
+                label={m["privacy.policy.active"]()}
+                checked={active}
+                onChange={(e) => setActive(e.target.checked)}
+              />
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  label={m["privacy.policy.shared"]()}
                   checked={shared}
                   onChange={(e) => setShared(e.target.checked)}
                 />
-                {m["privacy.policy.shared"]()}
                 <Tip text={m["privacy.policy.shared_tip"]()} />
-              </label>
+              </div>
             </div>
           </Card>
           <PolicyFields

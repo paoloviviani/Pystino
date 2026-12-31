@@ -1571,7 +1571,7 @@ def _missing_price_rates(
 ) -> str | None:
     """The rates a price appended to a *kind* model still lacks, or None.
 
-    The console's "Append price" form holds the same rule. It is looser than
+    The console's "Add price" form holds the same rule. It is looser than
     ``_manual_catalogue_price`` in one way: a transcription model may be priced
     on tokens alone (``gpt-4o-transcribe`` is billed that way). OCR is metered
     on pages only (``TokenCounts.from_ocr_usage``), so it needs the page rate

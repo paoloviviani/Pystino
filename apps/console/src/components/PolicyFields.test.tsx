@@ -521,7 +521,7 @@ describe("PolicyFields against a pattern-only service", () => {
         initial={{ ...seededPolicy(), entities: { PERSON: { mode: "redact", threshold: null } } }}
       />,
     );
-    expect(screen.getByText(/still lists 1 entity items/)).toBeInTheDocument();
+    expect(screen.getByText(/1 entity item\. It is kept/)).toBeInTheDocument();
     expect(JSON.parse(screen.getByTestId("policy").textContent ?? "{}").entities.PERSON.mode).toBe(
       "redact",
     );

@@ -2,6 +2,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
   Input,
   Notice,
@@ -32,7 +33,6 @@ import { PageHeader } from "../components/PageHeader";
 import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import {
   CHIPS,
-  CHECK_ITEM,
   CLAMP,
   CODE,
   FINGERPRINT,
@@ -166,17 +166,18 @@ export function AdminProviders() {
       header: m["admin_providers.column.type"](),
       render: (provider) => (
         <>
-          {/* The label, not the internal name: the operator chose "Cortecs
-              (router)" and should see that back. */}
-          <div className={NOWRAP}>
-            {pluginLabel(plugins.data, provider.plugin)}
-          </div>
-          <div className={CHIPS}>
+          {/* Badges share the type's line, and wrap under it when there is no
+              room. The label, not the internal name: the operator chose
+              "Cortecs (router)" and should see that back. */}
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className={NOWRAP}>
+              {pluginLabel(plugins.data, provider.plugin)}
+            </span>
             {provider.kind === "router" && (
-              <Badge tone="accent">{m["admin_providers.badge.router"]()}</Badge>
+              <Badge>{m["admin_providers.badge.router"]()}</Badge>
             )}
             {provider.billing_mode === "provider_reported" && (
-              <Badge tone="warn">
+              <Badge>
                 {m["admin_providers.badge.bills_from_provider"]()}
               </Badge>
             )}
@@ -427,14 +428,11 @@ export function AdminProviders() {
           </Notice>
         ) : (
           <>
-            <div className="p-5">
+            <div className="px-5 py-3">
               <SummaryStrip
                 headline={m["admin_providers.count"]({ count: items.length })}
                 detail={providerState(items)}
-                active={items.length > 0}
-                attention={items.some(
-                  (provider) => !provider.is_active || provider.unpriced_model_count > 0,
-                )}
+                attention={unpricedState(items)}
               />
             </div>
             <Table
@@ -519,20 +517,15 @@ function TestBadge({ result }: { result: ProviderTestResult | undefined }) {
 function providerState(items: AdminProvider[]): string {
   if (items.length === 0) return m["admin_providers.state.empty"]();
   const off = items.filter((provider) => !provider.is_active).length;
-  const unpriced = items.reduce(
-    (sum, provider) => sum + provider.unpriced_model_count,
-    0,
-  );
-  // Figures separated by a middot: a list, not a sentence, so the separator
-  // stays here rather than inside any one message.
-  const parts: string[] = [
-    off === 0
-      ? m["admin_providers.state.all_active"]()
-      : m["admin_providers.state.deactivated"]({ count: off }),
-  ];
-  if (unpriced > 0)
-    parts.push(m["admin_providers.state.unpriced"]({ count: unpriced }));
-  return parts.join(" · ");
+  return off === 0
+    ? m["admin_providers.state.all_active"]()
+    : m["admin_providers.state.deactivated"]({ count: off });
+}
+
+/** The one part of the summary that needs attention: models with no price. */
+function unpricedState(items: AdminProvider[]): string | undefined {
+  const unpriced = items.reduce((sum, provider) => sum + provider.unpriced_model_count, 0);
+  return unpriced > 0 ? m["admin_providers.state.unpriced"]({ count: unpriced }) : undefined;
 }
 
 /** A provider type's human label, falling back to its name if it is not installed. */
@@ -1071,15 +1064,12 @@ export function ProviderDialog({
       />
 
       {editing && provider?.has_api_key && (
-        <label className={CHECK_ITEM}>
-          <input
-            type="checkbox"
-            checked={clearKey}
-            disabled={apiKey.length > 0}
-            onChange={(event) => setClearKey(event.target.checked)}
-          />
-          <span>{m["admin_providers.field.remove_key"]()}</span>
-        </label>
+        <Checkbox
+          checked={clearKey}
+          disabled={apiKey.length > 0}
+          onChange={(event) => setClearKey(event.target.checked)}
+          label={m["admin_providers.field.remove_key"]()}
+        />
       )}
 
       <Input

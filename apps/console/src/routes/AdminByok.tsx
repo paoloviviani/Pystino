@@ -49,9 +49,9 @@ function Status({ row }: { row: Row }) {
 function Usage({ row }: { row: Row }) {
   return (
     <>
-      <div className={NOWRAP}>{m["admin_byok.usage.requests"]({ count: formatNumber(row.usage.requests) })}</div>
+      <div className={NOWRAP}>{m["admin_byok.usage.requests"]({ count: row.usage.requests })}</div>
       <div className={`${MUTED} ${NOWRAP}`}>
-        {m["admin_byok.usage.tokens"]({ count: formatNumber(row.usage.total_tokens) })}
+        {m["admin_byok.usage.tokens"]({ count: row.usage.total_tokens })}
       </div>
       {/* In the currency of the owner's own price rows; a sum across rows
           priced in different currencies would mean nothing, so the API sends
@@ -191,7 +191,7 @@ export function AdminByok() {
     noun: string,
   ) => (
     <Card title={title} flush>
-      <div className="p-5">
+      <div className="max-w-sm px-5 pb-5">
         <Input
           label={m["admin_byok.search"]()}
           value={paging.search}
@@ -209,6 +209,7 @@ export function AdminByok() {
       ) : (
         <>
           <Table
+            stack
             columns={columns}
             rows={(query.data?.items ?? []) as T[]}
             rowKey={(row) => row.id}

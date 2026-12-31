@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   Dialog,
+  Disclosure,
   Input,
   Money,
   Notice,
@@ -44,9 +45,8 @@ import {
 import {
   CHIPS,
   CODE,
+  DETAIL_COLUMNS,
   DETAIL_LABEL,
-  DETAIL_VALUE,
-  DETAILS,
   FORM,
   FORM_ROW,
   MUTED,
@@ -102,6 +102,8 @@ export function AdminModelDetail() {
 }
 
 function ModelPage({ model }: { model: AdminModel }) {
+  // Newest first: the head is what requests are charged now (or will be).
+  const prices = usePrices(model.id);
   // Either audience (lib/scope.ts). A private model is never public, never
   // granted and never the target of an alias, so those sections are left out.
   const mine = useScopeName() === "me";
@@ -169,7 +171,7 @@ function ModelPage({ model }: { model: AdminModel }) {
                 {m["model_detail.action.refresh_price"]()}
               </Button>
             )}
-            <Button variant="ghost" onClick={() => setConfirming(true)}>
+            <Button variant="ghost" tone="danger" onClick={() => setConfirming(true)}>
               {m["model_detail.action.delete"]()}
             </Button>
           </>
@@ -275,7 +277,7 @@ function ModelPage({ model }: { model: AdminModel }) {
           symmetrical: an inactive model serves nobody and is obvious the moment
           anyone tries it, while an unpriced one serves everybody and records a
           cost of zero, which nobody notices until the reconciliation. */}
-      {/* A price appended now applies from now on; it cannot rewrite what
+      {/* A price added now applies from now on; it cannot rewrite what
           earlier requests were charged. */}
       {!model.current_price && (
         <Notice tone="warn" title={m["model_detail.no_price.title"]()}>
@@ -307,7 +309,7 @@ function ModelPage({ model }: { model: AdminModel }) {
       )}
 
       <Card title={m["model_detail.details_card"]()}>
-        <dl className={DETAILS}>
+        <dl className={DETAIL_COLUMNS}>
           <Detail label={m["model_detail.detail.status"]()}>
             {model.is_active ? (
               <Badge tone="ok">{m["model_detail.badge.active"]()}</Badge>
@@ -331,14 +333,17 @@ function ModelPage({ model }: { model: AdminModel }) {
         </dl>
       </Card>
 
+      {/* Full width: half a page cannot hold its columns. */}
+      <PriceHistory model={model} />
+
       {/* `grid-cols-1` and not a bare grid: an implicit column is as wide as
-          the price history's table, and pushed the forms off a phone's edge. */}
+          its widest content, and pushed the forms off a phone's edge. */}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
         <div className="flex flex-col gap-5">
           <Describe model={model} />
         </div>
         <div className="flex flex-col gap-5">
-          <Pricing model={model} />
+          <AppendPrice model={model} current={prices.data?.items[0]} />
           {!mine && (
             <ModelAccess
               id={model.id}
@@ -398,10 +403,10 @@ function ModelPage({ model }: { model: AdminModel }) {
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <>
+    <div className="min-w-0">
       <dt className={DETAIL_LABEL}>{label}</dt>
-      <dd className={DETAIL_VALUE}>{children}</dd>
-    </>
+      <dd className="mt-0.5 text-control [overflow-wrap:anywhere]">{children}</dd>
+    </div>
   );
 }
 
@@ -632,8 +637,8 @@ function Describe({ model }: { model: AdminModel }) {
 
         {/* Follows from the kind, so it is folded away: opened when the
             model differs from the usual for its kind. */}
-        <details
-          className="flex flex-col gap-4"
+        <Disclosure
+          flush
           open={
             !(
               KIND_DEFAULTS[kind] &&
@@ -641,17 +646,20 @@ function Describe({ model }: { model: AdminModel }) {
               sameSet(outputs, KIND_DEFAULTS[kind].outputs)
             )
           }
+          summary={m["model_detail.describe.types_summary"]({
+            accepts:
+              inputs.length > 0
+                ? m["model_detail.describe.accepts_some"]({ list: inputs.join(", ") })
+                : m["model_detail.describe.accepts_none"](),
+            produces:
+              outputs.length > 0
+                ? m["model_detail.describe.produces_some"]({ list: outputs.join(", ") })
+                : m["model_detail.describe.produces_none"](),
+          })}
         >
-          <summary className="cursor-pointer text-body font-medium">
-            {m["model_detail.describe.types_summary"]({
-              accepts: inputs.join(", ") || "-",
-              produces: outputs.join(", ") || "-",
-            })}
-          </summary>
           <CapabilityPicker
             label={m["model_detail.describe.accepts"]()}
             otherLabel={m["model_detail.describe.accepts_other"]()}
-            hint={m["model_detail.describe.accepts_hint"]()}
             known={KNOWN_INPUTS}
             value={inputs}
             onChange={(next) => {
@@ -668,67 +676,69 @@ function Describe({ model }: { model: AdminModel }) {
           <CapabilityPicker
             label={m["model_detail.describe.produces"]()}
             otherLabel={m["model_detail.describe.produces_other"]()}
-            hint={m["model_detail.describe.produces_hint"]()}
             known={KNOWN_OUTPUTS}
             value={outputs}
             onChange={setOutputs}
           />
-        </details>
+        </Disclosure>
         <CapabilityPicker
           label={m["model_detail.describe.features"]()}
           otherLabel={m["model_detail.describe.features_other"]()}
-          hint={m["model_detail.describe.features_hint"]()}
           known={KNOWN_FEATURES}
           value={features}
           onChange={setFeatures}
           inputs={inputs}
         />
-        <Input
-          label={m["model_detail.describe.context_window"]()}
-          type="number"
-          min="1"
-          value={context}
-          onChange={(event) => setContext(event.target.value)}
-          hint={m["model_detail.describe.context_hint"]()}
-        />
-        <Input
-          label={m["model_detail.describe.max_input"]()}
-          type="number"
-          min="1"
-          value={maxInput}
-          onChange={(event) => setMaxInput(event.target.value)}
-          hint={m["model_detail.describe.max_input_hint"]()}
-        />
-        <Select
-          label={m["model_detail.describe.default_effort"]()}
-          value={effort}
-          onChange={(event) => setEffort(event.target.value)}
-          hint={m["model_detail.describe.default_effort_hint"]()}
-        >
-          <option value="">{m["model_detail.describe.effort_none"]()}</option>
-          {["none", "minimal", "low", "medium", "high", "xhigh", "max"].map(
-            (value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ),
-          )}
-        </Select>
-        <Input
-          label={m["model_detail.describe.efforts"]()}
-          placeholder={m["model_detail.describe.efforts_example"]()}
-          value={efforts}
-          onChange={(event) => setEfforts(event.target.value)}
-          hint={m["model_detail.describe.efforts_hint"]()}
-        />
-        <Input
-          label={m["model_detail.describe.max_output"]()}
-          type="number"
-          min="1"
-          value={maxOutput}
-          onChange={(event) => setMaxOutput(event.target.value)}
-          hint={m["model_detail.describe.max_output_hint"]()}
-        />
+        <div className={FORM_ROW}>
+          <Input
+            label={m["model_detail.describe.context_window"]()}
+            type="number"
+            min="1"
+            value={context}
+            onChange={(event) => setContext(event.target.value)}
+            hint={m["model_detail.describe.context_hint"]()}
+          />
+          <Input
+            label={m["model_detail.describe.max_input"]()}
+            type="number"
+            min="1"
+            value={maxInput}
+            onChange={(event) => setMaxInput(event.target.value)}
+            hint={m["model_detail.describe.max_input_hint"]()}
+          />
+          <Input
+            label={m["model_detail.describe.max_output"]()}
+            type="number"
+            min="1"
+            value={maxOutput}
+            onChange={(event) => setMaxOutput(event.target.value)}
+            hint={m["model_detail.describe.max_output_hint"]()}
+          />
+        </div>
+        <div className={FORM_ROW}>
+          <Select
+            label={m["model_detail.describe.default_effort"]()}
+            value={effort}
+            onChange={(event) => setEffort(event.target.value)}
+            hint={m["model_detail.describe.default_effort_hint"]()}
+          >
+            <option value="">{m["model_detail.describe.effort_none"]()}</option>
+            {["none", "minimal", "low", "medium", "high", "xhigh", "max"].map(
+              (value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ),
+            )}
+          </Select>
+          <Input
+            label={m["model_detail.describe.efforts"]()}
+            placeholder={m["model_detail.describe.efforts_example"]()}
+            value={efforts}
+            onChange={(event) => setEfforts(event.target.value)}
+            hint={m["model_detail.describe.efforts_hint"]()}
+          />
+        </div>
 
         <div>
           <Button
@@ -774,13 +784,13 @@ function Describe({ model }: { model: AdminModel }) {
 }
 
 /**
- * Price history and the form that appends to it.
+ * A model's price history.
  *
  * There is no edit, and that is the design rather than a missing feature: a
  * price is effective-dated and append-only, so a future date schedules a change
  * and a past one cannot rewrite what already-recorded requests cost (ADR 0008).
  */
-function Pricing({ model }: { model: AdminModel }) {
+function PriceHistory({ model }: { model: AdminModel }) {
   const prices = usePrices(model.id);
   const now = new Date();
   // A rate is money too, so the strip's current-rate line follows the reader's
@@ -841,13 +851,14 @@ function Pricing({ model }: { model: AdminModel }) {
     {
       key: "effective",
       header: m["model_detail.price.column.effective"](),
+      nowrap: true,
       render: (price) => (
-        <>
-          <div>{formatDateTime(price.effective_from)}</div>
+        <span className="inline-flex items-center gap-2">
+          {formatDateTime(price.effective_from)}
           {new Date(price.effective_from) > now && (
             <Badge tone="accent">{m["model_detail.price.scheduled"]()}</Badge>
           )}
-        </>
+        </span>
       ),
     },
     {
@@ -977,7 +988,6 @@ function Pricing({ model }: { model: AdminModel }) {
   ];
 
   return (
-    <>
       <Card
         title={m["model_detail.price.card"]()}
         flush
@@ -997,7 +1007,7 @@ function Pricing({ model }: { model: AdminModel }) {
           </Notice>
         ) : (
           <>
-            <div className="p-5">
+            <div className="px-5 pb-3">
               <SummaryStrip
                 headline={m["model_detail.price.count"]({
                   count: items.length,
@@ -1007,10 +1017,10 @@ function Pricing({ model }: { model: AdminModel }) {
                     ? m["model_detail.price.current"]({ rates: currentRates })
                     : m["model_detail.price.no_current"]()
                 }
-                active={items.length > 0}
               />
             </div>
             <Table
+              stack
               columns={columns.filter(
                 (column) =>
                   column.key === "effective" ||
@@ -1025,8 +1035,6 @@ function Pricing({ model }: { model: AdminModel }) {
           </>
         )}
       </Card>
-      <AppendPrice model={model} current={current} />
-    </>
   );
 }
 
@@ -1226,7 +1234,10 @@ function AppendPrice({
   };
 
   return (
-    <Card title={m["model_detail.append.card"]()}>
+    <Card
+      title={m["model_detail.append.card"]()}
+      description={m["model_detail.append.replaces"]()}
+    >
       <div className={FORM}>
         {create.error ? (
           <Notice tone="danger">
@@ -1239,9 +1250,8 @@ function AppendPrice({
         {create.isSuccess && !create.isPending && (
           <Notice tone="info">{m["model_detail.append.saved"]()}</Notice>
         )}
-        <p className={MUTED}>{m["model_detail.append.replaces"]()}</p>
         {model.provider_self_hosted && (
-          <p className={MUTED}>
+          <p className="text-control text-ink-muted">
             {m["model_detail.append.self_hosted_blank"]()}
           </p>
         )}
@@ -1258,20 +1268,15 @@ function AppendPrice({
         </div>
 
         {form.byToken.length > 0 && (
-          <details
+          <Disclosure
+            flush
             open={byTokenOpen || holdsByToken}
-            onToggle={(event) => setByTokenOpen(event.currentTarget.open)}
+            locked={holdsByToken}
+            onToggle={setByTokenOpen}
+            summary={m["model_detail.append.by_token"]()}
           >
-            <summary
-              className="cursor-pointer text-body font-medium"
-              onClick={(event) => {
-                if (holdsByToken) event.preventDefault();
-              }}
-            >
-              {m["model_detail.append.by_token"]()}
-            </summary>
-            <div className={`mt-3 ${FORM_ROW}`}>{form.byToken.map(box)}</div>
-          </details>
+            <div className={FORM_ROW}>{form.byToken.map(box)}</div>
+          </Disclosure>
         )}
 
         <div className="flex gap-2">

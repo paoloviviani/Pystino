@@ -1,4 +1,4 @@
-import { Button, Card, Notice, Select, Spinner, Table } from "@llmp/ui";
+import { Button, Card, Checkbox, Notice, Select, Spinner, Table } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { useState } from "react";
 import {
@@ -8,7 +8,7 @@ import {
   useModels,
   useSetGroupSearchBackend,
 } from "../lib/admin";
-import { CHIPS, MUTED } from "../lib/layout";
+import { MUTED } from "../lib/layout";
 import { MAX_LIMIT } from "../lib/paging";
 import type { AdminGroup } from "../lib/types";
 import { m } from "../paraglide/messages.js";
@@ -142,36 +142,31 @@ export function SearchGroups() {
               <div
                 role="group"
                 aria-label={m["admin_search.groups.chips_label"]({ group: group.name })}
-                className={CHIPS}
+                className="flex flex-wrap gap-x-4 gap-y-1"
               >
                 {chips.map((model) => (
-                  <label
+                  <Checkbox
                     key={model.id}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-dense font-medium transition-colors has-[:checked]:border-accent/25 has-[:checked]:bg-accent-subtle has-[:checked]:text-accent"
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-3"
-                      checked={
-                        access.isPending &&
-                        access.variables.groupId === group.id &&
-                        access.variables.modelId === model.id
-                          ? access.variables.grant
-                          : granted.includes(model)
-                      }
-                      aria-disabled={busy}
-                      onChange={(event) => {
-                        if (busy) return;
-                        choose.reset();
-                        access.mutate({
-                          groupId: group.id,
-                          modelId: model.id,
-                          grant: event.target.checked,
-                        });
-                      }}
-                    />
-                    {model.name}
-                  </label>
+                    dense
+                    label={model.name}
+                    checked={
+                      access.isPending &&
+                      access.variables.groupId === group.id &&
+                      access.variables.modelId === model.id
+                        ? access.variables.grant
+                        : granted.includes(model)
+                    }
+                    aria-disabled={busy}
+                    onChange={(event) => {
+                      if (busy) return;
+                      choose.reset();
+                      access.mutate({
+                        groupId: group.id,
+                        modelId: model.id,
+                        grant: event.target.checked,
+                      });
+                    }}
+                  />
                 ))}
               </div>
             ) : granted.length > 0 ? (

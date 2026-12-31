@@ -20,7 +20,7 @@ export function Profile({ me }: { me: Me }) {
           <span className="font-medium">
             {me.display_name || me.email || m["shell.signed_in"]()}
           </span>
-          {me.is_admin && <Badge tone="accent">{m["shell.administrator"]()}</Badge>}
+          {me.is_admin && <Badge>{m["shell.administrator"]()}</Badge>}
         </div>
         {me.email && <p className="mt-1 break-all text-body text-ink-muted">{me.email}</p>}
       </Card>
@@ -62,7 +62,7 @@ function BillingGroup({ me }: { me: Me }) {
     return (
       <Card title={m["profile.billing.title"]()}>
         <p className="font-medium [overflow-wrap:anywhere]">{current.name}</p>
-        <p className="mt-1 text-dense text-ink-muted">{m["profile.billing.only"]()}</p>
+        <p className="mt-1 text-small text-ink-muted">{m["profile.billing.only"]()}</p>
       </Card>
     );
   }
@@ -186,7 +186,7 @@ function Groups({ me }: { me: Me }) {
             >
               <span className="font-medium">{group.name}</span>
               {group.description && (
-                <p className="text-dense text-ink-muted">{group.description}</p>
+                <p className="text-small text-ink-muted">{group.description}</p>
               )}
             </li>
           ))}

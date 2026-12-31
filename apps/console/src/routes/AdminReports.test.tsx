@@ -110,7 +110,7 @@ describe("AdminReports", () => {
     renderScreen(<AdminReports />);
 
     await waitFor(() => expect(screen.getByText("100%")).toBeInTheDocument());
-    expect(screen.getByText(/exact usage from the provider/)).toBeInTheDocument();
+    expect(screen.getByText(/Exact usage from the provider/)).toBeInTheDocument();
   });
 
   it("says what share of the figure is inferred", async () => {

@@ -12,10 +12,31 @@
  * sit in a row on a laptop and stack on a phone without a media query per
  * breakpoint. The one breakpoint that is written out is `max-[40rem]`, the
  * width the CSS Modules this replaces used to break at.
+ *
+ * Type roles (the scale is in index.css), the same on every page:
+ *
+ * - page title: `text-title` (PageHeader)
+ * - card title: `text-heading` semibold (Card)
+ * - sub-heading inside a card: `text-control` semibold (SUBHEADING)
+ * - body copy and control labels: `text-control`
+ * - field labels and group legends: `@llmp/ui`'s label style
+ * - hints: `text-small` faint
+ * - table cells: `text-dense`, everything in them
+ * - monospace: only ids, names sent in requests, and URLs
+ *
+ * Choices are `Checkbox`/`Radio`, groups of them a `FieldGroup`, folded detail
+ * a `Disclosure`: a page does not style its own.
  */
 
 /** The page column: a stack of cards. */
 export const PAGE = "flex flex-col gap-5";
+
+/** A heading inside a card, under its title. */
+export const SUBHEADING = "text-control font-semibold";
+
+/** Read-only facts as columns, each a label over its value, using the width a card has. */
+export const DETAIL_COLUMNS =
+  "grid gap-x-6 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]";
 
 /** Filters / pickers above a listing. */
 export const FILTERS =
@@ -34,6 +55,9 @@ export const FORM = "flex flex-col gap-4";
 /** Several fields on one row, stacking when there is no room. */
 export const FORM_ROW =
   "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]";
+
+/** A button on the same row as a labelled field: as tall as the field, so the two are level. */
+export const BESIDE_FIELD = "h-10.25";
 
 /** Buttons at the end of a row (a dialog footer, a table's action column). */
 export const ROW_ACTIONS = "flex items-center justify-end gap-2";
@@ -70,9 +94,6 @@ export const DETAIL_VALUE =
 /** A checkbox grid for granting a model to groups. */
 export const CHECK_LIST =
   "grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]";
-
-export const CHECK_ITEM =
-  "flex cursor-pointer items-center gap-2 rounded-md border border-line p-2 transition-colors hover:bg-hover";
 
 /**
  * The administration landing page. Two columns on a laptop, one on a phone —
@@ -182,15 +203,15 @@ export const SAMPLE =
 export const SECRET_ROW = "flex flex-wrap items-center gap-3";
 export const SECRET =
   "min-w-48 flex-1 rounded-md border border-line bg-sunken p-3 font-mono [overflow-wrap:anywhere]";
-export const SECRET_DETAIL = "text-dense text-ink-muted";
+export const SECRET_DETAIL = "text-control text-ink-muted";
 
 /** Quotas, one per row: a meter is read left to right, and two side by side
  * invite a comparison between different metrics that does not mean anything. */
 export const QUOTA_LIST = "grid gap-4";
 export const QUOTA = "grid gap-1";
 export const QUOTA_HEAD = "flex flex-wrap items-center gap-2";
-export const QUOTA_NAME = "font-medium";
-export const QUOTA_DETAIL = "m-0 text-dense text-ink-muted";
+export const QUOTA_NAME = "text-control font-semibold";
+export const QUOTA_DETAIL = "m-0 text-control text-ink-muted";
 
 /* -- Login ------------------------------------------------------------------ */
 
@@ -231,8 +252,6 @@ const WIDE_ROUTES = new Set([
   "/admin/quotas",
   "/admin/quotas/usage",
   "/admin/quotas/health",
-  "/admin/privacy",
-  "/admin/privacy/policies",
   "/admin/requests",
   "/admin/audit",
   "/admin/users",
@@ -260,7 +279,7 @@ export const NARROW_CONTENT_MAX_WIDTH = "57rem";
  * listing's reason: the policy form sits beside a summary and a test box, and two
  * columns need more than the 76rem that keeps a single column's lines readable.
  */
-const WIDE_PATTERNS = [/^\/admin\/models\/[^/]+$/, /^\/admin\/privacy\/policies\/[^/]+$/, /^\/admin\/quotas\/usage\/[^/]+$/];
+const WIDE_PATTERNS = [/^\/(admin|me)\/models\/[^/]+$/, /^\/admin\/privacy\/policies\/[^/]+$/, /^\/admin\/quotas\/usage\/[^/]+$/];
 
 export function isWideRoute(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";

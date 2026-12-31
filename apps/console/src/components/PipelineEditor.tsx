@@ -1,5 +1,18 @@
-import { Badge, Button, Card, Input, Notice, Spinner, Switch } from "@llmp/ui";
-import { useEffect, useMemo, useState } from "react";
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Disclosure,
+  FieldGroup,
+  Input,
+  Notice,
+  Radio,
+  Select,
+  Spinner,
+  Switch,
+} from "@llmp/ui";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { FIELD_LABEL, FORM, MUTED, PAGE } from "../lib/layout";
@@ -71,38 +84,39 @@ interface DraftRule {
 let counter = 0;
 const uid = () => `r${++counter}`;
 
-function chip(on: boolean): string {
-  return `rounded-full border px-3 py-1 text-dense ${
-    on ? "border-accent bg-sunken font-semibold text-ink" : "border-line bg-surface text-ink-muted"
-  }`;
-}
-
-function Chips<T extends string>({
+/** Several of a list, ticked. */
+function AnyOf<T extends string>({
   options,
   selected,
   onToggle,
   label,
+  hint,
+  hideLabel = false,
+  tip,
 }: {
+  tip?: string;
   options: { value: T; label: string; disabled?: boolean }[];
   selected: readonly T[];
   onToggle: (value: T) => void;
   label: string;
+  hint?: string;
+  hideLabel?: boolean;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={selected.includes(o.value)}
-          disabled={o.disabled}
-          className={`${chip(selected.includes(o.value))} ${o.disabled ? "opacity-50" : "cursor-pointer"}`}
-          onClick={() => onToggle(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <FieldGroup label={label} hint={hint} hideLabel={hideLabel} tip={tip && <Tip text={tip} />}>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <Checkbox
+            key={o.value}
+            boxed
+            label={o.label}
+            disabled={o.disabled}
+            checked={selected.includes(o.value)}
+            onChange={() => onToggle(o.value)}
+          />
+        ))}
+      </div>
+    </FieldGroup>
   );
 }
 
@@ -110,31 +124,37 @@ function toggled<T>(list: readonly T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-function Segmented<T extends string>({
+/** One of a short list, on one row. */
+function OneOf<T extends string>({
   value,
   options,
   onChange,
   label,
+  hideLabel = false,
+  tip,
 }: {
+  tip?: string;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
   label: string;
+  hideLabel?: boolean;
 }) {
+  const name = useId();
   return (
-    <div role="group" aria-label={label} className="inline-flex gap-1">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={value === o.value}
-          className={`${chip(value === o.value)} cursor-pointer`}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <FieldGroup label={label} hideLabel={hideLabel} tip={tip && <Tip text={tip} />}>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {options.map((o) => (
+          <Radio
+            key={o.value}
+            name={name}
+            label={o.label}
+            checked={value === o.value}
+            onChange={() => onChange(o.value)}
+          />
+        ))}
+      </div>
+    </FieldGroup>
   );
 }
 
@@ -183,11 +203,14 @@ function ConditionsEditor({
   );
   return (
     <div className="flex flex-col gap-2">
-      <div className={`${FIELD_LABEL} flex flex-wrap items-center gap-2`}>
-        {m["privacy.edit.conditions"]()}
-        <Tip text={m["privacy.edit.conditions_tip"]()} />
+      <div className={`${FIELD_LABEL} flex flex-wrap items-center gap-x-4 gap-y-2`}>
+        <span className="flex items-center gap-2">
+          {m["privacy.edit.conditions"]()}
+          <Tip text={m["privacy.edit.conditions_tip"]()} />
+        </span>
         {conditions.length > 1 && (
-          <Segmented
+          <OneOf
+            hideLabel
             label={m["privacy.rule.match"]()}
             value={match}
             options={[
@@ -205,12 +228,13 @@ function ConditionsEditor({
             key={`${c.key}-${index}`}
             className="flex flex-wrap items-center gap-2 rounded-lg border border-line-quiet p-2"
           >
-            <strong className="text-dense" title={conditionHint(c.key)}>
+            <strong className="text-control font-semibold" title={conditionHint(c.key)}>
               {name}
             </strong>
             {flip(index, c)}
             {c.key === "filetype" && (
-              <Chips
+              <AnyOf
+                hideLabel
                 label={name}
                 options={FILETYPES.map((v) => ({ value: v, label: filetypeLabel(v) }))}
                 selected={c.values}
@@ -218,58 +242,65 @@ function ConditionsEditor({
               />
             )}
             {c.key === "filename" && (
-              <input
-                className="min-w-[12rem] flex-1 rounded-md border border-line bg-surface px-2 py-1 font-mono text-body"
-                aria-label={m["privacy.cond.glob_label"]()}
-                placeholder={m["privacy.cond.glob_placeholder"]()}
-                value={c.values.join(", ")}
-                onChange={(event) =>
-                  set(index, {
-                    values: event.target.value
-                      .split(",")
-                      .map((v) => v.trim())
-                      .filter(Boolean),
-                  })
-                }
-              />
-            )}
-            {c.key === "finds" && (
-              <span className="flex items-center gap-1 text-dense">
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  className="w-16 rounded-md border border-line bg-surface px-2 py-1 text-body"
-                  aria-label={m["privacy.cond.finds_count"]()}
-                  value={c.count ?? ""}
+              <div className="min-w-[12rem] flex-1">
+                <Input
+                  className="font-mono"
+                  hideLabel
+                  label={m["privacy.cond.glob_label"]()}
+                  placeholder={m["privacy.cond.glob_placeholder"]()}
+                  value={c.values.join(", ")}
                   onChange={(event) =>
-                    // Empty while it is being retyped; the save sends 1 for it.
                     set(index, {
-                      count:
-                        event.target.value === ""
-                          ? undefined
-                          : Math.min(1000, Math.max(1, Math.trunc(Number(event.target.value)) || 1)),
+                      values: event.target.value
+                        .split(",")
+                        .map((v) => v.trim())
+                        .filter(Boolean),
                     })
                   }
                 />
+              </div>
+            )}
+            {c.key === "finds" && (
+              <span className="flex items-center gap-2 text-control">
+                <span className="w-20">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    hideLabel
+                    label={m["privacy.cond.finds_count"]()}
+                    value={c.count ?? ""}
+                    onChange={(event) =>
+                      // Empty while it is being retyped; the save sends 1 for it.
+                      set(index, {
+                        count:
+                          event.target.value === ""
+                            ? undefined
+                            : Math.min(1000, Math.max(1, Math.trunc(Number(event.target.value)) || 1)),
+                      })
+                    }
+                  />
+                </span>
                 {m["privacy.cond.items"]()}
               </span>
             )}
             {c.key === "classified" && (
               <>
-                <select
-                  className="rounded-md border border-line bg-surface px-2 py-1 text-body"
-                  aria-label={m["privacy.cond.classified_pick"]()}
-                  value={c.values[0] ?? ""}
-                  onChange={(event) => set(index, { values: event.target.value ? [event.target.value] : [] })}
-                >
-                  <option value="">{m["privacy.cond.choose_classifier"]()}</option>
-                  {classifiers.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="min-w-[12rem]">
+                  <Select
+                    hideLabel
+                    label={m["privacy.cond.classified_pick"]()}
+                    value={c.values[0] ?? ""}
+                    onChange={(event) => set(index, { values: event.target.value ? [event.target.value] : [] })}
+                  >
+                    <option value="">{m["privacy.cond.choose_classifier"]()}</option>
+                    {classifiers.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
                 <Tip text={m["privacy.cond.classified_warning"]()} />
                 {classifiers.length === 0 && (
                   <span className={`text-small ${MUTED}`}>
@@ -292,26 +323,28 @@ function ConditionsEditor({
       })}
       {available.length > 0 && (
         <div className="flex items-center gap-2">
-          <select
-            className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-body"
-            aria-label={m["privacy.cond.add"]()}
-            value=""
-            onChange={(event) => {
-              const key = event.target.value;
-              if (!key) return;
-              onChange([
-                ...conditions,
-                { key, values: [], negate: false, ...(key === "finds" ? { count: 1 } : {}) },
-              ]);
-            }}
-          >
-            <option value="">{m["privacy.cond.add_option"]()}</option>
-            {available.map((k) => (
-              <option key={k} value={k}>
-                {conditionLabel(k)}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-[14rem]">
+            <Select
+              hideLabel
+              label={m["privacy.cond.add"]()}
+              value=""
+              onChange={(event) => {
+                const key = event.target.value;
+                if (!key) return;
+                onChange([
+                  ...conditions,
+                  { key, values: [], negate: false, ...(key === "finds" ? { count: 1 } : {}) },
+                ]);
+              }}
+            >
+              <option value="">{m["privacy.cond.add_option"]()}</option>
+              {available.map((k) => (
+                <option key={k} value={k}>
+                  {conditionLabel(k)}
+                </option>
+              ))}
+            </Select>
+          </div>
           {kind === "extract" && <Tip text={m["privacy.cond.read_hint"]()} />}
         </div>
       )}
@@ -331,13 +364,11 @@ function PoliciesEditor({
   rule,
   onChange,
   options,
-  prefix,
 }: {
   kind: PrivacyKind;
   rule: DraftRule;
   onChange: (patch: Partial<DraftRule>) => void;
   options: PrivacyOptions;
-  prefix: string;
 }) {
   const policies = [...options.policies, ...options.own_policies];
   const nameOf = (id: string) => policies.find((p) => p.id === id)?.name ?? "?";
@@ -352,7 +383,7 @@ function PoliciesEditor({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {rule.policies.map((id) => (
-            <span key={id} className={`${chip(true)} flex items-center gap-1`}>
+            <span key={id} className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-control">
               {nameOf(id)}
               <button
                 type="button"
@@ -365,21 +396,23 @@ function PoliciesEditor({
             </span>
           ))}
           {free.length > 0 && (
-            <select
-              className="rounded-md border border-line bg-surface px-2 py-1 text-body"
-              aria-label={m["privacy.rule.add_policy"]()}
-              value=""
-              onChange={(event) =>
-                event.target.value && onChange({ policies: [...rule.policies, event.target.value] })
-              }
-            >
-              <option value="">{m["privacy.rule.add_policy"]()}</option>
-              {free.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[14rem]">
+              <Select
+                hideLabel
+                label={m["privacy.rule.add_policy"]()}
+                value=""
+                onChange={(event) =>
+                  event.target.value && onChange({ policies: [...rule.policies, event.target.value] })
+                }
+              >
+                <option value="">{m["privacy.rule.add_policy"]()}</option>
+                {free.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
           )}
           {policies.length === 0 && (
             <span className={`text-small ${MUTED}`}>{m["privacy.rule.no_policies_available"]()}</span>
@@ -394,14 +427,10 @@ function PoliciesEditor({
           )}
         </div>
       </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${prefix}-mode`} className={`${FIELD_LABEL} flex items-center gap-2`}>
-          {m["privacy.rule.mode"]()}
-          <Tip text={m["privacy.rule.mode_tip"]()} />
-        </label>
-        <select
-          id={`${prefix}-mode`}
-          className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-body"
+      <div className="max-w-xs">
+        <Select
+          label={m["privacy.rule.mode"]()}
+          tip={<Tip text={m["privacy.rule.mode_tip"]()} />}
           value={rule.mode}
           onChange={(event) => onChange({ mode: event.target.value })}
         >
@@ -410,21 +439,20 @@ function PoliciesEditor({
               {ruleModeLabel(mode)}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
-      <details className="rounded-lg border border-line-quiet p-2" open={overrides.length > 0}>
-        <summary className={`cursor-pointer ${FIELD_LABEL}`}>
-          {m["privacy.rule.overrides"]()}
-          {overrides.length > 0 && ` (${overrides.length})`}
-        </summary>
-        <div className="mt-2 flex flex-col gap-2">
-          <span className={`text-small ${MUTED}`}>{m["privacy.rule.overrides_tip"]()}</span>
-          {overrides.map(([type, mode]) => (
-            <div key={type} className="flex flex-wrap items-center gap-2">
-              <code className="text-dense">{type}</code>
-              <select
-                className="rounded-md border border-line bg-surface px-2 py-1 text-body"
-                aria-label={m["privacy.rule.override_mode"]({ type })}
+      <Disclosure
+        summary={`${m["privacy.rule.overrides"]()}${overrides.length > 0 ? ` (${overrides.length})` : ""}`}
+        defaultOpen={overrides.length > 0}
+      >
+        <span className="text-small text-ink-faint">{m["privacy.rule.overrides_tip"]()}</span>
+        {overrides.map(([type, mode]) => (
+          <div key={type} className="flex flex-wrap items-center gap-2">
+            <code className="font-mono text-control">{type}</code>
+            <div className="min-w-[14rem]">
+              <Select
+                hideLabel
+                label={m["privacy.rule.override_mode"]({ type })}
                 value={mode}
                 onChange={(event) =>
                   onChange({ overrides: { ...rule.overrides, [type]: event.target.value } })
@@ -435,24 +463,24 @@ function PoliciesEditor({
                     {ruleModeLabel(x)}
                   </option>
                 ))}
-              </select>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={m["privacy.rule.override_remove"]({ type })}
-                onClick={() => {
-                  const next = { ...rule.overrides };
-                  delete next[type];
-                  onChange({ overrides: next });
-                }}
-              >
-                ×
-              </Button>
+              </Select>
             </div>
-          ))}
-          <OverrideAdd onAdd={(type) => onChange({ overrides: { ...rule.overrides, [type]: "redact" } })} />
-        </div>
-      </details>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={m["privacy.rule.override_remove"]({ type })}
+              onClick={() => {
+                const next = { ...rule.overrides };
+                delete next[type];
+                onChange({ overrides: next });
+              }}
+            >
+              ×
+            </Button>
+          </div>
+        ))}
+        <OverrideAdd onAdd={(type) => onChange({ overrides: { ...rule.overrides, [type]: "redact" } })} />
+      </Disclosure>
     </div>
   );
 }
@@ -461,13 +489,16 @@ function OverrideAdd({ onAdd }: { onAdd: (type: string) => void }) {
   const [type, setType] = useState("");
   return (
     <div className="flex items-center gap-2">
-      <input
-        className="w-48 rounded-md border border-line bg-surface px-2 py-1 font-mono text-body"
-        aria-label={m["privacy.rule.override_type"]()}
-        placeholder={m["privacy.rule.override_placeholder"]()}
-        value={type}
-        onChange={(event) => setType(event.target.value)}
-      />
+      <div className="w-56">
+        <Input
+          className="font-mono"
+          hideLabel
+          label={m["privacy.rule.override_type"]()}
+          placeholder={m["privacy.rule.override_placeholder"]()}
+          value={type}
+          onChange={(event) => setType(event.target.value)}
+        />
+      </div>
       <Button
         size="sm"
         disabled={!type.trim()}
@@ -495,55 +526,37 @@ function ExtractActionEditor({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className={`${FIELD_LABEL} flex items-center gap-2`}>{m["privacy.rule.extract_action"]()}</div>
-      <div role="radiogroup" aria-label={m["privacy.rule.extract_action"]()} className="flex flex-col gap-1">
+      <FieldGroup label={m["privacy.rule.extract_action"]()}>
         {EXTRACT_LEVELS.map((level) => (
-          <label
+          <Radio
             key={level}
-            className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2 ${
-              action.level === level ? "border-accent bg-sunken" : "border-line"
-            }`}
-          >
-            <input
-              type="radio"
-              name={`${prefix}-level`}
-              checked={action.level === level}
-              onChange={() =>
-                onChange({
-                  level,
-                  ...(level === "extract_with" ? { reader: action.reader ?? DEFAULT_READER } : {}),
-                })
-              }
-            />
-            <span>
-              <strong>{levelLabel(level)}</strong>
-              <span className={`block text-small ${MUTED}`}>{levelHint(level)}</span>
-            </span>
-          </label>
+            boxed
+            name={`${prefix}-level`}
+            label={levelLabel(level)}
+            hint={levelHint(level)}
+            checked={action.level === level}
+            onChange={() =>
+              onChange({
+                level,
+                // Kept while another level is picked; `sentAction` leaves it out of what is sent.
+                reader: action.reader ?? (level === "extract_with" ? DEFAULT_READER : undefined),
+              })
+            }
+          />
         ))}
-      </div>
+      </FieldGroup>
       {action.level === "extract_with" && (
-        <div className="flex flex-col gap-2">
-          <div className={`${FIELD_LABEL} flex items-center gap-2`}>
-            {m["privacy.edit.reader"]()}
-            <Tip text={m["privacy.edit.reader_tip"]()} />
-          </div>
-          <div role="group" aria-label={m["privacy.edit.reader"]()} className="flex flex-wrap gap-1.5">
-            {options.readers.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                aria-pressed={(action.reader ?? DEFAULT_READER) === r.id}
-                className={`${chip((action.reader ?? DEFAULT_READER) === r.id)} cursor-pointer`}
-                onClick={() => onChange({ level: "extract_with", reader: r.id })}
-              >
-                {r.name}
-              </button>
-            ))}
-            {options.readers.length === 0 && (
-              <span className={`text-small ${MUTED}`}>{m["privacy.edit.no_readers"]()}</span>
-            )}
-          </div>
+        <div className="flex flex-col gap-1">
+          <OneOf
+            tip={m["privacy.edit.reader_tip"]()}
+            label={m["privacy.edit.reader"]()}
+            value={action.reader ?? DEFAULT_READER}
+            options={options.readers.map((r) => ({ value: r.id, label: r.name }))}
+            onChange={(reader) => onChange({ level: "extract_with", reader })}
+          />
+          {options.readers.length === 0 && (
+            <span className={`text-small ${MUTED}`}>{m["privacy.edit.no_readers"]()}</span>
+          )}
         </div>
       )}
     </div>
@@ -551,6 +564,26 @@ function ExtractActionEditor({
 }
 
 // -- the page ------------------------------------------------------------------
+
+type WhoMode = "all" | "users" | "groups" | "keys";
+
+/** What belongs to one kind of pipeline, set aside while another kind is picked. */
+interface KindDraft {
+  rules: DraftRule[];
+  providers: string[];
+  models: string[];
+  modelTypes: PrivacyModelType[];
+  open: string | null;
+}
+
+const EMPTY_DRAFT: KindDraft = { rules: [], providers: [], models: [], modelTypes: [], open: null };
+
+/** A reader belongs to `extract_with` only. */
+function sentAction(action: PrivacyAction): PrivacyAction {
+  if (action.level === "extract_with") return action;
+  const { reader: _reader, ...rest } = action;
+  return rest;
+}
 
 /** An update body: the create body without the kind, which the gateway refuses to change. */
 function updateBody(body: PrivacyPipelineInput): PrivacyPipelineUpdate {
@@ -593,8 +626,13 @@ export function PipelineEditorPage({ area }: { area: Area }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<PrivacyKind>(initialKind);
   const [enabled, setEnabled] = useState(true);
-  const [whoMode, setWhoMode] = useState<"all" | "users" | "groups" | "keys">("all");
-  const [whoIds, setWhoIds] = useState<string[]>([]);
+  const [whoMode, setWhoMode] = useState<WhoMode>("all");
+  // One choice per mode, and one set of rules per kind: an arrow key moves a radio, so
+  // passing over another choice must not lose what was made under this one.
+  const [whoByMode, setWhoByMode] = useState<Partial<Record<WhoMode, string[]>>>({});
+  const [parked, setParked] = useState<Partial<Record<PrivacyKind, KindDraft>>>({});
+  const whoIds = useMemo(() => whoByMode[whoMode] ?? [], [whoByMode, whoMode]);
+  const setWhoIds = (ids: string[]) => setWhoByMode({ ...whoByMode, [whoMode]: ids });
   const [targetMode, setTargetMode] = useState<"all" | "only" | "except">("all");
   const [providers, setProviders] = useState<string[]>([]);
   const [models, setModels] = useState<string[]>([]);
@@ -612,7 +650,8 @@ export function PipelineEditorPage({ area }: { area: Area }) {
     setKind(existing.kind as PrivacyKind);
     setEnabled(existing.enabled);
     setWhoMode(existing.who.mode);
-    setWhoIds([...existing.who.ids]);
+    setWhoByMode({ [existing.who.mode]: [...existing.who.ids] });
+    setParked({});
     setTargetMode(existing.target.mode);
     setProviders([...existing.target.providers]);
     setModels([...existing.target.models]);
@@ -647,8 +686,13 @@ export function PipelineEditorPage({ area }: { area: Area }) {
       kind,
       name,
       enabled,
-      who: { mode: whoMode, ids: whoIds },
-      target: { mode: targetMode, providers, models, model_types: kind === "content" ? modelTypes : [] },
+      who: { mode: whoMode, ids: whoMode === "all" ? [] : whoIds },
+      target: {
+        mode: targetMode,
+        providers: targetMode === "all" ? [] : providers,
+        models: targetMode === "all" ? [] : models,
+        model_types: kind === "content" ? modelTypes : [],
+      },
       rules: rules.map((r) => ({
         ...(r.id ? { id: r.id } : {}),
         name: r.name,
@@ -665,7 +709,7 @@ export function PipelineEditorPage({ area }: { area: Area }) {
           negate: c.negate,
           ...(c.key === "finds" ? { count: c.count ?? 1 } : {}),
         })),
-        ...(r.action ? { action: r.action } : {}),
+        ...(r.action ? { action: sentAction(r.action) } : {}),
       })),
     }),
     [kind, name, enabled, whoMode, whoIds, targetMode, providers, models, modelTypes, rules],
@@ -736,12 +780,14 @@ export function PipelineEditorPage({ area }: { area: Area }) {
   const classifierList = opts.classifiers;
 
   const changeKind = (next: PrivacyKind) => {
+    setParked({ ...parked, [kind]: { rules, providers, models, modelTypes, open } });
+    const draft = parked[next] ?? EMPTY_DRAFT;
     setKind(next);
-    setRules([]);
-    setProviders([]);
-    setModels([]);
-    setModelTypes([]);
-    setOpen(null);
+    setRules(draft.rules);
+    setProviders(draft.providers);
+    setModels(draft.models);
+    setModelTypes(draft.modelTypes);
+    setOpen(draft.open);
   };
   const patchRule = (u: string, patch: Partial<DraftRule>) =>
     setRules(rules.map((r) => (r.uid === u ? { ...r, ...patch } : r)));
@@ -795,117 +841,98 @@ export function PipelineEditorPage({ area }: { area: Area }) {
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-          <div>
-            <div className={`${FIELD_LABEL} flex items-center gap-2`}>
-              {m["privacy.edit.kind"]()}
-              {existing && <Tip text={m["privacy.edit.kind_fixed"]()} />}
-            </div>
-            {existing ? (
-              <Badge tone="accent">{kindLabel(kind)}</Badge>
-            ) : (
-              <Segmented
-                label={m["privacy.edit.kind"]()}
-                value={kind}
-                options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
-                onChange={changeKind}
-              />
-            )}
-          </div>
-          <div>
-            <div className={`${FIELD_LABEL} flex items-center gap-2`}>
-              {m["privacy.edit.who"]()}
-              <Tip text={own ? m["privacy.edit.who_tip_own"]() : m["privacy.edit.who_tip"]()} />
-            </div>
-            {own ? (
-              <Badge tone="neutral">{m["privacy.scope.me"]()}</Badge>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <Segmented
-                  label={m["privacy.edit.who"]()}
-                  value={whoMode}
-                  options={[
-                    { value: "all", label: m["privacy.who.all"]() },
-                    { value: "users", label: m["privacy.who.users"]() },
-                    { value: "groups", label: m["privacy.who.groups"]() },
-                    { value: "keys", label: m["privacy.who.keys"]() },
-                  ]}
-                  onChange={(mode) => {
-                    setWhoMode(mode);
-                    setWhoIds([]);
-                  }}
-                />
-                {whoMode !== "all" && (
-                  <Chips
-                    label={m["privacy.edit.who"]()}
-                    options={whoOptions.map((o) => ({ value: o.id, label: o.name }))}
-                    selected={whoIds}
-                    onToggle={(v) => setWhoIds(toggled(whoIds, v))}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-          <div>
-            <div className={`${FIELD_LABEL} flex items-center gap-2`}>
-              {m["privacy.edit.target"]()}
-              <Tip text={kind === "extract" ? m["privacy.edit.target_tip_read"]() : m["privacy.edit.target_tip"]()} />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Segmented
-                label={m["privacy.edit.target"]()}
-                value={targetMode}
-                options={[
-                  { value: "all", label: m["privacy.target.all"]() },
-                  { value: "only", label: m["privacy.target.only"]() },
-                  { value: "except", label: m["privacy.target.except"]() },
-                ]}
-                onChange={(mode) => {
-                  setTargetMode(mode);
-                  if (mode === "all") {
-                    setProviders([]);
-                    setModels([]);
-                  }
-                }}
-              />
-              {targetMode !== "all" && (
-                <>
-                  <Chips
-                    label={m["privacy.edit.providers"]()}
-                    options={opts.providers.map((p) => ({ value: p.id, label: p.name }))}
-                    selected={providers}
-                    onToggle={(v) => setProviders(toggled(providers, v))}
-                  />
-                  <Chips
-                    label={m["privacy.edit.models"]()}
-                    options={targetModels.map((x) => ({
-                      value: x.id,
-                      label: `${x.provider ?? ""} / ${x.name}`,
-                    }))}
-                    selected={models}
-                    onToggle={(v) => setModels(toggled(models, v))}
-                  />
-                </>
-              )}
-            </div>
-          </div>
-          {kind === "content" && (
-            <div>
+          {existing ? (
+            <div className="flex flex-col gap-1">
               <div className={`${FIELD_LABEL} flex items-center gap-2`}>
-                {m["privacy.edit.model_type"]()}
-                <Tip text={m["privacy.edit.model_type_tip"]()} />
+                {m["privacy.edit.kind"]()}
+                <Tip text={m["privacy.edit.kind_fixed"]()} />
               </div>
-              <Chips
-                label={m["privacy.edit.model_type"]()}
-                options={MODEL_TYPES.map((t) => ({ value: t, label: modelTypeLabel(t) }))}
-                selected={modelTypes}
-                onToggle={(v) => setModelTypes(toggled(modelTypes, v))}
+              <div className="text-control">{kindLabel(kind)}</div>
+            </div>
+          ) : (
+            <OneOf
+              label={m["privacy.edit.kind"]()}
+              value={kind}
+              options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
+              onChange={changeKind}
+            />
+          )}
+          {own ? (
+            <div className="flex flex-col gap-1">
+              <div className={`${FIELD_LABEL} flex items-center gap-2`}>
+                {m["privacy.edit.who"]()}
+                <Tip text={m["privacy.edit.who_tip_own"]()} />
+              </div>
+              <div className="text-control">{m["privacy.scope.me"]()}</div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <OneOf
+                tip={m["privacy.edit.who_tip"]()}
+                label={m["privacy.edit.who"]()}
+                value={whoMode}
+                options={[
+                  { value: "all", label: m["privacy.who.all"]() },
+                  { value: "users", label: m["privacy.who.users"]() },
+                  { value: "groups", label: m["privacy.who.groups"]() },
+                  { value: "keys", label: m["privacy.who.keys"]() },
+                ]}
+                onChange={setWhoMode}
               />
-              {modelTypes.length === 0 && (
-                <span className={`text-small ${MUTED}`}>{m["privacy.edit.model_type_any"]()}</span>
+              {whoMode !== "all" && (
+                <AnyOf
+                  hideLabel
+                  label={m["privacy.edit.who"]()}
+                  options={whoOptions.map((o) => ({ value: o.id, label: o.name }))}
+                  selected={whoIds}
+                  onToggle={(v) => setWhoIds(toggled(whoIds, v))}
+                />
               )}
             </div>
           )}
-          <div className="flex items-center gap-2 text-body">
+          <div className="flex flex-col gap-2">
+            <OneOf
+              tip={kind === "extract" ? m["privacy.edit.target_tip_read"]() : m["privacy.edit.target_tip"]()}
+              label={m["privacy.edit.target"]()}
+              value={targetMode}
+              options={[
+                { value: "all", label: m["privacy.target.all"]() },
+                { value: "only", label: m["privacy.target.only"]() },
+                { value: "except", label: m["privacy.target.except"]() },
+              ]}
+              onChange={setTargetMode}
+            />
+            {targetMode !== "all" && (
+              <>
+                <AnyOf
+                  label={m["privacy.edit.providers"]()}
+                  options={opts.providers.map((p) => ({ value: p.id, label: p.name }))}
+                  selected={providers}
+                  onToggle={(v) => setProviders(toggled(providers, v))}
+                />
+                <AnyOf
+                  label={m["privacy.edit.models"]()}
+                  options={targetModels.map((x) => ({
+                    value: x.id,
+                    label: `${x.provider ?? ""} / ${x.name}`,
+                  }))}
+                  selected={models}
+                  onToggle={(v) => setModels(toggled(models, v))}
+                />
+              </>
+            )}
+          </div>
+          {kind === "content" && (
+            <AnyOf
+              tip={m["privacy.edit.model_type_tip"]()}
+              label={m["privacy.edit.model_type"]()}
+              hint={modelTypes.length === 0 ? m["privacy.edit.model_type_any"]() : undefined}
+              options={MODEL_TYPES.map((t) => ({ value: t, label: modelTypeLabel(t) }))}
+              selected={modelTypes}
+              onToggle={(v) => setModelTypes(toggled(modelTypes, v))}
+            />
+          )}
+          <div className="flex items-center gap-2 text-control">
             <Switch label={m["privacy.edit.enabled"]()} checked={enabled} onChange={setEnabled} />
             <span aria-hidden>
               {m["privacy.edit.enabled"]()}: {enabled ? m["privacy.row.on"]() : m["privacy.row.off"]()}
@@ -918,7 +945,7 @@ export function PipelineEditorPage({ area }: { area: Area }) {
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 className="m-0 text-heading font-semibold">{m["privacy.edit.rules"]()}</h2>
         </div>
-        <p className={`m-0 text-small ${MUTED}`}>{m["privacy.edit.first_match_tip"]()}</p>
+        <p className="m-0 max-w-[75ch] text-small text-ink-faint">{m["privacy.edit.first_match_tip"]()}</p>
         <ol className="m-0 flex list-none flex-col gap-2 p-0">
           {rules.map((rule, index) => {
             const isOpen = open === rule.uid;
@@ -933,9 +960,9 @@ export function PipelineEditorPage({ area }: { area: Area }) {
                   <span className={`w-5 text-right text-small ${MUTED}`} aria-hidden="true">
                     {index + 1}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <strong>{rule.name}</strong>
-                    <span className={`block text-dense ${MUTED}`}>
+                  <span className="min-w-48 flex-1">
+                    <strong className="text-control font-semibold">{rule.name}</strong>
+                    <span className={`block text-control ${MUTED}`}>
                       {ruleSentence(kind, rule, labels)}
                     </span>
                     {rule.note && (
@@ -946,33 +973,35 @@ export function PipelineEditorPage({ area }: { area: Area }) {
                       </span>
                     )}
                   </span>
-                  <Button
-                    size="sm"
-                    aria-label={m["privacy.row.up"]({ name: rule.name })}
-                    disabled={index === 0}
-                    onClick={() => moveRule(index, -1)}
-                  >
-                    ↑
-                  </Button>
-                  <Button
-                    size="sm"
-                    aria-label={m["privacy.row.down"]({ name: rule.name })}
-                    disabled={index === rules.length - 1}
-                    onClick={() => moveRule(index, 1)}
-                  >
-                    ↓
-                  </Button>
-                  <Button size="sm" onClick={() => setOpen(isOpen ? null : rule.uid)}>
-                    {isOpen ? m["privacy.edit.close"]() : m["privacy.row.edit"]()}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={m["privacy.edit.delete_rule"]({ name: rule.name })}
-                    onClick={() => setRules(rules.filter((r) => r.uid !== rule.uid))}
-                  >
-                    ×
-                  </Button>
+                  <div className="ml-auto flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      aria-label={m["privacy.row.up"]({ name: rule.name })}
+                      disabled={index === 0}
+                      onClick={() => moveRule(index, -1)}
+                    >
+                      ↑
+                    </Button>
+                    <Button
+                      size="sm"
+                      aria-label={m["privacy.row.down"]({ name: rule.name })}
+                      disabled={index === rules.length - 1}
+                      onClick={() => moveRule(index, 1)}
+                    >
+                      ↓
+                    </Button>
+                    <Button size="sm" onClick={() => setOpen(isOpen ? null : rule.uid)}>
+                      {isOpen ? m["privacy.edit.close"]() : m["privacy.row.edit"]()}
+                    </Button>
+                    <Button
+                      size="sm"
+                      tone="danger"
+                      aria-label={m["privacy.edit.delete_rule"]({ name: rule.name })}
+                      onClick={() => setRules(rules.filter((r) => r.uid !== rule.uid))}
+                    >
+                      {m["privacy.row.delete"]()}
+                    </Button>
+                  </div>
                 </div>
                 {isOpen && (
                   <div className="mt-3 flex flex-col gap-3 border-t border-line-quiet pt-3">
@@ -993,7 +1022,6 @@ export function PipelineEditorPage({ area }: { area: Area }) {
                         rule={rule}
                         onChange={(patch) => patchRule(rule.uid, patch)}
                         options={opts}
-                        prefix={rule.uid}
                       />
                     )}
                     <ConditionsEditor
@@ -1016,7 +1044,7 @@ export function PipelineEditorPage({ area }: { area: Area }) {
                         />
                       </>
                     )}
-                    <div className="flex items-center gap-2 text-body">
+                    <div className="flex items-center gap-2 text-control">
                       <Switch
                         size="sm"
                         label={m["privacy.edit.rule_enabled"]()}

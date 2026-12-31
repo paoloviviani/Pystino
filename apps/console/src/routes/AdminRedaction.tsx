@@ -1,4 +1,4 @@
-import { Badge, Card, Notice, Stat, Table } from "@llmp/ui";
+import { Badge, Card, Disclosure, Notice, Stat, Table } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { entityLabel, modeLabel } from "../lib/entities";
 import type {
@@ -65,14 +65,11 @@ export function Warnings({ status }: { status: RedactionStatus }) {
 /** The activity and configuration read-out, behind a disclosure on the Detectors tab. */
 export function EngineDetails({ status }: { status: RedactionStatus }) {
   return (
-    <details>
-      <summary className="cursor-pointer text-small font-medium">
-        {m["privacy.detectors.engine_details"]()}
-      </summary>
-      <div className="mt-3 flex flex-col gap-4">
+    <Disclosure summary={m["privacy.detectors.engine_details"]()} flush>
+      <div className="flex flex-col gap-4">
         <Detail status={status} />
       </div>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -193,7 +190,7 @@ function Detail({ status }: { status: RedactionStatus }) {
             {status.fail_open ? (
               <Badge tone="danger">{m["admin_redaction.config.fail_open"]()}</Badge>
             ) : (
-              <Badge tone="ok">{m["admin_redaction.config.fail_closed"]()}</Badge>
+              <Badge>{m["admin_redaction.config.fail_closed"]()}</Badge>
             )}
           </Row>
           <Row label={m["admin_redaction.config.language"]()} presidioOnly={status.engine !== "http"}>
@@ -212,7 +209,7 @@ function Detail({ status }: { status: RedactionStatus }) {
           </Row>
           <Row label={m["admin_redaction.config.placeholder_key"]()}>
             {status.placeholder_key_set ? (
-              <Badge tone="ok">{m["admin_redaction.config.key_set"]()}</Badge>
+              <Badge>{m["admin_redaction.config.key_set"]()}</Badge>
             ) : (
               <Badge tone="warn">{m["admin_redaction.config.key_not_set"]()}</Badge>
             )}{" "}

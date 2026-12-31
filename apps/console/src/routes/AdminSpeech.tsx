@@ -1,17 +1,18 @@
-import { Button, Card, Notice, Select, Spinner, buttonClasses } from "@llmp/ui";
+import {
+  Button,
+  Card,
+  Input,
+  Notice,
+  Select,
+  Spinner,
+  Textarea,
+  buttonClasses,
+} from "@llmp/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { PageHeader } from "../components/PageHeader";
-import {
-  FORM,
-  FORM_ROW,
-  PAGE,
-  TEXTAREA,
-  FIELD,
-  FIELD_LABEL,
-  MUTED,
-} from "../lib/layout";
+import { FORM, FORM_ROW, PAGE } from "../lib/layout";
 import { m } from "../paraglide/messages.js";
 import {
   speechModels,
@@ -121,22 +122,16 @@ export function AdminSpeech() {
       ) : null}
 
       {models.data && models.data.length > 0 ? (
-        <Card title={m["admin_speech.form_title"]()} description={m["admin_speech.intro"]()}>
+        <Card title={m["admin_speech.form_title"]()}>
           <form className={FORM} onSubmit={submit} data-testid="speech-form">
-            <div className={FIELD}>
-              <label className={FIELD_LABEL} htmlFor="speech-text">
-                {m["admin_speech.text"]()}
-              </label>
-              <textarea
-                id="speech-text"
-                className={TEXTAREA}
-                rows={6}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder={m["admin_speech.text_placeholder"]()}
-                disabled={busy}
-              />
-            </div>
+            <Textarea
+              label={m["admin_speech.text"]()}
+              rows={6}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder={m["admin_speech.text_placeholder"]()}
+              disabled={busy}
+            />
 
             <div className={FORM_ROW}>
               <Select
@@ -172,34 +167,38 @@ export function AdminSpeech() {
                   ))}
                 </Select>
               ) : (
-                <div className={FIELD}>
-                  <label className={FIELD_LABEL} htmlFor="speech-voice">
-                    {m["admin_speech.voice_id"]()}
-                  </label>
-                  <input
-                    id="speech-voice"
-                    className={TEXTAREA}
-                    value={voice}
-                    onChange={(event) => setVoice(event.target.value)}
-                    disabled={busy}
-                  />
-                  <p className={MUTED}>{m["admin_speech.voice_empty_hint"]()}</p>
-                  {voices.isError ? (
-                    <p className={MUTED}>
-                      {/* i18n: server text — the API's own error message. */}
-                      {voices.error instanceof Error
-                        ? voices.error.message
-                        : m["admin_speech.voice_unavailable"]()}
-                    </p>
-                  ) : null}
-                </div>
+                <Input
+                  label={m["admin_speech.voice_id"]()}
+                  value={voice}
+                  onChange={(event) => setVoice(event.target.value)}
+                  hint={
+                    <>
+                      {m["admin_speech.voice_empty_hint"]()}
+                      {voices.isError ? (
+                        <span className="block">
+                          {/* i18n: server text — the API's own error message. */}
+                          {voices.error instanceof Error
+                            ? voices.error.message
+                            : m["admin_speech.voice_unavailable"]()}
+                        </span>
+                      ) : null}
+                    </>
+                  }
+                  disabled={busy}
+                />
               )}
 
-              <InputSpeed
+              <Input
+                label={m["admin_speech.speed"]()}
+                type="number"
+                min="0.25"
+                max="4"
+                step="0.05"
                 value={speed}
-                onChange={setSpeed}
+                onChange={(event) => setSpeed(event.target.value)}
                 disabled={busy}
-                valid={speedValid}
+                aria-invalid={!speedValid}
+                hint={m["admin_speech.speed_hint"]()}
               />
               <Select
                 label={m["admin_speech.format"]()}
@@ -228,7 +227,7 @@ export function AdminSpeech() {
 
           {audio && audioUrl ? (
             <section className="flex flex-col gap-3" data-testid="speech-result">
-              <h2 className="text-heading font-semibold">{m["admin_speech.result"]()}</h2>
+              <h3 className="text-control font-semibold">{m["admin_speech.result"]()}</h3>
               <audio controls src={audioUrl} aria-label={m["admin_speech.audio_label"]()}>
                 {m["admin_speech.audio_label"]()}
               </audio>
@@ -246,39 +245,6 @@ export function AdminSpeech() {
           ) : null}
         </Card>
       ) : null}
-    </div>
-  );
-}
-
-function InputSpeed({
-  value,
-  onChange,
-  disabled,
-  valid,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-  valid: boolean;
-}) {
-  return (
-    <div className={FIELD}>
-      <label className={FIELD_LABEL} htmlFor="speech-speed">
-        {m["admin_speech.speed"]()}
-      </label>
-      <input
-        id="speech-speed"
-        className={TEXTAREA}
-        type="number"
-        min="0.25"
-        max="4"
-        step="0.05"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        disabled={disabled}
-        aria-invalid={!valid}
-      />
-      <p className={MUTED}>{m["admin_speech.speed_hint"]()}</p>
     </div>
   );
 }
