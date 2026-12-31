@@ -31,7 +31,7 @@ export function Card({ title, actions, description, flush = false, children }: C
           <div>
             {title && <h2 className="text-heading font-semibold leading-tight">{title}</h2>}
             {description && (
-              <p className="mt-1 max-w-[75ch] text-control text-ink-muted">{description}</p>
+              <p className="mt-1 max-w-[75ch] text-control leading-normal text-ink-muted">{description}</p>
             )}
           </div>
           {actions && (

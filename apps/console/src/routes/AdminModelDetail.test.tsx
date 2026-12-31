@@ -493,7 +493,7 @@ describe("AdminModelDetail", () => {
       // A named option with its help line, not the raw value, and not in Other.
       expect(
         screen.getByText(
-          /Lets the chat show this model page images from tools/,
+          /may show it images returned by tools/,
         ),
       ).toBeVisible();
       expect(screen.getByLabelText("Other features")).toHaveValue("");
@@ -721,7 +721,7 @@ describe("AdminModelDetail", () => {
     renderScreen();
     await ready();
 
-    const append = screen.getByRole("button", { name: "Append price" });
+    const append = screen.getByRole("button", { name: "Add price" });
     expect(append).toBeDisabled();
     await user.type(screen.getByLabelText("Per million characters"), "15");
     await user.click(append);
@@ -811,7 +811,7 @@ describe("AdminModelDetail", () => {
       renderScreen();
       await ready();
 
-      const append = screen.getByRole("button", { name: "Append price" });
+      const append = screen.getByRole("button", { name: "Add price" });
       for (const box of Object.keys(BOXES) as Box[]) {
         const field = screen.queryByLabelText(box);
         if (main.includes(box)) {
@@ -894,7 +894,7 @@ describe("AdminModelDetail", () => {
         .queryByText("Priced by token instead")
         ?.closest("details");
       if (folded) expect(folded.open).toBe(opens);
-      await user.click(screen.getByRole("button", { name: "Append price" }));
+      await user.click(screen.getByRole("button", { name: "Add price" }));
 
       await waitFor(() => expect(captured.prices.length).toBe(1));
       expect(captured.prices[0]).toMatchObject(sent);
@@ -946,7 +946,7 @@ describe("AdminModelDetail", () => {
       await ready();
 
       await user.type(screen.getByLabelText("Input per Mtok"), "1");
-      const append = screen.getByRole("button", { name: "Append price" });
+      const append = screen.getByRole("button", { name: "Add price" });
       expect(append).toBeDisabled();
       await user.type(screen.getByLabelText("Output per Mtok"), "2");
       expect(append).toBeEnabled();
@@ -1006,7 +1006,7 @@ describe("AdminModelDetail", () => {
       renderScreen();
       await ready();
 
-      const append = screen.getByRole("button", { name: "Append price" });
+      const append = screen.getByRole("button", { name: "Add price" });
       expect(append).toBeDisabled();
       await user.type(screen.getByLabelText(label), typed);
       await user.click(append);
@@ -1027,12 +1027,12 @@ describe("AdminModelDetail", () => {
     await ready();
 
     await user.type(screen.getByLabelText("Input per Mtok"), "5");
-    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add price" })).toBeDisabled();
     // Nor does a picture rate turn half a token price into a whole one.
     await user.type(screen.getByLabelText("Per image"), "0");
-    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add price" })).toBeDisabled();
     await user.type(screen.getByLabelText("Output per Mtok"), "40");
-    expect(screen.getByRole("button", { name: "Append price" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add price" })).toBeEnabled();
   });
 
   it("shows the price history beside the model, not on another screen", async () => {
@@ -1118,7 +1118,7 @@ describe("AdminModelDetail", () => {
     await user.type(screen.getByLabelText("Input per Mtok"), "1.5");
     await user.type(screen.getByLabelText("Output per Mtok"), "3");
     await user.type(screen.getByLabelText("Cache read per Mtok"), "0.15");
-    await user.click(screen.getByRole("button", { name: "Append price" }));
+    await user.click(screen.getByRole("button", { name: "Add price" }));
 
     await waitFor(() => expect(captured.prices.length).toBe(1));
     const body = captured.prices[0] as Record<string, unknown>;
@@ -1130,7 +1130,7 @@ describe("AdminModelDetail", () => {
     expect(body.per_image).toBeNull();
   });
 
-  it("will not append a price with a rate missing", async () => {
+  it("will not add a price with a rate missing", async () => {
     const user = userEvent.setup({ delay: null });
     const captured: Captured = { bodies: [], prices: [] };
     vi.stubGlobal("fetch", routes(model(), [price()], captured));
@@ -1138,7 +1138,7 @@ describe("AdminModelDetail", () => {
     await ready();
 
     await user.type(screen.getByLabelText("Input per Mtok"), "1.5");
-    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add price" })).toBeDisabled();
   });
 
   it("grants and revokes a group from the same page", async () => {
@@ -1340,7 +1340,7 @@ describe("AdminModelDetail price form", () => {
         expect(await screen.findByLabelText(box)).toBeInTheDocument();
       }
       await copyCurrentValues(user);
-      await user.click(screen.getByRole("button", { name: "Append price" }));
+      await user.click(screen.getByRole("button", { name: "Add price" }));
 
       await waitFor(() => expect(captured.prices.length).toBe(1));
       const charged = Object.fromEntries(
@@ -1377,7 +1377,7 @@ describe("AdminModelDetail price form", () => {
     await ready();
 
     await user.type(screen.getByLabelText("Per image, by size"), "  ");
-    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add price" })).toBeDisabled();
   });
 
   it("does not fold token rates away while one is filled in", async () => {
@@ -1417,7 +1417,9 @@ describe("AdminModelDetail price form", () => {
       const header = await screen.findByRole("columnheader", {
         name: "Per search",
       });
-      expect(header.classList.contains("hidden")).toBe(hidden);
+      // The history stacks into cards on a phone, so the column is dropped only
+      // where the table is a table and too narrow for it.
+      expect(header.classList.contains("max-lg:sm:hidden")).toBe(hidden);
     },
   );
 });

@@ -1,8 +1,8 @@
-import { Badge, Input } from "@llmp/ui";
+import { Badge, Checkbox, FieldGroup, Input } from "@llmp/ui";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { AdminModel } from "../lib/types";
-import { CHIPS, CHECK_ITEM, CHECK_LIST, FIELD_LABEL, MUTED } from "../lib/layout";
+import { CHIPS, CHECK_LIST, MUTED } from "../lib/layout";
 import { m } from "../paraglide/messages.js";
 
 /**
@@ -131,24 +131,6 @@ export const KNOWN_FEATURES: readonly Vocabulary[] = [
  * with nowhere to render would be dropped by the first save, and the operator
  * would have destroyed information by opening a dialog and clicking Save.
  */
-/**
- * The picker's fieldset, as Tailwind classes.
- *
- * A fieldset at all because the legend is what names the group for a screen
- * reader — the boxes are "image" and "audio", which mean nothing without
- * "Accepts" attached to them. Two rules travelled over from the CSS module
- * they used to live in:
- *
- * - `[min-inline-size:0]`: fieldsets default to `min-width: min-content`,
- *   which stops the grid inside from shrinking — a wide Other box would widen
- *   the whole card instead of wrapping. Arbitrary-property syntax because
- *   Tailwind ships `min-w-*` but no logical-property equivalent.
- * - The legend deliberately matches the field labels in `@llmp/ui` exactly:
- *   a legend that styled itself differently would read as a section heading
- *   rather than as the label of the control under it.
- */
-const PICKER_FIELDSET = "grid [min-inline-size:0] gap-2 border-0 p-0 m-0";
-
 export function CapabilityPicker({
   label,
   otherLabel,
@@ -160,7 +142,7 @@ export function CapabilityPicker({
 }: {
   label: string;
   otherLabel: string;
-  hint: ReactNode;
+  hint?: ReactNode;
   known: readonly Vocabulary[];
   value: string[];
   onChange: (next: string[]) => void;
@@ -183,40 +165,42 @@ export function CapabilityPicker({
     onChange([...new Set([...ticked, ...asList(extras)])]);
 
   return (
-    <fieldset className={PICKER_FIELDSET}>
-      <legend className={FIELD_LABEL}>{label}</legend>
+    // A group because its legend is what names the boxes for a screen reader:
+    // "image" and "audio" mean nothing without "Accepts" attached to them.
+    <FieldGroup label={label}>
       <div className={CHECK_LIST}>
         {known.map((entry) => {
           const blocked = entry.needs !== undefined && !(inputs ?? []).includes(entry.needs);
           return (
-            <label
+            <Checkbox
               key={entry.value}
-              className={entry.help ? `${CHECK_ITEM} col-span-full` : CHECK_ITEM}
-            >
-              <input
-                type="checkbox"
-                disabled={blocked}
-                checked={value.includes(entry.value)}
-                onChange={(event) =>
-                  emit(
-                    vocabulary.filter((item) =>
-                      item === entry.value ? event.target.checked : value.includes(item),
-                    ),
-                    other,
-                  )
-                }
-              />
-              <span>
-                {entry.label ? entry.label() : entry.value}
-                {entry.gloss && <span className={MUTED}> ({entry.gloss()})</span>}
-                {entry.help && (
-                  <span className={`${MUTED} block`}>
+              boxed
+              className={entry.help ? "col-span-full" : undefined}
+              disabled={blocked}
+              checked={value.includes(entry.value)}
+              onChange={(event) =>
+                emit(
+                  vocabulary.filter((item) =>
+                    item === entry.value ? event.target.checked : value.includes(item),
+                  ),
+                  other,
+                )
+              }
+              label={
+                <>
+                  {entry.label ? entry.label() : entry.value}
+                  {entry.gloss && <span className={MUTED}> ({entry.gloss()})</span>}
+                </>
+              }
+              hint={
+                entry.help ? (
+                  <>
                     {entry.help()}
                     {blocked && ` ${m["capability_picker.tool_images.needs_image"]()}`}
-                  </span>
-                )}
-              </span>
-            </label>
+                  </>
+                ) : undefined
+              }
+            />
           );
         })}
       </div>
@@ -233,6 +217,6 @@ export function CapabilityPicker({
         placeholder={m["capability_picker.other_placeholder"]()}
         hint={hint}
       />
-    </fieldset>
+    </FieldGroup>
   );
 }

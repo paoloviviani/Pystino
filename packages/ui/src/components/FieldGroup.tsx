@@ -24,12 +24,12 @@ export function FieldGroup({ label, hint, children, className, ...rest }: FieldG
     >
       {/* A legend takes no part in the fieldset's flex or grid gap, hence the margin. */}
       <legend className={cx(labelClass, "mb-1.5 p-0")}>{label}</legend>
-      <div className="flex flex-col gap-2">{children}</div>
       {hint ? (
-        <p id={hintId} className={cx(hintClass, "mt-1")}>
+        <p id={hintId} className={cx(hintClass, "-mt-1 mb-1.5")}>
           {hint}
         </p>
       ) : null}
+      <div className="flex flex-col gap-2">{children}</div>
     </fieldset>
   );
 }

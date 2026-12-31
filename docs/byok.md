@@ -43,7 +43,7 @@ Cookie-session routes under `/api/me/`, with the same payloads as the administra
 | `GET /api/me/provider-plugins`, `/provider-catalogue` | provider types you may pick |
 | `GET`, `POST /api/me/providers`; `PATCH`, `DELETE /api/me/providers/{id}`; `POST .../test` | your providers (`api_key` is write-only; `""` clears it) |
 | `GET`, `POST /api/me/models`; `GET`, `PATCH`, `DELETE /api/me/models/{id}` | your models (name without `my/`) |
-| `GET`, `POST /api/me/models/{id}/prices` | price history, append a price |
+| `GET`, `POST /api/me/models/{id}/prices` | price history, add a price |
 | `GET /api/me/models/discover?provider_id=`, `POST /api/me/models/import?provider_id=` | discover and import |
 
 | Status, code | When |
