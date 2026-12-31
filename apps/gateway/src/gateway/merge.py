@@ -50,6 +50,7 @@ from gateway.models import (
 from gateway.oidc import PENDING_USER_ISSUER
 from gateway.secrets import SecretBox
 from gateway.self_quotas import names_private_rows_of
+from gateway.stored_keys import forget_copies
 from gateway.types import utcnow
 
 logger = logging.getLogger(__name__)
@@ -612,6 +613,11 @@ async def merge_users(
     counts: dict[str, int] = {"user_identities": len(identities)}
     duplicate_rules_dropped = 0
     await _apply_identities(session, source, target, moving)
+
+    # Both users' stored API key copies go, before the keys move: afterwards one
+    # sign-in reaches the other's keys, and an administrator could merge a user
+    # into their own account to read them. The keys themselves keep working.
+    await forget_copies(session, [source.id, target.id])
 
     # The source's private providers and models are dropped below, and a quota
     # that names one (on the user, or on a key that moves to the target) counts

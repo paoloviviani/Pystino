@@ -852,6 +852,8 @@ class MeResponse(ResponseModel):
     #: `GATEWAY_CHAT__ENABLED`: the console shows the chat-only capabilities
     #: (code agents, local connectors) only when true.
     chat_enabled: bool = False
+    #: `GATEWAY_SHOW_API_KEYS`: new keys can be shown again to their owner.
+    api_keys_can_be_shown: bool = False
     #: `GATEWAY_CHAT__URL`: where members open the chat, for the console's link
     #: back to it. Empty when the deployment does not say.
     chat_url: str = ""
@@ -1003,11 +1005,19 @@ class ApiKeyResponse(ResponseModel):
     expires_at: datetime | None
     revoked_at: datetime | None
     last_used_at: datetime | None
+    #: A stored copy exists and the key still works, so
+    #: `POST /api/me/keys/{id}/show` can return it after a fresh sign-in.
+    can_be_shown: bool = False
 
 
 class ApiKeyCreatedResponse(ApiKeyResponse):
-    """Includes the secret. Returned exactly once, never retrievable again."""
+    """Includes the secret. Never returned again, except by
+    `POST /api/me/keys/{id}/show` with `GATEWAY_SHOW_API_KEYS` on."""
 
+    secret: str
+
+
+class ApiKeySecretResponse(ResponseModel):
     secret: str
 
 

@@ -857,7 +857,7 @@
         "type": "object"
       },
       "ApiKeyCreatedResponse": {
-        "description": "Includes the secret. Returned exactly once, never retrievable again.",
+        "description": "Includes the secret. Never returned again, except by\n`POST /api/me/keys/{id}/show` with `GATEWAY_SHOW_API_KEYS` on.",
         "properties": {
           "billing_group": {
             "anyOf": [
@@ -868,6 +868,11 @@
                 "type": "null"
               }
             ]
+          },
+          "can_be_shown": {
+            "default": false,
+            "title": "Can Be Shown",
+            "type": "boolean"
           },
           "created_at": {
             "format": "date-time",
@@ -937,6 +942,7 @@
           "expires_at",
           "revoked_at",
           "last_used_at",
+          "can_be_shown",
           "secret"
         ],
         "title": "ApiKeyCreatedResponse",
@@ -953,6 +959,11 @@
                 "type": "null"
               }
             ]
+          },
+          "can_be_shown": {
+            "default": false,
+            "title": "Can Be Shown",
+            "type": "boolean"
           },
           "created_at": {
             "format": "date-time",
@@ -1017,9 +1028,23 @@
           "created_at",
           "expires_at",
           "revoked_at",
-          "last_used_at"
+          "last_used_at",
+          "can_be_shown"
         ],
         "title": "ApiKeyResponse",
+        "type": "object"
+      },
+      "ApiKeySecretResponse": {
+        "properties": {
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "ApiKeySecretResponse",
         "type": "object"
       },
       "AuthMethods": {
@@ -4751,6 +4776,7 @@
           "admin.revoke",
           "admin.refused_last",
           "password.reset",
+          "api_key.show",
           "login.create",
           "login.delete",
           "login.disable",
@@ -5944,6 +5970,11 @@
       },
       "MeResponse": {
         "properties": {
+          "api_keys_can_be_shown": {
+            "default": false,
+            "title": "Api Keys Can Be Shown",
+            "type": "boolean"
+          },
           "bundled_login": {
             "anyOf": [
               {
@@ -6044,6 +6075,7 @@
           "has_password",
           "capabilities",
           "chat_enabled",
+          "api_keys_can_be_shown",
           "chat_url",
           "bundled_login"
         ],
@@ -22875,7 +22907,7 @@
         ]
       },
       "post": {
-        "description": "Mint a key. The secret is in this response and nowhere else, ever.",
+        "description": "Mint a key. The secret is in this response; it can be had again only\nwith `GATEWAY_SHOW_API_KEYS` on, from `show_key`.",
         "operationId": "create_key_api_me_keys_post",
         "requestBody": {
           "content": {
@@ -23062,6 +23094,50 @@
           }
         },
         "summary": "Delete Key",
+        "tags": [
+          "self-service"
+        ]
+      }
+    },
+    "/api/me/keys/{key_id}/show": {
+      "post": {
+        "description": "Show a user one of their own keys again (`GATEWAY_SHOW_API_KEYS`).\n\nNeeds the console session *and* the proof that `/auth/login?show_key=`\nleaves after a fresh sign-in, for this user and this key. No API key or\nbearer token counts here: a leaked key must not be able to fetch another.",
+        "operationId": "show_key_api_me_keys__key_id__show_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeySecretResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Show Key",
         "tags": [
           "self-service"
         ]
@@ -25568,7 +25644,7 @@
     },
     "/auth/login": {
       "get": {
-        "description": "Start the flow against one identity provider, remembering where the\nbrowser was trying to go.\n\n``next`` lets a deep link survive signing in: following a bookmark to a\nquota rule should end at that rule, not at the overview with the reader\nnavigating back to where they already were. ``provider`` names the IdP —\nrequired when several are enabled, optional when there is exactly one.",
+        "description": "Start the flow against one identity provider, remembering where the\nbrowser was trying to go.\n\n``next`` lets a deep link survive signing in: following a bookmark to a\nquota rule should end at that rule, not at the overview with the reader\nnavigating back to where they already were. ``provider`` names the IdP —\nrequired when several are enabled, optional when there is exactly one.\n\n``show_key`` signs in again, asking for the password, so as to see that API\nkey (`GATEWAY_SHOW_API_KEYS`); the browser then lands on the API keys page\nand ``next`` is ignored. With the flag off it is an ordinary login.",
         "operationId": "login_auth_login_get",
         "parameters": [
           {
@@ -25601,6 +25677,23 @@
                 }
               ],
               "title": "Provider"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Show Key"
             }
           }
         ],

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
@@ -39,6 +40,7 @@ from gateway.oidc import (
 )
 from gateway.response_model import ResponseModel
 from gateway.session_cookie import set_session_cookie
+from gateway.stored_keys import PROOF_COOKIE, PROOF_PATH, PROOF_TTL_SECONDS, issue_show_proof
 from gateway.types import utcnow
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 _FLOW_COOKIE = "gw_login"
 _FLOW_TTL_SECONDS = 600
+#: Sent when signing in to see an API key. OIDC makes `auth_time` mandatory in
+#: the ID token once `max_age` is requested.
+_SHOW_KEY_MAX_AGE = 300
 
 #: The ID token, kept only as `id_token_hint` for a one-click sign-out.
 _HINT_COOKIE = "gw_idt"
@@ -96,6 +101,7 @@ def _issue_flow_cookie(
     verifier: str,
     next_path: str | None,
     forced: bool,
+    show_key: uuid.UUID | None,
 ) -> str:
     now = int(utcnow().timestamp())
     claims = {
@@ -109,6 +115,8 @@ def _issue_flow_cookie(
         # Set when this attempt already asked for the password again, so that
         # a provider which ignores that cannot be redirected to for ever.
         "fr": forced,
+        # The API key this sign-in is for, when it is to see one again.
+        "sk": str(show_key) if show_key else None,
         "iat": now,
         "exp": now + _FLOW_TTL_SECONDS,
         "typ": "gw-login",
@@ -201,6 +209,7 @@ async def login(
     settings: SettingsDep,
     next: str | None = None,
     provider: str | None = None,
+    show_key: uuid.UUID | None = None,
 ) -> RedirectResponse:
     """Start the flow against one identity provider, remembering where the
     browser was trying to go.
@@ -209,13 +218,33 @@ async def login(
     quota rule should end at that rule, not at the overview with the reader
     navigating back to where they already were. ``provider`` names the IdP —
     required when several are enabled, optional when there is exactly one.
+
+    ``show_key`` signs in again, asking for the password, so as to see that API
+    key (`GATEWAY_SHOW_API_KEYS`); the browser then lands on the API keys page
+    and ``next`` is ignored. With the flag off it is an ordinary login.
     """
-    client, _record = await _resolve_provider_client(request, session, provider)
-    return await _start_login(client, settings, _safe_next(next))
+    client, record = await _resolve_provider_client(request, session, provider)
+    if show_key is None or not settings.show_api_keys:
+        return await _start_login(client, settings, _safe_next(next))
+    return await _start_login(
+        client,
+        settings,
+        f"{_DEFAULT_LANDING}/keys?show={show_key}",
+        prompt="login",
+        # Never to Authelia: see the note on `max_age` in `callback`.
+        max_age=None if record.kind == "authelia" else _SHOW_KEY_MAX_AGE,
+        show_key=show_key,
+    )
 
 
 async def _start_login(
-    client: OIDCClient, settings: Settings, next_path: str | None, *, prompt: str | None = None
+    client: OIDCClient,
+    settings: Settings,
+    next_path: str | None,
+    *,
+    prompt: str | None = None,
+    max_age: int | None = None,
+    show_key: uuid.UUID | None = None,
 ) -> RedirectResponse:
     """The redirect to the provider, with the flow cookie that goes with it."""
     state = secrets.token_urlsafe(32)
@@ -224,7 +253,11 @@ async def _start_login(
 
     try:
         url = await client.build_authorization_url(
-            state=state, nonce=nonce, code_challenge=challenge, prompt=prompt
+            state=state,
+            nonce=nonce,
+            code_challenge=challenge,
+            prompt=prompt,
+            max_age=max_age,
         )
     except OIDCError as exc:
         logger.error("could not start OIDC login: %s", exc)
@@ -240,6 +273,7 @@ async def _start_login(
             verifier=verifier,
             next_path=next_path,
             forced=prompt == "login",
+            show_key=show_key,
         ),
         max_age=_FLOW_TTL_SECONDS,
         httponly=True,
@@ -416,6 +450,8 @@ async def callback(
             }
         )
     set_session_cookie(response, request, user.id)
+    if settings.show_api_keys and (show_key := flow.get("sk")):
+        _set_show_proof(response, settings, flow, claims, user.id, uuid.UUID(show_key), record.name)
     # Kept solely to pass as `id_token_hint` when signing out. Without it
     # the provider cannot tell which session is being ended, so it interrupts with
     # a "Logging out?" confirmation page — safe, but an unfamiliar screen in
@@ -438,6 +474,48 @@ async def callback(
         )
     response.delete_cookie(_FLOW_COOKIE)
     return response
+
+
+def _set_show_proof(
+    response: Response,
+    settings: Settings,
+    flow: dict[str, Any],
+    claims: dict[str, Any],
+    user_id: uuid.UUID,
+    key_id: uuid.UUID,
+    provider_name: str,
+) -> None:
+    """The proof cookie, only if the provider says the user authenticated
+    during *this* attempt.
+
+    Asking with `prompt=login` is not enough: a provider may ignore it and
+    answer from its own session. `auth_time` is what says, read from the ID
+    token alone (`claims`), never userinfo. Without it there is no proof; the
+    sign-in itself still completes, and the page says the key cannot be shown.
+    """
+    auth_time = claims.get("auth_time")
+    if isinstance(auth_time, bool) or not isinstance(auth_time, int | float):
+        logger.warning(
+            "no API key shown: provider %s sent no auth_time in the ID token", provider_name
+        )
+        return
+    # The provider's clock may be behind ours by the same leeway its tokens get.
+    if auth_time < flow["iat"] - settings.oidc.leeway_seconds:
+        logger.warning(
+            "no API key shown: the auth_time from provider %s is older than this sign-in, "
+            "so it did not ask the user to authenticate again",
+            provider_name,
+        )
+        return
+    response.set_cookie(
+        PROOF_COOKIE,
+        issue_show_proof(user_id, key_id, secret=settings.session_secret.get_secret_value()),
+        max_age=PROOF_TTL_SECONDS,
+        path=PROOF_PATH,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="strict",
+    )
 
 
 def _authenticated_before_cut_off(claims: dict[str, Any], user: User) -> bool:

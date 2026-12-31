@@ -61,6 +61,8 @@ export type ApiKey = Schemas["ApiKeyResponse"];
  * provably has no secret in it.
  */
 export type MintedApiKey = Schemas["ApiKeyCreatedResponse"];
+/** A key shown again (`GATEWAY_SHOW_API_KEYS`), for one dialog only. */
+export type ShownApiKey = Schemas["ApiKeySecretResponse"];
 
 // -- administration ----------------------------------------------------------
 //

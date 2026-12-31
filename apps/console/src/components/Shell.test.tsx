@@ -31,6 +31,7 @@ function me(overrides: Partial<Me> = {}): Me {
     issuer: "local",
     has_password: true,
     capabilities: { code_agents: true, api_keys: true, local_connectors: true, byok: false, console: true },
+    api_keys_can_be_shown: false,
     chat_enabled: true,
     chat_url: "",
     bundled_login: null,

@@ -2018,6 +2018,13 @@ class Settings(BaseSettings):
     # not destroy stored provider keys.
     secret_key: SecretStr = SecretStr("")
 
+    # `GATEWAY_SHOW_API_KEYS`: a new API key is also stored encrypted with
+    # `secret_key`, and its owner can see it again in the console after signing
+    # in again (stored_keys.py). Off by default because it changes what a leak
+    # costs: with the hash alone, the database and the encryption key together
+    # still give no usable key. The hash stays the only thing that authenticates.
+    show_api_keys: bool = False
+
     # Signs management session cookies.
     session_secret: SecretStr = SecretStr("")
     session_ttl_seconds: int = 8 * 3600
@@ -2108,6 +2115,18 @@ class Settings(BaseSettings):
         """Encryption keys, newest first. Empty when none is configured."""
         raw = self.secret_key.get_secret_value()
         return [part.strip() for part in raw.split(",") if part.strip()]
+
+    @model_validator(mode="after")
+    def _shown_keys_need_an_encryption_key(self) -> Settings:
+        """Refused in every environment: without a key, creating an API key
+        would fail at the moment a user asks for one."""
+        if self.show_api_keys and not self.secret_key_list():
+            raise ValueError(
+                "GATEWAY_SHOW_API_KEYS is on but GATEWAY_SECRET_KEY is empty: the "
+                "stored copies of API keys are encrypted with it. Set "
+                "GATEWAY_SECRET_KEY, or set GATEWAY_SHOW_API_KEYS=false."
+            )
+        return self
 
     @model_validator(mode="after")
     def _production_requires_secrets(self) -> Settings:

@@ -124,6 +124,7 @@ from gateway.schemas import (
 from gateway.secrets import SecretBox
 from gateway.self_quotas import delete_self_imposed_rules
 from gateway.session_revocation import revoke_sessions_and_credentials
+from gateway.stored_keys import forget_copies
 from gateway.types import utcnow
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
@@ -753,6 +754,8 @@ async def create_sign_in(
             settings.oidc.default_group,
             defaults=capability_defaults(request),
         )
+        # The administrator now holds a password that signs in as this user.
+        await forget_copies(session, [user.id])
         await record_event(
             session,
             actor_type=IdentityEventActor.USER,
@@ -815,6 +818,9 @@ async def reset_password(
     except UsersFileError as exc:
         raise BadRequestError(str(exc), code="authelia_users") from exc
 
+    # The administrator is about to hold a password that signs in as this user;
+    # committed before it is handed out.
+    await forget_copies(session, [user.id])
     await record_event(
         session,
         actor_type=IdentityEventActor.USER,
