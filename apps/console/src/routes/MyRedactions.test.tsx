@@ -7,8 +7,8 @@ import type { RedactionEvent } from "../lib/types";
 import { jsonResponse } from "../test-helpers";
 import { MyRedactions } from "./MyRedactions";
 
-/** The member's Redactions page: the log of requests where something was hidden or a
- *  pipeline refused, with no values in it, and a pointer to their own pipelines (ADR 0113). */
+/** The member's redactions report: the log of requests where something was hidden or a
+ *  pipeline refused, with no values in it (ADR 0113). */
 
 function event(overrides: Partial<RedactionEvent> = {}): RedactionEvent {
   return {
@@ -70,11 +70,12 @@ function renderPage() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("My redactions", () => {
-  it("points at the user's own privacy pipelines", async () => {
+  it("is the redactions report tab of Privacy", async () => {
     vi.stubGlobal("fetch", api([]));
     renderPage();
-    const link = await screen.findByRole("link", { name: "Privacy pipelines" });
-    expect(link).toHaveAttribute("href", "/privacy");
+    const tab = await screen.findByRole("link", { name: "Redactions report" });
+    expect(tab).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 1, name: "Privacy" })).toBeInTheDocument();
   });
 
   it("lists what was hidden, by rule, with no values", async () => {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -8,7 +8,7 @@ import { App } from "./App";
 
 function Where() {
   const loc = useLocation();
-  return <p data-testid="where">{loc.pathname}</p>;
+  return <p data-testid="where">{loc.pathname + loc.search + loc.hash}</p>;
 }
 
 const ME = {
@@ -80,4 +80,25 @@ describe("Privacy routes", () => {
     go(from);
     await vi.waitFor(() => expect(screen.getByTestId("where").textContent).toBe(to));
   });
+});
+
+describe("A user's Privacy routes", () => {
+  it("keeps the old redactions address, with its query and hash", async () => {
+    go("/redactions?request_id=req-1&x=a%20b#top");
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("where").textContent).toBe(
+        "/privacy/redactions?request_id=req-1&x=a%20b#top",
+      ),
+    );
+  });
+
+  it.each(["/privacy", "/privacy/policies", "/privacy/test", "/privacy/redactions"])(
+    "marks Privacy in the sidebar on %s",
+    async (path) => {
+      go(path);
+      const nav = await screen.findByRole("navigation", { name: "Sections" });
+      expect(within(nav).getByRole("link", { name: "Privacy" })).toHaveAttribute("aria-current", "page");
+      expect(within(nav).queryByRole("link", { name: "Redactions" })).toBeNull();
+    },
+  );
 });

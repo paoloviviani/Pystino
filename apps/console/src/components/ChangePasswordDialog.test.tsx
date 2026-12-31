@@ -2,10 +2,9 @@ import { ToastProvider } from "@llmp/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "../lib/types";
-import { Shell } from "./Shell";
+import { Profile } from "../routes/Profile";
 
 function me(overrides: Partial<Me> = {}): Me {
   return {
@@ -25,30 +24,20 @@ function me(overrides: Partial<Me> = {}): Me {
   };
 }
 
-function renderShell(user: Me = me()) {
+function renderProfile(user: Me = me()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <MemoryRouter>
-          <Shell me={user}>
-            <p>content</p>
-          </Shell>
-        </MemoryRouter>
+        <Profile me={user} />
       </ToastProvider>
     </QueryClientProvider>,
   );
   return client;
 }
 
-// `fireEvent`, not `userEvent`, for the menu: see Shell.test.tsx.
-function openMenu() {
-  fireEvent.click(screen.getByRole("button", { name: /Dave/ }));
-}
-
 async function openDialog() {
-  openMenu();
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Change password…" }));
+  fireEvent.click(screen.getByRole("button", { name: "Change password…" }));
   await screen.findByRole("dialog", { name: "Change password" });
 }
 
@@ -71,16 +60,14 @@ function stubFetch(status: number, body?: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Change password", () => {
-  it("is not offered to a user without a bundled login", async () => {
-    renderShell(me({ bundled_login: null }));
-    openMenu();
-    await screen.findByRole("menuitem", { name: "Sign out" });
-    expect(screen.queryByRole("menuitem", { name: "Change password…" })).toBeNull();
+  it("is not offered to a user without a bundled login", () => {
+    renderProfile(me({ bundled_login: null }));
+    expect(screen.queryByRole("button", { name: "Change password…" })).toBeNull();
   });
 
   it("sends both passwords, says so and closes, keeping nothing", async () => {
     const fetch = stubFetch(204);
-    const client = renderShell();
+    const client = renderProfile();
     await openDialog();
     const user = await fill("old password 123", "new password 456");
     await user.keyboard("{Enter}");
@@ -105,7 +92,7 @@ describe("Change password", () => {
   });
 
   it("names the login for a password manager", async () => {
-    renderShell();
+    renderProfile();
     await openDialog();
     const username = document.querySelector('input[autocomplete="username"]');
     expect(username).toHaveValue("dave");
@@ -116,7 +103,7 @@ describe("Change password", () => {
 
   it("says a mismatch and a short password at the field, sending nothing", async () => {
     const fetch = stubFetch(204);
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("old password 123", "short", "shorter");
     await user.keyboard("{Enter}");
@@ -130,7 +117,7 @@ describe("Change password", () => {
     stubFetch(400, {
       error: { message: "The current password is wrong.", code: "wrong_password" },
     });
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("not it", "new password 456");
     await user.click(screen.getByRole("button", { name: "Change password" }));
@@ -145,7 +132,7 @@ describe("Change password", () => {
 
   it("says that the current password is missing, at the field, and goes there", async () => {
     const fetch = stubFetch(204);
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("", "new password 456");
     await user.click(screen.getByRole("button", { name: "Change password" }));
@@ -161,7 +148,7 @@ describe("Change password", () => {
     ["new password 456", "another one 789", "Repeat new password"],
   ])("goes to the first field it refuses (%s, %s)", async (next, repeat, label) => {
     stubFetch(204);
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("old password 123", next, repeat);
     await user.click(screen.getByRole("button", { name: "Change password" }));
@@ -176,7 +163,7 @@ describe("Change password", () => {
         code: "sessions_not_ended",
       },
     });
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("old password 123", "new password 456");
     await user.keyboard("{Enter}");
@@ -203,7 +190,7 @@ describe("Change password", () => {
     ["a proxy's error page", async () => new Response("<html>bad gateway</html>", { status: 502 })],
   ])("does not know what happened after %s", async (_, answer) => {
     vi.stubGlobal("fetch", vi.fn(answer));
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("old password 123", "new password 456");
     await user.keyboard("{Enter}");
@@ -217,7 +204,7 @@ describe("Change password", () => {
     stubFetch(503, {
       error: { message: "The password could not be changed right now.", code: "service_unavailable" },
     });
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("old password 123", "new password 456");
     await user.keyboard("{Enter}");
@@ -229,7 +216,7 @@ describe("Change password", () => {
 
   it("keeps every field on another refusal", async () => {
     stubFetch(429, { error: { message: "Too many attempts. Try again later." } });
-    renderShell();
+    renderProfile();
     await openDialog();
     const user = await fill("old password 123", "new password 456");
     await user.keyboard("{Enter}");
@@ -240,7 +227,7 @@ describe("Change password", () => {
 
   it("asks to sign out everywhere else only when ticked", async () => {
     const fetch = stubFetch(204);
-    renderShell();
+    renderProfile();
     await openDialog();
     const box = screen.getByRole("checkbox", { name: /Sign out everywhere else/ });
     expect(box).not.toBeChecked();
@@ -260,7 +247,7 @@ describe("Change password", () => {
   });
 
   it("does not speak of a chat where there is none", async () => {
-    renderShell(me({ chat_enabled: false }));
+    renderProfile(me({ chat_enabled: false }));
     await openDialog();
     expect(
       screen.getByText("Ends your other browser sessions. API keys keep working."),
