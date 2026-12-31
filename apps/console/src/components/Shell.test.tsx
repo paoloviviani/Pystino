@@ -93,6 +93,11 @@ describe("Shell: the way back to the chat", () => {
     expect(link.closest("header")).not.toBeNull();
   });
 
+  it("accepts a path on the console's own address", () => {
+    renderShell(me({ chat_url: "/chat" }));
+    expect(screen.getByRole("link", { name: "Back to Cerea" })).toHaveAttribute("href", "/chat");
+  });
+
   it.each(["", "javascript:alert(1)", "//elsewhere.example.org"])(
     "offers nothing for the address %j",
     (chat_url) => {

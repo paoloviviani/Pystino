@@ -245,8 +245,8 @@ export function Shell({ me, children }: ShellProps) {
             className={[
               "ml-1 shrink-0 rounded-sm font-semibold text-ink no-underline transition-colors hover:text-ink-muted focus-visible:outline-none focus-visible:shadow-focus max-[40rem]:ml-0",
               // A narrow phone has no room for the way back, the title and the
-              // view switch together; the title goes, as Overview in the
-              // drawer leads to the same place.
+              // view switch together. The title goes: the switch and the
+              // drawer still lead to the user's own pages.
               chatHref && me.is_admin && "max-[26rem]:hidden",
             ]
               .filter(Boolean)
