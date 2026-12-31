@@ -25,15 +25,18 @@ from conftest import Seeded, make_token, seed_identity_provider
 from fastapi import FastAPI
 from gateway.config import Settings
 from gateway.deploy.admin import break_glass
+from gateway.deps import resolve_api_key
 from gateway.merge import merge_users
 from gateway.models import (
     ApiKey,
+    DirectoryEntry,
     IdentityEvent,
     IdentityEventAction,
     Membership,
     User,
+    UserIdentity,
 )
-from gateway.oidc import issue_session_token
+from gateway.oidc import bind_bundled_login, issue_session_token, link_by_email
 from gateway.routers import me as me_router
 from gateway.secrets import SecretBox
 from gateway.security import generate_api_key
@@ -42,7 +45,7 @@ from gateway.types import utcnow
 from joserfc import jwt
 from joserfc.jwk import OctKey, RSAKey
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_break_glass import NO_ENV_OIDC
 from test_bundled_users_admin import _bundled_provider
@@ -204,11 +207,22 @@ async def test_authenticating_on_v1_does_not_load_the_copy(
 ) -> None:
     made = await create(client, app, seeded.user)
     async with session_factory() as db:
-        key = (
-            await db.execute(select(ApiKey).where(ApiKey.id == uuid.UUID(made["id"])))
-        ).scalar_one()
+        key = await resolve_api_key(db, made["secret"])
         assert "secret_encrypted" not in key.__dict__
-    assert await works_on_v1(client, made["secret"])
+
+    statements: list[str] = []
+
+    def record(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        statements.append(statement)
+
+    engine = app.state.engine.sync_engine
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        assert await works_on_v1(client, made["secret"])
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert any("FROM api_keys" in statement for statement in statements)
+    assert not any("secret_encrypted" in statement for statement in statements)
 
 
 # -- showing ------------------------------------------------------------------
@@ -919,3 +933,92 @@ async def test_break_glass_deletes_the_copies(
     await recover()
 
     assert await copy_of(session_factory, made["id"]) is None
+
+
+# -- another sign-in attached to the account ----------------------------------
+
+NEW_ISSUER = "https://new-idp.test"
+
+
+async def keyed_user(
+    client: httpx.AsyncClient, app: FastAPI, seeded: Seeded, session_factory: Sessions
+) -> str:
+    """The seeded user with a verified address and one stored copy."""
+    made = await create(client, app, seeded.user)
+    async with session_factory() as db:
+        await db.execute(
+            update(User)
+            .where(User.id == seeded.user.id)
+            .values(email_normalized="member@example.org", email_verified=True)
+        )
+        await db.commit()
+    key_id: str = made["id"]
+    return key_id
+
+
+async def test_linking_by_email_deletes_the_copies(
+    app: FastAPI, client: httpx.AsyncClient, seeded: Seeded, session_factory: Sessions
+) -> None:
+    key_id = await keyed_user(client, app, seeded, session_factory)
+
+    async with session_factory() as db:
+        linked = await link_by_email(
+            db,
+            issuer=NEW_ISSUER,
+            subject="new-subject",
+            email="member@example.org",
+            email_verified=True,
+        )
+        assert linked is not None
+        await db.commit()
+
+    assert await copy_of(session_factory, key_id) is None
+
+
+@pytest.mark.parametrize("had_identity", [False, True], ids=["added", "re-pointed"])
+async def test_binding_a_bundled_login_deletes_the_copies_only_when_it_binds(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Sessions,
+    tmp_path: Path,
+    had_identity: bool,
+) -> None:
+    provider, _ = await _bundled_provider(session_factory, tmp_path)
+    async with session_factory() as db:
+        db.add(
+            DirectoryEntry(
+                provider_id=provider.id,
+                external_id="mem",
+                username="mem",
+                email="member@example.org",
+                user_id=seeded.user.id,
+            )
+        )
+        if had_identity:
+            db.add(UserIdentity(user_id=seeded.user.id, issuer=NEW_ISSUER, subject="lost"))
+        await db.commit()
+
+    async def sign_in_as(subject: str) -> None:
+        async with session_factory() as db:
+            await bind_bundled_login(
+                db,
+                provider,
+                issuer=NEW_ISSUER,
+                subject=subject,
+                preferred_username="mem",
+                email="member@example.org",
+                email_verified=True,
+            )
+            await db.commit()
+
+    key_id = await keyed_user(client, app, seeded, session_factory)
+
+    await sign_in_as("new-subject")
+
+    assert await copy_of(session_factory, key_id) is None
+
+    # The same identity again is an ordinary sign-in: nothing is attached.
+    kept = (await create(client, app, seeded.user))["id"]
+    await sign_in_as("new-subject")
+    assert await copy_of(session_factory, kept)

@@ -363,8 +363,8 @@ function AskShowDialog({ apiKey, onClose }: { apiKey: ApiKey | null; onClose: ()
 function ShownKeyDialog({ keyId, onClose }: { keyId: string; onClose: () => void }) {
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  // Asked once: StrictMode runs effects twice, and the proof of the sign-in is
-  // used up by the first answer.
+  // Asked once: StrictMode runs effects twice, and each request shows the key
+  // and writes an audit entry. The first answer also removes the proof cookie.
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current) return;

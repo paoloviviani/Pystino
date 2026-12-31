@@ -65,7 +65,7 @@ Users sign in through one OpenID Connect provider: the bundled Authelia or your 
 
 ## Showing API keys again
 
-By default an API key is shown once: the gateway keeps only a hash. With `GATEWAY_SHOW_API_KEYS=true` (in [`compose.override.yaml`](#settings-that-envexample-does-not-list); default `false`), a key created from then on is also stored encrypted with `GATEWAY_SECRET_KEY`, and its owner can see it again on the console's **API keys** page. The gateway does not start with the setting on and no `GATEWAY_SECRET_KEY`. The hash is still the only thing that authenticates a request. Keys created before, keys the gateway issues itself and keys made by `gateway seed` have no stored copy.
+By default an API key is shown once: the gateway keeps only a hash. With `GATEWAY_SHOW_API_KEYS=true` (set it in `.env`; default `false`), a key created from then on is also stored encrypted with `GATEWAY_SECRET_KEY`, and its owner can see it again on the console's **API keys** page. The gateway does not start with the setting on and no `GATEWAY_SECRET_KEY`. The hash is still the only thing that authenticates a request. Keys created before, keys the gateway issues itself and keys made by `gateway seed` have no stored copy.
 
 **What it costs.** Whoever has both the database and `GATEWAY_SECRET_KEY` can read those keys; without the setting, nobody can. A stolen database without the encryption key still gives no usable key. Someone who can write to the database can move a user's account or keys to themselves and read them in the console, so protect write access as you protect `.env`. The same goes for an administrator who can change the identity provider, who can sign in as any user.
 
@@ -77,9 +77,10 @@ By default an API key is shown once: the gateway keeps only a hash. With `GATEWA
 - the key expires (within an hour);
 - the setting is turned off: every copy is deleted when the gateway next starts. Database backups made while it was on still hold them;
 - an administrator merges two accounts: both users' copies;
-- an administrator uses **Reset password** or creates a bundled login for an existing user, or `break-glass` gives that user a login or a new password.
+- an administrator uses **Reset password** or **Create sign-in** for a user, or `break-glass` gives an existing user a login or a new password;
+- another sign-in is linked to the user's account.
 
-After one of these last two, the administrator knows a password that signs in as the user until the user changes it, so a key created before that change could be shown to the administrator.
+Whenever an administrator has set a user's password (**Add user**, **Reset password**, **Create sign-in** or `break-glass`), they can sign in as that user until the user changes it, and could be shown any key created before then.
 
 **Rotating `GATEWAY_SECRET_KEY`.** Put the new value first and keep the old one after a comma: the gateway re-encrypts the stored copies within an hour of starting. A copy that no listed key can read is kept, counted in a warning, and cannot be shown until its key is listed again.
 

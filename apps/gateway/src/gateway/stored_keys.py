@@ -12,7 +12,9 @@ A copy is deleted, and the key itself carries on as before, when:
 * the flag is off (the sweep, whose first pass runs at startup);
 * an administrator merges users, or is handed a password for an existing user
   (`forget_copies`): whoever can then sign in as that user would pass the fresh
-  sign-in and read keys that were theirs alone.
+  sign-in and read keys that were theirs alone;
+* another sign-in is attached to an existing user's account (oidc.py:
+  `bind_bundled_login`, `link_by_email`), for the same reason.
 """
 
 from __future__ import annotations

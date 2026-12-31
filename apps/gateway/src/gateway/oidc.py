@@ -81,6 +81,7 @@ from gateway.models import (
     UserIdentity,
 )
 from gateway.oidc_policy import OIDCPolicy
+from gateway.stored_keys import forget_copies
 from gateway.types import utcnow
 
 logger = logging.getLogger(__name__)
@@ -809,6 +810,9 @@ async def bind_bundled_login(
                 )
             )
         ).scalar_one_or_none()
+        # A sign-in that could not reach this account before now can: the API
+        # key copies stored until here go with the same transaction.
+        await forget_copies(session, [target.id])
         if existing is not None:
             existing.subject = subject
             existing.matched_email = claim_email
@@ -1080,6 +1084,8 @@ async def link_by_email(
     session.add(
         UserIdentity(user_id=target.id, issuer=issuer, subject=subject, matched_email=claim_email)
     )
+    # A new way into the account: the stored API key copies do not follow it.
+    await forget_copies(session, [target.id])
     await session.flush()
     await record_event(
         session,
