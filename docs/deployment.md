@@ -65,7 +65,7 @@ Users sign in through one OpenID Connect provider: the bundled Authelia or your 
 
 ## Showing API keys again
 
-By default an API key is shown once: the gateway keeps only a hash. With `GATEWAY_SHOW_API_KEYS=true` (set it in `.env`; default `false`), a key created from then on is also stored encrypted with `GATEWAY_SECRET_KEY`, and its owner can see it again on the console's **API keys** page. The gateway does not start with the setting on and no `GATEWAY_SECRET_KEY`. The hash is still the only thing that authenticates a request. Keys created before, keys the gateway issues itself and keys made by `gateway seed` have no stored copy.
+By default an API key is shown once: the gateway keeps only a hash. With `GATEWAY_SHOW_API_KEYS=true` (default `false`; with Cerea's deploy kit set it in `.env`, with this repository's `deploy/` in [`compose.override.yaml`](#settings-that-envexample-does-not-list)), a key created from then on is also stored encrypted with `GATEWAY_SECRET_KEY`, and its owner can see it again on the console's **API keys** page. The gateway does not start with the setting on and no `GATEWAY_SECRET_KEY`. The hash is still the only thing that authenticates a request. Keys created before, keys the gateway issues itself and keys made by `gateway seed` have no stored copy.
 
 **What it costs.** Whoever has both the database and `GATEWAY_SECRET_KEY` can read those keys; without the setting, nobody can. A stolen database without the encryption key still gives no usable key. Someone who can write to the database can move a user's account or keys to themselves and read them in the console, so protect write access as you protect `.env`. The same goes for an administrator who can change the identity provider, who can sign in as any user.
 
