@@ -137,7 +137,7 @@ export function SearchPricesCard({ backends }: { backends: AdminProvider[] }) {
         row.in_force ? (
           <Badge tone="ok">{m["admin_search.price.state.in_force"]()}</Badge>
         ) : new Date(row.effective_from).getTime() > now ? (
-          <Badge tone="accent">{m["admin_search.price.state.scheduled"]()}</Badge>
+          <Badge tone="neutral">{m["admin_search.price.state.scheduled"]()}</Badge>
         ) : (
           <Badge>{m["admin_search.price.state.superseded"]()}</Badge>
         ),
@@ -146,17 +146,18 @@ export function SearchPricesCard({ backends }: { backends: AdminProvider[] }) {
 
   return (
     <>
-      <Card flush>
-        <div className="p-4">
-          <h2 className="text-heading font-semibold">{m["admin_search.price.heading"]()}</h2>
-          <p className={`${MUTED} mt-1 text-body`}>{m["admin_search.price.body"]()}</p>
-        </div>
+      <Card
+        title={m["admin_search.price.heading"]()}
+        description={m["admin_search.price.body"]()}
+        flush
+      >
         {prices.isPending ? (
           <div className="p-6">
             <Spinner label={m["admin_search.price.loading"]()} />
           </div>
         ) : (
           <Table
+            stack
             columns={columns}
             rows={backends}
             rowKey={(row) => row.id}
@@ -167,6 +168,7 @@ export function SearchPricesCard({ backends }: { backends: AdminProvider[] }) {
 
       <Card title={m["admin_search.price.history_heading"]()} flush>
         <Table
+          stack
           columns={historyColumns}
           rows={rows}
           rowKey={(row) => row.id}

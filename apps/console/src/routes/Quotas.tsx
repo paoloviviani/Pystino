@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Meter, Money, Notice, Spinner } from "@llmp/ui";
+import { Badge, Button, Card, Input, Meter, Money, Notice, Spinner } from "@llmp/ui";
 import { formatMoney, useExactMoney } from "@llmp/ui";
 import { useState } from "react";
 import { PageHeader } from "../components/PageHeader";
@@ -91,7 +91,8 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
     <div className={QUOTA}>
       <div className={QUOTA_HEAD}>
         <span className={QUOTA_NAME}>{rule.name}</span>
-        <Badge>{SCOPE_LABEL[rule.scope]?.() ?? rule.scope}</Badge>
+        {/* "Yours" already says whose a rule you set is. */}
+        {!rule.self_imposed && <Badge>{SCOPE_LABEL[rule.scope]?.() ?? rule.scope}</Badge>}
         {quotaFilter(rule) && <Badge>{quotaFilter(rule)}</Badge>}
         {rule.self_imposed && <Badge>{m["overview.quotas.own_badge"]()}</Badge>}
         {rule.self_imposed && <OwnQuotaActions ruleId={rule.id} name={rule.name} />}
@@ -128,7 +129,6 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
                 used,
                 limit,
                 unit: unitFor(rule.metric),
-                window: rule.window_label,
               })
             )}{" "}
             · {rule.window_label}
@@ -160,14 +160,16 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
                 );
               }}
             >
-              <input
-                className="w-40 rounded-md border border-line bg-surface px-2 py-1 text-body"
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                placeholder={m["overview.quotas.thresholds_placeholder"]()}
-                aria-label={m["overview.quotas.thresholds_aria"]({ name: rule.name })}
-                autoFocus
-              />
+              <div className="w-40">
+                <Input
+                  label={m["overview.quotas.thresholds_aria"]({ name: rule.name })}
+                  hideLabel
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  placeholder={m["overview.quotas.thresholds_placeholder"]()}
+                  autoFocus
+                />
+              </div>
               <Button variant="ghost" onClick={() => setEditing(false)}>
                 {m["overview.quotas.cancel"]()}
               </Button>
@@ -179,7 +181,7 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="cursor-pointer text-left text-dense text-ink-faint underline-offset-2 hover:text-ink-muted hover:underline"
+              className="cursor-pointer text-left text-small text-ink-faint underline-offset-2 hover:text-ink-muted hover:underline"
             >
               {(rule.notification_thresholds ?? []).length > 0
                 ? m["overview.quotas.threshold_set"]({

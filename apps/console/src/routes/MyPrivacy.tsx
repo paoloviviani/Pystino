@@ -11,7 +11,7 @@ import { PolicyTemplatePicker } from "../components/PolicyTemplatePicker";
 import { buildUserEntries, skippedNote } from "../lib/policyTemplates";
 import { NER_DOCS_URL } from "../components/PolicyFields";
 import { KNOWN_ENTITY_TYPES, entityLabel } from "../lib/entities";
-import { FORM, MUTED, PAGE } from "../lib/layout";
+import { FORM, MUTED, PAGE, SUBHEADING } from "../lib/layout";
 import {
   KINDS,
   kindLabel,
@@ -115,7 +115,7 @@ function PolicyDialog({
   return (
     <Dialog
       open
-      title={policy ? m["my_privacy.policy.edit"]() : m["my_privacy.policy.new"]()}
+      title={policy ? m["my_privacy.policy.edit"]({ name: policy.name }) : m["my_privacy.policy.new"]()}
       onClose={onClose}
       footer={
         <>
@@ -174,7 +174,7 @@ function PolicyDialog({
           maxLength={120}
           onChange={(event) => setName(event.target.value)}
         />
-        <h3 className="m-0 text-body font-semibold">{m["my_privacy.entry.question"]()}</h3>
+        <h3 className={`m-0 ${SUBHEADING}`}>{m["my_privacy.entry.question"]()}</h3>
         {entries.map((e, index) => (
           <div key={index} className="flex flex-col gap-2 rounded-lg border border-line-quiet p-3">
             <Select
@@ -306,8 +306,8 @@ export function MyPolicies() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col gap-1">
               {/* i18n: server text, the name the user gave the policy. */}
-              <strong>{p.name}</strong>
-              <span className={`text-small ${MUTED}`}>
+              <strong className="text-control font-semibold">{p.name}</strong>
+              <span className="text-control">
                 {p.entries.length === 0
                   ? m["my_privacy.policies.no_entries"]()
                   : p.entries
@@ -320,13 +320,13 @@ export function MyPolicies() {
                 </span>
               )}
             </div>
-            <div className="flex gap-1">
+            <div className="flex gap-2">
               <Button size="sm" onClick={() => setEditing(p)}>
                 {m["privacy.row.edit"]()}
               </Button>
               <Button
                 size="sm"
-                variant="danger"
+                tone="danger"
                 disabled={remove.isPending}
                 onClick={() => remove.mutate(p.id)}
               >
@@ -364,16 +364,17 @@ export function MyPrivacy() {
     <div className={PAGE}>
       <MyPrivacyHeader
         tab="pipelines"
+        lead={
+          <>
+            {m["my_privacy.lead"]()} <Tip text={m["my_privacy.lead_tip"]()} />
+          </>
+        }
         actions={
           <Button variant="primary" onClick={() => navigate("/privacy/pipelines/new")}>
             {m["privacy.pipelines.new"]()}
           </Button>
         }
       />
-      <p className={`m-0 flex items-center gap-2 text-small ${MUTED}`}>
-        {m["my_privacy.lead"]()}
-        <Tip text={m["my_privacy.lead_tip"]()} />
-      </p>
       {mine.isPending && <Spinner label={m["privacy.loading"]()} />}
       {Boolean(mine.error) && (
         <Notice tone="danger" title={m["privacy.load_error"]()}>

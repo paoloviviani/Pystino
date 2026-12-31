@@ -21,7 +21,7 @@ export function RulePanel({ policy }: RulePanelProps) {
   return (
     <div className="flex flex-col gap-5">
       <Card title={m["redaction_rule.summary.title"]()}>
-        <p className="m-0 text-body" data-testid="rule-summary">
+        <p className="m-0 text-control" data-testid="rule-summary">
           {summariseDefinition(withoutModes(policy)) || m["policy_summary.empty"]()}
         </p>
       </Card>

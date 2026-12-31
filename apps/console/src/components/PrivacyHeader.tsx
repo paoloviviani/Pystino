@@ -28,9 +28,12 @@ const TABS: { tab: PrivacyTab; to: string; label: () => string }[] = [
 export function PrivacyHeader({
   tab,
   actions,
+  lead,
 }: {
   tab: PrivacyTab;
   actions?: React.ReactNode;
+  /** What the open tab is for, in the voice of a page's subtitle. */
+  lead?: React.ReactNode;
 }) {
   const status = useRedactionStatus();
   return (
@@ -60,6 +63,7 @@ export function PrivacyHeader({
         label={m["privacy.tab.label"]()}
         tabs={TABS.map((item) => ({ to: item.to, label: item.label(), current: item.tab === tab }))}
       />
+      {lead && <p className="m-0 max-w-[75ch] text-body text-ink-muted">{lead}</p>}
     </div>
   );
 }

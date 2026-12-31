@@ -8,7 +8,7 @@ On the console's **API keys** page, create a key (it is shown once), choose when
 
 ## Your own providers
 
-With the `byok` capability, **Your providers and models** adds providers and models that only you can see and use. Their usage is recorded for you only: no deployment or administrator quota counts it and no group or administrator report includes it. You can [limit them yourself](your-quotas.md#limit-yourself); delete such a quota before you delete the provider or model it names.
+With the `byok` capability, **Your providers and models** adds providers and models that only you can see and use. No deployment or administrator quota counts their usage and no group or administrator report includes it; administrators see its totals under **Private providers**. You can [limit them yourself](your-quotas.md#limit-yourself); delete such a quota before you delete the provider or model it names.
 
 Without the capability, your providers stay saved and stop working until it returns. The capability also needs console access.
 
@@ -43,7 +43,7 @@ Cookie-session routes under `/api/me/`, with the same payloads as the administra
 | `GET /api/me/provider-plugins`, `/provider-catalogue` | provider types you may pick |
 | `GET`, `POST /api/me/providers`; `PATCH`, `DELETE /api/me/providers/{id}`; `POST .../test` | your providers (`api_key` is write-only; `""` clears it) |
 | `GET`, `POST /api/me/models`; `GET`, `PATCH`, `DELETE /api/me/models/{id}` | your models (name without `my/`) |
-| `GET`, `POST /api/me/models/{id}/prices` | price history, append a price |
+| `GET`, `POST /api/me/models/{id}/prices` | price history, add a price |
 | `GET /api/me/models/discover?provider_id=`, `POST /api/me/models/import?provider_id=` | discover and import |
 
 | Status, code | When |

@@ -41,7 +41,8 @@ export function Notice({ tone = "info", title, children }: NoticeProps) {
       role={tone === "danger" ? "alert" : "note"}
     >
       {title && <p className="font-semibold">{title}</p>}
-      <div>{children}</div>
+      {/* A warning's colour is for its heading; a paragraph of it reads better in ink. */}
+      <div className={tone === "warn" ? "text-ink" : undefined}>{children}</div>
     </div>
   );
 }

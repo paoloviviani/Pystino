@@ -3,6 +3,8 @@ import {
   Button,
   Card,
   Dialog,
+  Disclosure,
+  FieldGroup,
   Input,
   Notice,
   Select,
@@ -25,7 +27,7 @@ import {
   useUpdateRoutingSettings,
 } from "../lib/admin";
 import type { RoutingSettings } from "../lib/admin";
-import { CHIPS, CODE, FORM, FORM_ROW, MUTED, PAGE, ROW_ACTIONS } from "../lib/layout";
+import { BESIDE_FIELD, CHIPS, CODE, FORM, FORM_ROW, MUTED, PAGE, ROW_ACTIONS } from "../lib/layout";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
 import type { AdminAlias, AliasTarget, AliasUnavailableReason, ModelKind } from "../lib/types";
@@ -87,6 +89,17 @@ export const ERROR_MODE_LABELS: Record<(typeof ERROR_MODES)[number], () => strin
   passthrough: () => m["admin_routing.errmode.passthrough"](),
   all: () => m["admin_routing.errmode.all"](),
 };
+
+/** What the chosen mode does: the one in force is explained, not all three at once. */
+const ERROR_MODE_HINTS: Record<(typeof ERROR_MODES)[number], () => string> = {
+  standard: () => m["admin_routing.errmode.standard_hint"](),
+  passthrough: () => m["admin_routing.errmode.passthrough_hint"](),
+  all: () => m["admin_routing.errmode.all_hint"](),
+};
+
+function errorModeHint(mode: string): string | undefined {
+  return (ERROR_MODE_HINTS as Record<string, (() => string) | undefined>)[mode]?.();
+}
 
 /** A whole number within bounds, or empty when empty is allowed (inherit). */
 function intIn(value: string, min: number, max: number, allowEmpty: boolean): boolean {
@@ -154,9 +167,9 @@ export function AdminRouting() {
             {/* The kind is the target's, so it is read-only on the form. Shown
                 here as a badge because "which surfaces serve this" is the first
                 question about a name. */}
-            <Badge tone="accent">{alias.kind}</Badge>
+            <Badge>{alias.kind}</Badge>
           </div>
-          {alias.display_name && <div className={CODE}>{alias.name}</div>}
+          {alias.display_name && alias.display_name !== alias.name && <div className={CODE}>{alias.name}</div>}
           {alias.description && <div className={MUTED}>{alias.description}</div>}
         </>
       ),
@@ -216,19 +229,17 @@ export function AdminRouting() {
     {
       key: "access",
       header: m["admin_routing.column.access"](),
-      hideBelow: "lg",
       render: (alias) =>
-        alias.granted_to.length === 0 && alias.granted_to_users.length === 0 ? (
+        !alias.is_public && alias.granted_to.length === 0 && alias.granted_to_users.length === 0 ? (
           <span className={MUTED}>{m["admin_routing.access.nobody"]()}</span>
         ) : (
           <div className={CHIPS}>
+            {alias.is_public && <Badge>{m["admin_routing.badge.public"]()}</Badge>}
             {alias.granted_to.map((group) => (
               <Badge key={group}>{group}</Badge>
             ))}
             {alias.granted_to_users.map((user) => (
-              <Badge key={user} tone="accent">
-                {user}
-              </Badge>
+              <Badge key={user}>{user}</Badge>
             ))}
           </div>
         ),
@@ -236,7 +247,6 @@ export function AdminRouting() {
     {
       key: "status",
       header: m["admin_routing.column.status"](),
-      hideBelow: "sm",
       render: (alias) => (
         <div className={CHIPS}>
           {alias.status === "available" ? (
@@ -248,7 +258,7 @@ export function AdminRouting() {
             <Badge tone="danger">
               {m["admin_routing.badge.unavailable"]()}
               {alias.unavailable_reason
-                ? ` — ${reasonOf(alias.unavailable_reason).label()}`
+                ? `: ${reasonOf(alias.unavailable_reason).label()}`
                 : ""}
             </Badge>
           )}
@@ -257,7 +267,6 @@ export function AdminRouting() {
           ) : (
             <Badge>{m["admin_routing.badge.inactive"]()}</Badge>
           )}
-          {alias.is_public && <Badge tone="accent">{m["admin_routing.badge.public"]()}</Badge>}
         </div>
       ),
     },
@@ -356,7 +365,7 @@ export function AdminRouting() {
       {rows
         .filter((alias) => alias.status === "unavailable" && alias.unavailable_reason)
         .map((alias) => (
-          <Notice key={alias.id} tone="danger" title={`${alias.name} — ${reasonOf(alias.unavailable_reason!).label()}`}>
+          <Notice key={alias.id} tone="danger" title={`${alias.name}: ${reasonOf(alias.unavailable_reason!).label()}`}>
             {reasonOf(alias.unavailable_reason!).body()}
           </Notice>
         ))}
@@ -375,6 +384,7 @@ export function AdminRouting() {
           </Notice>
         ) : (
           <Table
+            stack
             columns={columns}
             rows={rows}
             rowKey={(alias) => alias.id}
@@ -647,7 +657,7 @@ function AliasDialog({
     <Dialog
       open
       onClose={onClose}
-      title={alias ? m["admin_routing.action.edit"]() : m["admin_routing.action.create"]()}
+      title={alias ? m["admin_routing.dialog.edit"]({ name: alias.name }) : m["admin_routing.dialog.new"]()}
       footer={
         <>
           <Button onClick={onClose}>{m["model_detail.delete.cancel"]()}</Button>
@@ -681,9 +691,7 @@ function AliasDialog({
           onChange={(event) => setDescription(event.target.value)}
         />
 
-        <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
-          <legend className="mb-1 text-body font-medium">{m["admin_routing.form.targets"]()}</legend>
-          <p className={MUTED}>{m["admin_routing.form.targets_hint"]()}</p>
+        <FieldGroup label={m["admin_routing.form.targets"]()} hint={m["admin_routing.form.targets_hint"]()}>
           {rows.map((row, index) => {
             // The row's current model stays selectable even when it is not a
             // candidate today (see `current`), and nothing another row already
@@ -692,7 +700,8 @@ function AliasDialog({
               (target) => target.id === row.modelId && !candidates.some((c) => c.id === target.id),
             );
             return (
-              <div key={row.key} className={FORM_ROW}>
+              <div key={row.key} className="flex flex-wrap items-end gap-3">
+                <div className="min-w-48 flex-1">
                 <Select
                   label={m["admin_routing.form.target_n"]({ n: index + 1 })}
                   value={row.modelId}
@@ -701,7 +710,7 @@ function AliasDialog({
                   <option value="">{m["admin_routing.form.target_none"]()}</option>
                   {orphan ? (
                     <option value={orphan.id}>
-                      {orphan.name} — {m["admin_routing.badge.target_inactive"]()}
+                      {orphan.name} ({m["admin_routing.badge.target_inactive"]()})
                     </option>
                   ) : null}
                   {offered
@@ -716,7 +725,9 @@ function AliasDialog({
                       </option>
                     ))}
                 </Select>
+                </div>
                 {rule === "weighted" ? (
+                  <div className="w-24">
                   <Input
                     label={m["admin_routing.form.weight_n"]({ n: index + 1 })}
                     type="number"
@@ -725,8 +736,9 @@ function AliasDialog({
                     value={row.weight}
                     onChange={(event) => setRow(row.key, { weight: event.target.value })}
                   />
+                  </div>
                 ) : null}
-                <div className={ROW_ACTIONS}>
+                <div className={`${ROW_ACTIONS} ${BESIDE_FIELD}`}>
                   <Button
                     variant="ghost"
                     disabled={index === 0}
@@ -765,9 +777,8 @@ function AliasDialog({
               {m["admin_routing.form.add_target"]()}
             </Button>
           </div>
-        </fieldset>
+        </FieldGroup>
 
-        <div className={FORM_ROW}>
           <Select
             label={m["admin_routing.form.rule"]()}
             value={rule}
@@ -783,7 +794,30 @@ function AliasDialog({
               </option>
             ))}
           </Select>
-        </div>
+
+        {/* Only the cheapest rule reads them; hidden otherwise rather than
+            shown disabled, because they mean nothing to the other rules. */}
+        {rule === "cheapest" ? (
+          <div className={FORM_ROW}>
+            <Input
+              label={m["admin_routing.form.price_input_weight"]()}
+              type="number"
+              min={1}
+              max={1000}
+              value={inputWeight}
+              onChange={(event) => setInputWeight(event.target.value)}
+              hint={m["admin_routing.form.price_weight_hint"]()}
+            />
+            <Input
+              label={m["admin_routing.form.price_output_weight"]()}
+              type="number"
+              min={1}
+              max={1000}
+              value={outputWeight}
+              onChange={(event) => setOutputWeight(event.target.value)}
+            />
+          </div>
+        ) : null}
 
         <Input
           label={m["admin_routing.form.sticky"]()}
@@ -797,8 +831,9 @@ function AliasDialog({
 
         {/* Overrides of the deployment defaults; empty inherits. Under More
             because most aliases never need one, opened when one is set. */}
-        <details
-          open={
+        <Disclosure
+          summary={m["admin_routing.form.failover"]()}
+          defaultOpen={
             errorMode !== "" ||
             maxAttempts !== "" ||
             breakerFailures !== "" ||
@@ -806,15 +841,12 @@ function AliasDialog({
             breakerFirstByte !== ""
           }
         >
-          <summary className="cursor-pointer text-body font-medium">
-            {m["admin_routing.form.failover"]()}
-          </summary>
-          <div className="mt-3 flex flex-col gap-3">
+          <div className={FORM}>
             <Select
               label={m["admin_routing.errmode.label"]()}
               value={errorMode}
               onChange={(event) => setErrorMode(event.target.value)}
-              hint={m["admin_routing.errmode.hint"]()}
+              hint={errorModeHint(errorMode || defaults?.error_mode || "standard")}
             >
               <option value="">{m["admin_routing.errmode.inherit"]()}</option>
               {ERROR_MODES.map((value) => (
@@ -864,31 +896,7 @@ function AliasDialog({
               />
             </div>
           </div>
-        </details>
-
-        {/* Only the cheapest rule reads them; hidden otherwise rather than
-            shown disabled, because they mean nothing to the other rules. */}
-        {rule === "cheapest" ? (
-          <div className={FORM_ROW}>
-            <Input
-              label={m["admin_routing.form.price_input_weight"]()}
-              type="number"
-              min={1}
-              max={1000}
-              value={inputWeight}
-              onChange={(event) => setInputWeight(event.target.value)}
-              hint={m["admin_routing.form.price_weight_hint"]()}
-            />
-            <Input
-              label={m["admin_routing.form.price_output_weight"]()}
-              type="number"
-              min={1}
-              max={1000}
-              value={outputWeight}
-              onChange={(event) => setOutputWeight(event.target.value)}
-            />
-          </div>
-        ) : null}
+        </Disclosure>
 
         {/* Read-only on purpose, and said to be: it is the targets' kind, and
             the server refuses a route that would mix them. Showing it as a
@@ -904,7 +912,6 @@ function AliasDialog({
             hint={m["admin_routing.form.kind_hint"]()}
           />
         ) : null}
-      </div>
 
       {/* The same visibility controls the model page has, by id. Not reimplemented
           here for the reason that matters: an alias is a `models` row, so the
@@ -931,6 +938,7 @@ function AliasDialog({
       {candidates.length === 0 && !alias ? (
         <Notice tone="warn">{m["admin_routing.form.no_targets"]()}</Notice>
       ) : null}
+      </div>
     </Dialog>
   );
 }
@@ -971,7 +979,7 @@ function FailoverDefaults() {
           label={m["admin_routing.errmode.label"]()}
           value={form.error_mode}
           onChange={(event) => set("error_mode", event.target.value)}
-          hint={m["admin_routing.errmode.hint"]()}
+          hint={errorModeHint(form.error_mode)}
         >
           {ERROR_MODES.map((value) => (
             <option key={value} value={value}>

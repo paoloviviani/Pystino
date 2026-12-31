@@ -17,6 +17,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * whether to wait or to give up.
    */
   busy?: boolean;
+  /** Red text for a quiet button that destroys something (Delete, Revoke, Remove). */
+  tone?: "danger";
   children?: ReactNode;
 }
 
@@ -45,6 +47,16 @@ const VARIANTS: Record<ButtonVariant, string> = {
   danger: "bg-danger border-danger text-ink-inverse hover:brightness-92",
 };
 
+/*
+ * `tone="danger"` on a quiet button: its own text and hover, chosen instead of the variant's.
+ * A `text-danger` class added on top never won, because two colour utilities are settled by their
+ * order in the stylesheet, not in the class list. The filled variants have no quiet ink to replace.
+ */
+const DANGER_TONE: Partial<Record<ButtonVariant, string>> = {
+  secondary: "bg-surface border-line-strong text-danger hover:bg-danger-subtle",
+  ghost: "bg-transparent border-transparent text-danger hover:bg-danger-subtle",
+};
+
 const SIZES: Record<ButtonSize, string> = {
   md: "px-3.5 py-1.5 text-control",
   sm: "px-2.5 py-1 text-dense",
@@ -54,7 +66,11 @@ const SIZES: Record<ButtonSize, string> = {
  * A button's look, for a link that acts as a button (a router `Link` to an
  * editor, say), so it reads as enabled exactly like its neighbours.
  */
-export function buttonClasses(variant: ButtonVariant = "secondary", size: ButtonSize = "md"): string {
+export function buttonClasses(
+  variant: ButtonVariant = "secondary",
+  size: ButtonSize = "md",
+  tone?: "danger",
+): string {
   return cx(
     "inline-flex items-center justify-center gap-2 rounded-lg border",
     "font-medium leading-tight whitespace-nowrap no-underline",
@@ -63,7 +79,7 @@ export function buttonClasses(variant: ButtonVariant = "secondary", size: Button
     "focus-visible:outline-none focus-visible:shadow-focus",
     "disabled:cursor-not-allowed disabled:opacity-55",
     "aria-busy:cursor-progress",
-    VARIANTS[variant],
+    (tone && DANGER_TONE[variant]) || VARIANTS[variant],
   );
 }
 
@@ -71,6 +87,7 @@ export function Button({
   variant = "secondary",
   size = "md",
   busy = false,
+  tone,
   disabled,
   className,
   children,
@@ -81,7 +98,7 @@ export function Button({
       // `type` defaults to "submit" inside a form, which turns any stray button
       // into an accidental form submission. Explicit unless overridden.
       type="button"
-      className={cx(buttonClasses(variant, size), className)}
+      className={cx(buttonClasses(variant, size, tone), className)}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       {...rest}

@@ -177,7 +177,7 @@ describe("AdminQuotas", () => {
     vi.stubGlobal("fetch", routes([rule({ current_value: null })]));
     renderScreen(<AdminQuotas />);
 
-    await waitFor(() => expect(screen.getByText("counter unavailable")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Counter unavailable")).toBeInTheDocument());
     expect(screen.queryByText("Over budget")).not.toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
   });
@@ -189,7 +189,7 @@ describe("AdminQuotas", () => {
     vi.stubGlobal("fetch", routes([rule({ current_value: null })]));
     renderScreen(<AdminQuotas />);
 
-    await waitFor(() => expect(screen.getByText("counter unavailable")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Counter unavailable")).toBeInTheDocument());
     expect(screen.queryByText(/€0\.00 of/)).not.toBeInTheDocument();
   });
 
@@ -279,7 +279,7 @@ describe("AdminQuotas", () => {
       // 9.25 - 2.694 - 6.556: nothing left over, so no warning badge.
       expect(screen.queryByText("€0.00")).toBeNull();
       const row = screen.getByText("€6.556").closest("tr")!;
-      expect(within(row).getByText("none", { selector: "span" })).toBeInTheDocument();
+      expect(within(row).getByText("None", { selector: "span" })).toBeInTheDocument();
     });
 
     it("shows counter, ledger and the difference between them", async () => {
@@ -299,7 +299,7 @@ describe("AdminQuotas", () => {
       vi.stubGlobal("fetch", routes([rule()], unreadable));
       renderScreen(<AdminQuotaHealth />);
 
-      expect((await screen.findAllByText("counter unavailable")).length).toBeGreaterThan(0);
+      expect((await screen.findAllByText("Counter unavailable")).length).toBeGreaterThan(0);
     });
 
     it("reconciles on request", async () => {
@@ -396,7 +396,7 @@ describe("AdminQuotas", () => {
       await waitFor(() => expect(screen.getByText("personal ceiling")).toBeInTheDocument());
       expect(screen.getByText("per month per user")).toBeInTheDocument();
       expect(screen.getByText("per user · see health")).toBeInTheDocument();
-      expect(screen.queryByText("counter unavailable")).toBeNull();
+      expect(screen.queryByText("Counter unavailable")).toBeNull();
     });
 
     it("offers the override checkbox for one person only, and sends it", async () => {
@@ -494,7 +494,7 @@ describe("AdminQuotas", () => {
       await waitFor(() => expect(screen.getByText("member share")).toBeInTheDocument());
       // Not the "counter unavailable" badge: the counter is fine, there is
       // simply no one number for a per-member rule.
-      expect(screen.queryByText("counter unavailable")).toBeNull();
+      expect(screen.queryByText("Counter unavailable")).toBeNull();
       const tables = screen.getAllByRole("table");
       const memberRow = within(tables[0]!)
         .getAllByRole("row")

@@ -14,7 +14,17 @@
  * purely as inert state, which the Providers row therefore does not show.
  */
 
-import { Badge, Button, Dialog, Input, Notice, Select, Spinner } from "@llmp/ui";
+import {
+  Badge,
+  Button,
+  Dialog,
+  Disclosure,
+  FieldGroup,
+  Input,
+  Notice,
+  Select,
+  Spinner,
+} from "@llmp/ui";
 import { useState } from "react";
 import {
   useConfirmSync,
@@ -28,7 +38,7 @@ import {
 } from "../lib/admin";
 import type { IdentityProvider, SyncAdapter, SyncRun } from "../lib/types";
 import { useOptionalToast } from "../lib/toast";
-import { CODE, DETAIL_LABEL, FORM } from "../lib/layout";
+import { CODE, FORM } from "../lib/layout";
 import { formatDateTime } from "../lib/format";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -67,11 +77,9 @@ function RunSummary({ run }: { run: SyncRun }) {
       {/* i18n: server text — the run's own error message. */}
       {run.error && <div className="mt-1 text-danger">{run.error}</div>}
       {run.changes.length > 0 && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-ink-muted">
-            {m["identity_directory.run.change_count"]({ count: run.changes.length })}
-          </summary>
-          <ul className="mt-1 max-h-48 overflow-auto font-mono text-dense">
+        <div className="mt-2">
+          <Disclosure summary={m["identity_directory.run.change_count"]({ count: run.changes.length })}>
+          <ul className="m-0 max-h-48 overflow-auto font-mono text-dense">
             {/* i18n: server text — the change kind, the person and the field
                 names come from the API, which is where an operator looks them up. */}
             {run.changes.map((change, index) => (
@@ -84,7 +92,8 @@ function RunSummary({ run }: { run: SyncRun }) {
               </li>
             ))}
           </ul>
-        </details>
+          </Disclosure>
+        </div>
       )}
     </div>
   );
@@ -191,8 +200,7 @@ export function DirectoryDialog({
         </div>
 
         {provider.sync_adapter === "scim" && (
-          <div className="flex flex-col gap-2">
-            <div className={DETAIL_LABEL}>{m["identity_directory.scim.detail"]()}</div>
+          <FieldGroup label={m["identity_directory.scim.detail"]()}>
             <p className="text-body text-ink-muted">
               <Message
                 message={m["identity_directory.scim.body"]}
@@ -211,12 +219,11 @@ export function DirectoryDialog({
                 </Button>
               </div>
             )}
-          </div>
+          </FieldGroup>
         )}
 
         {provider.sync_adapter !== "none" && provider.sync_adapter !== "scim" && (
-          <div className="flex flex-col gap-2">
-            <div className={DETAIL_LABEL}>{m["identity_directory.runs.detail"]()}</div>
+          <FieldGroup label={m["identity_directory.runs.detail"]()}>
             {!provider.sync_confirmed && (
               <Notice tone="info" title={m["identity_directory.runs.first_run_title"]()}>
                 {m["identity_directory.runs.first_run_body"]()}
@@ -262,7 +269,7 @@ export function DirectoryDialog({
               )}
               {lastRun?.status === "needs_confirmation" && (
                 <Button
-                  className="text-danger"
+                  tone="danger"
                   onClick={() => run.mutate({ id, dryRun: false, force: true })}
                 >
                   {m["identity_directory.runs.apply_anyway"]({ deactivations: lastRun.deactivated })}
@@ -274,12 +281,11 @@ export function DirectoryDialog({
             ) : (
               (runs.data ?? []).slice(0, 5).map((r) => <RunSummary key={r.id} run={r} />)
             )}
-          </div>
+          </FieldGroup>
         )}
 
         {provider.sync_adapter !== "none" && (
-          <div className="flex flex-col gap-2">
-            <div className={DETAIL_LABEL}>{m["identity_directory.pending.detail"]()}</div>
+          <FieldGroup label={m["identity_directory.pending.detail"]()}>
             {(directory.data ?? []).filter((p) => !p.user_id && p.present).length === 0 ? (
               <span className="text-body text-ink-faint">
                 {m["identity_directory.pending.all_accounted"]()}
@@ -313,7 +319,7 @@ export function DirectoryDialog({
                   </div>
                 ))
             )}
-          </div>
+          </FieldGroup>
         )}
       </div>
     </Dialog>

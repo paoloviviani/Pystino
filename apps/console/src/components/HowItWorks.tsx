@@ -13,7 +13,7 @@ export function HowItWorks({ own = false }: { own?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         {m["privacy.how.button"]()}
       </Button>
       <Dialog
@@ -22,7 +22,7 @@ export function HowItWorks({ own = false }: { own?: boolean }) {
         onClose={() => setOpen(false)}
         footer={<Button onClick={() => setOpen(false)}>{m["privacy.how.close"]()}</Button>}
       >
-        <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-body">
+        <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-control">
           <li>
             <strong>{m["privacy.how.objects_title"]()}</strong> {m["privacy.how.objects"]()}
           </li>

@@ -1,4 +1,4 @@
-import { Button, Dialog, Input, Notice } from "@llmp/ui";
+import { Button, Checkbox, Dialog, Input, Notice } from "@llmp/ui";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError } from "../lib/api";
@@ -164,22 +164,16 @@ export function ChangePasswordDialog({
           error={attempted && mismatch ? m["shell.password.mismatch"]() : undefined}
           onChange={(event) => setRepeat(event.target.value)}
         />
-        <label className="flex cursor-pointer items-start gap-2 text-body">
-          <input
-            type="checkbox"
-            className="mt-1 accent-accent"
-            checked={signOutOthers}
-            onChange={(event) => setSignOutOthers(event.target.checked)}
-          />
-          <span>
-            {m["shell.password.sign_out_others"]()}
-            <span className="block text-dense text-ink-faint">
-              {me.chat_enabled
-                ? m["shell.password.sign_out_others_hint_chat"]()
-                : m["shell.password.sign_out_others_hint"]()}
-            </span>
-          </span>
-        </label>
+        <Checkbox
+          label={m["shell.password.sign_out_others"]()}
+          hint={
+            me.chat_enabled
+              ? m["shell.password.sign_out_others_hint_chat"]()
+              : m["shell.password.sign_out_others_hint"]()
+          }
+          checked={signOutOthers}
+          onChange={(event) => setSignOutOthers(event.target.checked)}
+        />
         {/* Inside the form rather than in the dialog's footer, so that the
             submit button is the form's own and Enter reaches it. */}
         <div className="flex flex-wrap justify-end gap-2">

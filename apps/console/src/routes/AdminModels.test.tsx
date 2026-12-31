@@ -573,7 +573,7 @@ describe("AdminModels", () => {
     vi.stubGlobal("fetch", routes([model({ granted_to: [] })]));
     renderScreen(<AdminModels />);
 
-    await waitFor(() => expect(screen.getByText("nobody")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Nobody")).toBeInTheDocument());
   });
 
   it("does not ask the provider until asked", async () => {
@@ -773,7 +773,8 @@ describe("AdminModels", () => {
     await user.click(screen.getByRole("button", { name: "Discover from providers" }));
     await openCatalogue(user);
 
-    expect(await screen.findByText("inactive")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Inactive")).toBeInTheDocument();
   });
 
   it("does not flag a served model of another category as withdrawn", async () => {
@@ -990,7 +991,7 @@ describe("AdminModels", () => {
       within(within(createDialog).getByLabelText("Provider"))
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["Choose an endpoint…", "acme — https://pr1.test/v1"]);
+    ).toEqual(["Choose an endpoint…", "acme (https://pr1.test/v1)"]);
     await user.click(within(createDialog).getByRole("button", { name: "Cancel" }));
 
     await user.click(screen.getByRole("button", { name: "Discover from providers" }));
@@ -1844,7 +1845,7 @@ describe("AdminModels: the catalogue view (P45)", () => {
     expect(access("open")).toHaveTextContent("Public");
     expect(access("one-group")).toHaveTextContent("1 group");
     expect(access("mixed")).toHaveTextContent("2 groups · 1 user");
-    expect(access("no-one")).toHaveTextContent("nobody");
+    expect(access("no-one")).toHaveTextContent("Nobody");
   });
 
   it("groups rows by provider, tagged local, EU and router, with a count each", async () => {
@@ -1871,11 +1872,11 @@ describe("AdminModels: the catalogue view (P45)", () => {
 
     await waitFor(() => expect(screen.getByText("a1")).toBeInTheDocument());
     const group = (name: string) => screen.getByRole("button", { name: new RegExp(name) });
-    expect(group("Local box")).toHaveTextContent("local");
+    expect(group("Local box")).toHaveTextContent("Local");
     expect(group("Local box")).not.toHaveTextContent("EU");
     expect(group("Euro AI")).toHaveTextContent("EU");
     expect(group("Euro AI")).toHaveTextContent("2 models");
-    expect(group("Hub")).toHaveTextContent("router");
+    expect(group("Hub")).toHaveTextContent("Router");
     expect(group("Hub")).not.toHaveTextContent("EU");
   });
 

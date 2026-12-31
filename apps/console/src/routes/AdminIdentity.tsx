@@ -15,7 +15,16 @@
  * misconfigured group mode must not be able to lock every admin out.
  */
 
-import { Button, Card, Notice, Select, Spinner } from "@llmp/ui";
+import {
+  Button,
+  Card,
+  Checkbox,
+  FieldGroup,
+  Notice,
+  Radio,
+  Select,
+  Spinner,
+} from "@llmp/ui";
 import { AboutServer } from "../components/AboutServer";
 import { useEffect, useState } from "react";
 import {
@@ -223,38 +232,23 @@ export function ProvisioningPolicySection() {
         </Notice>
       ) : null}
 
-      <fieldset>
-        <legend className="p-0 text-body">{m["admin_identity.who_may_join"]()}</legend>
-        <div className="flex flex-col gap-2">
-          {JOIN_MODES.map((mode) => (
-            <label
-              key={mode.value}
-              className="flex cursor-pointer items-start gap-2 text-body"
-            >
-              <input
-                type="radio"
-                name="join-mode"
-                value={mode.value}
-                checked={joinMode === mode.value}
-                onChange={() => pickMode(mode.value)}
-                className="mt-[0.2em] accent-accent"
-              />
-              <span>
-                {mode.label()}
-                <span className="mt-0.5 block text-dense text-ink-faint">
-                  {mode.hint()}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <p className="mt-1 text-small text-ink-faint">
-          {m["admin_identity.join_mode_note"]()}
-        </p>
-        <AboutServer>
-          <p>{m["admin_identity.join_mode_source"]({ source: sourceOf("join_mode") })}</p>
-        </AboutServer>
-      </fieldset>
+      <FieldGroup label={m["admin_identity.who_may_join"]()}>
+        {JOIN_MODES.map((mode) => (
+          <Radio
+            key={mode.value}
+            name="join-mode"
+            value={mode.value}
+            label={mode.label()}
+            hint={mode.hint()}
+            checked={joinMode === mode.value}
+            onChange={() => pickMode(mode.value)}
+          />
+        ))}
+        <p className="m-0 text-small text-ink-faint">{m["admin_identity.join_mode_note"]()}</p>
+      </FieldGroup>
+      <AboutServer>
+        <p className="m-0">{m["admin_identity.join_mode_source"]({ source: sourceOf("join_mode") })}</p>
+      </AboutServer>
 
       {joinMode === "group" ? (
         <>
@@ -263,74 +257,57 @@ export function ProvisioningPolicySection() {
               {m["admin_identity.needs_groups.body"]()}
             </Notice>
           ) : null}
-          <fieldset>
-            <legend className="p-0 text-body">{m["admin_identity.required_groups"]()}</legend>
-            <div className="flex flex-col gap-1.5">
-              {(groups.data?.items ?? []).map((group) => {
-                // The mapping-only rule: a claimed name reaches the group only
-                // through a mapping. A required group nothing maps is one the
-                // gate can only admit by hand — say so where it is picked.
-                const mapped = (policy.data?.group_mappings ?? []).some(
-                  (rule) => rule.local === group.name,
-                );
-                const chosen = requiredGroups.includes(group.name);
-                return (
-                  <div key={group.id}>
-                    <label className="inline-flex items-center gap-1.5 text-body">
-                      <input
-                        type="checkbox"
-                        checked={chosen}
-                        onChange={(event) =>
-                          changeGroups(
-                            event.target.checked
-                              ? [...requiredGroups, group.name].sort()
-                              : requiredGroups.filter(
-                                  (name) => name !== group.name,
-                                ),
-                          )
-                        }
-                        className="accent-accent"
-                      />
-                      {group.name}
-                    </label>
-                    {chosen && !mapped ? (
-                      <p className="text-small text-ink-faint">
-                        {m["admin_identity.group.unmapped"]()}
-                      </p>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
+          <FieldGroup label={m["admin_identity.required_groups"]()}>
+            {(groups.data?.items ?? []).map((group) => {
+              // The mapping-only rule: a claimed name reaches the group only
+              // through a mapping. A required group nothing maps is one the
+              // gate can only admit by hand — say so where it is picked.
+              const mapped = (policy.data?.group_mappings ?? []).some(
+                (rule) => rule.local === group.name,
+              );
+              const chosen = requiredGroups.includes(group.name);
+              return (
+                <div key={group.id}>
+                  <Checkbox
+                    label={group.name}
+                    hint={chosen && !mapped ? m["admin_identity.group.unmapped"]() : undefined}
+                    checked={chosen}
+                    onChange={(event) =>
+                      changeGroups(
+                        event.target.checked
+                          ? [...requiredGroups, group.name].sort()
+                          : requiredGroups.filter((name) => name !== group.name),
+                      )
+                    }
+                  />
+                </div>
+              );
+            })}
             {(groups.data?.items ?? []).length === 0 ? (
-              <p className="text-small text-ink-faint">{m["admin_identity.group.none"]()}</p>
+              <p className="m-0 text-small text-ink-faint">{m["admin_identity.group.none"]()}</p>
             ) : (
-              <>
-                <p className="text-small text-ink-faint">
-                  {m["admin_identity.group.local_note"]()}
-                </p>
-                <AboutServer>
-                  <p>
-                    {m["admin_identity.group.source"]({ source: sourceOf("required_groups") })}
-                  </p>
-                </AboutServer>
-              </>
+              <p className="m-0 text-small text-ink-faint">{m["admin_identity.group.local_note"]()}</p>
             )}
             {/* Saving is explicit for the set: no intermediate gate is ever
                 stored, and the preview sees the whole choice. */}
-            <div className="mt-2">
+            <div>
               <Button
                 variant="primary"
                 disabled={!groupsDirty}
                 busy={preview.isPending || save.isPending}
-                onClick={() =>
-                  saveGroupMode("group", requiredGroups, groupFallback)
-                }
+                onClick={() => saveGroupMode("group", requiredGroups, groupFallback)}
               >
                 {m["admin_identity.save_groups"]()}
               </Button>
             </div>
-          </fieldset>
+          </FieldGroup>
+          {(groups.data?.items ?? []).length > 0 ? (
+            <AboutServer>
+              <p className="m-0">
+                {m["admin_identity.group.source"]({ source: sourceOf("required_groups") })}
+              </p>
+            </AboutServer>
+          ) : null}
 
           <Select
             label={m["admin_identity.fallback.label"]()}

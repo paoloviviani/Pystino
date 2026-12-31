@@ -320,7 +320,7 @@ describe("AdminProviders", () => {
     );
     renderScreen(<AdminProviders />);
 
-    await waitFor(() => expect(screen.getByText("none")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("None")).toBeInTheDocument());
   });
 
   it("badges a provider that is out of credit, with the time", async () => {
@@ -552,7 +552,7 @@ describe("AdminProviders: the prefix preview", () => {
     expect(preview).toHaveTextContent("becomes whisper-faster-whisper-small");
 
     expect(
-      within(dialog).getByText(/Used exactly as typed; end it with - or \/ to separate\./),
+      within(dialog).getByText(/Used as typed; end it with - or \/ to separate\./),
     ).toBeInTheDocument();
   });
 });
@@ -808,8 +808,8 @@ describe("AdminProviders: choosing a type", () => {
     await waitFor(() =>
       expect(table.getByText("Cortecs (router)")).toBeInTheDocument(),
     );
-    expect(table.getByText("router")).toBeInTheDocument();
-    expect(table.getByText("bills from provider")).toBeInTheDocument();
+    expect(table.getByText("Router")).toBeInTheDocument();
+    expect(table.getByText("Bills from provider")).toBeInTheDocument();
     expect(table.getByText("2 unpriced")).toBeInTheDocument();
   });
 
@@ -830,7 +830,7 @@ describe("AdminProviders: choosing a type", () => {
 
     const table = within(await screen.findByRole("table"));
     await waitFor(() =>
-      expect(table.getByText("kind mismatch")).toBeInTheDocument(),
+      expect(table.getByText("Kind mismatch")).toBeInTheDocument(),
     );
   });
 });
@@ -928,7 +928,7 @@ describe("AdminProviders: the local extractor cannot be deleted", () => {
     renderScreen(<AdminProviders />);
 
     expect(
-      await screen.findByText("catalogue endpoint differs"),
+      await screen.findByText("Catalogue endpoint differs"),
     ).toBeInTheDocument();
     await userEvent
       .setup()
@@ -961,7 +961,7 @@ describe("AdminProviders: the local extractor cannot be deleted", () => {
     renderScreen(<AdminProviders />);
     await screen.findByText("by hand");
     expect(
-      screen.queryByText("catalogue endpoint differs"),
+      screen.queryByText("Catalogue endpoint differs"),
     ).not.toBeInTheDocument();
   });
 
@@ -986,12 +986,12 @@ describe("AdminProviders: the local extractor cannot be deleted", () => {
     renderScreen(<AdminProviders />);
 
     await waitFor(() =>
-      expect(screen.getByText("region eu")).toBeInTheDocument(),
+      expect(screen.getByText("Region eu")).toBeInTheDocument(),
     );
-    expect(screen.getAllByText("zero data retention").length).toBeGreaterThan(
+    expect(screen.getAllByText("Zero data retention").length).toBeGreaterThan(
       0,
     );
-    expect(screen.getByText("catalogue entry missing")).toBeInTheDocument();
+    expect(screen.getByText("Catalogue entry missing")).toBeInTheDocument();
   });
 
   it("a self-hosted entry shows its own address as an example and its server notes", async () => {

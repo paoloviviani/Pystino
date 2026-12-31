@@ -13,46 +13,26 @@ export interface CardProps {
 }
 
 export function Card({ title, actions, description, flush = false, children }: CardProps) {
-  // A card with a heading and nothing under it drew its header rule anyway, and
-  // then an empty padded body below the rule — a line across the lower half of
-  // the card separating the content from nothing. Visible on the administration
-  // landing page, where every card is a title and a sentence.
-  //
-  // So the rule belongs to the *pair*, not to the header: it exists to separate
-  // two things, and with one thing there is nothing to separate.
   const hasBody = children !== undefined && children !== null && children !== false;
 
+  const hasHeader = Boolean(title || actions);
+
   return (
-    <section
-      className={cx(
-        // The gradient wash is the chat's card vocabulary (`overlay/styles.ts`'s
-        // `card(false)`): a `bg-linear-to-br` wash from a whisper of ink to
-        // nothing, over the flat surface. `bg-gradient-to-br` is Tailwind 3's
-        // spelling and silently does nothing under v4, which is why this reads
-        // `linear`. The wash uses an opacity modifier on the ink token rather
-        // than a fixed grey, so it follows the theme the same way the grounds
-        // do — 5% of ink on white in the light theme, 5% of near-white on the
-        // dark card. No accent tint here: the chat tints cards that are
-        // *selected*, and nothing the console renders is selectable in that
-        // sense, so an accent wash would be decoration (the tinted strip and
-        // the section-link hover already spend that meaning where selection
-        // actually happens).
-        "overflow-hidden rounded-lg border border-line-quiet bg-surface shadow-sm",
-        "bg-linear-to-br from-ink/5 to-transparent",
-      )}
-    >
-      {(title || actions) && (
+    // Flat, with no rule under the header: the rule and the padding either side
+    // of it left a band of empty card between a title and what it titles.
+    <section className="overflow-hidden rounded-lg border border-line-quiet bg-surface shadow-sm">
+      {hasHeader && (
         <header
           className={cx(
-            "flex flex-wrap items-start justify-between gap-4 px-5 py-4",
-            // The rule is the quiet one, like the card's own edge: it separates
-            // two regions of one object rather than drawing a division across it.
-            hasBody && "border-b border-line-quiet",
+            "flex flex-wrap items-start justify-between gap-4 px-5 pt-4",
+            !hasBody && "pb-4",
           )}
         >
           <div>
             {title && <h2 className="text-heading font-semibold leading-tight">{title}</h2>}
-            {description && <p className="mt-1 text-body text-ink-muted">{description}</p>}
+            {description && (
+              <p className="mt-1 max-w-[75ch] text-control leading-normal text-ink-muted">{description}</p>
+            )}
           </div>
           {actions && (
             // Not shrunk (which squashed the controls) but allowed onto its own
@@ -63,7 +43,16 @@ export function Card({ title, actions, description, flush = false, children }: C
           )}
         </header>
       )}
-      {hasBody && <div className={flush ? undefined : "p-5"}>{children}</div>}
+      {hasBody && (
+        <div
+          className={cx(
+            hasHeader ? "pt-3" : !flush && "pt-5",
+            !flush && "px-5 pb-5",
+          )}
+        >
+          {children}
+        </div>
+      )}
     </section>
   );
 }

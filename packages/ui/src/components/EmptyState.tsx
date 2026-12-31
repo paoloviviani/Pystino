@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { cx } from "../cx";
 
 export interface EmptyStateProps {
   /** What there is none of. Kept as the full sentence the screen always said
@@ -21,7 +20,7 @@ export interface EmptyStateProps {
 
 /*
  * The chat's dashed empty state (`overlay/styles.ts`'s `EMPTY`), as a
- * primitive: a dashed container, a large muted icon, a title, a detail line
+ * primitive: a dashed container, a muted icon, a title, a detail line
  * and a primary call to action.
  *
  * Added as a primitive rather than left inline because more than half the
@@ -29,25 +28,16 @@ export interface EmptyStateProps {
  * `empty`, and bare strings passed there are wrapped in it automatically, so
  * a listing that has nothing to show says so the same way everywhere. A shape
  * with one caller would have stayed inline; this one has a dozen.
- *
- * The border is the `strong` step, not the quiet one: a dashed rule in the
- * quiet grey dissolved into the card behind it, and a container nobody can
- * see is not a container.
  */
 export function EmptyState({ title, detail, action, icon }: EmptyStateProps) {
   return (
-    <div
-      className={cx(
-        "flex flex-col items-center justify-center rounded-lg",
-        "border-2 border-dashed border-line-strong p-6 text-center",
-      )}
-    >
-      <div aria-hidden="true" className="mb-3 size-10 text-ink-faint">
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line p-4 text-center">
+      <div aria-hidden="true" className="mb-2 size-7 text-ink-faint">
         {icon ?? <TrayIcon />}
       </div>
-      <p className="m-0 text-body font-medium text-ink">{title}</p>
+      <p className="m-0 text-control font-medium text-ink">{title}</p>
       {detail ? <div className="mt-1 text-dense text-ink-muted">{detail}</div> : null}
-      {action ? <div className="mt-4">{action}</div> : null}
+      {action ? <div className="mt-3">{action}</div> : null}
     </div>
   );
 }

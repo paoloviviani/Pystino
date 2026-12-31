@@ -2,6 +2,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
   Input,
   Notice,
@@ -149,7 +150,23 @@ export function AdminSearch() {
 
   return (
     <div className={PAGE}>
-      <PageHeader title={m["admin_search.title"]()} />
+      <div className="flex flex-col gap-2">
+        <PageHeader title={m["admin_search.title"]()} subtitle={m["admin_search.intro"]()} />
+        <AboutServer title={m["admin_search.how_title"]()}>
+          <p className="m-0">
+            <Message
+              message={m["admin_search.how_body"]}
+              markup={{ code: (children) => <code className={CODE}>{children}</code> }}
+            />
+          </p>
+          <p className="m-0">
+            <Message
+              message={m["admin_search.policy_how"]}
+              markup={{ code: (children) => <code className={CODE}>{children}</code> }}
+            />
+          </p>
+        </AboutServer>
+      </div>
 
       {/* -- backends ------------------------------------------------ */}
       <Card title={m["admin_search.backends_card"]()} flush>
@@ -162,7 +179,7 @@ export function AdminSearch() {
             {/* The strip carries the count, the state and the action, so the
                 card header stays a title and the table starts with its
                 summary rather than its first row. */}
-            <div className="p-5">
+            <div className="px-5 pb-3">
               <SummaryStrip
                 headline={m["admin_search.count"]({ count: backends.length })}
                 detail={
@@ -172,13 +189,13 @@ export function AdminSearch() {
                         count: backends.filter((backend) => backend.is_active).length,
                       })
                 }
-                active={backends.length > 0}
                 actions={
                   <Button onClick={() => setCreating(true)}>{m["admin_search.add_backend"]()}</Button>
                 }
               />
             </div>
             <Table
+              stack
               columns={backendColumns}
               rows={backends}
               rowKey={(row) => row.id}
@@ -187,26 +204,6 @@ export function AdminSearch() {
           </>
         )}
       </Card>
-
-      <Notice tone="info">
-        {m["admin_search.intro"]()}
-        <div className="mt-2">
-          <AboutServer title={m["admin_search.how_title"]()}>
-            <p>
-              <Message
-                message={m["admin_search.how_body"]}
-                markup={{ code: (children) => <code>{children}</code> }}
-              />
-            </p>
-            <p>
-              <Message
-                message={m["admin_search.policy_how"]}
-                markup={{ code: (children) => <code>{children}</code> }}
-              />
-            </p>
-          </AboutServer>
-        </div>
-      </Notice>
 
       {/* Nothing to price, grant or set as a policy until a backend exists, so
           the page ends at the list and its Add button until then. */}
@@ -516,98 +513,97 @@ function BackendDialog({
         </>
       }
     >
-      {error ? (
-        <Notice tone="danger">
-          {/* i18n: server text — the API's own error message. */}
-          {error instanceof Error ? error.message : m["admin_search.unknown_error"]()}
-        </Notice>
-      ) : null}
+      <div className={FORM}>
+        {error ? (
+          <Notice tone="danger">
+            {/* i18n: server text — the API's own error message. */}
+            {error instanceof Error ? error.message : m["admin_search.unknown_error"]()}
+          </Notice>
+        ) : null}
 
-      <Select
-        label={m["admin_search.field.vendor"]()}
-        value={plugin}
-        disabled={editing}
-        onChange={(event) => {
-          // Choosing a vendor is choosing its endpoint, when it documents
-          // more than one: pre-fill the host the plugin names as default. A
-          // single-host vendor leaves the field empty — its default is the
-          // whole answer — and a URL chosen for a *previous* vendor must
-          // never ride along to this one.
-          const next = plugins.find((entry) => entry.name === event.target.value);
-          const hosts = next?.base_url_options ?? [];
-          if (hosts.length > 1) {
-            const fallback = hosts.find((entry) => entry.url === next?.default_base_url);
-            setBaseUrl(fallback?.url ?? hosts[0]?.url ?? "");
-          } else {
-            setBaseUrl("");
-          }
-          // A key typed for the previous vendor never rides to the next one —
-          // and for a keyless vendor there is nothing on the screen to carry.
-          setApiKey("");
-          setClearKey(false);
-          setPlugin(event.target.value);
-        }}
-        hint={m["admin_search.field.vendor_hint"]()}
-      >
-        <option value="">{m["admin_search.field.vendor_choose"]()}</option>
-        {plugins.map((entry) => (
-          <option key={entry.name} value={entry.name}>
-            {entry.label}
-          </option>
-        ))}
-      </Select>
-
-      {endpointOptions && (
         <Select
-          label={m["admin_search.field.endpoint"]()}
-          value={baseUrl}
-          onChange={(event) => setBaseUrl(event.target.value)}
-          hint={m["admin_search.field.endpoint_hint"]()}
+          label={m["admin_search.field.vendor"]()}
+          value={plugin}
+          disabled={editing}
+          onChange={(event) => {
+            // Choosing a vendor is choosing its endpoint, when it documents
+            // more than one: pre-fill the host the plugin names as default. A
+            // single-host vendor leaves the field empty — its default is the
+            // whole answer — and a URL chosen for a *previous* vendor must
+            // never ride along to this one.
+            const next = plugins.find((entry) => entry.name === event.target.value);
+            const hosts = next?.base_url_options ?? [];
+            if (hosts.length > 1) {
+              const fallback = hosts.find((entry) => entry.url === next?.default_base_url);
+              setBaseUrl(fallback?.url ?? hosts[0]?.url ?? "");
+            } else {
+              setBaseUrl("");
+            }
+            // A key typed for the previous vendor never rides to the next one —
+            // and for a keyless vendor there is nothing on the screen to carry.
+            setApiKey("");
+            setClearKey(false);
+            setPlugin(event.target.value);
+          }}
+          hint={m["admin_search.field.vendor_hint"]()}
         >
-          {endpointOptions.map((entry) => (
-            <option key={entry.url} value={entry.url}>
+          <option value="">{m["admin_search.field.vendor_choose"]()}</option>
+          {plugins.map((entry) => (
+            <option key={entry.name} value={entry.name}>
               {entry.label}
             </option>
           ))}
         </Select>
-      )}
 
-      {/* Rendered only for vendors that take a credential. For a keyless
-          vendor the option is absent from the screen entirely — no field, no
-          placeholder, no validation — because a credential here would be
-          theatre: the gateway sends nothing to a vendor that never asked. */}
-      {needsKey && (
-        <Input
-          label={m["admin_search.field.api_key"]()}
-          type="password"
-          value={apiKey}
-          onChange={(event) => setApiKey(event.target.value)}
-          placeholder={
-            editing
-              ? provider?.api_key_hint || m["admin_search.field.api_key_placeholder_unset"]()
-              : m["admin_search.field.api_key_placeholder"]()
-          }
-          hint={
-            editing
-              ? m["admin_search.field.api_key_hint_edit"]()
-              : m["admin_search.field.api_key_hint_new"]()
-          }
-        />
-      )}
+        {endpointOptions && (
+          <Select
+            label={m["admin_search.field.endpoint"]()}
+            value={baseUrl}
+            onChange={(event) => setBaseUrl(event.target.value)}
+            hint={m["admin_search.field.endpoint_hint"]()}
+          >
+            {endpointOptions.map((entry) => (
+              <option key={entry.url} value={entry.url}>
+                {entry.label}
+              </option>
+            ))}
+          </Select>
+        )}
 
-      {needsKey && editing && (
-        <label className="flex cursor-pointer items-baseline gap-2">
-          <input
-            type="checkbox"
+        {/* Rendered only for vendors that take a credential. For a keyless
+            vendor the option is absent from the screen entirely — no field, no
+            placeholder, no validation — because a credential here would be
+            theatre: the gateway sends nothing to a vendor that never asked. */}
+        {needsKey && (
+          <Input
+            label={m["admin_search.field.api_key"]()}
+            type="password"
+            value={apiKey}
+            onChange={(event) => setApiKey(event.target.value)}
+            placeholder={
+              editing
+                ? provider?.api_key_hint || m["admin_search.field.api_key_placeholder_unset"]()
+                : m["admin_search.field.api_key_placeholder"]()
+            }
+            hint={
+              editing
+                ? m["admin_search.field.api_key_hint_edit"]()
+                : m["admin_search.field.api_key_hint_new"]()
+            }
+          />
+        )}
+
+        {needsKey && editing && (
+          <Checkbox
+            label={m["admin_search.field.remove_key"]()}
             checked={clearKey}
             onChange={(event) => {
               setClearKey(event.target.checked);
               if (event.target.checked) setApiKey("");
             }}
           />
-          <span>{m["admin_search.field.remove_key"]()}</span>
-        </label>
-      )}
+        )}
+      </div>
     </Dialog>
   );
 }
