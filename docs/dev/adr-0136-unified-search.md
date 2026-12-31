@@ -4,7 +4,7 @@ Date: 2026-12-03
 
 ## Status
 
-Draft (owner decision 2026-12-03; for a follow-up release). Supersedes
+Accepted (owner decision 2026-12-03), amended 2026-12-31. Supersedes
 [ADR 0071](../../../ai-stack/docs/adr/0071-the-gateway-meters-search-it-does-not-translate-it.md)
 ("the gateway meters search; it does not translate it") except for what
 0071 kept, which this keeps: the verbatim passthrough, grants per backend row,
