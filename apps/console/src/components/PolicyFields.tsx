@@ -727,6 +727,11 @@ function TypeTable({
                       ? m["privacy.cond.remove"]({ name })
                       : m["policy_fields.remove_type"]({ name })
                   }
+                  title={
+                    detectionOnly
+                      ? m["privacy.cond.remove"]({ name })
+                      : m["policy_fields.remove_type"]({ name })
+                  }
                   onClick={() => remove(entity)}
                 >
                   {detectionOnly
