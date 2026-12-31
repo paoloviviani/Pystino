@@ -32,9 +32,10 @@ export const AUDIT_ACTION_PREFIXES = [
   "grant.",
   "provider.",
   "limit.",
+  "group.",
 ] as const;
 
-export const AUDIT_TARGET_TYPES = ["model", "price", "alias", "grant", "provider", "limit"] as const;
+export const AUDIT_TARGET_TYPES = ["model", "price", "alias", "grant", "provider", "limit", "group"] as const;
 
 export interface AuditQuery {
   /** `YYYY-MM-DD` from a date input, in the reader's own day. */

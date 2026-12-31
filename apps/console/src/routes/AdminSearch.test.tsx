@@ -15,14 +15,13 @@ import { jsonResponse, chooseRowAction } from "../test-helpers";
 import { AdminSearch } from "./AdminSearch";
 
 /**
- * The per-group search policy card: one backend per group, chosen only among
- * the backends the group is granted. What the tests hold is the security
- * property the screen exists for — an ungranted backend is never offered —
- * plus that the choice is sent to the policy endpoint verbatim, and that a
- * server refusal arrives as its sentence rather than a code. The backend
- * dialog is held here too: where a vendor documents more than one host, the
- * form offers exactly those as a choice and never invents a URL, and an
- * endpoint the vendor does not document is kept rather than silently moved.
+ * "Who searches with what": one row per group, one choice per group, and the
+ * other backends it may name itself. The tests hold what an administrator has
+ * to be able to trust: the current choice is shown even when it is in a bad
+ * state, the choice is sent verbatim, and a refusal arrives as its sentence.
+ * The backend dialog is held here too: where a vendor documents more than one
+ * host, the form offers exactly those as a choice and never invents a URL, and
+ * an endpoint the vendor does not document is kept rather than silently moved.
  */
 
 function backend(overrides: Partial<AdminProvider> = {}): AdminProvider {
@@ -179,6 +178,9 @@ interface PolicyCalls {
   set: { groupId: string; body: unknown }[];
 }
 
+const EXA = { id: "m-exa", name: "exa", provider_id: "p2", provider_name: "exa" };
+const TIERS = [tier(), tier({ ...EXA, granted_to: [] })];
+
 interface Writes {
   captured: { url: string; method: string; body: unknown }[];
 }
@@ -201,6 +203,9 @@ function searchRoutes(
     deleteResult?: unknown;
     failDeleteWith?: { status: number; message: string };
     searchPrices?: SearchPrice[];
+    tiers?: AdminModel[];
+    groups?: AdminGroup[];
+    failAccessWith?: { status: number; message: string };
   } = {},
 ) {
   const {
@@ -212,6 +217,9 @@ function searchRoutes(
     deleteResult,
     failDeleteWith,
     searchPrices = [],
+    tiers = TIERS,
+    groups,
+    failAccessWith,
   } = options;
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -263,15 +271,14 @@ function searchRoutes(
     }
     if (url.includes("/api/admin/models")) {
       if (counts) counts.models += 1;
-      return jsonResponse({
-        items: [
-          tier(),
-          tier({ id: "m-exa", name: "exa", provider_id: "p2", provider_name: "exa", granted_to: [] }),
-        ],
-        total: 2,
-        limit: 200,
-        offset: 0,
-      });
+      return jsonResponse({ items: tiers, total: tiers.length, limit: 200, offset: 0 });
+    }
+    if (/\/api\/admin\/groups\/[^/]+\/models\//.test(url)) {
+      if (failAccessWith) {
+        return jsonResponse({ error: { message: failAccessWith.message } }, failAccessWith.status);
+      }
+      writes?.captured.push({ url, method, body: null });
+      return new Response(null, { status: 204 });
     }
     if (url.includes("/api/admin/groups/") && url.endsWith("/search-backend") && method === "PUT") {
       const body = JSON.parse(String(init?.body));
@@ -286,16 +293,11 @@ function searchRoutes(
     }
     if (url.includes("/api/admin/groups")) {
       if (counts) counts.groups += 1;
-      return jsonResponse({
-        items: [
-          group({ search_backend: cereaBackend }),
-          group({ id: "g-other", name: "other", models: [],
-            aliases: [], search_backend: null }),
-        ],
-        total: 2,
-        limit: 200,
-        offset: 0,
-      });
+      const items = groups ?? [
+        group({ search_backend: cereaBackend }),
+        group({ id: "g-other", name: "other", models: [], aliases: [], search_backend: null }),
+      ];
+      return jsonResponse({ items, total: items.length, limit: 200, offset: 0 });
     }
     return jsonResponse([]);
   });
@@ -316,21 +318,187 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("AdminSearch group policy", () => {
-  it("offers only granted backends, with the policy preselected", async () => {
+const options = (select: HTMLElement) =>
+  [...(select as HTMLSelectElement).options].map((o) => o.text);
+
+const selectFor = async (name: string) =>
+  (await screen.findByLabelText(`Search backend for ${name}`)) as HTMLSelectElement;
+
+const rowOf = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}`) });
+
+describe("AdminSearch who searches with what", () => {
+  it("offers Off and the backends, with the group's choice selected", async () => {
     vi.stubGlobal("fetch", searchRoutes());
     renderScreen(<AdminSearch />);
 
-    const select = await screen.findByLabelText("Search backend for cerea");
-    const texts = [...(select as unknown as HTMLSelectElement).options].map((o) => o.text);
-    // exa is a backend but not granted to cerea: never offered.
-    expect(texts).toEqual(["Unset — no unified search", "linkup"]);
-    expect((select as unknown as HTMLSelectElement).value).toBe("m-linkup");
+    const select = await selectFor("cerea");
+    expect(options(select)).toEqual(["Off", "linkup", "exa"]);
+    expect(select.value).toBe("m-linkup");
+    expect((await selectFor("other")).value).toBe("");
+    // The row names the group already: the label is for screen readers only.
+    const label = document.querySelector(`label[for="${select.id}"]`);
+    expect(label?.className).toContain("sr-only");
+  });
 
-    const other = await screen.findByLabelText("Search backend for other");
-    expect([...(other as unknown as HTMLSelectElement).options].map((o) => o.text)).toEqual([
-      "Unset — no unified search",
-    ]);
+  it("does not offer an inactive backend unless it is the current choice", async () => {
+    vi.stubGlobal(
+      "fetch",
+      searchRoutes(
+        { set: [] },
+        {
+          tiers: [
+            tier({ is_active: false }),
+            tier({ ...EXA, granted_to: [], provider_is_active: false }),
+          ],
+        },
+      ),
+    );
+    renderScreen(<AdminSearch />);
+
+    expect(options(await selectFor("cerea"))).toEqual(["Off", "linkup"]);
+    expect(options(await selectFor("other"))).toEqual(["Off"]);
+  });
+
+  it("shows the current choice even when its grant is missing", async () => {
+    vi.stubGlobal("fetch", searchRoutes({ set: [] }, { tiers: [tier({ granted_to: [] })] }));
+    renderScreen(<AdminSearch />);
+    expect((await selectFor("cerea")).value).toBe("m-linkup");
+  });
+
+  it("shows a current choice that is not in the model list, by name", async () => {
+    vi.stubGlobal("fetch", searchRoutes({ set: [] }, { cereaBackend: "web" }));
+    renderScreen(<AdminSearch />);
+    const select = await selectFor("cerea");
+    expect(select.selectedOptions[0]?.text).toBe("web");
+  });
+
+  it("sends the chosen backend id, and refetches models and groups", async () => {
+    const calls: PolicyCalls = { set: [] };
+    const counts: Counts = { providers: 0, models: 0, groups: 0 };
+    vi.stubGlobal("fetch", searchRoutes(calls, { counts }));
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+
+    const select = await selectFor("other");
+    const before = { ...counts };
+    await user.selectOptions(select, "m-exa");
+
+    await waitFor(() =>
+      expect(calls.set).toEqual([{ groupId: "g-other", body: { model_id: "m-exa" } }]),
+    );
+    await waitFor(() => expect(counts.models).toBeGreaterThan(before.models));
+    await waitFor(() => expect(counts.groups).toBeGreaterThan(before.groups));
+  });
+
+  it("sends null for Off", async () => {
+    const calls: PolicyCalls = { set: [] };
+    vi.stubGlobal("fetch", searchRoutes(calls));
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+
+    await user.selectOptions(await selectFor("cerea"), "");
+
+    await waitFor(() =>
+      expect(calls.set).toEqual([{ groupId: "g-cerea", body: { model_id: null } }]),
+    );
+  });
+
+  it("shows a server refusal as its sentence", async () => {
+    const message = "'exa' is a chat model, not a search backend.";
+    vi.stubGlobal(
+      "fetch",
+      searchRoutes({ set: [] }, { failPolicyWith: { status: 400, message } }),
+    );
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+
+    await user.selectOptions(await selectFor("cerea"), "m-exa");
+    await screen.findByText(message);
+  });
+
+  it("folds the other backends behind Change and saves a tick at once", async () => {
+    const writes: Writes = { captured: [] };
+    vi.stubGlobal("fetch", searchRoutes({ set: [] }, { writes }));
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+    await selectFor("cerea");
+
+    expect(within(rowOf("cerea")).getByText("None")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Change also allowed for cerea" }));
+    const chips = within(screen.getByRole("group", { name: "Also allowed for cerea" }));
+    // The default is not "also" allowed: only the other backends.
+    expect(chips.queryByRole("checkbox", { name: "linkup" })).toBeNull();
+    await user.click(chips.getByRole("checkbox", { name: "exa" }));
+
+    await waitFor(() =>
+      expect(writes.captured).toEqual([
+        { url: "/api/admin/groups/g-cerea/models/m-exa", method: "PUT", body: null },
+      ]),
+    );
+  });
+
+  it("names the other grants, and unticking revokes one", async () => {
+    const writes: Writes = { captured: [] };
+    vi.stubGlobal(
+      "fetch",
+      searchRoutes({ set: [] }, { writes, tiers: [tier(), tier(EXA)] }),
+    );
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+    await selectFor("cerea");
+
+    expect(within(rowOf("cerea")).getByText("exa", { selector: "span" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change also allowed for cerea" }));
+    await user.click(screen.getByRole("checkbox", { name: "exa" }));
+
+    await waitFor(() => expect(writes.captured[0]?.method).toBe("DELETE"));
+  });
+
+  it("shows a refused tick as the server's sentence", async () => {
+    const message = "No model with id m-exa.";
+    vi.stubGlobal(
+      "fetch",
+      searchRoutes({ set: [] }, { failAccessWith: { status: 404, message } }),
+    );
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+    await selectFor("cerea");
+
+    await user.click(screen.getByRole("button", { name: "Change also allowed for cerea" }));
+    await user.click(screen.getByRole("checkbox", { name: "exa" }));
+    await screen.findByText(message);
+  });
+
+  it("says that a group switched Off with other grants must name a backend", async () => {
+    vi.stubGlobal("fetch", searchRoutes({ set: [] }, { cereaBackend: null }));
+    renderScreen(<AdminSearch />);
+    await selectFor("cerea");
+
+    const text = "Only requests that name a backend can search.";
+    expect(within(rowOf("cerea")).getByText(text)).toBeInTheDocument();
+    expect(within(rowOf("other")).queryByText(text)).toBeNull();
+  });
+
+  it("leaves Also allowed out with one backend and no extra grant", async () => {
+    vi.stubGlobal("fetch", searchRoutes({ set: [] }, { tiers: [tier()] }));
+    renderScreen(<AdminSearch />);
+    await selectFor("cerea");
+
+    expect(screen.queryByRole("columnheader", { name: "Also allowed" })).toBeNull();
+    expect(screen.queryByText(/programs that ask for another backend/)).toBeNull();
+  });
+
+  it("keeps Also allowed with one backend while somebody has an extra grant", async () => {
+    vi.stubGlobal(
+      "fetch",
+      searchRoutes({ set: [] }, { tiers: [tier()], cereaBackend: null }),
+    );
+    renderScreen(<AdminSearch />);
+    await selectFor("cerea");
+
+    expect(screen.getByRole("columnheader", { name: "Also allowed" })).toBeInTheDocument();
   });
 
   it("keeps the endpoint name inside the folded How it works section", async () => {
@@ -346,53 +514,7 @@ describe("AdminSearch group policy", () => {
     vi.stubGlobal("fetch", searchRoutes({ set: [] }, { providers: [] }));
     renderScreen(<AdminSearch />);
     expect(await screen.findByRole("button", { name: "Add backend" })).toBeInTheDocument();
-    expect(screen.queryByText("Who may search")).toBeNull();
-    expect(screen.queryByText("Which backend each group searches through")).toBeNull();
-  });
-
-  it("sends the chosen backend id to the policy endpoint", async () => {
-    const calls: PolicyCalls = { set: [] };
-    vi.stubGlobal("fetch", searchRoutes(calls));
-    const user = userEvent.setup();
-    renderScreen(<AdminSearch />);
-
-    const select = await screen.findByLabelText("Search backend for cerea");
-    await user.selectOptions(select, "m-linkup");
-
-    await waitFor(() =>
-      expect(calls.set).toEqual([{ groupId: "g-cerea", body: { model_id: "m-linkup" } }]),
-    );
-  });
-
-  it("clearing the select clears the policy", async () => {
-    const calls: PolicyCalls = { set: [] };
-    vi.stubGlobal("fetch", searchRoutes(calls));
-    const user = userEvent.setup();
-    renderScreen(<AdminSearch />);
-
-    const select = await screen.findByLabelText("Search backend for cerea");
-    await user.selectOptions(select, "");
-
-    await waitFor(() =>
-      expect(calls.set).toEqual([{ groupId: "g-cerea", body: { model_id: null } }]),
-    );
-  });
-
-  it("shows a server refusal as its sentence", async () => {
-    vi.stubGlobal(
-      "fetch",
-      searchRoutes(
-        { set: [] },
-        { cereaBackend: null, failPolicyWith: { status: 409, message: "Group 'cerea' is not granted 'linkup'." } },
-      ),
-    );
-    const user = userEvent.setup();
-    renderScreen(<AdminSearch />);
-
-    const select = await screen.findByLabelText("Search backend for cerea");
-    await user.selectOptions(select, "m-linkup");
-
-    await screen.findByText("Group 'cerea' is not granted 'linkup'.");
+    expect(screen.queryByText("Who searches with what")).toBeNull();
   });
 });
 
@@ -626,7 +748,7 @@ describe("AdminSearch backend deletion", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText("Delete linkup")).toBeInTheDocument();
     expect(dialog.getByText(/Removes the backend and its 1 tier/)).toBeInTheDocument();
-    expect(dialog.getByText(/lose their unified-search policy/)).toBeInTheDocument();
+    expect(dialog.getByText(/switched to Off/)).toBeInTheDocument();
     expect(dialog.getByText(/Recorded spend is unaffected/)).toBeInTheDocument();
   });
 

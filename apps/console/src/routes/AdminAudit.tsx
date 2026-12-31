@@ -23,6 +23,7 @@ const ACTION_PREFIX_LABELS: Record<string, () => string> = {
   "grant.": m["admin_audit.prefix.grant"],
   "provider.": m["admin_audit.prefix.provider"],
   "limit.": m["admin_audit.prefix.limit"],
+  "group.": m["admin_audit.prefix.group"],
 };
 
 const TARGET_TYPE_LABELS: Record<string, () => string> = {
@@ -32,6 +33,7 @@ const TARGET_TYPE_LABELS: Record<string, () => string> = {
   grant: m["admin_audit.target.grant"],
   provider: m["admin_audit.target.provider"],
   limit: m["admin_audit.target.limit"],
+  group: m["admin_audit.target.group"],
 };
 
 function tone(action: string): "ok" | "warn" | "danger" | "neutral" {

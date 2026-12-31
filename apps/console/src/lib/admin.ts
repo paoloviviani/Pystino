@@ -866,10 +866,9 @@ export function useModelAccess() {
 }
 
 /**
- * Point a group's unified-search policy at a backend, or clear it. The
- * server refuses a backend the group is not granted (409) and a non-search
- * model (400) with sentences the screen shows verbatim — both are states the
- * administrator resolves, not failures to retry.
+ * Choose the backend a group searches with, or Off (`null`). The server grants
+ * the choice and removes the grant of the one it replaces, so models are stale
+ * afterwards as well as groups. A refusal is a sentence shown verbatim.
  */
 export function useSetGroupSearchBackend() {
   const client = useQueryClient();
@@ -886,6 +885,7 @@ export function useSetGroupSearchBackend() {
         body: { model_id: modelId },
       }),
     onSuccess: () => {
+      client.invalidateQueries({ queryKey: adminKeys.models });
       client.invalidateQueries({ queryKey: adminKeys.groups });
     },
   });

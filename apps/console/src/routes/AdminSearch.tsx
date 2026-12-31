@@ -16,17 +16,15 @@ import { useState } from "react";
 import {
   useCreateProvider,
   useDeleteSearchBackend,
-  useGroups,
-  useModelAccess,
   useModels,
   useProviderPlugins,
   useProviders,
-  useSetGroupSearchBackend,
   useUpdateProvider,
 } from "../lib/admin";
 import type { AdminProvider, ProviderPlugin } from "../lib/types";
 import { useOptionalToast } from "../lib/toast";
 import { PageHeader } from "../components/PageHeader";
+import { SearchGroups } from "../components/SearchGroups";
 import { SearchPricesCard } from "../components/SearchPrices";
 import {
   CHIPS,
@@ -59,7 +57,6 @@ export function AdminSearch() {
   const providers = useProviders();
   const plugins = useProviderPlugins();
   const models = useModels();
-  const groups = useGroups();
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AdminProvider | null>(null);
@@ -71,14 +68,6 @@ export function AdminSearch() {
   const backends = (providers.data?.items ?? []).filter((p) => p.kind === "search");
   const searchPlugins = (plugins.data ?? []).filter((p) => p.kind === "search");
   const tiers = (models.data?.items ?? []).filter((m) => m.kind === "search");
-  const groupList = groups.data?.items ?? [];
-
-  const access = useModelAccess();
-  const setPolicy = useSetGroupSearchBackend();
-
-  function toggleGrant(groupId: string, modelId: string, grant: boolean) {
-    access.mutate({ groupId, modelId, grant });
-  }
 
   const backendColumns: Column<AdminProvider>[] = [
     {
@@ -215,141 +204,8 @@ export function AdminSearch() {
       {/* -- what a request costs --------------------------------------- */}
       <SearchPricesCard backends={backends} />
 
-      {/* -- grants ---------------------------------------------------- */}
-      <Card flush>
-        <div className="p-4">
-          <h2 className="text-heading font-semibold">{m["admin_search.grants_heading"]()}</h2>
-          <p className={`${MUTED} mt-1 text-body`}>{m["admin_search.grants_body"]()}</p>
-        </div>
-        {models.isPending ? (
-          <div className="p-6">
-            <Spinner label={m["admin_search.loading_tiers"]()} />
-          </div>
-        ) : (
-          <Table
-            columns={[
-              {
-                key: "tier",
-                header: m["admin_search.column.backend"](),
-                render: (tier) => (
-                  <>
-                    <div>{tier.name}</div>
-                    <div className={`${MUTED} ${CODE}`}>{tier.provider_name}</div>
-                  </>
-                ),
-              },
-              {
-                key: "grants",
-                header: m["admin_search.tier_column.grants"](),
-                render: (tier) => (
-                  <div className={CHIPS}>
-                    {groupList.map((group) => {
-                      const granted = tier.granted_to.includes(group.name);
-                      return (
-                        // A grant made visible: the checked chip carries the accent
-                        // tint, through tokens rather than the literal blues this
-                        // used (`blue-50`/`blue-700` plus a `dark:` block) — the
-                        // `.dark` block in tokens.css is the whole dark-mode
-                        // mechanism, and a second one here would diverge from it
-                        // on the next palette change. Checked accent-on-subtle
-                        // clears 4.5:1 in both themes (5.5:1 light, 5.8:1 dark),
-                        // which the old pairing managed in light only.
-                        <label
-                          key={group.id}
-                          className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-dense font-medium transition-colors has-[:checked]:border-accent/25 has-[:checked]:bg-accent-subtle has-[:checked]:text-accent"
-                        >
-                          <input
-                            type="checkbox"
-                            className="size-3"
-                            checked={granted}
-                            disabled={access.isPending}
-                            onChange={(event) =>
-                              toggleGrant(group.id, tier.id, event.target.checked)
-                            }
-
-                          />
-                          {group.name}
-                        </label>
-                      );
-                    })}
-                    {groupList.length === 0 && (
-                      <span className={MUTED}>{m["admin_search.no_groups_yet"]()}</span>
-                    )}
-                  </div>
-                ),
-              },
-            ]}
-            rows={tiers}
-            rowKey={(row) => row.id}
-            empty={m["admin_search.tiers_empty"]()}
-          />
-        )}
-      </Card>
-
-      {/* -- one backend per group ------------------------------------- */}
-      <Card flush>
-        <div className="p-4">
-          <h2 className="text-heading font-semibold">{m["admin_search.policy_heading"]()}</h2>
-          <p className={`${MUTED} mt-1 text-body`}>
-            {m["admin_search.policy_body"]()}
-          </p>
-        </div>
-        {setPolicy.error ? (
-          <div className="px-4 pb-2">
-            <Notice tone="danger" title={m["admin_search.policy_error.title"]()}>
-              {/* i18n: server text — the API's own error message. */}
-              {setPolicy.error instanceof Error
-                ? setPolicy.error.message
-                : m["admin_search.unknown_error"]()}
-            </Notice>
-          </div>
-        ) : null}
-        {groups.isPending || models.isPending ? (
-          <div className="p-6">
-            <Spinner label={m["admin_search.loading_groups"]()} />
-          </div>
-        ) : (
-          <Table
-            columns={[
-              {
-                key: "group",
-                header: m["admin_search.group_column.group"](),
-                render: (group) => <div>{group.name}</div>,
-              },
-              {
-                key: "backend",
-                header: m["admin_search.group_column.backend"](),
-                render: (group) => {
-                  const granted = tiers.filter((tier) => tier.granted_to.includes(group.name));
-                  const current = granted.find((tier) => tier.name === group.search_backend);
-                  return (
-                    <Select
-                      label={m["admin_search.backend_for_group"]({ group: group.name })}
-                      value={current?.id ?? ""}
-                      onChange={(event) =>
-                        setPolicy.mutate({
-                          groupId: group.id,
-                          modelId: event.target.value === "" ? null : event.target.value,
-                        })
-                      }
-                    >
-                      <option value="">{m["admin_search.backend_unset"]()}</option>
-                      {granted.map((tier) => (
-                        <option key={tier.id} value={tier.id}>
-                          {tier.name}
-                        </option>
-                      ))}
-                    </Select>
-                  );
-                },
-              },
-            ]}
-            rows={groupList}
-            rowKey={(row) => row.id}
-            empty={m["admin_search.groups_empty"]()}
-          />
-        )}
-      </Card>
+      {/* -- which groups search, and with what ------------------------- */}
+      <SearchGroups />
         </>
       ) : null}
 
