@@ -1,4 +1,4 @@
-import { Badge, Card, Input, Notice, Pagination, Select, Spinner, Table } from "@llmp/ui";
+import { Badge, Card, Disclosure, Input, Notice, Pagination, Select, Spinner, Table } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { useEffect, useState } from "react";
 
@@ -34,13 +34,6 @@ const TARGET_TYPE_LABELS: Record<string, () => string> = {
   limit: m["admin_audit.target.limit"],
 };
 
-function tone(action: string): "ok" | "warn" | "danger" | "neutral" {
-  if (action.endsWith(".create") || action.endsWith(".add")) return "ok";
-  if (action.endsWith(".delete") || action.endsWith(".remove")) return "danger";
-  if (action.endsWith(".update")) return "warn";
-  return "neutral";
-}
-
 /** A value as the reader should see it: text as text, everything else as JSON. */
 function show(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -51,9 +44,8 @@ function Changes({ changes }: { changes: Record<string, AuditChange> }) {
   const fields = Object.entries(changes);
   if (fields.length === 0) return <span className={MUTED}>—</span>;
   return (
-    <details>
-      <summary className="cursor-pointer">{m["admin_audit.changes"]({ count: fields.length })}</summary>
-      <dl className="mt-2 flex flex-col gap-1 text-body">
+    <Disclosure summary={m["admin_audit.changes"]({ count: fields.length })} flush dense>
+      <dl className="m-0 flex flex-col gap-1">
         {fields.map(([field, change]) => (
           <div key={field} className="flex flex-wrap gap-x-2">
             <dt className="font-medium">{field}</dt>
@@ -73,7 +65,7 @@ function Changes({ changes }: { changes: Record<string, AuditChange> }) {
           </div>
         ))}
       </dl>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -127,7 +119,7 @@ export function AdminAudit() {
     {
       key: "action",
       header: m["admin_audit.column.action"](),
-      render: (row) => <Badge tone={tone(row.action)}>{row.action}</Badge>,
+      render: (row) => <Badge tone="neutral">{row.action}</Badge>,
     },
     {
       key: "target",
@@ -150,7 +142,7 @@ export function AdminAudit() {
     <div className={PAGE}>
       <PageHeader title={m["admin_audit.title"]()} subtitle={m["admin_audit.subtitle"]()} />
 
-      <Card title={m["admin_audit.filters"]()}>
+      <Card>
         <div className={FILTERS}>
           <Input
             type="date"

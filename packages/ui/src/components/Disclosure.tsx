@@ -15,6 +15,8 @@ export interface DisclosureProps {
   locked?: boolean;
   /** Body at the left edge rather than indented to the summary's text. */
   flush?: boolean;
+  /** The table-cell size, for a fold inside a row. */
+  dense?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export function Disclosure({
   onToggle,
   locked = false,
   flush = false,
+  dense = false,
 }: DisclosureProps) {
   const [own, setOwn] = useState(defaultOpen);
   return (
@@ -42,7 +45,10 @@ export function Disclosure({
       }}
     >
       <summary
-        className="flex cursor-pointer list-none items-start gap-1.5 rounded-sm text-control font-medium select-none focus-visible:outline-none focus-visible:shadow-focus [&::-webkit-details-marker]:hidden"
+        className={cx(
+          "flex cursor-pointer list-none items-start gap-1.5 rounded-sm select-none focus-visible:outline-none focus-visible:shadow-focus [&::-webkit-details-marker]:hidden",
+          dense ? "text-dense" : "text-control font-medium",
+        )}
         onClick={(event) => {
           if (locked) event.preventDefault();
         }}
@@ -59,7 +65,8 @@ export function Disclosure({
         >
           <path d="m6 4 4 4-4 4" />
         </svg>
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        {/* Baseline-aligned, so a fold in a table row lines up by its words. */}
+        <span className="min-w-0 self-baseline [overflow-wrap:anywhere]">
           {summary}
           {hint ? <span className="ml-2 font-normal text-ink-muted">{hint}</span> : null}
         </span>

@@ -191,7 +191,7 @@ export function AdminByok() {
     noun: string,
   ) => (
     <Card title={title} flush>
-      <div className="p-5">
+      <div className="max-w-sm p-5">
         <Input
           label={m["admin_byok.search"]()}
           value={paging.search}
@@ -209,6 +209,7 @@ export function AdminByok() {
       ) : (
         <>
           <Table
+            stack
             columns={columns}
             rows={(query.data?.items ?? []) as T[]}
             rowKey={(row) => row.id}
