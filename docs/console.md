@@ -12,7 +12,7 @@ The console at `/console` is where users see their own account and administrator
 | **API keys** | your [API keys](byok.md#api-keys), and how to use them with [coding agents](coding-agents.md) |
 | **Your providers and models** | your [own providers](byok.md), if you have the capability |
 | **Privacy** | your own [pipelines and policies](your-privacy.md), a test box and the redactions report: what was hidden from providers. Tabs **Pipelines**, **Policies**, **Test**, **Redactions report** |
-| **User profile** | your groups, the one billed by default, and your password |
+| **User profile** | your default billing group, your password and your groups |
 
 The account menu at the top right has **User profile**, **Dark theme** and **Sign out**. Administrators also have **Exact figures** there, which shows every decimal.
 

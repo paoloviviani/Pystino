@@ -35,7 +35,7 @@ Each row shows the user and, for bundled logins, `sign-in: <login>`, the name th
 
 ### Changing your own password
 
-In the console, open **User profile** and choose **Change password…**. It asks for the current password and a new one of at least 10 characters, and needs no mail. The button is there only for users with a bundled login; with an external provider, passwords are changed there. Users whose groups have no console access cannot use it.
+In the console, open **User profile** and choose **Change password…**. It asks for the current password and a new one of at least 10 characters, and needs no mail. The button is there only for users with a bundled login; with an external provider, the page says that the password is changed there. Users whose groups have no console access cannot use it.
 
 **Sign out everywhere else** also ends the user's other browser sessions and the chat, where signing in then asks for the password again. The user's computers must be paired again. API keys keep working: revoke them on the **API keys** page. An access token that a program already holds works until it expires, within an hour, and a program that can refresh it keeps its access. A browser that Authelia still remembers can also pair a new computer without the password. **Disable** the user to cut all of this off. Without this option, everything stays signed in.
 
