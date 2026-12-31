@@ -216,11 +216,8 @@ export function AdminQuotas() {
             <div className="px-5 py-3">
               <SummaryStrip
                 headline={m["admin_quotas.count"]({ count: (limits.data?.items ?? []).length })}
-                detail={quotaState(limits.data?.items ?? [])}
+                {...quotaSummary(limits.data?.items ?? [])}
                 active={(limits.data?.items ?? []).length > 0}
-                attention={(limits.data?.items ?? []).some(
-                  (rule) => exhausted(rule) || nearLimit(rule),
-                )}
               />
             </div>
             <Table
@@ -856,17 +853,17 @@ function describeWindow(rule: LimitRule): string {
 
 /**
  * The strip's state line: whether any ceiling is currently refusing requests,
- * else whether any is close, else the quiet fact that everything is within
- * budget. Reuses the row's own predicates so the strip can never disagree
- * with the badges below it about what "over" means.
+ * else whether any is close (both want attention), else the quiet fact that
+ * everything is within budget. Reuses the row's own predicates so the strip can
+ * never disagree with the badges below it about what "over" means.
  */
-function quotaState(rules: LimitRule[]): string {
-  if (rules.length === 0) return m["admin_quotas.state.empty"]();
+function quotaSummary(rules: LimitRule[]): { detail?: string; attention?: string } {
+  if (rules.length === 0) return { detail: m["admin_quotas.state.empty"]() };
   const over = rules.filter(exhausted).length;
-  if (over > 0) return m["admin_quotas.state.over"]({ count: over });
+  if (over > 0) return { attention: m["admin_quotas.state.over"]({ count: over }) };
   const near = rules.filter(nearLimit).length;
-  if (near > 0) return m["admin_quotas.state.near"]({ count: near });
-  return m["admin_quotas.state.ok"]();
+  if (near > 0) return { attention: m["admin_quotas.state.near"]({ count: near }) };
+  return { detail: m["admin_quotas.state.ok"]() };
 }
 
 function shortId(id: string | null): string {

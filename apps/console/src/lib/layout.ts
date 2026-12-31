@@ -56,6 +56,9 @@ export const FORM = "flex flex-col gap-4";
 export const FORM_ROW =
   "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]";
 
+/** A button on the same row as a labelled field: as tall as the field, so the two are level. */
+export const BESIDE_FIELD = "h-10.25";
+
 /** Buttons at the end of a row (a dialog footer, a table's action column). */
 export const ROW_ACTIONS = "flex items-center justify-end gap-2";
 

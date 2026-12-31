@@ -41,7 +41,7 @@ import {
   useUpdateGroup,
   useUpdateOidcPolicy,
 } from "../lib/admin";
-import { CHIPS, MUTED, PAGE, ROW_ACTIONS, SUBHEADING } from "../lib/layout";
+import { BESIDE_FIELD, CHIPS, MUTED, PAGE, ROW_ACTIONS, SUBHEADING } from "../lib/layout";
 import { usePaginated } from "../lib/paging";
 import type { AdminGroup, SeenGroup, SeenGroupImport } from "../lib/types";
 import { PageHeader } from "../components/PageHeader";
@@ -802,7 +802,7 @@ function SeenGroups() {
               placeholder={m["admin_groups.seen.search_placeholder"]()}
             />
           </div>
-          <Button onClick={() => setShowDismissed((value) => !value)}>
+          <Button className={BESIDE_FIELD} onClick={() => setShowDismissed((value) => !value)}>
             {showDismissed
               ? m["admin_groups.seen.show_waiting"]()
               : m["admin_groups.seen.show_dismissed"]()}

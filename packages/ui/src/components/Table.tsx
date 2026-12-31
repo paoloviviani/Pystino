@@ -63,7 +63,7 @@ const STACK_TABLE = "max-sm:block";
 const STACK_HEAD = "max-sm:sr-only";
 const STACK_BODY = "max-sm:block";
 const STACK_ROW =
-  "max-sm:block max-sm:border-b max-sm:border-line-quiet max-sm:px-4 max-sm:py-3 max-sm:last:border-b-0";
+  "max-sm:block max-sm:border-b max-sm:border-line-quiet max-sm:px-5 max-sm:py-3 max-sm:last:border-b-0";
 const STACK_CELL =
   "max-sm:block max-sm:border-0! max-sm:px-0! max-sm:py-1! max-sm:text-left " +
   "max-sm:before:mb-0.5 max-sm:before:block max-sm:before:text-small max-sm:before:font-medium max-sm:before:text-ink-muted max-sm:before:content-[attr(data-label)]";

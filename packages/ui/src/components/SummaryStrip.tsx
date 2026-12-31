@@ -12,26 +12,27 @@ export interface SummaryStripProps {
   /** Whether there is something to summarise. The line reads the same either way. */
   active?: boolean;
   /**
-   * Whether something in the summary needs the reader ("2 over budget",
-   * "3 models without a price"): the detail then takes the warning colour and a
-   * small glyph, so that colour is not the only signal.
+   * The part of the state that needs the reader ("2 over budget", "1 unpriced"): it takes the
+   * warning colour and a small glyph, so that colour is not the only signal. The rest of the
+   * detail stays muted.
    */
-  attention?: boolean;
+  attention?: ReactNode;
 }
 
 /*
  * One line above a table: how many, and are they well. No fill and no icon
  * tile, because a block on every listing competes with the rows it introduces.
  */
-export function SummaryStrip({ headline, detail, actions, attention = false }: SummaryStripProps) {
+export function SummaryStrip({ headline, detail, actions, attention }: SummaryStripProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-control">
         <div className="font-semibold text-ink">{headline}</div>
-        {detail ? (
-          <div className={attention ? "text-warn" : "text-ink-muted"}>
-            {attention && <WarnGlyph />}
-            {detail}
+        {detail ? <div className="text-ink-muted">{detail}</div> : null}
+        {attention ? (
+          <div className="text-warn">
+            <WarnGlyph />
+            {attention}
           </div>
         ) : null}
       </div>

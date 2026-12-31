@@ -118,7 +118,7 @@ export function AdminProviders() {
               it silently. */}
           {endpointDiffers(provider) && (
             <div className={CHIPS}>
-              <Badge>
+              <Badge tone="warn">
                 {m["admin_providers.badge.endpoint_differs"]()}
               </Badge>
               <Button
@@ -204,7 +204,7 @@ export function AdminProviders() {
               </Badge>
             )}
             {provider.catalogue_missing && (
-              <Badge>
+              <Badge tone="warn">
                 {m["admin_providers.badge.catalogue_missing"]()}
               </Badge>
             )}
@@ -433,7 +433,7 @@ export function AdminProviders() {
                 headline={m["admin_providers.count"]({ count: items.length })}
                 detail={providerState(items)}
                 active={items.length > 0}
-                attention={items.some((provider) => provider.unpriced_model_count > 0)}
+                attention={unpricedState(items)}
               />
             </div>
             <Table
@@ -518,20 +518,15 @@ function TestBadge({ result }: { result: ProviderTestResult | undefined }) {
 function providerState(items: AdminProvider[]): string {
   if (items.length === 0) return m["admin_providers.state.empty"]();
   const off = items.filter((provider) => !provider.is_active).length;
-  const unpriced = items.reduce(
-    (sum, provider) => sum + provider.unpriced_model_count,
-    0,
-  );
-  // Figures separated by a middot: a list, not a sentence, so the separator
-  // stays here rather than inside any one message.
-  const parts: string[] = [
-    off === 0
-      ? m["admin_providers.state.all_active"]()
-      : m["admin_providers.state.deactivated"]({ count: off }),
-  ];
-  if (unpriced > 0)
-    parts.push(m["admin_providers.state.unpriced"]({ count: unpriced }));
-  return parts.join(" · ");
+  return off === 0
+    ? m["admin_providers.state.all_active"]()
+    : m["admin_providers.state.deactivated"]({ count: off });
+}
+
+/** The one part of the summary that needs attention: models with no price. */
+function unpricedState(items: AdminProvider[]): string | undefined {
+  const unpriced = items.reduce((sum, provider) => sum + provider.unpriced_model_count, 0);
+  return unpriced > 0 ? m["admin_providers.state.unpriced"]({ count: unpriced }) : undefined;
 }
 
 /** A provider type's human label, falling back to its name if it is not installed. */
