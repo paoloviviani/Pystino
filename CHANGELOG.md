@@ -4,6 +4,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Public is set in the Access section (console).** On a model's page it replaces the **Make public** button. In an alias's dialog it is saved as soon as it is ticked, like the grants, and **Save alias** no longer changes it. **Session stickiness** is always shown.
 - **The search box on Models lines up with the filters beside it (console).** The number of matches moved under the row.
 - **The price form shows only the rates the model is billed by (console).** It showed every rate for every kind. An OCR model asks for a rate per page only, a rerank model for an input rate, a search model for a rate per search. A transcription or image model billed per token has those rates under **Priced by token instead**. The price history shows the columns of the model's kind, plus any that an older price used. **Refresh prices** no longer shows "0 / page" for a self-hosted model priced by token.
 - **An image model imported with a typed token price needs both rates (gateway).** An input rate alone was accepted, and the pictures' output tokens were then recorded at zero cost. Give input and output per million tokens, or a rate per image, as on the model's page. Models already imported this way keep their price: add a new one on the model's page.

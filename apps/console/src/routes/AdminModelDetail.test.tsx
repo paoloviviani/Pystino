@@ -324,33 +324,34 @@ describe("AdminModelDetail", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("toggling visibility sends is_public and flips the badge", async () => {
-    const user = userEvent.setup({ delay: null });
-    const captured: Captured = { bodies: [], prices: [] };
-    vi.stubGlobal(
-      "fetch",
-      routes(model({ is_public: false }), [price()], captured),
-    );
-    renderScreen();
-    await ready();
+  it.each([false, true])(
+    "toggles Public from the access section (public: %s)",
+    async (isPublic) => {
+      const user = userEvent.setup({ delay: null });
+      const captured: Captured = { bodies: [], prices: [] };
+      vi.stubGlobal(
+        "fetch",
+        routes(model({ is_public: isPublic }), [price()], captured),
+      );
+      renderScreen();
+      await ready();
 
-    expect(screen.getByText("Private")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Make public" }));
+      const box = screen.getByRole("checkbox", { name: "Public" });
+      expect((box as HTMLInputElement).checked).toBe(isPublic);
+      expect(box).toHaveAccessibleDescription(
+        "Every user can use it, without a grant.",
+      );
+      expect(screen.queryByText("Visibility")).toBeNull();
+      await user.click(box);
 
-    await waitFor(() => expect(captured.bodies.length).toBeGreaterThan(0));
-    const body = captured.bodies[0] as Record<string, unknown>;
-    expect(body.is_public).toBe(true);
-  });
-
-  it("a public model offers to be restricted again", async () => {
-    vi.stubGlobal("fetch", routes(model({ is_public: true })));
-    renderScreen();
-    await ready();
-    expect(screen.getByText("Public")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Restrict to grants" }),
-    ).toBeInTheDocument();
-  });
+      await waitFor(() => expect(captured.bodies.length).toBeGreaterThan(0));
+      expect(captured.bodies[0]).toEqual({ is_public: !isPublic });
+      // Groups stay editable whether or not the model is public.
+      expect(
+        screen.getByRole("checkbox", { name: "research" }),
+      ).toBeEnabled();
+    },
+  );
 
   it("sends an edited display name to the API", async () => {
     const user = userEvent.setup({ delay: null });

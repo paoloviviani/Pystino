@@ -315,46 +315,6 @@ function ModelPage({ model }: { model: AdminModel }) {
               <Badge>{m["model_detail.badge.inactive"]()}</Badge>
             )}
           </Detail>
-          {!mine && (
-            <Detail label={m["model_detail.detail.visibility"]()}>
-              <div className={CHIPS}>
-                {model.is_public ? (
-                  <Badge tone="accent">
-                    {m["model_detail.badge.public"]()}
-                  </Badge>
-                ) : (
-                  <Badge>{m["model_detail.badge.private"]()}</Badge>
-                )}
-                <Button
-                  busy={
-                    update.isPending &&
-                    update.variables?.is_public !== undefined
-                  }
-                  onClick={() =>
-                    update.mutate(
-                      { id: model.id, is_public: !model.is_public },
-                      {
-                        onSuccess: () =>
-                          toast?.add({
-                            title: m["model_detail.toast.updated"](),
-                            type: "success",
-                          }),
-                        onError: () =>
-                          toast?.add({
-                            title: m["model_detail.toast.update_failed"](),
-                            type: "error",
-                          }),
-                      },
-                    )
-                  }
-                >
-                  {model.is_public
-                    ? m["model_detail.action.restrict"]()
-                    : m["model_detail.action.make_public"]()}
-                </Button>
-              </div>
-            </Detail>
-          )}
           <Detail label={m["model_detail.detail.callers_name"]()}>
             {mine ? (
               <ApiName name={model.name} />
@@ -384,8 +344,27 @@ function ModelPage({ model }: { model: AdminModel }) {
               id={model.id}
               name={model.name}
               grantedToUsers={model.granted_to_users}
-              revokedNote={() => m["model_detail.access.revoke_note"]()}
-              cardDescription={() => m["model_detail.access.description"]()}
+              isPublic={model.is_public}
+              publicBusy={
+                update.isPending && update.variables?.is_public !== undefined
+              }
+              onPublicChange={(isPublic) =>
+                update.mutate(
+                  { id: model.id, is_public: isPublic },
+                  {
+                    onSuccess: () =>
+                      toast?.add({
+                        title: m["model_detail.toast.updated"](),
+                        type: "success",
+                      }),
+                    onError: () =>
+                      toast?.add({
+                        title: m["model_detail.toast.update_failed"](),
+                        type: "error",
+                      }),
+                  },
+                )
+              }
             />
           )}
 

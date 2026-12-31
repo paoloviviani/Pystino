@@ -6,6 +6,8 @@ For administrators. An alias is a model name **you** choose that resolves to one
 
 ## What access to an alias does and does not give
 
+An alias has its own access, set in the **Access** section of its dialog: **Public** (every user can use it, without a grant), groups and users. On an existing alias each change there is saved at once. A new alias can be made public as it is created; give groups and users access afterwards.
+
 **Access is decided on the name sent.** Granting an alias `fast` lets a group use `fast`, even without access to the model behind it. Remember this when you retarget an alias to a more expensive model, or to one in another region: everyone who holds the alias moves with it. **Billing follows the model that served**: prices, quotas and reports treat it as called directly, and the record keeps the alias in `requested_model` (reports show *via alias*). Aliases and models share one namespace.
 
 ## The card a caller sees

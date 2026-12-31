@@ -133,7 +133,10 @@ export function AdminRouting() {
   const remove = useDeleteAlias();
   const toast = useOptionalToast();
 
-  const [editing, setEditing] = useState<AdminAlias | null>(null);
+  // The id, not the row: the dialog's access section saves at once, and has to
+  // show what the refetched list says rather than what it said on opening.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = aliases.data?.find((alias) => alias.id === editingId) ?? null;
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<AdminAlias | null>(null);
 
@@ -260,7 +263,7 @@ export function AdminRouting() {
       header: "",
       render: (alias) => (
         <div className={ROW_ACTIONS}>
-          <Button variant="secondary" onClick={() => setEditing(alias)}>
+          <Button variant="secondary" onClick={() => setEditingId(alias.id)}>
             {m["admin_routing.action.edit"]()}
           </Button>
           <RowActions
@@ -375,7 +378,7 @@ export function AdminRouting() {
           busy={create.isPending || update.isPending}
           onClose={() => {
             setCreating(false);
-            setEditing(null);
+            setEditingId(null);
           }}
           onSubmit={(body) => {
             if (editing) {
@@ -387,7 +390,7 @@ export function AdminRouting() {
                       title: m["admin_routing.toast.updated"](),
                       type: "success",
                     });
-                    setEditing(null);
+                    setEditingId(null);
                   },
                   onError: () =>
                     toast?.add({
@@ -496,7 +499,7 @@ function AliasDialog({
     route_breaker_failures: number | null;
     route_breaker_cooldown_seconds: number | null;
     route_breaker_first_byte_seconds: number | null;
-    is_public: boolean;
+    is_public?: boolean;
   }) => void;
 }) {
   // The catalogue, at the console's maximum page size: an administrator's
@@ -507,7 +510,10 @@ function AliasDialog({
   const [name, setName] = useState(alias?.name ?? "");
   const [displayName, setDisplayName] = useState(alias?.display_name ?? "");
   const [description, setDescription] = useState(alias?.description ?? "");
-  const [isPublic, setIsPublic] = useState(alias?.is_public ?? false);
+  // Only for a new alias; an existing one reads and saves its own.
+  const [isPublic, setIsPublic] = useState(false);
+  const publish = useUpdateAlias();
+  const toast = useOptionalToast();
   const [rule, setRule] = useState<string>(alias?.route_rule ?? "first_available");
   const initialMinutes = minutesOf(alias?.route_sticky_ttl_seconds ?? 3600);
   const [minutes, setMinutes] = useState(String(initialMinutes));
@@ -598,7 +604,9 @@ function AliasDialog({
       route_breaker_failures: optionalNumber(breakerFailures),
       route_breaker_cooldown_seconds: optionalNumber(breakerCooldown),
       route_breaker_first_byte_seconds: optionalNumber(breakerFirstByte),
-      is_public: isPublic,
+      // Only a new alias: an existing one saves Public on its own, and sending
+      // it again here could undo a change made since.
+      ...(alias === null ? { is_public: isPublic } : {}),
     });
   };
 
@@ -746,24 +754,15 @@ function AliasDialog({
           </Select>
         </div>
 
-        {/* Most aliases never touch session stickiness, so it sits under More;
-            opened when the alias already has a non-default value. */}
-        <details open={minutes !== "60"}>
-          <summary className="cursor-pointer text-body font-medium">
-            {m["admin_routing.form.more"]()}
-          </summary>
-          <div className="mt-3">
-          <Input
-            label={m["admin_routing.form.sticky"]()}
-            type="number"
-            min={0}
-            max={43200}
-            value={minutes}
-            onChange={(event) => setMinutes(event.target.value)}
-            hint={m["admin_routing.form.sticky_hint"]()}
-          />
-          </div>
-        </details>
+        <Input
+          label={m["admin_routing.form.sticky"]()}
+          type="number"
+          min={0}
+          max={43200}
+          value={minutes}
+          onChange={(event) => setMinutes(event.target.value)}
+          hint={m["admin_routing.form.sticky_hint"]()}
+        />
 
         {/* Overrides of the deployment defaults; empty inherits. Under More
             because most aliases never need one, opened when one is set. */}
@@ -874,30 +873,37 @@ function AliasDialog({
             hint={m["admin_routing.form.kind_hint"]()}
           />
         ) : null}
-
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={isPublic}
-            onChange={(event) => setIsPublic(event.target.checked)}
-          />
-          <span>{m["admin_routing.badge.public"]()}</span>
-        </label>
       </div>
 
       {/* The same visibility controls the model page has, by id. Not reimplemented
           here for the reason that matters: an alias is a `models` row, so the
           grant endpoints take its id unchanged and there is nothing alias-shaped
           about granting access to one. */}
-      {alias ? (
-        <ModelAccess
-          id={alias.id}
-          name={alias.name}
-          grantedToUsers={alias.granted_to_users}
-          revokedNote={() => m["model_detail.access.revoke_note"]()}
-          cardDescription={() => m["admin_routing.form.description"]()}
-        />
-      ) : null}
+      <ModelAccess
+        id={alias?.id ?? null}
+        name={alias?.name ?? ""}
+        grantedToUsers={alias?.granted_to_users ?? []}
+        isPublic={alias ? alias.is_public : isPublic}
+        publicBusy={publish.isPending}
+        publicError={publish.error}
+        onPublicChange={(next) => {
+          // An alias that exists saves at once, like its grants; a new one
+          // takes the box with it when it is created.
+          if (!alias) {
+            setIsPublic(next);
+            return;
+          }
+          publish.mutate(
+            { id: alias.id, is_public: next },
+            {
+              onSuccess: () =>
+                toast?.add({ title: m["admin_routing.toast.updated"](), type: "success" }),
+              onError: () =>
+                toast?.add({ title: m["admin_routing.toast.update_failed"](), type: "error" }),
+            },
+          );
+        }}
+      />
 
       {candidates.length === 0 && !alias ? (
         <Notice tone="warn">{m["admin_routing.form.no_targets"]()}</Notice>
