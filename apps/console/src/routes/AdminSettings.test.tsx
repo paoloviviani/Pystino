@@ -247,7 +247,7 @@ describe("AdminSettings providers card", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("dialog", { name: "User sync — corp-idp" }),
+        screen.getByRole("dialog", { name: "User sync for corp-idp" }),
       ).toBeInTheDocument(),
     );
     expect(
@@ -255,7 +255,7 @@ describe("AdminSettings providers card", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Off \(default\) — users appear at their first sign-in/,
+        /Off \(default\): users appear at first sign-in/,
       ),
     ).toBeInTheDocument();
   });

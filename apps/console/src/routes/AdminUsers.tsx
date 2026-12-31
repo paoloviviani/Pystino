@@ -2,7 +2,9 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
+  FieldGroup,
   Input,
   Notice,
   Pagination,
@@ -32,7 +34,6 @@ import {
   useUsers,
 } from "../lib/admin";
 import {
-  CHECK_ITEM,
   CHIPS,
   CODE,
   FORM,
@@ -200,6 +201,14 @@ export function AdminUsers() {
 
   const page = users.data;
   const rows = page?.items ?? [];
+  // The issuer tells apart two accounts that share a name and an address. While
+  // everyone on the list comes from the one that signs users in, it says nothing,
+  // and it stays in the name's tooltip and in Edit.
+  const showIssuers =
+    new Set([
+      ...rows.flatMap((user) => [user.issuer, ...user.linked_identities]),
+      ...(enabledProvider ? [enabledProvider.issuer] : []),
+    ]).size > 1;
 
   const columns: Column<AdminUser>[] = [
     {
@@ -207,7 +216,9 @@ export function AdminUsers() {
       header: m["admin_users.column.user"](),
       render: (user) => (
         <>
-          <div>{user.display_name || user.username || user.email || user.subject}</div>
+          <div title={[user.issuer, ...user.linked_identities].join(" + ")}>
+            {user.display_name || user.username || user.email || user.subject}
+          </div>
           <div className={MUTED}>{user.email ?? user.subject}</div>
           {/* The login this person answers through at the bundled provider
               (§8): the name an administrator needs when sending a one-time
@@ -232,21 +243,19 @@ export function AdminUsers() {
           user.username !== user.bundled_login ? (
             <div className={`${MUTED} ${CODE}`}>{user.username}</div>
           ) : null}
-          {/* Identity is (issuer, subject), not email. Two rows can therefore
-              share a name and an address and still be different accounts —
-              which is exactly what happens if the OIDC issuer URL ever changes.
-              Showing the issuer makes that legible instead of looking like a
-              duplicate nobody can explain. */}
-          <div className={`${MUTED} ${CODE}`}>{user.issuer}</div>
-          {/* A linked account answers to a directory as well as to its own
-              key (ADR 0056). Shown here rather than in a column of its own
-              because it is the same question this cell already answers: which
-              issuer, or issuers, name this person. */}
-          {user.linked_identities.map((issuer) => (
-            <div key={issuer} className={`${MUTED} ${CODE}`}>
-              + {issuer}
-            </div>
-          ))}
+          {/* Identity is (issuer, subject), not email: a changed issuer URL makes
+              a second account with the same name and address. A linked account
+              (ADR 0056) answers to each of its issuers. */}
+          {showIssuers ? (
+            <>
+              <div className={`${MUTED} ${CODE}`}>{user.issuer}</div>
+              {user.linked_identities.map((issuer) => (
+                <div key={issuer} className={`${MUTED} ${CODE}`}>
+                  + {issuer}
+                </div>
+              ))}
+            </>
+          ) : null}
         </>
       ),
     },
@@ -284,7 +293,7 @@ export function AdminUsers() {
       header: m["admin_users.column.status"](),
       render: (user) => (
         <div className={CHIPS}>
-          {user.is_admin && <Badge tone="accent">{m["admin_users.badge.admin"]()}</Badge>}
+          {user.is_admin && <Badge tone="neutral">{m["admin_users.badge.admin"]()}</Badge>}
           {isInvited(user) && <Badge tone="warn">{m["admin_users.badge.invited"]()}</Badge>}
           {!user.is_active && user.deactivated_by === "approval" && (
             <Badge tone="warn">{m["admin_users.badge.awaiting"]()}</Badge>
@@ -605,7 +614,7 @@ function DeleteUserDialog({ user, onClose }: { user: AdminUser | null; onClose: 
         </Notice>
       ) : preview.data ? (
         <div className={FORM}>
-          <ul className={CHECK_ITEM}>
+          <ul className="m-0 list-disc pl-5">
             {Object.entries(preview.data.gateway_counts)
               .filter(([, count]) => count > 0)
               .map(([table, count]) => (
@@ -626,7 +635,7 @@ function DeleteUserDialog({ user, onClose }: { user: AdminUser | null; onClose: 
               {m["admin_users.delete.chat_unavailable_body"]()}
             </Notice>
           ) : (
-            <ul className={CHECK_ITEM}>
+            <ul className="m-0 list-disc pl-5">
               {Object.entries(preview.data.chat_counts ?? {})
                 .filter(([, count]) => count > 0)
                 .map(([collection, count]) => (
@@ -642,27 +651,24 @@ function DeleteUserDialog({ user, onClose }: { user: AdminUser | null; onClose: 
           {preview.data.shared_with_others && (
             <>
               {preview.data.shared.length > 0 && (
-                <ul className={CHECK_ITEM}>
+                <ul className="m-0 list-disc pl-5">
                   {preview.data.shared.map((resource) => (
                     // i18n: server text — the shared resource's own title and audience.
                     <li key={`${resource.kind}:${resource.id}`}>
-                      {resource.title} — {resource.audience}
+                      {resource.title} ({resource.audience})
                     </li>
                   ))}
                 </ul>
               )}
-              <label className={CHECK_ITEM}>
-                <input
-                  type="checkbox"
-                  checked={confirmSharedLoss}
-                  onChange={(event) => setConfirmSharedLoss(event.target.checked)}
-                />
-                <span>
-                  {preview.data.chat_unattributed_legacy_shares > 0
+              <Checkbox
+                label={
+                  preview.data.chat_unattributed_legacy_shares > 0
                     ? m["admin_users.delete.shared_confirm_attributed"]()
-                    : m["admin_users.delete.shared_confirm_named"]()}
-                </span>
-              </label>
+                    : m["admin_users.delete.shared_confirm_named"]()
+                }
+                checked={confirmSharedLoss}
+                onChange={(event) => setConfirmSharedLoss(event.target.checked)}
+              />
             </>
           )}
         </div>
@@ -781,7 +787,7 @@ function MergeUserDialog({ user, onClose }: { user: AdminUser | null; onClose: (
                     onClick={() => setTargetId(candidate.id)}
                   >
                     {candidate.display_name || candidate.email || candidate.subject}
-                    {candidate.email ? ` — ${candidate.email}` : ""}
+                    {candidate.email ? ` (${candidate.email})` : ""}
                   </Button>
                 ))}
               {candidates.data.items.length === 0 && (
@@ -805,7 +811,7 @@ function MergeUserDialog({ user, onClose }: { user: AdminUser | null; onClose: (
               name: target?.display_name || target?.email || preview.data.target_id,
             })}
           </p>
-          <ul className={CHECK_ITEM}>
+          <ul className="m-0 list-disc pl-5">
             {Object.entries(preview.data.counts)
               .filter(([, count]) => count > 0)
               .map(([table, count]) => (
@@ -1096,14 +1102,11 @@ function InviteUserDialog({ open, onClose }: { open: boolean; onClose: () => voi
             hint={m["admin_users.invite.groups_hint"]()}
           />
           {smtpUsable ? (
-            <label className={CHECK_ITEM}>
-              <input
-                type="checkbox"
-                checked={sendEmail}
-                onChange={(event) => setSendEmail(event.target.checked)}
-              />
-              <span>{m["admin_users.invite.email_them"]()}</span>
-            </label>
+            <Checkbox
+              label={m["admin_users.invite.email_them"]()}
+              checked={sendEmail}
+              onChange={(event) => setSendEmail(event.target.checked)}
+            />
           ) : (
             <p className="text-small text-ink-faint">
               {m["admin_users.invite.email_unconfigured"]()}
@@ -1500,7 +1503,7 @@ function ActivityDialog({ user, onClose }: { user: AdminUser | null; onClose: ()
                   the audit log's own values. */}
               <div className={`${MUTED} text-body`}>
                 {event.actor_label || event.actor_type}
-                {event.reason ? ` — ${event.reason}` : ""}
+                {event.reason ? ` · ${event.reason}` : ""}
               </div>
             </li>
           ))}
@@ -1654,20 +1657,17 @@ function EditUserDialog({
       ) : null}
 
       <div className={FORM}>
-        <div>
-          <div className="text-dense font-medium tracking-[0.01em] text-ink-muted">
-            {m["admin_users.edit.identity"]()}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+        <FieldGroup label={m["admin_users.edit.identity"]()}>
+          <div className="flex flex-wrap items-center gap-2">
             {user?.is_admin && (
-              <Badge tone="accent">{m["admin_users.edit.badge_administrator"]()}</Badge>
+              <Badge tone="neutral">{m["admin_users.edit.badge_administrator"]()}</Badge>
             )}
             {user?.is_active ? (
               <Badge tone="ok">{m["admin_users.edit.badge_active"]()}</Badge>
             ) : (
               <Badge tone="danger">{m["admin_users.edit.badge_disabled"]()}</Badge>
             )}
-            <Badge tone={isLocal ? "neutral" : "warn"}>
+            <Badge tone="neutral">
               {/* i18n: server text — "local" is the API's own issuer value. */}
               {isLocal ? m["admin_users.edit.kind_local"]() : m["admin_users.edit.kind_idp"]()}
             </Badge>
@@ -1677,21 +1677,19 @@ function EditUserDialog({
               on. It looks editable-adjacent sitting in a form, so the line
               says it is not, rather than letting somebody find out from a
               silent no-op. */}
-          <p className="mt-1 text-small text-ink-faint">
+          <p className="m-0 text-small text-ink-faint">
             {user && (
               <span className={CODE}>
                 {user.issuer} / {user.subject}
+                {user.linked_identities.map((issuer) => ` + ${issuer}`).join("")}
               </span>
             )}{" "}
             {m["admin_users.edit.identity_note"]()}
           </p>
-        </div>
+        </FieldGroup>
 
-        <div>
-          <div className="text-dense font-medium tracking-[0.01em] text-ink-muted">
-            {m["admin_users.edit.profile"]()}
-          </div>
-          <div className="mt-1 space-y-3">
+        <FieldGroup label={m["admin_users.edit.profile"]()}>
+          <div className={FORM}>
             <Input
               label={m["admin_users.edit.email"]()}
               type="email"
@@ -1719,41 +1717,26 @@ function EditUserDialog({
               hint={isLocal ? undefined : m["admin_users.edit.username_hint"]()}
             />
           </div>
-        </div>
+        </FieldGroup>
 
-        <label className={CHECK_ITEM}>
-          <input
-            type="checkbox"
-            checked={isAdmin}
-            disabled={!user}
-            onChange={(event) => setIsAdmin(event.target.checked)}
-          />
-          <span>
-            {m["admin_users.edit.admin_label"]()}
-            {!isLocal && (
-              /* Says what actually happens now, which is the opposite of what
-                 this used to say. Granting adds a *manual* membership of the
-                 admin group, and a directory sync never removes one — so the
-                 decision survives the next login rather than being undone by
-                 it. Revoking is the narrower half: a membership the directory
-                 granted has to be withdrawn there, and the API says so. */
-              <span className="mt-0.5 block text-dense text-ink-faint">
-                {m["admin_users.edit.admin_note"]()}
-              </span>
-            )}
-          </span>
-        </label>
+        {/* What granting actually does: it adds a *manual* membership of the
+            admin group, which a directory sync never removes. Revoking is the
+            narrower half: a membership the directory granted is withdrawn there. */}
+        <Checkbox
+          label={m["admin_users.edit.admin_label"]()}
+          hint={isLocal ? undefined : m["admin_users.edit.admin_note"]()}
+          checked={isAdmin}
+          disabled={!user}
+          onChange={(event) => setIsAdmin(event.target.checked)}
+        />
 
         {/* The person's other actions, moved in from the row (which keeps
             only Edit, Disable/Enable and Delete). Each opens its own dialog
             on top of this one — the page's existing stack — so every flow
             keeps its dialog, its copy and its confirmations; only its
             address changed. */}
-        <div>
-          <div className="text-dense font-medium tracking-[0.01em] text-ink-muted">
-            {m["admin_users.edit.actions"]()}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
+        <FieldGroup label={m["admin_users.edit.actions"]()}>
+          <div className="flex flex-wrap gap-2">
             {/* Bundled-only (§8.1): a login belongs to the bundled Authelia,
                 so neither action means anything against an external IdP,
                 which owns its own accounts entirely. Everything is gated on
@@ -1761,29 +1744,29 @@ function EditUserDialog({
                 open or not, and the closed state carries null. */}
             {user && knowsProviders && bundled ? (
               hasBundledLogin(user, bundled) ? (
-                <Button variant="ghost" onClick={() => onResetPassword(user)}>
+                <Button variant="secondary" onClick={() => onResetPassword(user)}>
                   {m["admin_users.edit.reset_password"]()}
                 </Button>
               ) : (
-                <Button variant="ghost" onClick={() => onCreateSignIn(user)}>
+                <Button variant="secondary" onClick={() => onCreateSignIn(user)}>
                   {m["admin_users.edit.create_signin"]()}
                 </Button>
               )
             ) : null}
             <Button
-              variant="ghost"
+              variant="secondary"
               disabled={!user}
               onClick={() => user && onViewActivity(user)}
             >
               {m["admin_users.edit.activity"]()}
             </Button>
-            <Button variant="ghost" disabled={!user} onClick={() => user && onMerge(user)}>
+            <Button variant="secondary" disabled={!user} onClick={() => user && onMerge(user)}>
               {m["admin_users.edit.merge_into"]()}
             </Button>
           </div>
-        </div>
+        </FieldGroup>
 
-        <p className="m-0 text-body text-ink-muted">
+        <p className="m-0 text-small text-ink-faint">
           {knowsProviders && bundled
             ? m["admin_users.edit.passwords_note_bundled"]()
             : m["admin_users.edit.passwords_note"]()}

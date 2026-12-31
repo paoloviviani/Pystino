@@ -564,7 +564,7 @@ describe("AdminUsers bundled Authelia actions", () => {
 
     await user_.click(screen.getAllByRole("button", { name: "Edit" })[0]!);
     expect(
-      within(topDialog()).getByRole("heading", { name: "Edit — Person 0" }),
+      within(topDialog()).getByRole("heading", { name: "Edit Person 0" }),
     ).toBeInTheDocument();
     expect(
       within(topDialog()).getByRole("button", { name: "Create sign-in" }),
@@ -615,7 +615,7 @@ describe("AdminUsers bundled Authelia actions", () => {
     // ADR 0095: an external provider invites — the button is the invite
     // dialog's door, and the subtitle says how people arrive now.
     expect(
-      screen.getByText(/Users arrive when you invite them/),
+      screen.getByText(/Users appear when you invite them/),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Invite" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add user" })).not.toBeInTheDocument();
@@ -774,7 +774,7 @@ describe("AdminUsers bundled Authelia actions", () => {
 
     expect(
       within(dialog).getByText(
-        "'frank' is already another user's sign-in name — pick a different one.",
+        "'frank' is already another user's sign-in name. Pick a different one.",
       ),
     ).toBeInTheDocument();
   });
@@ -937,7 +937,7 @@ describe("AdminUsers delete dialog", () => {
     await chooseRowAction(user_, "Delete");
     const dialog = screen.getByRole("dialog");
 
-    await waitFor(() => expect(within(dialog).getByText("A shared chat — anyone with the link")).toBeInTheDocument());
+    await waitFor(() => expect(within(dialog).getByText("A shared chat (anyone with the link)")).toBeInTheDocument());
     const confirmButton = within(dialog).getByRole("button", { name: "Delete permanently" });
     expect(confirmButton).toBeDisabled();
 
