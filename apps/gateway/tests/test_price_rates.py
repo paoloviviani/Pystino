@@ -49,8 +49,24 @@ CASES: list[tuple[ModelKind, dict[str, Any], tuple[int, int] | None]] = [
     (ModelKind.CHAT, {OUT: "8"}, None),
     (ModelKind.CHAT, {IN: "2", "per_minute": "0.006"}, None),
     (ModelKind.DECISION, {IN: "2"}, None),
+    (ModelKind.SEARCH, {"per_search": "0.005"}, (0, 0)),
+    (ModelKind.SEARCH, {IN: "2", OUT: "8"}, (2, 8)),
     (ModelKind.SEARCH, {IN: "2"}, None),
+    (ModelKind.SEARCH, {}, None),
 ]
+
+#: The least each kind takes, with no rate of anything else beside it.
+MINIMUM: dict[ModelKind, dict[str, Any]] = {
+    ModelKind.CHAT: {IN: "2", OUT: "8"},
+    ModelKind.EMBEDDING: {IN: "2"},
+    ModelKind.RERANK: {IN: "2"},
+    ModelKind.IMAGE: {"per_image": "0.04"},
+    ModelKind.TRANSCRIPTION: {"per_minute": "0.006"},
+    ModelKind.SPEECH: {"per_mchar": "15"},
+    ModelKind.OCR: {"per_page": "0.01"},
+    ModelKind.DECISION: {IN: "2", OUT: "8"},
+    ModelKind.SEARCH: {"per_search": "0.005"},
+}
 
 
 async def _set_kind(
@@ -93,6 +109,22 @@ async def test_the_rates_a_price_needs_follow_the_kind(
         new = next(row for row in rows if str(row.id) == response.json()["id"])
         assert (new.input_per_mtok, new.output_per_mtok) == stored
         assert new.source is PriceSource.MANUAL
+
+
+@pytest.mark.parametrize("kind", list(ModelKind))
+async def test_every_kind_accepts_a_price_of_its_own_rates_alone(
+    app: object,
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: async_sessionmaker[AsyncSession],
+    kind: ModelKind,
+) -> None:
+    await _set_kind(session_factory, seeded, kind)
+    as_user(app, await make_admin(session_factory, seeded))
+
+    response = await client.post(f"/api/admin/models/{seeded.model.id}/prices", json=MINIMUM[kind])
+
+    assert response.status_code == 201, response.text
 
 
 @pytest.mark.parametrize(
