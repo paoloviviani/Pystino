@@ -198,11 +198,11 @@ export function OwnQuotaActions({ ruleId, name }: { ruleId: string; name: string
 
   return (
     <>
-      <div className="flex gap-2">
+      <div className="ml-auto flex gap-2">
         <Button variant="ghost" onClick={() => setEditing(true)}>
           {m["selfquota.change"]()}
         </Button>
-        <Button variant="ghost" className="text-danger" onClick={() => setConfirming(true)}>
+        <Button variant="ghost" tone="danger" onClick={() => setConfirming(true)}>
           {m["selfquota.delete"]()}
         </Button>
       </div>

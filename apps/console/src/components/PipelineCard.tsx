@@ -47,7 +47,7 @@ export function PipelineCard({
             {warn && <Badge tone="warn">{m["privacy.badge.check"]()}</Badge>}
           </div>
           {editTo && (
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-2">
               {onMove && (
                 <>
                   <Button
@@ -85,7 +85,7 @@ export function PipelineCard({
                 {m["privacy.row.edit"]()}
               </Link>
               {onDelete && (
-                <Button size="sm" className="text-danger" onClick={onDelete}>
+                <Button size="sm" tone="danger" onClick={onDelete}>
                   {m["privacy.row.delete"]()}
                 </Button>
               )}

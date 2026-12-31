@@ -219,7 +219,6 @@ export function AdminQuotas() {
               <SummaryStrip
                 headline={m["admin_quotas.count"]({ count: (limits.data?.items ?? []).length })}
                 {...quotaSummary(limits.data?.items ?? [])}
-                active={(limits.data?.items ?? []).length > 0}
               />
             </div>
             <Table

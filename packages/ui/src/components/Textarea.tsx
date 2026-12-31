@@ -23,7 +23,7 @@ export function Textarea({ label, hideLabel = false, hint, error, className, ...
       </label>
       <textarea
         id={id}
-        className={controlClass(cx("resize-y", error ? "border-danger" : undefined, className))}
+        className={controlClass(cx("resize-y", className), Boolean(error))}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : hint ? hintId : undefined}
         {...rest}

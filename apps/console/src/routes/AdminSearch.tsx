@@ -189,7 +189,6 @@ export function AdminSearch() {
                         count: backends.filter((backend) => backend.is_active).length,
                       })
                 }
-                active={backends.length > 0}
                 actions={
                   <Button onClick={() => setCreating(true)}>{m["admin_search.add_backend"]()}</Button>
                 }

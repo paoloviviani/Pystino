@@ -100,7 +100,7 @@ export function AdminGroups() {
         <>
           <div>{group.name}</div>
           {group.description && (
-            <div className={`${MUTED} max-w-[18rem] truncate`} title={group.description}>
+            <div className={`${MUTED} max-w-[18rem] whitespace-normal`}>
               {group.description}
             </div>
           )}
@@ -525,7 +525,7 @@ function GroupMembersDialog({ group, onClose }: { group: AdminGroup | null; onCl
                 </div>
                 <Button
                   variant="ghost"
-                  className="text-danger"
+                  tone="danger"
                   busy={remove.isPending && remove.variables === user.id}
                   onClick={() =>
                     remove.mutate(user.id, {
@@ -699,7 +699,7 @@ function SeenGroups() {
           {row.provider && <div className={MUTED}>{row.provider}</div>}
           {/* On a phone the actions column is dropped and the buttons sit
               under the name, where there is room for both. */}
-          <div className="-ml-3 mt-1 flex gap-1 sm:hidden">{actions(row)}</div>
+          <div className="-ml-3 mt-1 flex gap-2 sm:hidden">{actions(row)}</div>
         </>
       ),
     },

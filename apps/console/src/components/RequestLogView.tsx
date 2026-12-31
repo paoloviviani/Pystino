@@ -298,7 +298,6 @@ export function RequestLogView({ scope }: { scope: RequestLogScope }) {
               <SummaryStrip
                 headline={m["request_log.row_count"]({ count: page?.total ?? 0 })}
                 detail={m["request_log.no_content"]()}
-                active={(page?.total ?? 0) > 0}
                 actions={
                   <Button onClick={() => downloadCsv(requestLogCsvPath(scope, query))}>
                     {m["request_log.export_csv"]()}

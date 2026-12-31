@@ -320,13 +320,13 @@ export function MyPolicies() {
                 </span>
               )}
             </div>
-            <div className="flex gap-1">
+            <div className="flex gap-2">
               <Button size="sm" onClick={() => setEditing(p)}>
                 {m["privacy.row.edit"]()}
               </Button>
               <Button
                 size="sm"
-                className="text-danger"
+                tone="danger"
                 disabled={remove.isPending}
                 onClick={() => remove.mutate(p.id)}
               >

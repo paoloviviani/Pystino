@@ -122,8 +122,8 @@
   "admin_reports.stat.tokens_detail": "[{tokens: number} ťóķéńś]",
   "admin_reports.stat.tokens_and_images_detail": "[{tokens: number} ťóķéńś, {images: number} íḿáǧéś]",
   "admin_reports.stat.measured": "[Ḿéáśúŕéď]",
-  "admin_reports.stat.measured_detail.complete": "[éẋáćť úśáǧé ƒŕóḿ ťȟé þŕóǚíďéŕ]",
-  "admin_reports.stat.measured_detail.incomplete": "[ťȟé ŕéśť íś éśťíḿáťéď óŕ ḿíśśíńǧ]",
+  "admin_reports.stat.measured_detail.complete": "[Éẋáćť úśáǧé ƒŕóḿ ťȟé þŕóǚíďéŕ]",
+  "admin_reports.stat.measured_detail.incomplete": "[Ťȟé ŕéśť íś éśťíḿáťéď óŕ ḿíśśíńǧ]",
   "admin_reports.breakdown_card": "[Ɓŕéáķďóŵń]",
   "admin_reports.row_count": [
     {
@@ -216,8 +216,8 @@
       }
     }
   ],
-  "reports.stat.measured_detail.complete": "[éẋáćť úśáǧé ƒŕóḿ ťȟé þŕóǚíďéŕ]",
-  "reports.stat.measured_detail.incomplete": "[ťȟé ŕéśť íś éśťíḿáťéď óŕ ḿíśśíńǧ]",
+  "reports.stat.measured_detail.complete": "[Éẋáćť úśáǧé ƒŕóḿ ťȟé þŕóǚíďéŕ]",
+  "reports.stat.measured_detail.incomplete": "[Ťȟé ŕéśť íś éśťíḿáťéď óŕ ḿíśśíńǧ]",
   "reports.breakdown_card": "[Ɓŕéáķďóŵń]",
   "reports.row_count": [
     {
@@ -365,10 +365,16 @@
   "identity_directory.runs.sees": [
     {
       "declarations": [
-        "input people"
+        "input people",
+        "local countPlural = people: plural",
+        "local n = people: number"
+      ],
+      "selectors": [
+        "countPlural"
       ],
       "match": {
-        "*": "[Ťȟé áďáþťéŕ śééś {people: number} þéóþľé]"
+        "countPlural=one": "[Ťȟé áďáþťéŕ śééś 1 úśéŕ]",
+        "countPlural=other": "[Ťȟé áďáþťéŕ śééś {n} úśéŕś]"
       }
     }
   ],
@@ -776,9 +782,9 @@
   "admin_providers.column.api_key": "[ÁÞÍ ķéý]",
   "admin_providers.column.models": "[Ḿóďéľś]",
   "admin_providers.column.status": "[Śťáťúś]",
-  "admin_providers.badge.router": "[ŕóúťéŕ]",
-  "admin_providers.badge.bills_from_provider": "[ƀíľľś ƒŕóḿ þŕóǚíďéŕ]",
-  "admin_providers.badge.kind_mismatch": "[ķíńď ḿíśḿáťćȟ]",
+  "admin_providers.badge.router": "[Ŕóúťéŕ]",
+  "admin_providers.badge.bills_from_provider": "[Ɓíľľś ƒŕóḿ þŕóǚíďéŕ]",
+  "admin_providers.badge.kind_mismatch": "[Ķíńď ḿíśḿáťćȟ]",
   "admin_providers.badge.unpriced": [
     {
       "declarations": [
@@ -929,7 +935,7 @@
   ],
   "admin_providers.field.remove_key": "[Ŕéḿóǚé ťȟé śťóŕéď ķéý]",
   "admin_providers.unknown_error": "[Úńķńóŵń éŕŕóŕ.]",
-  "admin_providers.no_key": "[ńóńé]",
+  "admin_providers.no_key": "[Ńóńé]",
   "admin_search.column.backend": "[Ɓáćķéńď]",
   "admin_search.column.api_key": "[ÁÞÍ ķéý]",
   "admin_search.column.tiers": "[Ťíéŕś]",
@@ -973,7 +979,7 @@
   "admin_search.add_backend": "[Áďď ƀáćķéńď]",
   "admin_search.backends_empty": "[Ńó ƀáćķéńďś ýéť.]",
   "admin_search.grants_heading": "[Ŵȟó ḿáý śéáŕćȟ]",
-  "admin_search.grants_body": "[Óńé ǧŕáńť þéŕ ƀáćķéńď. Ŵȟáť ťȟé ćáľľéŕ śéńďś íńśíďé ťȟé ƀóďý (á ďéþťȟ, á ŕéśúľť ćóúńť) íś ťȟé ǚéńďóŕ'ś óŵń þŕíćíńǧ, ńóť á ďéćíśíóń ťȟíś śćŕééń ḿáķéś.]",
+  "admin_search.grants_body": "[Óńé ǧŕáńť þéŕ ƀáćķéńď — ćŕéáťíńǧ ťȟé ƀáćķéńď ḿáďé íťś ŕóŵ. Ŵȟáť ťȟé ćáľľéŕ śéńďś íńśíďé ťȟé ƀóďý (á ďéþťȟ, á ŕéśúľť ćóúńť) íś ťȟé ǚéńďóŕ'ś óŵń þŕíćíńǧ, ńóť á ďéćíśíóń ťȟíś śćŕééń ḿáķéś.]",
   "admin_search.loading_tiers": "[Ĺóáďíńǧ ťíéŕś]",
   "admin_search.tier_column.grants": "[Ǧŕóúþś ťȟáť ḿáý ŕúń íť]",
   "admin_search.no_groups_yet": "[ńó ǧŕóúþś ýéť]",
@@ -986,7 +992,7 @@
   "admin_search.group_column.group": "[Ǧŕóúþ]",
   "admin_search.group_column.backend": "[Śéáŕćȟéś ťȟŕóúǧȟ]",
   "admin_search.backend_for_group": "[Śéáŕćȟ ƀáćķéńď ƒóŕ {group}]",
-  "admin_search.backend_unset": "[Úńśéť: ńó úńíƒíéď śéáŕćȟ]",
+  "admin_search.backend_unset": "[Úńśéť — ńó úńíƒíéď śéáŕćȟ]",
   "admin_search.groups_empty": "[Ńó ǧŕóúþś ýéť.]",
   "admin_search.toast.updated": "[Ɓáćķéńď úþďáťéď]",
   "admin_search.toast.update_failed": "[Ćóúľď ńóť úþďáťé ťȟé ƀáćķéńď]",
@@ -1205,7 +1211,7 @@
   "admin_quotas.window.per_user": "[þéŕ {window} þéŕ úśéŕ]",
   "admin_quotas.consumption.per_member_note": "[þéŕ ḿéḿƀéŕ · śéé ȟéáľťȟ]",
   "admin_quotas.consumption.per_user_note": "[þéŕ úśéŕ · śéé ȟéáľťȟ]",
-  "admin_quotas.consumption.counter_unavailable": "[ćóúńťéŕ úńáǚáíľáƀľé]",
+  "admin_quotas.consumption.counter_unavailable": "[Ćóúńťéŕ úńáǚáíľáƀľé]",
   "admin_quotas.consumption.caption": "[{used} óƒ {limit}]",
   "admin_quotas.consumption.label": "[{name} ćóńśúḿþťíóń]",
   "admin_quotas.health.title": "[Ǫúóťá ȟéáľťȟ]",
@@ -1238,12 +1244,12 @@
   "admin_quotas.health.column.difference": "[Ďŕíƒť]",
   "admin_quotas.health.column.ttl": "[Ćóúńťéŕ ŤŤĹ]",
   "admin_quotas.health.column.stale": "[Śťúćķ íń þŕóǧŕéśś]",
-  "admin_quotas.health.unavailable": "[úńáǚáíľáƀľé]",
+  "admin_quotas.health.unavailable": "[Úńáǚáíľáƀľé]",
   "admin_quotas.health.rule_line": "[{scope} · {metric} · {window}{member}{inactive}]",
   "admin_quotas.health.inactive": "[íńáćťíǚé]",
-  "admin_quotas.health.counter_unavailable": "[ćóúńťéŕ úńáǚáíľáƀľé]",
-  "admin_quotas.health.none": "[ńóńé]",
-  "admin_quotas.health.no_counter": "[ńó ćóúńťéŕ]",
+  "admin_quotas.health.counter_unavailable": "[Ćóúńťéŕ úńáǚáíľáƀľé]",
+  "admin_quotas.health.none": "[Ńóńé]",
+  "admin_quotas.health.no_counter": "[Ńó ćóúńťéŕ]",
   "admin_quotas.health.ttl": [
     {
       "declarations": [
@@ -1278,7 +1284,7 @@
   "admin_quotas.create.provider_any": "[Áńý þŕóǚíďéŕ]",
   "admin_quotas.create.model": "[Ḿóďéľ]",
   "admin_quotas.create.model_any": "[Áńý ḿóďéľ]",
-  "admin_quotas.create.filter_help": "[Ćóúńťś óńľý ŵȟáť ťȟíś þŕóǚíďéŕ óŕ ḿóďéľ śéŕǚéś (áń áľíáś ćóúńťś ƒóŕ íťś ťáŕǧéť), ńéǚéŕ á úśéŕ'ś óŵń ķéý. Áť ťȟé ľíḿíť, ŕéǫúéśťś áŕé ŕéƒúśéď, ńóť ḿóǚéď ťó áńóťȟéŕ þŕóǚíďéŕ.]",
+  "admin_quotas.create.filter_help": "[Ćóúńťś óńľý ŵȟáť ťȟíś þŕóǚíďéŕ óŕ ḿóďéľ śéŕǚéś (áń áľíáś ćóúńťś ƒóŕ íťś ťáŕǧéť), ńéǚéŕ á úśéŕ'ś óŵń ķéý. Áť ťȟé ľíḿíť, ŕéǫúéśťś áŕé ńóŕḿáľľý ŕéƒúśéď, ńóť ḿóǚéď ťó áńóťȟéŕ þŕóǚíďéŕ.]",
   "admin_quotas.create.overrides": "[Óǚéŕŕíďéś éǚéŕýóńé'ś ćéíľíńǧ]",
   "admin_quotas.create.overrides_help": "[Ƒóŕ ťȟíś úśéŕ, ŕéþľáćéś éǚéŕý \"éáćȟ úśéŕ śéþáŕáťéľý\" ŕúľé ŵíťȟ ťȟé śáḿé ḿéťŕíć áńď ŵíńďóŵ, ȟíǧȟéŕ óŕ ľóŵéŕ. Óťȟéŕ ŕúľéś śťíľľ áþþľý (ťȟéíŕ ǧŕóúþś, éǚéŕýóńé'ś ťóťáľ). Óƒƒ: íť óńľý áďďś á śťŕíćťéŕ ľíḿíť.]",
   "admin_quotas.create.group": "[Ǧŕóúþ]",
@@ -1321,8 +1327,8 @@
   "admin_settings.email.description": "[Ƒóŕ ǫúóťá ńóťíćéś áńď ťȟé ƀúńďľéď śíǧń-íń'ś þáśśŵóŕď ŕéśéť. Śéť íń ťȟé śéŕǚéŕ'ś éńǚíŕóńḿéńť; Śéńď ťéśť ćȟéćķś íť.]",
   "admin_settings.email.loading": "[Ĺóáďíńǧ ťȟé éḿáíľ śéťťíńǧś]",
   "admin_settings.email.load_error.title": "[Ćóúľď ńóť ľóáď ťȟé éḿáíľ śéťťíńǧś]",
-  "admin_settings.email.enabled": "[éńáƀľéď]",
-  "admin_settings.email.disabled": "[ďíśáƀľéď]",
+  "admin_settings.email.enabled": "[Éńáƀľéď]",
+  "admin_settings.email.disabled": "[Ďíśáƀľéď]",
   "admin_settings.email.host": "[ŚḾŤÞ ȟóśť]",
   "admin_settings.email.port": "[Þóŕť]",
   "admin_settings.email.username": "[Úśéŕńáḿé]",
@@ -1347,12 +1353,12 @@
   "admin_settings.providers.empty_title": "[Ńó íďéńťíťý þŕóǚíďéŕ íś ćóńƒíǧúŕéď]",
   "admin_settings.providers.empty_detail": "[Ńóƀóďý ćáń śíǧń íń ýéť. Áďď á śíǧń-íń þŕóǚíďéŕ: ťȟé {#link}Áƀóúť ťȟíś śéŕǚéŕ{/link} ťáƀ śáýś ȟóŵ.]",
   "admin_settings.providers.disabled_heading": "[Ďíśáƀľéď þŕéǚíóúś þŕóǚíďéŕś]",
-  "admin_settings.badge.enabled": "[éńáƀľéď]",
-  "admin_settings.badge.disabled": "[ďíśáƀľéď]",
-  "admin_settings.badge.admin_from_idp": "[áďḿíń ƒŕóḿ ÍďÞ]",
-  "admin_settings.badge.email_link": "[ľíńķś ńéŵ śíǧń-íńś ťó éẋíśťíńǧ áććóúńťś ƀý ǚéŕíƒíéď éḿáíľ]",
-  "admin_settings.badge.sync": "[śýńć: {adapter}]",
-  "admin_settings.badge.sync_unreviewed": "[śýńć: {adapter} (áŵáíťíńǧ ŕéǚíéŵ)]",
+  "admin_settings.badge.enabled": "[Éńáƀľéď]",
+  "admin_settings.badge.disabled": "[Ďíśáƀľéď]",
+  "admin_settings.badge.admin_from_idp": "[Áďḿíń ƒŕóḿ ÍďÞ]",
+  "admin_settings.badge.email_link": "[Ĺíńķś ńéŵ śíǧń-íńś ťó éẋíśťíńǧ áććóúńťś ƀý ǚéŕíƒíéď éḿáíľ]",
+  "admin_settings.badge.sync": "[Śýńć: {adapter}]",
+  "admin_settings.badge.sync_unreviewed": "[Śýńć: {adapter} (áŵáíťíńǧ ŕéǚíéŵ)]",
   "admin_settings.provider_row.line": "[ćľíéńť {client} · ǧŕóúþś ćľáíḿ {#code}{claim}{/code} · ḿáþþéď óń ťȟé {#link}Ǧŕóúþś{/link} þáǧé · ǧŕóúþś ƒŕóḿ {source} · śýńć éǚéŕý {cadence} · {users}]",
   "admin_settings.provider_row.source.claim": "[ťȟé ťóķéń]",
   "admin_settings.provider_row.source.directory": "[ťȟé ďíŕéćťóŕý]",
@@ -1440,8 +1446,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "[{count} þéŕśóń ŵóúľď ǧáíń {capability}: éǚéŕýóńé ȟóľďíńǧ ńó ƒľáǧǧéď ǧŕóúþ ťóďáý. Áďḿíńíśťŕáťóŕś ȟóľď íť éíťȟéŕ ŵáý.]",
-        "countPlural=other": "[{count} þéóþľé ŵóúľď ǧáíń {capability}: éǚéŕýóńé ȟóľďíńǧ ńó ƒľáǧǧéď ǧŕóúþ ťóďáý. Áďḿíńíśťŕáťóŕś ȟóľď íť éíťȟéŕ ŵáý.]"
+        "countPlural=one": "[{count} úśéŕ ŵóúľď ǧáíń {capability}: éǚéŕýóńé ȟóľďíńǧ ńó ƒľáǧǧéď ǧŕóúþ ťóďáý. Áďḿíńíśťŕáťóŕś ȟóľď íť éíťȟéŕ ŵáý.]",
+        "countPlural=other": "[{count} úśéŕś ŵóúľď ǧáíń {capability}: éǚéŕýóńé ȟóľďíńǧ ńó ƒľáǧǧéď ǧŕóúþ ťóďáý. Áďḿíńíśťŕáťóŕś ȟóľď íť éíťȟéŕ ŵáý.]"
       }
     }
   ],
@@ -1456,8 +1462,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "[{count} þéŕśóń ŵóúľď ľóśé {capability} áť ťȟéíŕ ńéẋť ŕéǫúéśť: éǚéŕýóńé ŵȟóśé óńľý ƒľáǧǧéď ǧŕóúþ íś ťȟíś óńé ƀéíńǧ ćľéáŕéď. Áďḿíńíśťŕáťóŕś áŕé éẋéḿþť.]",
-        "countPlural=other": "[{count} þéóþľé ŵóúľď ľóśé {capability} áť ťȟéíŕ ńéẋť ŕéǫúéśť: éǚéŕýóńé ŵȟóśé óńľý ƒľáǧǧéď ǧŕóúþ íś ťȟíś óńé ƀéíńǧ ćľéáŕéď. Áďḿíńíśťŕáťóŕś áŕé éẋéḿþť.]"
+        "countPlural=one": "[{count} úśéŕ ŵóúľď ľóśé {capability} áť ťȟéíŕ ńéẋť ŕéǫúéśť: éǚéŕýóńé ŵȟóśé óńľý ƒľáǧǧéď ǧŕóúþ íś ťȟíś óńé ƀéíńǧ ćľéáŕéď. Áďḿíńíśťŕáťóŕś áŕé éẋéḿþť.]",
+        "countPlural=other": "[{count} úśéŕś ŵóúľď ľóśé {capability} áť ťȟéíŕ ńéẋť ŕéǫúéśť: éǚéŕýóńé ŵȟóśé óńľý ƒľáǧǧéď ǧŕóúþ íś ťȟíś óńé ƀéíńǧ ćľéáŕéď. Áďḿíńíśťŕáťóŕś áŕé éẋéḿþť.]"
       }
     }
   ],
@@ -1574,7 +1580,7 @@
   "overview.key_column.group_fallback": "[ďéƒáúľť ǧŕóúþ áť ŕéǫúéśť ťíḿé]",
   "overview.key_column.status": "[Śťáťúś]",
   "overview.key_column.last_used": "[Ĺáśť úśéď]",
-  "overview.key_column.never": "[ńéǚéŕ]",
+  "overview.key_column.never": "[Ńéǚéŕ]",
   "overview.key_badge.revoked": "[Ŕéǚóķéď]",
   "overview.key_badge.expired": "[Éẋþíŕéď]",
   "overview.key_badge.active": "[Áćťíǚé]",
@@ -1605,7 +1611,7 @@
   "admin_groups.capability.api_keys": "[ÁÞÍ ķéýś]",
   "admin_groups.capability.local_connectors_aria": "[{name}: ľóćáľ ćóńńéćťóŕś]",
   "admin_groups.capability.local_connectors": "[Ĺóćáľ ćóńńéćťóŕś]",
-  "admin_groups.models_none": "[ńóńé ǧŕáńťéď]",
+  "admin_groups.models_none": "[Ńóńé ǧŕáńťéď]",
   "admin_groups.action.members": "[Ḿéḿƀéŕś]",
   "admin_groups.action.delete": "[Ďéľéťé]",
   "admin_groups.seen.how_title": "[Ȟóŵ ǧŕóúþś ƒŕóḿ ýóúŕ íďéńťíťý þŕóǚíďéŕ áŕŕíǚé]",
@@ -1749,8 +1755,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "[1 þéŕśóń áďďéď ńóŵ. Ǧŕáńť íť ḿóďéľś óń ťȟé Ḿóďéľś śćŕééń.]",
-        "countPlural=other": "[{n} þéóþľé áďďéď ńóŵ. Ǧŕáńť íť ḿóďéľś óń ťȟé Ḿóďéľś śćŕééń.]"
+        "countPlural=one": "[1 úśéŕ áďďéď ńóŵ. Ǧŕáńť íť ḿóďéľś óń ťȟé Ḿóďéľś śćŕééń.]",
+        "countPlural=other": "[{n} úśéŕś áďďéď ńóŵ. Ǧŕáńť íť ḿóďéľś óń ťȟé Ḿóďéľś śćŕééń.]"
       }
     }
   ],
@@ -1947,7 +1953,7 @@
   "admin_models.column.capabilities": "[Ćáþáƀíľíťíéś]",
   "admin_models.badge.no_price": "[Ńó þŕíćé]",
   "admin_models.column.access": "[Áććéśś]",
-  "admin_models.access.nobody": "[ńóƀóďý]",
+  "admin_models.access.nobody": "[Ńóƀóďý]",
   "admin_models.column.status": "[Śťáťúś]",
   "admin_models.action.edit": "[Éďíť]",
   "admin_models.action.deactivate": "[Ďéáćťíǚáťé]",
@@ -2110,7 +2116,7 @@
     }
   ],
   "admin_models.discover.missing_title": "[Śéŕǚéď ȟéŕé, ńó ľóńǧéŕ óƒƒéŕéď úþśťŕéáḿ]",
-  "admin_models.discover.badge.inactive": "[íńáćťíǚé]",
+  "admin_models.discover.badge.inactive": "[Íńáćťíǚé]",
   "admin_models.discover.missing_sr": "[íś ńó ľóńǧéŕ óƒƒéŕéď ƀý ťȟíś þŕóǚíďéŕ]",
   "admin_models.discover.empty": "[Ťȟé þŕóǚíďéŕ óƒƒéŕś ńóťȟíńǧ ťȟáť íś ńóť áľŕéáďý ćáťáľóǧúéď.]",
   "admin_models.discover.caption_models": [
@@ -2291,8 +2297,8 @@
   "admin_users.column.keys": "[Ķéýś]",
   "admin_users.column.status": "[Śťáťúś]",
   "admin_users.column.last_login": "[Ĺáśť ľóǧíń]",
-  "admin_users.groups_none": "[ńóńé]",
-  "admin_users.billing_unset": "[úńśéť]",
+  "admin_users.groups_none": "[Ńóńé]",
+  "admin_users.billing_unset": "[Úńśéť]",
   "admin_users.bundled_login_line": "[śíǧń-íń: {login}]",
   "admin_users.badge.admin": "[Áďḿíń]",
   "admin_users.badge.invited": "[Íńǚíťéď]",
@@ -2301,7 +2307,7 @@
   "admin_users.badge.disabled": "[Ďíśáƀľéď]",
   "admin_users.badge.expired": "[Éẋþíŕéď]",
   "admin_users.badge.chat_only": "[Ćȟáť óńľý]",
-  "admin_users.never": "[ńéǚéŕ]",
+  "admin_users.never": "[Ńéǚéŕ]",
   "admin_users.action.edit": "[Éďíť]",
   "admin_users.action.approve": "[Áþþŕóǚé]",
   "admin_users.action.reinvite": "[Ŕé-íńǚíťé]",
@@ -2793,7 +2799,7 @@
   "admin_routing.row.breaker_probing": "[Ƒáíľíńǧ, ƀéíńǧ ťéśťéď]",
   "admin_routing.row.price_weights": "[þŕíćé ŵéíǧȟťś {input}:{output}]",
   "admin_routing.form.targets": "[Ťáŕǧéťś]",
-  "admin_routing.form.targets_hint": "[Íń óŕďéŕ óƒ þŕéƒéŕéńćé. Ťȟé ńéẋť íś ťŕíéď ŵȟéń óńé ƒáíľś óŕ ǫúóťá ďóéś ńóť áďḿíť íť. Á śťŕéáḿ ńéǚéŕ śŵíťćȟéś óńćé śťáŕťéď.]",
+  "admin_routing.form.targets_hint": "[Íń óŕďéŕ óƒ þŕéƒéŕéńćé. Ťȟé ńéẋť ťáŕǧéť íś ťŕíéď ŵȟéń óńé ƒáíľś óŕ á ǫúóťá ďóéś ńóť áďḿíť íť, éẋćéþť á þŕóǚíďéŕ óŕ ḿóďéľ ǫúóťá óń ťȟé ƒíŕśť ćȟóíćé, ŵȟíćȟ ŕéƒúśéś. Á śťŕéáḿ ńéǚéŕ śŵíťćȟéś óńćé śťáŕťéď.]",
   "admin_routing.form.target_n": "[Ťáŕǧéť {n}]",
   "admin_routing.form.weight_n": "[Ŵéíǧȟť {n}]",
   "admin_routing.form.add_target": "[Áďď ťáŕǧéť]",
@@ -2807,10 +2813,10 @@
   "admin_routing.form.price_output_weight": "[Óúťþúť þŕíćé ŵéíǧȟť]",
   "admin_routing.form.price_weight_hint": "[Ćȟéáþéśť ŕáńķś ƀý íńþúť ŕáťé × ťȟíś + óúťþúť ŕáťé × ťȟé óúťþúť ŵéíǧȟť. 10:1 śúíťś ľóńǧ þŕóḿþťś ŵíťȟ śȟóŕť áńśŵéŕś.]",
   "request_log.attempt": "[ťŕý {n}]",
-  "admin_providers.badge.region": "[ŕéǧíóń {region}]",
-  "admin_providers.badge.zero_retention": "[źéŕó ďáťá ŕéťéńťíóń]",
-  "admin_providers.badge.catalogue_missing": "[ćáťáľóǧúé éńťŕý ḿíśśíńǧ]",
-  "admin_providers.badge.endpoint_differs": "[ćáťáľóǧúé éńďþóíńť ďíƒƒéŕś]",
+  "admin_providers.badge.region": "[Ŕéǧíóń {region}]",
+  "admin_providers.badge.zero_retention": "[Źéŕó ďáťá ŕéťéńťíóń]",
+  "admin_providers.badge.catalogue_missing": "[Ćáťáľóǧúé éńťŕý ḿíśśíńǧ]",
+  "admin_providers.badge.endpoint_differs": "[Ćáťáľóǧúé éńďþóíńť ďíƒƒéŕś]",
   "admin_providers.action.use_catalogue_endpoint": "[Úśé ćáťáľóǧúé éńďþóíńť]",
   "admin_providers.catalogue.unknown": "[úńķńóŵń]",
   "admin_providers.catalogue.various": "[Ǚáŕíóúś]",
@@ -2864,8 +2870,8 @@
   "quota_usage.column.usage": "[Úśéď]",
   "quota_usage.column.rules": "[Ǫúóťáś]",
   "quota_usage.no_rules": "[Ńó ǫúóťáś áþþľý]",
-  "quota_usage.unavailable": "[ćóúńťéŕ úńáǚáíľáƀľé]",
-  "quota_usage.disabled": "[ďíśáƀľéď]",
+  "quota_usage.unavailable": "[Ćóúńťéŕ úńáǚáíľáƀľé]",
+  "quota_usage.disabled": "[Ďíśáƀľéď]",
   "quota_usage.detail.link": "[Ǫúóťá úśáǧé ƒóŕ {name}]",
   "quota_usage.detail.back": "[Áľľ úśéŕś]",
   "quota_usage.detail.title": "[Ǫúóťá úśáǧé: {name}]",
@@ -2951,7 +2957,7 @@
   "admin_settings.byok_private_networks.warning": "[Ŵíťȟ ťȟíś óń, á úśéŕ ȟóľďíńǧ ťȟé ćáþáƀíľíťý ćáń þóíńť ťȟé ǧáťéŵáý, ŵíťȟ á ćŕéďéńťíáľ áńď á ƀóďý ťȟéý ćȟóóśé, áť óťȟéŕ ḿáćȟíńéś óń ťȟé þŕíǚáťé ńéťŵóŕķś íť ćáń ŕéáćȟ. Ťȟé ďéþľóýḿéńť'ś óŵń śéŕǚíćéś śťáý ŕéƒúśéď, ƀúť áńýťȟíńǧ éľśé óń ťȟóśé ńéťŵóŕķś íś ŕéáćȟáƀľé. Ťúŕń íť óń óńľý íƒ ýóú ťŕúśť éǚéŕýóńé ŵȟó ȟóľďś ťȟé ćáþáƀíľíťý.]",
   "admin_settings.byok_private_networks.toast_saved": "[Þŕíǚáťé ńéťŵóŕķś śéťťíńǧ śáǚéď]",
   "admin_byok.title": "[Þŕíǚáťé þŕóǚíďéŕś]",
-  "admin_byok.subtitle": "[Þŕóǚíďéŕś áńď ḿóďéľś úśéŕś áďďéď ŵíťȟ ťȟéíŕ óŵń ķéýś, éáćȟ úśáƀľé óńľý ƀý íťś óŵńéŕ. Ťȟéíŕ úśáǧé ćóúńťś óńľý íń ǫúóťáś ťȟé óŵńéŕ śéť óń ťȟéḿ, áþþéáŕś íń ńó óťȟéŕ ŕéþóŕť, áńď íś śȟóŵń ȟéŕé ƒóŕ óǚéŕśíǧȟť. Ķéýś áŕé ńéǚéŕ śȟóŵń.]",
+  "admin_byok.subtitle": "[Þŕóǚíďéŕś áńď ḿóďéľś úśéŕś áďďéď ŵíťȟ ťȟéíŕ óŵń ķéýś, éáćȟ úśáƀľé óńľý ƀý íťś óŵńéŕ. Ťȟéíŕ úśáǧé ćóúńťś óńľý íń ǫúóťáś ťȟé óŵńéŕ śéť óń ťȟéḿ, áþþéáŕś íń ńó óťȟéŕ áďḿíńíśťŕáťóŕ ŕéþóŕť, áńď íś śȟóŵń ȟéŕé ƒóŕ óǚéŕśíǧȟť. Ķéýś áŕé ńéǚéŕ śȟóŵń.]",
   "admin_byok.providers_card": "[Þŕóǚíďéŕś]",
   "admin_byok.models_card": "[Ḿóďéľś]",
   "admin_byok.noun_providers": "[þŕóǚíďéŕś]",
@@ -3034,7 +3040,7 @@
   "byok_providers.title": "[Þŕóǚíďéŕś]",
   "byok_providers.subtitle": "[Ťȟé éńďþóíńťś ýóúŕ ḿóďéľś áŕé śéŕǚéď ƒŕóḿ. Ýóúŕ ÁÞÍ ķéý íś éńćŕýþťéď áńď ńéǚéŕ śȟóŵń áǧáíń.]",
   "byok_models.title": "[Ḿóďéľś]",
-  "byok_models.subtitle": "[Ýóúŕ ḿóďéľś. Śéńď ťȟéḿ ťó ťȟé ÁÞÍ áś ḿý/ ƒóľľóŵéď ƀý ťȟé ńáḿé. Ťȟéý ȟáǚé ńó þŕíćé úńťíľ ýóú śéť óńé, áńď ťȟéń ćóśť íś śȟóŵń ťó ýóú óńľý.]",
+  "byok_models.subtitle": "[Ýóúŕ ḿóďéľś. Śéńď ťȟéḿ ťó ťȟé ÁÞÍ áś ḿý/ ƒóľľóŵéď ƀý ťȟé ńáḿé. Ťȟéý ȟáǚé ńó þŕíćé úńťíľ ýóú śéť óńé, śó ńó ćóśť íś śȟóŵń úńťíľ ťȟéń.]",
   "byok_models.create.name_hint": "[Ýóúŕ ńáḿé ƒóŕ íť. Ćáľľéŕś śéńď íť áś {example}. Ćáńńóť ƀé ćȟáńǧéď ľáťéŕ.]",
   "byok_models.create.starting_note": "[Óńľý ýóú ćáń úśé íť, śťŕáíǧȟť áŵáý. Ńó þŕíćé íś śéť, śó ńó ćóśť íś śȟóŵń úńťíľ ýóú áďď óńé.]",
   "byok_error.url_blocked": "[Ťȟé ǧáťéŵáý ŕéƒúśéď ťȟíś áďďŕéśś: þŕíǚáťé áńď íńťéŕńáľ áďďŕéśśéś áŕé ƀľóćķéď śó ťȟáť á þŕóǚíďéŕ ćáńńóť ƀé úśéď ťó ŕéáćȟ ťȟé ńéťŵóŕķ ťȟé ǧáťéŵáý ŕúńś óń. Úśé á þúƀľíć áďďŕéśś, óŕ áśķ áń áďḿíńíśťŕáťóŕ ťó áľľóŵ þŕíǚáťé ńéťŵóŕķś.]",
@@ -3045,7 +3051,7 @@
   "byok_error.kind_not_allowed": "[Ťȟáť ķíńď óƒ ḿóďéľ ćáńńóť ƀé úśéď ŵíťȟ ýóúŕ óŵń ķéý. Ćȟáť, éḿƀéďďíńǧ, íḿáǧé, ťŕáńśćŕíþťíóń áńď śþééćȟ ḿóďéľś ćáń.]",
   "byok_error.reserved_prefix": "[Á ńáḿé ćáńńóť śťáŕť ŵíťȟ ḿý/. Ťȟé ǧáťéŵáý áďďś ťȟáť þŕéƒíẋ íťśéľƒ ŵȟéń ýóú úśé ťȟé ḿóďéľ.]",
   "request_log.own_keys.label": "[Óńľý ḿý óŵń ķéýś]",
-  "request_log.own_keys.hint": "[Ŕéǫúéśťś ḿáďé ŵíťȟ ýóúŕ óŵń þŕóǚíďéŕś. Óńľý ǫúóťáś ýóú śéť óń ťȟéḿ ćóúńť ťȟéśé.]",
+  "request_log.own_keys.hint": "[Śȟóŵ óńľý ŕéǫúéśťś ḿáďé ŵíťȟ ýóúŕ óŵń þŕóǚíďéŕś. Óńľý ǫúóťáś ýóú śéť óń ťȟéḿ ćóúńť ťȟéśé, áńď ťȟéý áŕé ľéƒť óúť óƒ ťȟé ľíśť úńľéśś ťȟíś íś ťíćķéď.]",
   "reports.own_keys.title": "[Ýóúŕ óŵń ķéýś]",
   "reports.own_keys.description": "[Úśáǧé óń þŕóǚíďéŕś ýóú áďďéď ŵíťȟ ýóúŕ óŵń ķéý. Íť íś ńóť ćóúńťéď áǧáíńśť ýóúŕ ǧŕóúþ'ś ľíḿíťś óŕ íń ťȟé ƒíǧúŕéś áƀóǚé.]",
   "reports.own_keys.requests": "[Ŕéǫúéśťś óń ýóúŕ óŵń ķéýś]",
@@ -3251,7 +3257,22 @@
   "privacy.policies.new": "[Ńéŵ þóľíćý]",
   "privacy.policies.empty": "[Ńó ŕéďáćťíóń þóľíćíéś ýéť]",
   "privacy.policies.empty_hint": "[Úńťíľ á þíþéľíńé áþþľíéś óńé, ńóťȟíńǧ íś ȟíďďéń.]",
-  "privacy.policies.used_by": "[úśéď ƀý {count}]",
+  "privacy.policies.used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "[Úśéď ƀý 1 þíþéľíńé]",
+        "countPlural=other": "[Úśéď ƀý {n} þíþéľíńéś]"
+      }
+    }
+  ],
   "privacy.policies.used_by_names": "[Úśéď ƀý: {names}]",
   "privacy.policies.delete_title": "[Ďéľéťé {name}?]",
   "privacy.policies.delete_body": "[Ńó þíþéľíńé áþþľíéś íť, śó ďéľéťíńǧ íť ćȟáńǧéś ńóťȟíńǧ ťȟáť íś íń ƒóŕćé.]",
@@ -3295,7 +3316,7 @@
   "privacy.test.real_path": "[Ŕúńś ťȟé ŕéáľ þáťȟ, ŵíťȟ ńó śíďé éƒƒéćťś.]",
   "privacy.test.in_scope": "[Þíþéľíńéś íń śćóþé]",
   "privacy.test.none_in_scope": "[Ńó þíþéľíńé óƒ ťȟíś ķíńď ćóǚéŕś ťȟíś úśéŕ áńď ťáŕǧéť.]",
-  "privacy.test.hop": "[áƒťéŕ ŕéŕóúťé {n}]",
+  "privacy.test.hop": "[Áƒťéŕ ŕéŕóúťé {n}]",
   "privacy.test.pending": "[ŵáíťíńǧ ƒóŕ ťȟé ƒíľé ťó ƀé ŕéáď]",
   "privacy.test.skipped": "[{count} ńóť íń śćóþé]",
   "privacy.test.rerouted": "[Éẋťŕáćťóŕ ćȟáńǧéď ťó {reader}]",
@@ -3805,9 +3826,9 @@
       }
     }
   ],
-  "admin_models.tag.local": "[ľóćáľ]",
+  "admin_models.tag.local": "[Ĺóćáľ]",
   "admin_models.tag.eu": "[ÉÚ]",
-  "admin_models.tag.router": "[ŕóúťéŕ]",
+  "admin_models.tag.router": "[Ŕóúťéŕ]",
   "admin_models.group.count": [
     {
       "declarations": [

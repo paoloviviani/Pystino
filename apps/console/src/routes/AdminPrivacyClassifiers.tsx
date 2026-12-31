@@ -167,11 +167,11 @@ export function AdminPrivacyClassifiers() {
                 )}
                 <Badge tone="neutral">{m["classifiers.rules_using"]({ count: String(c.rules_using) })}</Badge>
               </div>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => setEditing(c)}>
                   {m["privacy.row.edit"]()}
                 </Button>
-                <Button size="sm" className="text-danger" onClick={() => setDeleting(c)}>
+                <Button size="sm" tone="danger" onClick={() => setDeleting(c)}>
                   {m["privacy.row.delete"]()}
                 </Button>
               </div>

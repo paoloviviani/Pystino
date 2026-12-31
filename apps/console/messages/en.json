@@ -122,8 +122,8 @@
   "admin_reports.stat.tokens_detail": "{tokens: number} tokens",
   "admin_reports.stat.tokens_and_images_detail": "{tokens: number} tokens, {images: number} images",
   "admin_reports.stat.measured": "Measured",
-  "admin_reports.stat.measured_detail.complete": "exact usage from the provider",
-  "admin_reports.stat.measured_detail.incomplete": "the rest is estimated or missing",
+  "admin_reports.stat.measured_detail.complete": "Exact usage from the provider",
+  "admin_reports.stat.measured_detail.incomplete": "The rest is estimated or missing",
   "admin_reports.breakdown_card": "Breakdown",
   "admin_reports.row_count": [
     {
@@ -216,8 +216,8 @@
       }
     }
   ],
-  "reports.stat.measured_detail.complete": "exact usage from the provider",
-  "reports.stat.measured_detail.incomplete": "the rest is estimated or missing",
+  "reports.stat.measured_detail.complete": "Exact usage from the provider",
+  "reports.stat.measured_detail.incomplete": "The rest is estimated or missing",
   "reports.breakdown_card": "Breakdown",
   "reports.row_count": [
     {
@@ -365,10 +365,16 @@
   "identity_directory.runs.sees": [
     {
       "declarations": [
-        "input people"
+        "input people",
+        "local countPlural = people: plural",
+        "local n = people: number"
+      ],
+      "selectors": [
+        "countPlural"
       ],
       "match": {
-        "*": "The adapter sees {people: number} people"
+        "countPlural=one": "The adapter sees 1 user",
+        "countPlural=other": "The adapter sees {n} users"
       }
     }
   ],
@@ -776,9 +782,9 @@
   "admin_providers.column.api_key": "API key",
   "admin_providers.column.models": "Models",
   "admin_providers.column.status": "Status",
-  "admin_providers.badge.router": "router",
-  "admin_providers.badge.bills_from_provider": "bills from provider",
-  "admin_providers.badge.kind_mismatch": "kind mismatch",
+  "admin_providers.badge.router": "Router",
+  "admin_providers.badge.bills_from_provider": "Bills from provider",
+  "admin_providers.badge.kind_mismatch": "Kind mismatch",
   "admin_providers.badge.unpriced": [
     {
       "declarations": [
@@ -929,7 +935,7 @@
   ],
   "admin_providers.field.remove_key": "Remove the stored key",
   "admin_providers.unknown_error": "Unknown error.",
-  "admin_providers.no_key": "none",
+  "admin_providers.no_key": "None",
   "admin_search.column.backend": "Backend",
   "admin_search.column.api_key": "API key",
   "admin_search.column.tiers": "Tiers",
@@ -973,7 +979,7 @@
   "admin_search.add_backend": "Add backend",
   "admin_search.backends_empty": "No backends yet.",
   "admin_search.grants_heading": "Who may search",
-  "admin_search.grants_body": "One grant per backend. What the caller sends inside the body (a depth, a result count) is the vendor's own pricing, not a decision this screen makes.",
+  "admin_search.grants_body": "One grant per backend — creating the backend made its row. What the caller sends inside the body (a depth, a result count) is the vendor's own pricing, not a decision this screen makes.",
   "admin_search.loading_tiers": "Loading tiers",
   "admin_search.tier_column.grants": "Groups that may run it",
   "admin_search.no_groups_yet": "no groups yet",
@@ -986,7 +992,7 @@
   "admin_search.group_column.group": "Group",
   "admin_search.group_column.backend": "Searches through",
   "admin_search.backend_for_group": "Search backend for {group}",
-  "admin_search.backend_unset": "Unset: no unified search",
+  "admin_search.backend_unset": "Unset — no unified search",
   "admin_search.groups_empty": "No groups yet.",
   "admin_search.toast.updated": "Backend updated",
   "admin_search.toast.update_failed": "Could not update the backend",
@@ -1205,7 +1211,7 @@
   "admin_quotas.window.per_user": "per {window} per user",
   "admin_quotas.consumption.per_member_note": "per member · see health",
   "admin_quotas.consumption.per_user_note": "per user · see health",
-  "admin_quotas.consumption.counter_unavailable": "counter unavailable",
+  "admin_quotas.consumption.counter_unavailable": "Counter unavailable",
   "admin_quotas.consumption.caption": "{used} of {limit}",
   "admin_quotas.consumption.label": "{name} consumption",
   "admin_quotas.health.title": "Quota health",
@@ -1238,12 +1244,12 @@
   "admin_quotas.health.column.difference": "Drift",
   "admin_quotas.health.column.ttl": "Counter TTL",
   "admin_quotas.health.column.stale": "Stuck in progress",
-  "admin_quotas.health.unavailable": "unavailable",
+  "admin_quotas.health.unavailable": "Unavailable",
   "admin_quotas.health.rule_line": "{scope} · {metric} · {window}{member}{inactive}",
   "admin_quotas.health.inactive": "inactive",
-  "admin_quotas.health.counter_unavailable": "counter unavailable",
-  "admin_quotas.health.none": "none",
-  "admin_quotas.health.no_counter": "no counter",
+  "admin_quotas.health.counter_unavailable": "Counter unavailable",
+  "admin_quotas.health.none": "None",
+  "admin_quotas.health.no_counter": "No counter",
   "admin_quotas.health.ttl": [
     {
       "declarations": [
@@ -1278,7 +1284,7 @@
   "admin_quotas.create.provider_any": "Any provider",
   "admin_quotas.create.model": "Model",
   "admin_quotas.create.model_any": "Any model",
-  "admin_quotas.create.filter_help": "Counts only what this provider or model serves (an alias counts for its target), never a user's own key. At the limit, requests are refused, not moved to another provider.",
+  "admin_quotas.create.filter_help": "Counts only what this provider or model serves (an alias counts for its target), never a user's own key. At the limit, requests are normally refused, not moved to another provider.",
   "admin_quotas.create.overrides": "Overrides everyone's ceiling",
   "admin_quotas.create.overrides_help": "For this user, replaces every \"each user separately\" rule with the same metric and window, higher or lower. Other rules still apply (their groups, everyone's total). Off: it only adds a stricter limit.",
   "admin_quotas.create.group": "Group",
@@ -1321,8 +1327,8 @@
   "admin_settings.email.description": "For quota notices and the bundled sign-in's password reset. Set in the server's environment; Send test checks it.",
   "admin_settings.email.loading": "Loading the email settings",
   "admin_settings.email.load_error.title": "Could not load the email settings",
-  "admin_settings.email.enabled": "enabled",
-  "admin_settings.email.disabled": "disabled",
+  "admin_settings.email.enabled": "Enabled",
+  "admin_settings.email.disabled": "Disabled",
   "admin_settings.email.host": "SMTP host",
   "admin_settings.email.port": "Port",
   "admin_settings.email.username": "Username",
@@ -1347,12 +1353,12 @@
   "admin_settings.providers.empty_title": "No identity provider is configured",
   "admin_settings.providers.empty_detail": "Nobody can sign in yet. Add a sign-in provider: the {#link}About this server{/link} tab says how.",
   "admin_settings.providers.disabled_heading": "Disabled previous providers",
-  "admin_settings.badge.enabled": "enabled",
-  "admin_settings.badge.disabled": "disabled",
-  "admin_settings.badge.admin_from_idp": "admin from IdP",
-  "admin_settings.badge.email_link": "links new sign-ins to existing accounts by verified email",
-  "admin_settings.badge.sync": "sync: {adapter}",
-  "admin_settings.badge.sync_unreviewed": "sync: {adapter} (awaiting review)",
+  "admin_settings.badge.enabled": "Enabled",
+  "admin_settings.badge.disabled": "Disabled",
+  "admin_settings.badge.admin_from_idp": "Admin from IdP",
+  "admin_settings.badge.email_link": "Links new sign-ins to existing accounts by verified email",
+  "admin_settings.badge.sync": "Sync: {adapter}",
+  "admin_settings.badge.sync_unreviewed": "Sync: {adapter} (awaiting review)",
   "admin_settings.provider_row.line": "client {client} · groups claim {#code}{claim}{/code} · mapped on the {#link}Groups{/link} page · groups from {source} · sync every {cadence} · {users}",
   "admin_settings.provider_row.source.claim": "the token",
   "admin_settings.provider_row.source.directory": "the directory",
@@ -1440,8 +1446,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} person would gain {capability}: everyone holding no flagged group today. Administrators hold it either way.",
-        "countPlural=other": "{count} people would gain {capability}: everyone holding no flagged group today. Administrators hold it either way."
+        "countPlural=one": "{count} user would gain {capability}: everyone holding no flagged group today. Administrators hold it either way.",
+        "countPlural=other": "{count} users would gain {capability}: everyone holding no flagged group today. Administrators hold it either way."
       }
     }
   ],
@@ -1456,8 +1462,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} person would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt.",
-        "countPlural=other": "{count} people would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt."
+        "countPlural=one": "{count} user would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt.",
+        "countPlural=other": "{count} users would lose {capability} at their next request: everyone whose only flagged group is this one being cleared. Administrators are exempt."
       }
     }
   ],
@@ -1574,7 +1580,7 @@
   "overview.key_column.group_fallback": "default group at request time",
   "overview.key_column.status": "Status",
   "overview.key_column.last_used": "Last used",
-  "overview.key_column.never": "never",
+  "overview.key_column.never": "Never",
   "overview.key_badge.revoked": "Revoked",
   "overview.key_badge.expired": "Expired",
   "overview.key_badge.active": "Active",
@@ -1605,7 +1611,7 @@
   "admin_groups.capability.api_keys": "API keys",
   "admin_groups.capability.local_connectors_aria": "{name}: local connectors",
   "admin_groups.capability.local_connectors": "Local connectors",
-  "admin_groups.models_none": "none granted",
+  "admin_groups.models_none": "None granted",
   "admin_groups.action.members": "Members",
   "admin_groups.action.delete": "Delete",
   "admin_groups.seen.how_title": "How groups from your identity provider arrive",
@@ -1749,8 +1755,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "1 person added now. Grant it models on the Models screen.",
-        "countPlural=other": "{n} people added now. Grant it models on the Models screen."
+        "countPlural=one": "1 user added now. Grant it models on the Models screen.",
+        "countPlural=other": "{n} users added now. Grant it models on the Models screen."
       }
     }
   ],
@@ -1947,7 +1953,7 @@
   "admin_models.column.capabilities": "Capabilities",
   "admin_models.badge.no_price": "No price",
   "admin_models.column.access": "Access",
-  "admin_models.access.nobody": "nobody",
+  "admin_models.access.nobody": "Nobody",
   "admin_models.column.status": "Status",
   "admin_models.action.edit": "Edit",
   "admin_models.action.deactivate": "Deactivate",
@@ -2110,7 +2116,7 @@
     }
   ],
   "admin_models.discover.missing_title": "Served here, no longer offered upstream",
-  "admin_models.discover.badge.inactive": "inactive",
+  "admin_models.discover.badge.inactive": "Inactive",
   "admin_models.discover.missing_sr": "is no longer offered by this provider",
   "admin_models.discover.empty": "The provider offers nothing that is not already catalogued.",
   "admin_models.discover.caption_models": [
@@ -2291,8 +2297,8 @@
   "admin_users.column.keys": "Keys",
   "admin_users.column.status": "Status",
   "admin_users.column.last_login": "Last login",
-  "admin_users.groups_none": "none",
-  "admin_users.billing_unset": "unset",
+  "admin_users.groups_none": "None",
+  "admin_users.billing_unset": "Unset",
   "admin_users.bundled_login_line": "sign-in: {login}",
   "admin_users.badge.admin": "Admin",
   "admin_users.badge.invited": "Invited",
@@ -2301,7 +2307,7 @@
   "admin_users.badge.disabled": "Disabled",
   "admin_users.badge.expired": "Expired",
   "admin_users.badge.chat_only": "Chat only",
-  "admin_users.never": "never",
+  "admin_users.never": "Never",
   "admin_users.action.edit": "Edit",
   "admin_users.action.approve": "Approve",
   "admin_users.action.reinvite": "Re-invite",
@@ -2793,7 +2799,7 @@
   "admin_routing.row.breaker_probing": "Failing, being tested",
   "admin_routing.row.price_weights": "price weights {input}:{output}",
   "admin_routing.form.targets": "Targets",
-  "admin_routing.form.targets_hint": "In order of preference. The next is tried when one fails or quota does not admit it. A stream never switches once started.",
+  "admin_routing.form.targets_hint": "In order of preference. The next target is tried when one fails or a quota does not admit it, except a provider or model quota on the first choice, which refuses. A stream never switches once started.",
   "admin_routing.form.target_n": "Target {n}",
   "admin_routing.form.weight_n": "Weight {n}",
   "admin_routing.form.add_target": "Add target",
@@ -2807,10 +2813,10 @@
   "admin_routing.form.price_output_weight": "Output price weight",
   "admin_routing.form.price_weight_hint": "Cheapest ranks by input rate × this + output rate × the output weight. 10:1 suits long prompts with short answers.",
   "request_log.attempt": "try {n}",
-  "admin_providers.badge.region": "region {region}",
-  "admin_providers.badge.zero_retention": "zero data retention",
-  "admin_providers.badge.catalogue_missing": "catalogue entry missing",
-  "admin_providers.badge.endpoint_differs": "catalogue endpoint differs",
+  "admin_providers.badge.region": "Region {region}",
+  "admin_providers.badge.zero_retention": "Zero data retention",
+  "admin_providers.badge.catalogue_missing": "Catalogue entry missing",
+  "admin_providers.badge.endpoint_differs": "Catalogue endpoint differs",
   "admin_providers.action.use_catalogue_endpoint": "Use catalogue endpoint",
   "admin_providers.catalogue.unknown": "unknown",
   "admin_providers.catalogue.various": "Various",
@@ -2864,8 +2870,8 @@
   "quota_usage.column.usage": "Used",
   "quota_usage.column.rules": "Quotas",
   "quota_usage.no_rules": "No quotas apply",
-  "quota_usage.unavailable": "counter unavailable",
-  "quota_usage.disabled": "disabled",
+  "quota_usage.unavailable": "Counter unavailable",
+  "quota_usage.disabled": "Disabled",
   "quota_usage.detail.link": "Quota usage for {name}",
   "quota_usage.detail.back": "All users",
   "quota_usage.detail.title": "Quota usage: {name}",
@@ -2951,7 +2957,7 @@
   "admin_settings.byok_private_networks.warning": "With this on, a user holding the capability can point the gateway, with a credential and a body they choose, at other machines on the private networks it can reach. The deployment's own services stay refused, but anything else on those networks is reachable. Turn it on only if you trust everyone who holds the capability.",
   "admin_settings.byok_private_networks.toast_saved": "Private networks setting saved",
   "admin_byok.title": "Private providers",
-  "admin_byok.subtitle": "Providers and models users added with their own keys, each usable only by its owner. Their usage counts only in quotas the owner set on them, appears in no other report, and is shown here for oversight. Keys are never shown.",
+  "admin_byok.subtitle": "Providers and models users added with their own keys, each usable only by its owner. Their usage counts only in quotas the owner set on them, appears in no other administrator report, and is shown here for oversight. Keys are never shown.",
   "admin_byok.providers_card": "Providers",
   "admin_byok.models_card": "Models",
   "admin_byok.noun_providers": "providers",
@@ -3034,7 +3040,7 @@
   "byok_providers.title": "Providers",
   "byok_providers.subtitle": "The endpoints your models are served from. Your API key is encrypted and never shown again.",
   "byok_models.title": "Models",
-  "byok_models.subtitle": "Your models. Send them to the API as my/ followed by the name. They have no price until you set one, and then cost is shown to you only.",
+  "byok_models.subtitle": "Your models. Send them to the API as my/ followed by the name. They have no price until you set one, so no cost is shown until then.",
   "byok_models.create.name_hint": "Your name for it. Callers send it as {example}. Cannot be changed later.",
   "byok_models.create.starting_note": "Only you can use it, straight away. No price is set, so no cost is shown until you add one.",
   "byok_error.url_blocked": "The gateway refused this address: private and internal addresses are blocked so that a provider cannot be used to reach the network the gateway runs on. Use a public address, or ask an administrator to allow private networks.",
@@ -3045,7 +3051,7 @@
   "byok_error.kind_not_allowed": "That kind of model cannot be used with your own key. Chat, embedding, image, transcription and speech models can.",
   "byok_error.reserved_prefix": "A name cannot start with my/. The gateway adds that prefix itself when you use the model.",
   "request_log.own_keys.label": "Only my own keys",
-  "request_log.own_keys.hint": "Requests made with your own providers. Only quotas you set on them count these.",
+  "request_log.own_keys.hint": "Show only requests made with your own providers. Only quotas you set on them count these, and they are left out of the list unless this is ticked.",
   "reports.own_keys.title": "Your own keys",
   "reports.own_keys.description": "Usage on providers you added with your own key. It is not counted against your group's limits or in the figures above.",
   "reports.own_keys.requests": "Requests on your own keys",
@@ -3251,7 +3257,22 @@
   "privacy.policies.new": "New policy",
   "privacy.policies.empty": "No redaction policies yet",
   "privacy.policies.empty_hint": "Until a pipeline applies one, nothing is hidden.",
-  "privacy.policies.used_by": "used by {count}",
+  "privacy.policies.used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local n = count: number"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Used by 1 pipeline",
+        "countPlural=other": "Used by {n} pipelines"
+      }
+    }
+  ],
   "privacy.policies.used_by_names": "Used by: {names}",
   "privacy.policies.delete_title": "Delete {name}?",
   "privacy.policies.delete_body": "No pipeline applies it, so deleting it changes nothing that is in force.",
@@ -3295,7 +3316,7 @@
   "privacy.test.real_path": "Runs the real path, with no side effects.",
   "privacy.test.in_scope": "Pipelines in scope",
   "privacy.test.none_in_scope": "No pipeline of this kind covers this user and target.",
-  "privacy.test.hop": "after reroute {n}",
+  "privacy.test.hop": "After reroute {n}",
   "privacy.test.pending": "waiting for the file to be read",
   "privacy.test.skipped": "{count} not in scope",
   "privacy.test.rerouted": "Extractor changed to {reader}",
@@ -3805,9 +3826,9 @@
       }
     }
   ],
-  "admin_models.tag.local": "local",
+  "admin_models.tag.local": "Local",
   "admin_models.tag.eu": "EU",
-  "admin_models.tag.router": "router",
+  "admin_models.tag.router": "Router",
   "admin_models.group.count": [
     {
       "declarations": [

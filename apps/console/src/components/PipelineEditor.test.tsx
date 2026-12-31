@@ -221,6 +221,47 @@ describe("Pipeline editor", () => {
     });
   });
 
+  it("keeps each kind's and mode's choices when the radios are moved away and back", async () => {
+    const seen: Seen[] = [];
+    vi.stubGlobal("fetch", api(seen));
+    const user = userEvent.setup();
+    renderEditor(<AdminPipeline />, "/admin/privacy/pipelines/new?kind=content");
+
+    await user.type(await screen.findByLabelText("Name"), "Kept");
+    await user.click(screen.getByRole("radio", { name: "Users" }));
+    await user.click(screen.getByRole("checkbox", { name: "ana@example.org" }));
+    await user.click(screen.getByRole("radio", { name: "Only" }));
+    await user.click(screen.getByRole("checkbox", { name: "OpenAI" }));
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+    await user.selectOptions(screen.getByLabelText("Add policy..."), "pol1");
+
+    // One arrow key on a focused radio picks its neighbour.
+    screen.getByRole("radio", { name: "Content" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.queryByText("Rule 1")).toBeNull();
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByText("Rule 1")).toBeInTheDocument();
+    screen.getByRole("radio", { name: "Users" }).focus();
+    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("checkbox", { name: "ana@example.org" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "All except" }));
+    await user.click(screen.getByRole("radio", { name: "Only" }));
+    expect(screen.getByRole("checkbox", { name: "OpenAI" })).toBeChecked();
+
+    // What is not the active choice is not sent: everyone, and every target.
+    await user.click(screen.getAllByRole("radio", { name: "All" })[0]!);
+    await user.click(screen.getAllByRole("radio", { name: "All" })[1]!);
+    await user.click(screen.getByRole("button", { name: "Create pipeline" }));
+    await posted(seen);
+    expect(POST(seen)?.body).toMatchObject({
+      kind: "content",
+      who: { mode: "all", ids: [] },
+      target: { mode: "all", providers: [], models: [] },
+      rules: [{ policies: ["pol1"] }],
+    });
+  });
+
   it("has no extract action on a content rule: its mode says what it does", async () => {
     vi.stubGlobal("fetch", api([]));
     renderEditor(<AdminPipeline />, "/admin/privacy/pipelines/new?kind=content");

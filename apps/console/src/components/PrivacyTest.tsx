@@ -312,7 +312,7 @@ export function PrivacyTestBox({ area }: { area: Area }) {
     <div className="flex flex-col gap-4">
       <Card>
         <div className={FORM}>
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-wrap items-start gap-4">
             <FieldGroup label={m["privacy.edit.kind"]()}>
               <div className="flex flex-wrap gap-x-5 gap-y-2 py-2">
                 {KINDS.map((k) => (
@@ -366,7 +366,7 @@ export function PrivacyTestBox({ area }: { area: Area }) {
             </div>
           </div>
           {kind === "extract" ? (
-            <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-wrap items-start gap-4">
               <div className="min-w-[14rem] flex-1">
                 <Input
                   className="font-mono"

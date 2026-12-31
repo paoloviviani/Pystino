@@ -231,7 +231,6 @@ export function AdminReports() {
                     period: report.data.period.label,
                     breakdown: headingLowerFor(groupBy),
                   })}
-                  active={report.data.rows.length > 0}
                   actions={
                     <Button
                       onClick={() => downloadCsv(`/api/admin/reports/usage.csv?${reportQueryString(query)}`)}

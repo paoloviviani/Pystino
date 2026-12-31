@@ -61,7 +61,6 @@ export function ApiKeys({ me }: { me: Me }) {
                           ).length,
                         })
                   }
-                  active={(keys.data?.items ?? []).length > 0}
                   actions={
                     <Button variant="primary" onClick={() => setMinting(true)}>
                       {m["overview.keys.new_key"]()}
@@ -451,11 +450,11 @@ const keyColumns = (
           </Button>
         )}
         {key.revoked_at ? null : (
-          <Button variant="ghost" className="text-danger" onClick={() => onRevoke(key)}>
+          <Button variant="ghost" tone="danger" onClick={() => onRevoke(key)}>
             {m["overview.key_action.revoke"]()}
           </Button>
         )}
-        <Button variant="ghost" className="text-danger" onClick={() => onDelete(key)}>
+        <Button variant="ghost" tone="danger" onClick={() => onDelete(key)}>
           {m["overview.key_action.delete"]()}
         </Button>
       </div>

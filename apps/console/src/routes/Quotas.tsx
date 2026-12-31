@@ -91,7 +91,8 @@ function QuotaMeter({ rule, currency }: { rule: MyLimit; currency: string }) {
     <div className={QUOTA}>
       <div className={QUOTA_HEAD}>
         <span className={QUOTA_NAME}>{rule.name}</span>
-        <Badge>{SCOPE_LABEL[rule.scope]?.() ?? rule.scope}</Badge>
+        {/* "Yours" already says whose a rule you set is. */}
+        {!rule.self_imposed && <Badge>{SCOPE_LABEL[rule.scope]?.() ?? rule.scope}</Badge>}
         {quotaFilter(rule) && <Badge>{quotaFilter(rule)}</Badge>}
         {rule.self_imposed && <Badge>{m["overview.quotas.own_badge"]()}</Badge>}
         {rule.self_imposed && <OwnQuotaActions ruleId={rule.id} name={rule.name} />}

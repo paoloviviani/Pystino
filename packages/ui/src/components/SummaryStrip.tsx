@@ -9,8 +9,6 @@ export interface SummaryStripProps {
    * duplicated from it. Two "Export CSV" buttons, one working while the table
    * loads and one not, is worse than the strip having none. */
   actions?: ReactNode;
-  /** Whether there is something to summarise. The line reads the same either way. */
-  active?: boolean;
   /**
    * The part of the state that needs the reader ("2 over budget", "1 unpriced"): it takes the
    * warning colour and a small glyph, so that colour is not the only signal. The rest of the

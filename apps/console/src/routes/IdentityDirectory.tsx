@@ -269,7 +269,7 @@ export function DirectoryDialog({
               )}
               {lastRun?.status === "needs_confirmation" && (
                 <Button
-                  className="text-danger"
+                  tone="danger"
                   onClick={() => run.mutate({ id, dryRun: false, force: true })}
                 >
                   {m["identity_directory.runs.apply_anyway"]({ deactivations: lastRun.deactivated })}

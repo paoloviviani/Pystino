@@ -514,10 +514,10 @@ function EnginePicker({
   const effective = current ?? (value ? undefined : list.find((engine) => engine.default));
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-[14rem]">
+      <div className="max-w-xs">
           <Select
             label={m["policy_fields.engine_label"]()}
+            tip={<Tip text={m["policy_fields.engine_tip"]()} />}
             value={value ?? ""}
             onChange={(event) =>
               onChange(event.target.value === "" ? null : (event.target.value as "spacy" | "gliner"))
@@ -543,8 +543,6 @@ function EnginePicker({
               </option>
             )}
           </Select>
-        </div>
-        <Tip text={m["policy_fields.engine_tip"]()} />
       </div>
       {engines && !engines.reachable && (
         <Notice tone="warn" title={m["policy_fields.engine_unreachable"]()}>

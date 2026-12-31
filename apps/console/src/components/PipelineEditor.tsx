@@ -13,7 +13,6 @@ import {
   Switch,
 } from "@llmp/ui";
 import { useEffect, useId, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { FIELD_LABEL, FORM, MUTED, PAGE } from "../lib/layout";
@@ -85,18 +84,6 @@ interface DraftRule {
 let counter = 0;
 const uid = () => `r${++counter}`;
 
-/** A control with its (?) beside it, level with the control rather than with its label. */
-function WithTip({ tip, field = false, children }: { tip: string; field?: boolean; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-end gap-2">
-      {children}
-      <span className={field ? "mb-2.5 flex" : "flex"}>
-        <Tip text={tip} />
-      </span>
-    </div>
-  );
-}
-
 /** Several of a list, ticked. */
 function AnyOf<T extends string>({
   options,
@@ -105,7 +92,9 @@ function AnyOf<T extends string>({
   label,
   hint,
   hideLabel = false,
+  tip,
 }: {
+  tip?: string;
   options: { value: T; label: string; disabled?: boolean }[];
   selected: readonly T[];
   onToggle: (value: T) => void;
@@ -114,7 +103,7 @@ function AnyOf<T extends string>({
   hideLabel?: boolean;
 }) {
   return (
-    <FieldGroup label={label} hint={hint} hideLabel={hideLabel}>
+    <FieldGroup label={label} hint={hint} hideLabel={hideLabel} tip={tip && <Tip text={tip} />}>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (
           <Checkbox
@@ -142,7 +131,9 @@ function OneOf<T extends string>({
   onChange,
   label,
   hideLabel = false,
+  tip,
 }: {
+  tip?: string;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -151,7 +142,7 @@ function OneOf<T extends string>({
 }) {
   const name = useId();
   return (
-    <FieldGroup label={label} hideLabel={hideLabel}>
+    <FieldGroup label={label} hideLabel={hideLabel} tip={tip && <Tip text={tip} />}>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         {options.map((o) => (
           <Radio
@@ -436,21 +427,20 @@ function PoliciesEditor({
           )}
         </div>
       </div>
-      <WithTip field tip={m["privacy.rule.mode_tip"]()}>
-        <div className="min-w-[14rem]">
-          <Select
-            label={m["privacy.rule.mode"]()}
-            value={rule.mode}
-            onChange={(event) => onChange({ mode: event.target.value })}
-          >
-            {RULE_MODES.filter((mode) => kind === "content" || mode !== "block").map((mode) => (
-              <option key={mode} value={mode}>
-                {ruleModeLabel(mode)}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </WithTip>
+      <div className="max-w-xs">
+        <Select
+          label={m["privacy.rule.mode"]()}
+          tip={<Tip text={m["privacy.rule.mode_tip"]()} />}
+          value={rule.mode}
+          onChange={(event) => onChange({ mode: event.target.value })}
+        >
+          {RULE_MODES.filter((mode) => kind === "content" || mode !== "block").map((mode) => (
+            <option key={mode} value={mode}>
+              {ruleModeLabel(mode)}
+            </option>
+          ))}
+        </Select>
+      </div>
       <Disclosure
         summary={`${m["privacy.rule.overrides"]()}${overrides.length > 0 ? ` (${overrides.length})` : ""}`}
         defaultOpen={overrides.length > 0}
@@ -548,7 +538,8 @@ function ExtractActionEditor({
             onChange={() =>
               onChange({
                 level,
-                ...(level === "extract_with" ? { reader: action.reader ?? DEFAULT_READER } : {}),
+                // Kept while another level is picked; `sentAction` leaves it out of what is sent.
+                reader: action.reader ?? (level === "extract_with" ? DEFAULT_READER : undefined),
               })
             }
           />
@@ -556,14 +547,13 @@ function ExtractActionEditor({
       </FieldGroup>
       {action.level === "extract_with" && (
         <div className="flex flex-col gap-1">
-          <WithTip tip={m["privacy.edit.reader_tip"]()}>
-            <OneOf
-              label={m["privacy.edit.reader"]()}
-              value={action.reader ?? DEFAULT_READER}
-              options={options.readers.map((r) => ({ value: r.id, label: r.name }))}
-              onChange={(reader) => onChange({ level: "extract_with", reader })}
-            />
-          </WithTip>
+          <OneOf
+            tip={m["privacy.edit.reader_tip"]()}
+            label={m["privacy.edit.reader"]()}
+            value={action.reader ?? DEFAULT_READER}
+            options={options.readers.map((r) => ({ value: r.id, label: r.name }))}
+            onChange={(reader) => onChange({ level: "extract_with", reader })}
+          />
           {options.readers.length === 0 && (
             <span className={`text-small ${MUTED}`}>{m["privacy.edit.no_readers"]()}</span>
           )}
@@ -574,6 +564,26 @@ function ExtractActionEditor({
 }
 
 // -- the page ------------------------------------------------------------------
+
+type WhoMode = "all" | "users" | "groups" | "keys";
+
+/** What belongs to one kind of pipeline, set aside while another kind is picked. */
+interface KindDraft {
+  rules: DraftRule[];
+  providers: string[];
+  models: string[];
+  modelTypes: PrivacyModelType[];
+  open: string | null;
+}
+
+const EMPTY_DRAFT: KindDraft = { rules: [], providers: [], models: [], modelTypes: [], open: null };
+
+/** A reader belongs to `extract_with` only. */
+function sentAction(action: PrivacyAction): PrivacyAction {
+  if (action.level === "extract_with") return action;
+  const { reader: _reader, ...rest } = action;
+  return rest;
+}
 
 /** An update body: the create body without the kind, which the gateway refuses to change. */
 function updateBody(body: PrivacyPipelineInput): PrivacyPipelineUpdate {
@@ -616,8 +626,13 @@ export function PipelineEditorPage({ area }: { area: Area }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<PrivacyKind>(initialKind);
   const [enabled, setEnabled] = useState(true);
-  const [whoMode, setWhoMode] = useState<"all" | "users" | "groups" | "keys">("all");
-  const [whoIds, setWhoIds] = useState<string[]>([]);
+  const [whoMode, setWhoMode] = useState<WhoMode>("all");
+  // One choice per mode, and one set of rules per kind: an arrow key moves a radio, so
+  // passing over another choice must not lose what was made under this one.
+  const [whoByMode, setWhoByMode] = useState<Partial<Record<WhoMode, string[]>>>({});
+  const [parked, setParked] = useState<Partial<Record<PrivacyKind, KindDraft>>>({});
+  const whoIds = useMemo(() => whoByMode[whoMode] ?? [], [whoByMode, whoMode]);
+  const setWhoIds = (ids: string[]) => setWhoByMode({ ...whoByMode, [whoMode]: ids });
   const [targetMode, setTargetMode] = useState<"all" | "only" | "except">("all");
   const [providers, setProviders] = useState<string[]>([]);
   const [models, setModels] = useState<string[]>([]);
@@ -635,7 +650,8 @@ export function PipelineEditorPage({ area }: { area: Area }) {
     setKind(existing.kind as PrivacyKind);
     setEnabled(existing.enabled);
     setWhoMode(existing.who.mode);
-    setWhoIds([...existing.who.ids]);
+    setWhoByMode({ [existing.who.mode]: [...existing.who.ids] });
+    setParked({});
     setTargetMode(existing.target.mode);
     setProviders([...existing.target.providers]);
     setModels([...existing.target.models]);
@@ -670,8 +686,13 @@ export function PipelineEditorPage({ area }: { area: Area }) {
       kind,
       name,
       enabled,
-      who: { mode: whoMode, ids: whoIds },
-      target: { mode: targetMode, providers, models, model_types: kind === "content" ? modelTypes : [] },
+      who: { mode: whoMode, ids: whoMode === "all" ? [] : whoIds },
+      target: {
+        mode: targetMode,
+        providers: targetMode === "all" ? [] : providers,
+        models: targetMode === "all" ? [] : models,
+        model_types: kind === "content" ? modelTypes : [],
+      },
       rules: rules.map((r) => ({
         ...(r.id ? { id: r.id } : {}),
         name: r.name,
@@ -688,7 +709,7 @@ export function PipelineEditorPage({ area }: { area: Area }) {
           negate: c.negate,
           ...(c.key === "finds" ? { count: c.count ?? 1 } : {}),
         })),
-        ...(r.action ? { action: r.action } : {}),
+        ...(r.action ? { action: sentAction(r.action) } : {}),
       })),
     }),
     [kind, name, enabled, whoMode, whoIds, targetMode, providers, models, modelTypes, rules],
@@ -759,12 +780,14 @@ export function PipelineEditorPage({ area }: { area: Area }) {
   const classifierList = opts.classifiers;
 
   const changeKind = (next: PrivacyKind) => {
+    setParked({ ...parked, [kind]: { rules, providers, models, modelTypes, open } });
+    const draft = parked[next] ?? EMPTY_DRAFT;
     setKind(next);
-    setRules([]);
-    setProviders([]);
-    setModels([]);
-    setModelTypes([]);
-    setOpen(null);
+    setRules(draft.rules);
+    setProviders(draft.providers);
+    setModels(draft.models);
+    setModelTypes(draft.modelTypes);
+    setOpen(draft.open);
   };
   const patchRule = (u: string, patch: Partial<DraftRule>) =>
     setRules(rules.map((r) => (r.uid === u ? { ...r, ...patch } : r)));
@@ -844,22 +867,18 @@ export function PipelineEditorPage({ area }: { area: Area }) {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <WithTip tip={m["privacy.edit.who_tip"]()}>
-                <OneOf
-                  label={m["privacy.edit.who"]()}
-                  value={whoMode}
-                  options={[
-                    { value: "all", label: m["privacy.who.all"]() },
-                    { value: "users", label: m["privacy.who.users"]() },
-                    { value: "groups", label: m["privacy.who.groups"]() },
-                    { value: "keys", label: m["privacy.who.keys"]() },
-                  ]}
-                  onChange={(mode) => {
-                    setWhoMode(mode);
-                    setWhoIds([]);
-                  }}
-                />
-              </WithTip>
+              <OneOf
+                tip={m["privacy.edit.who_tip"]()}
+                label={m["privacy.edit.who"]()}
+                value={whoMode}
+                options={[
+                  { value: "all", label: m["privacy.who.all"]() },
+                  { value: "users", label: m["privacy.who.users"]() },
+                  { value: "groups", label: m["privacy.who.groups"]() },
+                  { value: "keys", label: m["privacy.who.keys"]() },
+                ]}
+                onChange={setWhoMode}
+              />
               {whoMode !== "all" && (
                 <AnyOf
                   hideLabel
@@ -872,24 +891,17 @@ export function PipelineEditorPage({ area }: { area: Area }) {
             </div>
           )}
           <div className="flex flex-col gap-2">
-            <WithTip tip={kind === "extract" ? m["privacy.edit.target_tip_read"]() : m["privacy.edit.target_tip"]()}>
-              <OneOf
-                label={m["privacy.edit.target"]()}
-                value={targetMode}
-                options={[
-                  { value: "all", label: m["privacy.target.all"]() },
-                  { value: "only", label: m["privacy.target.only"]() },
-                  { value: "except", label: m["privacy.target.except"]() },
-                ]}
-                onChange={(mode) => {
-                  setTargetMode(mode);
-                  if (mode === "all") {
-                    setProviders([]);
-                    setModels([]);
-                  }
-                }}
-              />
-            </WithTip>
+            <OneOf
+              tip={kind === "extract" ? m["privacy.edit.target_tip_read"]() : m["privacy.edit.target_tip"]()}
+              label={m["privacy.edit.target"]()}
+              value={targetMode}
+              options={[
+                { value: "all", label: m["privacy.target.all"]() },
+                { value: "only", label: m["privacy.target.only"]() },
+                { value: "except", label: m["privacy.target.except"]() },
+              ]}
+              onChange={setTargetMode}
+            />
             {targetMode !== "all" && (
               <>
                 <AnyOf
@@ -911,15 +923,14 @@ export function PipelineEditorPage({ area }: { area: Area }) {
             )}
           </div>
           {kind === "content" && (
-            <WithTip tip={m["privacy.edit.model_type_tip"]()}>
-              <AnyOf
-                label={m["privacy.edit.model_type"]()}
-                hint={modelTypes.length === 0 ? m["privacy.edit.model_type_any"]() : undefined}
-                options={MODEL_TYPES.map((t) => ({ value: t, label: modelTypeLabel(t) }))}
-                selected={modelTypes}
-                onToggle={(v) => setModelTypes(toggled(modelTypes, v))}
-              />
-            </WithTip>
+            <AnyOf
+              tip={m["privacy.edit.model_type_tip"]()}
+              label={m["privacy.edit.model_type"]()}
+              hint={modelTypes.length === 0 ? m["privacy.edit.model_type_any"]() : undefined}
+              options={MODEL_TYPES.map((t) => ({ value: t, label: modelTypeLabel(t) }))}
+              selected={modelTypes}
+              onToggle={(v) => setModelTypes(toggled(modelTypes, v))}
+            />
           )}
           <div className="flex items-center gap-2 text-control">
             <Switch label={m["privacy.edit.enabled"]()} checked={enabled} onChange={setEnabled} />
@@ -984,7 +995,7 @@ export function PipelineEditorPage({ area }: { area: Area }) {
                     </Button>
                     <Button
                       size="sm"
-                      className="text-danger"
+                      tone="danger"
                       aria-label={m["privacy.edit.delete_rule"]({ name: rule.name })}
                       onClick={() => setRules(rules.filter((r) => r.uid !== rule.uid))}
                     >

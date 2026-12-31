@@ -9,6 +9,8 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   hideLabel?: boolean;
   /** Guidance under the control, wired to it via `aria-describedby`. */
   hint?: ReactNode;
+  /** A (?) beside the label, outside it, so it is not part of the control's name. */
+  tip?: ReactNode;
   children: ReactNode;
 }
 
@@ -27,6 +29,7 @@ export function Select({
   label,
   hideLabel = false,
   hint,
+  tip,
   className,
   children,
   ...rest
@@ -35,9 +38,12 @@ export function Select({
   const hintId = `${id}-hint`;
   return (
     <div className="flex flex-col gap-1">
-      <label className={cx(labelClass, hideLabel && "sr-only")} htmlFor={id}>
-        {label}
-      </label>
+      <div className="flex items-center gap-2">
+        <label className={cx(labelClass, hideLabel && "sr-only")} htmlFor={id}>
+          {label}
+        </label>
+        {tip}
+      </div>
       <div className="relative">
         <select
           id={id}

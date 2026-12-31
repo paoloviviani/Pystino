@@ -252,8 +252,6 @@ const WIDE_ROUTES = new Set([
   "/admin/quotas",
   "/admin/quotas/usage",
   "/admin/quotas/health",
-  "/admin/privacy",
-  "/admin/privacy/policies",
   "/admin/requests",
   "/admin/audit",
   "/admin/users",
@@ -281,7 +279,7 @@ export const NARROW_CONTENT_MAX_WIDTH = "57rem";
  * listing's reason: the policy form sits beside a summary and a test box, and two
  * columns need more than the 76rem that keeps a single column's lines readable.
  */
-const WIDE_PATTERNS = [/^\/admin\/models\/[^/]+$/, /^\/admin\/privacy\/policies\/[^/]+$/, /^\/admin\/quotas\/usage\/[^/]+$/];
+const WIDE_PATTERNS = [/^\/(admin|me)\/models\/[^/]+$/, /^\/admin\/privacy\/policies\/[^/]+$/, /^\/admin\/quotas\/usage\/[^/]+$/];
 
 export function isWideRoute(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";

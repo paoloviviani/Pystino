@@ -34,7 +34,7 @@ export function Input({ label, hideLabel = false, hint, error, className, ...res
         // Not `error && …`: a `ReactNode` may legitimately be `0`, and a
         // falsy-prop guard that passes numbers through is how a class list
         // ends up containing the string "0".
-        className={controlClass(cx(error ? "border-danger" : undefined, className))}
+        className={controlClass(className, Boolean(error))}
         aria-invalid={error ? true : undefined}
         // Points assistive technology at whichever explanation is showing, so
         // the reason a field is rejected is announced with the field itself.

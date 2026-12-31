@@ -274,7 +274,6 @@ export function Reports() {
                     period: report.data.period.label,
                     breakdown: headingLowerFor(groupBy),
                   })}
-                  active={report.data.rows.length > 0}
                   actions={
                     <Button
                       onClick={() =>

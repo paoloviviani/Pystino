@@ -1017,7 +1017,6 @@ function PriceHistory({ model }: { model: AdminModel }) {
                     ? m["model_detail.price.current"]({ rates: currentRates })
                     : m["model_detail.price.no_current"]()
                 }
-                active={items.length > 0}
               />
             </div>
             <Table

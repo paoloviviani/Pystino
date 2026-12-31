@@ -687,7 +687,7 @@ describe("AdminSettings capabilities card", () => {
     );
     const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).getByText(/2 people would lose/i),
+      within(dialog).getByText(/2 users would lose/i),
     ).toBeInTheDocument();
     expect(posts()).toEqual([]);
 

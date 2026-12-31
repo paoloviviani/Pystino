@@ -432,7 +432,6 @@ export function AdminProviders() {
               <SummaryStrip
                 headline={m["admin_providers.count"]({ count: items.length })}
                 detail={providerState(items)}
-                active={items.length > 0}
                 attention={unpricedState(items)}
               />
             </div>

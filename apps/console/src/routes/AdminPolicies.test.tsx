@@ -75,8 +75,8 @@ describe("Redaction policies", () => {
     expect(await screen.findByText("Default")).toBeInTheDocument();
     expect(screen.getByText("Shared")).toBeInTheDocument();
     // The summary counts both groups.
-    expect(screen.getByText(/1 format · 1 keyword list|1 types · 1 formats/)).toBeInTheDocument();
-    expect(screen.getByText("used by 2")).toBeInTheDocument();
+    expect(screen.getByText(/1 format · 1 keyword list/)).toBeInTheDocument();
+    expect(screen.getByText("Used by 2 pipelines")).toBeInTheDocument();
     expect(screen.getByText("Used by: Remote embeddings, Chat")).toBeInTheDocument();
     // No scope anywhere: nothing says user, group, provider or model.
     expect(screen.queryByText(/group|provider|model/i)).toBeNull();

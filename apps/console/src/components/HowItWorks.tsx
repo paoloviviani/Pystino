@@ -13,7 +13,7 @@ export function HowItWorks({ own = false }: { own?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         {m["privacy.how.button"]()}
       </Button>
       <Dialog

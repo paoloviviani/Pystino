@@ -104,11 +104,11 @@ export function AdminPolicies() {
                 {!p.is_active && <Badge tone="neutral">{m["privacy.badge.off"]()}</Badge>}
                 {p.used_by.length > 0 && (
                   <Badge tone="neutral">
-                    {m["privacy.policies.used_by"]({ count: String(p.used_by.length) })}
+                    {m["privacy.policies.used_by"]({ count: p.used_by.length })}
                   </Badge>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-2">
                 <Link
                   to={`/admin/privacy/policies/${p.id}`}
                   className={buttonClasses("secondary", "sm")}
@@ -121,7 +121,7 @@ export function AdminPolicies() {
                 >
                   {m["privacy.row.duplicate"]()}
                 </Button>
-                <Button size="sm" className="text-danger" onClick={() => setDeleting(p)}>
+                <Button size="sm" tone="danger" onClick={() => setDeleting(p)}>
                   {m["privacy.row.delete"]()}
                 </Button>
               </div>
