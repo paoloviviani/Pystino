@@ -1705,7 +1705,7 @@ async def _manual_catalogue_price(
         elif kind is ModelKind.IMAGE and no_tokens:
             phrases = f"a rate per image or {phrases}"
         return None, (
-            f"a {kind.value} model needs {phrases}: the price entered by hand is missing them"
+            f"{_named_kind(kind)} model needs {phrases}: the price entered by hand is missing them"
         )
     # The rates the kind does not meter are stored as zeros, as the catalogue
     # path stores them for an OCR model — an absent rate and a zero one must
