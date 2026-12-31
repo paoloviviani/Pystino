@@ -80,6 +80,28 @@ function stubNavigation() {
   vi.stubGlobal("location", { assign, href: "http://console.test/" });
 }
 
+describe("Shell: the way back to the chat", () => {
+  it.each([
+    ["a user", false, "/"],
+    ["an administrator", true, "/"],
+    ["an administrator in administration", true, "/admin/models"],
+  ])("links to the chat in the bar for %s", (_who, is_admin, path) => {
+    renderShell(me({ is_admin, chat_url: "https://chat.example.org/chat" }), path);
+    const link = screen.getByRole("link", { name: "Back to Cerea" });
+    expect(link).toHaveAttribute("href", "https://chat.example.org/chat");
+    expect(link).not.toHaveAttribute("target");
+    expect(link.closest("header")).not.toBeNull();
+  });
+
+  it.each(["", "javascript:alert(1)", "//elsewhere.example.org"])(
+    "offers nothing for the address %j",
+    (chat_url) => {
+      renderShell(me({ chat_url }));
+      expect(screen.queryByRole("link", { name: "Back to Cerea" })).not.toBeInTheDocument();
+    },
+  );
+});
+
 describe("Shell: bring your own key", () => {
   it("offers the page only to a user who holds the capability", () => {
     renderShell(me({ is_admin: false, capabilities: { code_agents: true, api_keys: true, local_connectors: true, byok: true, console: true } }));
