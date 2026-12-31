@@ -699,7 +699,7 @@ describe("AdminModelDetail", () => {
     );
   });
 
-  it("offers the transcription kind, and appends a rate per minute", async () => {
+  it("offers the transcription kind", async () => {
     const user = userEvent.setup({ delay: null });
     const captured: Captured = { bodies: [], prices: [] };
     vi.stubGlobal("fetch", routes(model(), [price()], captured));
@@ -711,16 +711,6 @@ describe("AdminModelDetail", () => {
     expect((captured.bodies[0] as Record<string, unknown>).kind).toBe(
       "transcription",
     );
-
-    await user.type(screen.getByLabelText("Input per Mtok"), "0");
-    await user.type(screen.getByLabelText("Output per Mtok"), "0");
-    await user.type(screen.getByLabelText("Per minute of audio"), "0.006");
-    await user.click(screen.getByRole("button", { name: "Append price" }));
-    await waitFor(() => expect(captured.prices.length).toBe(1));
-    const body = captured.prices[0] as Record<string, unknown>;
-    expect(body.per_minute).toBe("0.006");
-    // Not priced by the page: omitted rather than zero.
-    expect(body.per_page).toBeNull();
   });
 
   it("prices a speech model by the character, with no token rate typed", async () => {
@@ -742,30 +732,207 @@ describe("AdminModelDetail", () => {
     expect(body.output_per_mtok).toBe("0");
   });
 
-  it.each([
-    ["transcription", "Per minute of audio", "per_minute"],
-    ["ocr", "Per page", "per_page"],
-    ["embedding", "Input per Mtok", "input_per_mtok"],
-    ["rerank", "Input per Mtok", "input_per_mtok"],
-  ] as const)(
-    "prices a %s model by its own rate alone",
-    async (kind, label, field) => {
+  // Every price box the form has, and the API field each one fills.
+  const BOXES = {
+    "Input per Mtok": "input_per_mtok",
+    "Output per Mtok": "output_per_mtok",
+    "Cache read per Mtok": "cache_read_per_mtok",
+    "Cache write per Mtok": "cache_write_per_mtok",
+    "Per search": "per_search",
+    "Per page": "per_page",
+    "Per minute of audio": "per_minute",
+    "Per million characters": "per_mchar",
+    "Per image": "per_image",
+    "Per image, by size": "per_image_by_size",
+    "Per extra megapixel": "per_extra_megapixel",
+  } as const;
+  type Box = keyof typeof BOXES;
+
+  const CHAT_BOXES: Box[] = [
+    "Input per Mtok",
+    "Output per Mtok",
+    "Cache read per Mtok",
+    "Cache write per Mtok",
+    "Per search",
+  ];
+
+  // kind, boxes shown outright, boxes under "Priced by token instead", the
+  // least that completes a price.
+  it.each<[string, Box[], Box[], Box[]]>([
+    ["chat", CHAT_BOXES, [], ["Input per Mtok", "Output per Mtok"]],
+    ["something-new", CHAT_BOXES, [], ["Input per Mtok", "Output per Mtok"]],
+    [
+      "decision",
+      CHAT_BOXES.filter((box) => box !== "Per search"),
+      [],
+      ["Input per Mtok", "Output per Mtok"],
+    ],
+    [
+      "embedding",
+      ["Input per Mtok", "Cache read per Mtok", "Cache write per Mtok"],
+      [],
+      ["Input per Mtok"],
+    ],
+    ["rerank", ["Input per Mtok"], [], ["Input per Mtok"]],
+    ["ocr", ["Per page"], [], ["Per page"]],
+    [
+      "transcription",
+      ["Per minute of audio"],
+      ["Input per Mtok", "Output per Mtok"],
+      ["Per minute of audio"],
+    ],
+    [
+      "speech",
+      ["Per million characters", "Input per Mtok"],
+      [],
+      ["Per million characters"],
+    ],
+    [
+      "image",
+      ["Per image", "Per image, by size", "Per extra megapixel"],
+      ["Input per Mtok", "Output per Mtok", "Cache read per Mtok"],
+      ["Per image"],
+    ],
+    ["search", ["Per search"], [], ["Per search"]],
+  ])(
+    "asks a %s model for the rates it is billed by, and takes the least of them",
+    async (kind, main, byToken, least) => {
       const user = userEvent.setup({ delay: null });
       const captured: Captured = { bodies: [], prices: [] };
-      vi.stubGlobal("fetch", routes(model({ kind }), [price()], captured));
+      vi.stubGlobal(
+        "fetch",
+        routes(
+          model({ kind: kind as AdminModel["kind"] }),
+          [price()],
+          captured,
+        ),
+      );
       renderScreen();
       await ready();
 
       const append = screen.getByRole("button", { name: "Append price" });
+      for (const box of Object.keys(BOXES) as Box[]) {
+        const field = screen.queryByLabelText(box);
+        if (main.includes(box)) {
+          expect(field, box).toBeInTheDocument();
+          expect(field?.closest("details"), box).toBeNull();
+        } else if (byToken.includes(box)) {
+          const folded = field?.closest("details");
+          expect(folded, box).not.toHaveAttribute("open");
+          expect(folded, box).toHaveTextContent("Priced by token instead");
+        } else {
+          expect(field, box).toBeNull();
+        }
+      }
+      expect(screen.getByLabelText("Effective from")).toBeInTheDocument();
       expect(append).toBeDisabled();
-      await user.type(screen.getByLabelText(label), "0.006");
+
+      for (const box of least) await user.type(screen.getByLabelText(box), "2");
       await user.click(append);
 
       await waitFor(() => expect(captured.prices.length).toBe(1));
-      const body = captured.prices[0] as Record<string, unknown>;
-      expect(body[field]).toBe("0.006");
-      expect(body.output_per_mtok).toBe("0");
-      if (field !== "input_per_mtok") expect(body.input_per_mtok).toBe("0");
+      // Everything else goes as the zero or null it always did.
+      const sent: Record<string, string | null> = {
+        input_per_mtok: "0",
+        output_per_mtok: "0",
+      };
+      for (const field of Object.values(BOXES).slice(2)) sent[field] = null;
+      for (const box of least) sent[BOXES[box]] = "2";
+      expect(captured.prices[0]).toEqual({ ...sent, effective_from: null });
+    },
+  );
+
+  it.each([
+    [
+      "transcription",
+      { per_minute: "0.006", input_per_mtok: "0", output_per_mtok: "0E-12" },
+      { per_minute: "0.006", input_per_mtok: "0", output_per_mtok: "0" },
+      false,
+    ],
+    [
+      "transcription",
+      { per_minute: "0", input_per_mtok: "2.5", output_per_mtok: "10" },
+      { per_minute: null, input_per_mtok: "2.5", output_per_mtok: "10" },
+      true,
+    ],
+    [
+      "image",
+      { per_image: "0", input_per_mtok: "5", output_per_mtok: "40" },
+      { per_image: null, input_per_mtok: "5", output_per_mtok: "40" },
+      true,
+    ],
+    [
+      "speech",
+      { per_mchar: "15", input_per_mtok: "0" },
+      { per_mchar: "15", input_per_mtok: "0" },
+      false,
+    ],
+    // A rate the kind is not billed by stays behind.
+    [
+      "ocr",
+      { per_page: "0.01", input_per_mtok: "2", per_minute: "3" },
+      { per_page: "0.01", input_per_mtok: "0", per_minute: null },
+      false,
+    ],
+  ] as const)(
+    "copies a %s model's current price into one that can be added",
+    async (kind, rates, sent, opens) => {
+      const user = userEvent.setup({ delay: null });
+      const captured: Captured = { bodies: [], prices: [] };
+      vi.stubGlobal(
+        "fetch",
+        routes(model({ kind }), [price({ ...rates })], captured),
+      );
+      renderScreen();
+      await ready();
+
+      const copy = screen.getByRole("button", { name: "Copy current values" });
+      await waitFor(() => expect(copy).toBeEnabled());
+      await user.click(copy);
+      const folded = screen
+        .queryByText("Priced by token instead")
+        ?.closest("details");
+      if (folded) expect(folded.open).toBe(opens);
+      await user.click(screen.getByRole("button", { name: "Append price" }));
+
+      await waitFor(() => expect(captured.prices.length).toBe(1));
+      expect(captured.prices[0]).toMatchObject(sent);
+    },
+  );
+
+  it.each([
+    ["ocr", [{ per_page: "0.01", input_per_mtok: "0", output_per_mtok: "0" }], ["Per page"]],
+    // Older history, from before the model's kind was corrected.
+    [
+      "ocr",
+      [{ per_page: "0.01", input_per_mtok: "0", output_per_mtok: "0" }, {}],
+      ["Input / Mtok", "Output / Mtok", "Per page"],
+    ],
+    [
+      "transcription",
+      [{ per_minute: "0.006", input_per_mtok: "0", output_per_mtok: "0" }],
+      ["Per minute"],
+    ],
+    ["rerank", [{ output_per_mtok: "0" }], ["Input / Mtok"]],
+  ] as const)(
+    "heads a %s model's history with the columns that mean something (%#)",
+    async (kind, rows, headers) => {
+      vi.stubGlobal(
+        "fetch",
+        routes(
+          model({ kind }),
+          rows.map((row, index) => price({ id: `p${index}`, ...row })),
+        ),
+      );
+      renderScreen();
+      await ready();
+
+      const table = await screen.findByRole("table");
+      expect(
+        within(table)
+          .getAllByRole("columnheader")
+          .map((header) => header.textContent),
+      ).toEqual(["Effective from", ...headers, "Source"]);
     },
   );
 
@@ -781,33 +948,6 @@ describe("AdminModelDetail", () => {
       const append = screen.getByRole("button", { name: "Append price" });
       expect(append).toBeDisabled();
       await user.type(screen.getByLabelText("Output per Mtok"), "2");
-      expect(append).toBeEnabled();
-    },
-  );
-
-  it.each([
-    ["a paid", false],
-    ["a self-hosted", true],
-  ])(
-    "prices an OCR model on %s provider by tokens alone only if self-hosted",
-    async (_name, selfHosted) => {
-      const user = userEvent.setup({ delay: null });
-      vi.stubGlobal(
-        "fetch",
-        routes(
-          model({ kind: "ocr", provider_self_hosted: selfHosted }),
-          [price()],
-        ),
-      );
-      renderScreen();
-      await ready();
-
-      await user.type(screen.getByLabelText("Input per Mtok"), "2");
-      await user.type(screen.getByLabelText("Output per Mtok"), "8");
-      const append = screen.getByRole("button", { name: "Append price" });
-      if (selfHosted) expect(append).toBeEnabled();
-      else expect(append).toBeDisabled();
-      await user.type(screen.getByLabelText("Per page"), "0.01");
       expect(append).toBeEnabled();
     },
   );
@@ -894,16 +1034,6 @@ describe("AdminModelDetail", () => {
     expect(screen.getByRole("button", { name: "Append price" })).toBeEnabled();
   });
 
-  it("does not take a per-image rate as the price of a chat model", async () => {
-    const user = userEvent.setup({ delay: null });
-    vi.stubGlobal("fetch", routes(model(), [price()]));
-    renderScreen();
-    await ready();
-
-    await user.type(screen.getByLabelText("Per image"), "0.04");
-    expect(screen.getByRole("button", { name: "Append price" })).toBeDisabled();
-  });
-
   it("shows the price history beside the model, not on another screen", async () => {
     vi.stubGlobal(
       "fetch",
@@ -935,6 +1065,7 @@ describe("AdminModelDetail", () => {
           output_per_mtok: "2.000000000000",
           per_image: "0",
         }),
+        price({ id: "p2" }),
       ]),
     );
     renderScreen();
@@ -1121,13 +1252,13 @@ describe("AdminModelDetail price form", () => {
     vi.stubGlobal(
       "fetch",
       routes(model(), [
-        price({ per_minute: "0.006", cache_read_per_mtok: "0.1" }),
+        price({ cache_read_per_mtok: "0.1" }),
       ]),
     );
     renderScreen();
     await ready();
     expect(
-      screen.getByText("A new price replaces the whole current price."),
+      screen.getByText(/^A new price replaces the whole current price\./),
     ).toBeInTheDocument();
 
     const copy = screen.getByRole("button", { name: "Copy current values" });
@@ -1135,7 +1266,6 @@ describe("AdminModelDetail price form", () => {
     await user.click(copy);
     expect(screen.getByLabelText("Input per Mtok")).toHaveValue(1);
     expect(screen.getByLabelText("Output per Mtok")).toHaveValue(2);
-    expect(screen.getByLabelText("Per minute of audio")).toHaveValue(0.006);
     expect(screen.getByLabelText("Cache read per Mtok")).toHaveValue(0.1);
   });
 
