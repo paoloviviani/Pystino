@@ -1,19 +1,20 @@
 # The console
 
-The console at `/console` is where users see their own account and administrators run the gateway. Administrators switch between **User** and **Admin** in the top bar.
+The console at `/console` is where users see their own account and administrators run the gateway. Administrators switch between **User** and **Admin** in the top bar. When Pystino is installed with Cerea, **Back to Cerea** in the top bar returns to the chat (`GATEWAY_CHAT__URL`, which the deploy kit sets).
 
 ## For everyone
 
 | Screen | What it shows |
 |---|---|
-| **Overview** | your quotas (and your own), groups and API keys |
+| **Quotas** | the quotas that apply to you, and your own ones ([your quotas](your-quotas.md)). The console opens here |
 | **Your usage** | your spend ([your usage](your-usage.md)) |
 | **Your requests** | your requests, one per line |
-| **Redactions** | what was hidden from providers |
-| **Privacy pipelines** | your own [privacy rules](your-privacy.md) |
+| **API keys** | your [API keys](byok.md#api-keys), and how to use them with [coding agents](coding-agents.md) |
 | **Your providers and models** | your [own providers](byok.md), if you have the capability |
+| **Privacy** | your own [pipelines and policies](your-privacy.md), a test box and the redactions report: what was hidden from providers. Tabs **Pipelines**, **Policies**, **Test**, **Redactions report** |
+| **User profile** | your default billing group, your password and your groups |
 
-The **Exact figures** toggle in your account menu shows every decimal.
+The account menu at the top right has **User profile**, **Dark theme** and **Sign out**. Administrators also have **Exact figures** there, which shows every decimal.
 
 ## Administration
 

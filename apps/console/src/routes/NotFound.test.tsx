@@ -16,7 +16,7 @@ describe("NotFound", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("No such page")).toBeTruthy();
-    expect(document.body.textContent).toContain("No such address in the console. Back to your usage.");
-    expect(screen.getByRole("link", { name: "Back to your usage" }).getAttribute("href")).toBe("/");
+    expect(document.body.textContent).toContain("No such address in the console. Go to your quotas.");
+    expect(screen.getByRole("link", { name: "Go to your quotas" }).getAttribute("href")).toBe("/");
   });
 });

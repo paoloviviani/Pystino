@@ -103,7 +103,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
  * afterwards.
  *
  * Without the `next`, an expired session on a deep link costs the reader their
- * place: they sign in and arrive at the overview, having asked for a quota
+ * place: they sign in and arrive at their quotas, having asked for a quota
  * rule. The gateway validates the path and ignores anything that is not one on
  * its own origin, so this cannot become an open redirect.
  */

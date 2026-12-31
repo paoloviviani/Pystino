@@ -1,4 +1,5 @@
 import { Notice } from "@llmp/ui";
+import { chatLink } from "../lib/chatLink";
 import { m } from "../paraglide/messages.js";
 
 /**
@@ -7,10 +8,10 @@ import { m } from "../paraglide/messages.js";
  * untouched; this only explains why the console shows nothing.
  *
  * The link back is shown only when the deployment said where the chat is
- * (`GATEWAY_CHAT__URL`), and only for an http(s) address.
+ * (`GATEWAY_CHAT__URL`); see lib/chatLink.ts for what counts as an address.
  */
 export function NoConsole({ chatUrl }: { chatUrl?: string }) {
-  const link = chatUrl && /^https?:\/\//.test(chatUrl) ? chatUrl : null;
+  const link = chatLink(chatUrl);
   return (
     <div className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center p-6">
       <Notice tone="info" title={m["no_console.title"]()}>

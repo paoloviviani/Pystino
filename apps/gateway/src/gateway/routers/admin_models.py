@@ -453,7 +453,7 @@ async def _refuse_while_quota_rules(
         listed = ", ".join(repr(name or "(unnamed)") for name in names)
         if private:
             raise ConflictError(
-                f"Your quota(s) {listed} limit this {what}. Delete them on Overview before "
+                f"Your quota(s) {listed} limit this {what}. Delete them on the Quotas page before "
                 f"deleting the {what}. A quota on an API key is under that key's Quotas, and "
                 "is deleted with the key."
             )

@@ -176,7 +176,7 @@ export const TEXTAREA =
 export const SAMPLE =
   "rounded-md border border-line bg-sunken p-3 font-mono whitespace-pre-wrap [overflow-wrap:anywhere]";
 
-/* -- Overview -------------------------------------------------------------- */
+/* -- API keys and quotas ---------------------------------------------------- */
 
 /** The minted API-key secret: a long unbroken token, readable on a phone. */
 export const SECRET_ROW = "flex flex-wrap items-center gap-3";
@@ -218,6 +218,7 @@ export const FORM_STACK = "flex flex-col gap-4";
  */
 const WIDE_ROUTES = new Set([
   "/",
+  "/keys",
   "/reports",
   "/requests",
   "/admin",

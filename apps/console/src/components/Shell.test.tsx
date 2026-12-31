@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "../lib/types";
 import { Shell, otherViewPath } from "./Shell";
@@ -79,6 +79,33 @@ function stubNavigation() {
   // navigate, not where the browser ends up.
   vi.stubGlobal("location", { assign, href: "http://console.test/" });
 }
+
+describe("Shell: the way back to the chat", () => {
+  it.each([
+    ["a user", false, "/"],
+    ["an administrator", true, "/"],
+    ["an administrator in administration", true, "/admin/models"],
+  ])("links to the chat in the bar for %s", (_who, is_admin, path) => {
+    renderShell(me({ is_admin, chat_url: "https://chat.example.org/chat" }), path);
+    const link = screen.getByRole("link", { name: "Back to Cerea" });
+    expect(link).toHaveAttribute("href", "https://chat.example.org/chat");
+    expect(link).not.toHaveAttribute("target");
+    expect(link.closest("header")).not.toBeNull();
+  });
+
+  it("accepts a path on the console's own address", () => {
+    renderShell(me({ chat_url: "/chat" }));
+    expect(screen.getByRole("link", { name: "Back to Cerea" })).toHaveAttribute("href", "/chat");
+  });
+
+  it.each(["", "javascript:alert(1)", "//elsewhere.example.org"])(
+    "offers nothing for the address %j",
+    (chat_url) => {
+      renderShell(me({ chat_url }));
+      expect(screen.queryByRole("link", { name: "Back to Cerea" })).not.toBeInTheDocument();
+    },
+  );
+});
 
 describe("Shell: bring your own key", () => {
   it("offers the page only to a user who holds the capability", () => {
@@ -229,7 +256,7 @@ describe("Shell", () => {
   it("hides admin navigation from a non-administrator", () => {
     renderShell(me({ is_admin: false }));
     expect(screen.queryByRole("link", { name: "Providers" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quotas" })).toBeInTheDocument();
   });
 
   it("does not offer the way into administration to a non-administrator", () => {
@@ -266,6 +293,8 @@ describe("Shell", () => {
     expect(screen.getByRole("link", { name: "User view" })).toHaveAttribute("href", "/");
     expect(otherViewPath("/requests", false)).toBe("/admin/requests");
     expect(otherViewPath("/", false)).toBe("/admin");
+    expect(otherViewPath("/privacy/redactions", false)).toBe("/admin/privacy");
+    expect(otherViewPath("/admin/privacy/policies", true)).toBe("/privacy");
   });
 
   it("hides the view switch from a non-administrator", () => {
@@ -278,7 +307,7 @@ describe("Shell", () => {
     // administering anything, and ten section links beside that page said
     // otherwise.
     renderShell(me({ is_admin: true }));
-    expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quotas" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Your usage" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Providers" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Admin view" })).toBeInTheDocument();
@@ -298,7 +327,7 @@ describe("Shell", () => {
   it("shows a non-administrator their own navigation even at an admin path", () => {
     // RequireAdmin refuses the page; the navigation must not imply otherwise.
     renderShell(me({ is_admin: false }), "/admin/models");
-    expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quotas" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Providers" })).not.toBeInTheDocument();
   });
 });
@@ -505,121 +534,65 @@ describe("Shell: exact figures", () => {
   });
 });
 
-/**
- * Choosing a default billing group from the identity menu (ADR 0078).
- *
- * Until now this sentence was the whole feature: a person with no default
- * learned they had none and had no way, anywhere in the console, to fix it —
- * the gateway's own 403 named `PUT /api/me/default-billing-group` as the
- * remedy, and nothing in the UI called it. These tests are the picker that
- * closes that gap, and the refusal path, so a group the server rejects still
- * shows the reason rather than closing quietly.
- */
-describe("Shell: default billing group", () => {
-  it("offers to set one when there is none and the user has groups", () => {
-    renderShell(me({ default_billing_group: null }));
+describe("Shell: the account menu", () => {
+  const items = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
 
+  it("has the email, User profile, the preferences and Sign out", () => {
+    renderShell(me({ bundled_login: "dave" }));
     clickMenuTrigger();
-    expect(screen.getByText("No default billing group")).toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitem", { name: "Set default billing group…" }),
-    ).toBeInTheDocument();
+
+    expect(screen.getByText("dave@example.org")).toBeInTheDocument();
+    expect(items()).toEqual(["User profile", "Sign out"]);
+    expect(screen.getByRole("menuitem", { name: "User profile" })).toHaveAttribute("href", "/profile");
+    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(2);
+    // Billing group and password moved to the profile page.
+    expect(screen.queryByText(/billing|password/i)).not.toBeInTheDocument();
   });
 
-  it("offers to change one that is already set", () => {
-    renderShell();
-
+  it("goes to the profile page", async () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <Shell me={me()}>
+            <Routes>
+              <Route path="/" element={<p>start</p>} />
+              <Route path="/profile" element={<p>the profile page</p>} />
+            </Routes>
+          </Shell>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
     clickMenuTrigger();
-    expect(screen.getByText("Billing to platform-admins")).toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitem", { name: "Change default billing group…" }),
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "User profile" }));
+    expect(await screen.findByText("the profile page")).toBeInTheDocument();
+  });
+});
+
+describe("Shell: the user's sidebar", () => {
+  const entries = () =>
+    within(screen.getByRole("navigation", { name: "Sections" }))
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]);
+
+  const base = [
+    ["Quotas", "/"],
+    ["Your usage", "/reports"],
+    ["Your requests", "/requests"],
+    ["API keys", "/keys"],
+  ];
+  const rest = [
+    ["Privacy", "/privacy"],
+    ["User profile", "/profile"],
+  ];
+
+  it("lists the screens in order", () => {
+    renderShell(me({ is_admin: false }));
+    expect(entries()).toEqual([...base, ...rest]);
   });
 
-  it("offers nothing to pick from when the user belongs to no group", () => {
-    // A picker with zero options is worse than the plain sentence it would
-    // replace.
-    renderShell(me({ groups: [], default_billing_group: null }));
-
-    clickMenuTrigger();
-    expect(screen.getByText("No default billing group")).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /billing group…/ })).not.toBeInTheDocument();
-  });
-
-  it("saves the chosen group through the self-service endpoint", async () => {
-    const fetchMock = vi.fn(
-      async () =>
-        new Response(JSON.stringify(me()), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    renderShell(
-      me({
-        groups: [
-          { id: "g1", name: "platform-admins", description: null },
-          { id: "g2", name: "finance", description: null },
-        ],
-      }),
-    );
-    clickMenuTrigger();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Change default billing group…" }));
-    fireEvent.change(screen.getByLabelText("Group"), { target: { value: "g2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(call[0])).toContain("/api/me/default-billing-group");
-    expect(call[1].method).toBe("PUT");
-    expect(JSON.parse(call[1].body as string)).toEqual({ group_id: "g2" });
-  });
-
-  it("shows the server's refusal rather than closing quietly", async () => {
-    // The membership check the endpoint already makes (ADR 0061) — the picker
-    // adds no copy of it, so a stale option (left another group since opening
-    // the menu) has to surface the server's own answer.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ error: { message: "You are not a member of that group." } }),
-            { status: 403, headers: { "content-type": "application/json" } },
-          ),
-      ),
-    );
-    renderShell();
-
-    clickMenuTrigger();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Change default billing group…" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() =>
-      expect(screen.getByText("You are not a member of that group.")).toBeInTheDocument(),
-    );
-  });
-
-  it("resets to the current default each time it is reopened", () => {
-    // The dialog stays mounted behind `open` so Base UI can animate the
-    // close; a value seeded once into its own state would keep showing
-    // whatever was last picked, not the account's actual default.
-    renderShell(
-      me({
-        groups: [
-          { id: "g1", name: "platform-admins", description: null },
-          { id: "g2", name: "finance", description: null },
-        ],
-      }),
-    );
-    clickMenuTrigger();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Change default billing group…" }));
-    fireEvent.change(screen.getByLabelText("Group"), { target: { value: "g2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-    clickMenuTrigger();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Change default billing group…" }));
-    expect(screen.getByLabelText("Group")).toHaveValue("g1");
+  it("puts own providers after the API keys for a user with the capability", () => {
+    renderShell(me({ capabilities: { code_agents: true, api_keys: true, local_connectors: true, byok: true, console: true } }));
+    expect(entries()).toEqual([...base, ["Your providers and models", "/me/providers"], ...rest]);
   });
 });

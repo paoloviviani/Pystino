@@ -1,7 +1,7 @@
 /**
  * A person's own usage, and the caveats that qualify it.
  *
- * The split this file exists to pin: the numbers are on Overview, the
+ * The split this file exists to pin: the limits are on Quotas, the
  * *explanation* of the numbers is here. Both are the same API response; which
  * screen shows which half is the decision.
  */

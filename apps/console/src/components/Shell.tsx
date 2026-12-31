@@ -1,7 +1,4 @@
 import {
-  Badge,
-  Button,
-  Dialog,
   MenuCheckboxItem,
   MenuContent,
   MenuItem,
@@ -9,8 +6,6 @@ import {
   MenuSection,
   MenuSeparator,
   MenuTrigger,
-  Notice,
-  Select,
   Tooltip,
 } from "@llmp/ui";
 import { useState } from "react";
@@ -18,6 +13,7 @@ import type { ComponentType, CSSProperties, ReactNode, SVGProps } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { ADMIN_GROUPS, adminIcon } from "../lib/adminNav";
 import { request } from "../lib/api";
+import { chatLink } from "../lib/chatLink";
 import {
   NARROW_CONTENT_MAX_WIDTH,
   WIDE_LAYOUT_MAX_WIDTH,
@@ -27,20 +23,19 @@ import {
   SIDEBAR_LINK_ACTIVE,
   SIDEBAR_LINK_COLLAPSED,
 } from "../lib/layout";
-import { useSetDefaultBillingGroup } from "../lib/queries";
-import { useOptionalToast } from "../lib/toast";
 import { applyTheme, rememberTheme, storedTheme } from "../lib/theme";
 import type { Theme } from "../lib/theme";
 import type { Me } from "../lib/types";
 import { m } from "../paraglide/messages.js";
-import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import {
+  ArrowLeftIcon,
   ChartColumnIcon,
-  HouseIcon,
+  GaugeIcon,
   KeyRoundIcon,
   ListIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
+  ServerIcon,
   ShieldIcon,
   UserIcon,
   XIcon,
@@ -61,14 +56,19 @@ interface NavItem {
 }
 
 /**
- * The reader's own navigation: five screens, no categories to name.
+ * The reader's own navigation: no categories to name. The list is split where
+ * the own-provider entry goes, which only some users are offered.
  */
-const NAV_YOU: NavItem[] = [
-  { to: "/", label: m["shell.nav.overview"], icon: HouseIcon, end: true },
+const NAV_YOU_FIRST: NavItem[] = [
+  { to: "/", label: m["shell.nav.quotas"], icon: GaugeIcon, end: true },
   { to: "/reports", label: m["shell.nav.your_usage"], icon: ChartColumnIcon },
   { to: "/requests", label: m["shell.nav.your_requests"], icon: ListIcon },
-  { to: "/redactions", label: m["shell.nav.your_redactions"], icon: ShieldIcon },
+  { to: "/keys", label: m["shell.nav.api_keys"], icon: KeyRoundIcon },
+];
+
+const NAV_YOU_LAST: NavItem[] = [
   { to: "/privacy", label: m["shell.nav.your_privacy"], icon: ShieldIcon },
+  { to: "/profile", label: m["shell.nav.profile"], icon: UserIcon },
 ];
 
 /**
@@ -79,7 +79,7 @@ const NAV_YOU: NavItem[] = [
 const NAV_BYOK: NavItem = {
   to: "/me/providers",
   label: m["shell.nav.your_providers"],
-  icon: KeyRoundIcon,
+  icon: ServerIcon,
 };
 
 /**
@@ -130,9 +130,9 @@ function readSidebarCollapsed(): boolean {
  * the sidebar does not collapse but slides in as a drawer, which is the same
  * element with the labels kept: a rail of icons has no room to earn there.
  *
- * The bar keeps exactly two things: the title, which is the way home (what
- * the wordmark was for), and the account. Everything else lives in the
- * sidebar, so "where can I go" and "who am I" stop sharing a row.
+ * The bar keeps the way back to the chat, where there is one, the title, which
+ * is the way home (what the wordmark was for), and the account with the view
+ * switch. Everything else lives in the sidebar, so "where can I go" and "who am I" stop sharing a row.
  */
 export function Shell({ me, children }: ShellProps) {
   const location = useLocation();
@@ -142,6 +142,7 @@ export function Shell({ me, children }: ShellProps) {
   const inAdmin = location.pathname.startsWith("/admin");
   // Listings opt in to a wider column; see lib/layout.ts.
   const wide = isWideRoute(location.pathname);
+  const chatHref = chatLink(me.chat_url);
   const name = me.display_name || me.email || m["shell.signed_in"]();
 
   // Administrators only. A reader looking at their own spend has no use for
@@ -232,14 +233,27 @@ export function Shell({ me, children }: ShellProps) {
             )}
           </button>
 
+          {chatHref && <BackToChat href={chatHref} />}
+
           {/* The title is the way home, which is what the wordmark was for:
-              the shortest route back to your own overview from six levels
+              the shortest route back to your own quotas from six levels
               into administration. */}
           <NavLink
             to="/"
-            className="ml-1 rounded-sm font-semibold text-ink no-underline transition-colors hover:text-ink-muted focus-visible:outline-none focus-visible:shadow-focus max-[40rem]:ml-0"
+            className={[
+              "ml-1 shrink-0 rounded-sm font-semibold text-ink no-underline transition-colors hover:text-ink-muted focus-visible:outline-none focus-visible:shadow-focus max-[40rem]:ml-0",
+              // A narrow phone has no room for the way back, the title and the
+              // view switch together. The title goes: the switch and the
+              // drawer still lead to the user's own pages.
+              chatHref && me.is_admin && "max-[26rem]:hidden",
+            ]
+              .filter(Boolean)
+              .join(" ")}
           >
-            {/* i18n: literal — the product's own name */}Pystino LLM gateway
+            {/* i18n: literal — the product's own name */}Pystino{" "}
+            <span className="max-[40rem]:hidden">
+              {/* i18n: literal — the product's own name */}LLM gateway
+            </span>
           </NavLink>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -315,6 +329,29 @@ export function Shell({ me, children }: ShellProps) {
 }
 
 /**
+ * The way back to the chat, for everyone the console opens for: people arrive
+ * here from the chat, and the console had no way to return.
+ *
+ * A plain anchor, not a router link: the chat is another application. In the
+ * same tab, because it is a way back and not a second place to open. On a phone
+ * "Back to" drops out of the visible text (the accessible name keeps it), so
+ * the bar still holds an administrator's view switch.
+ */
+function BackToChat({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      aria-label={m["shell.back_to_chat"]()}
+      className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line px-3 text-dense font-medium text-ink no-underline transition-colors hover:bg-hover focus-visible:outline-none focus-visible:shadow-focus max-[40rem]:ml-0 max-[40rem]:gap-1 max-[40rem]:px-2"
+    >
+      <ArrowLeftIcon className="size-3.5 shrink-0" />
+      <span className="max-[40rem]:hidden">{m["shell.back_to_chat"]()}</span>
+      <span className="min-[40rem]:hidden">{m["shell.back_to_chat_short"]()}</span>
+    </a>
+  );
+}
+
+/**
  * Where the other view's equivalent of this page lives, when there is one.
  * Only the top-level screens that exist in both places are mapped; anything
  * else lands on the other view's front page rather than a guessed URL.
@@ -332,6 +369,9 @@ export function otherViewPath(pathname: string, inAdmin: boolean): string {
     if (inAdmin && path === admin) return user;
     if (!inAdmin && path === user) return admin;
   }
+  // The privacy tabs and pipelines have no exact twin each, but one area does.
+  if (!inAdmin && path.startsWith("/privacy/")) return "/admin/privacy";
+  if (inAdmin && path.startsWith("/admin/privacy/")) return "/privacy";
   return inAdmin ? "/" : "/admin";
 }
 
@@ -450,7 +490,11 @@ function SidebarNav({
           </>
         ) : (
           <NavList
-            items={me.capabilities?.byok === true ? [...NAV_YOU, NAV_BYOK] : NAV_YOU}
+            items={[
+              ...NAV_YOU_FIRST,
+              ...(me.capabilities?.byok === true ? [NAV_BYOK] : []),
+              ...NAV_YOU_LAST,
+            ]}
             rail={rail}
             onClose={onClose}
           />
@@ -581,19 +625,6 @@ function UserMenu({
   onSetTheme: (theme: Theme) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [changingBillingGroup, setChangingBillingGroup] = useState(false);
-  // Lifted here rather than into the dialog: the dialog stays mounted behind
-  // `open` (Base UI animates its close), so a value seeded in its own state
-  // would show the *previous* opening's pick the next time it opens. Seeding
-  // it at the moment the menu item is clicked is what makes it track the
-  // current default each time.
-  const [billingGroupId, setBillingGroupId] = useState("");
-  const [changingPassword, setChangingPassword] = useState(false);
-  const openBillingGroupDialog = () => {
-    setBillingGroupId(me.default_billing_group?.id ?? me.groups[0]?.id ?? "");
-    setChangingBillingGroup(true);
-  };
-
   const signOut = async () => {
     setBusy(true);
     // Where to send the browser once our own session is gone. The gateway
@@ -649,39 +680,19 @@ function UserMenu({
       </MenuTrigger>
 
       <MenuContent align="end">
-        <div className="mb-1.5 flex flex-col gap-1 border-b border-line-quiet px-2 pb-2 text-dense">
-          {me.email && <div className="break-all text-ink">{me.email}</div>}
-          <div className="text-ink-faint">
-            {me.default_billing_group
-              ? m["shell.billing_to"]({ group: me.default_billing_group.name })
-              : m["shell.no_billing_group"]()}
+        {me.email && (
+          <div className="mb-1.5 break-all border-b border-line-quiet px-2 pb-2 text-dense text-ink">
+            {me.email}
           </div>
-          {me.is_admin && <Badge tone="accent">{m["shell.administrator"]()}</Badge>}
-        </div>
+        )}
 
+        {/* A real link, so it can be opened in a new tab. */}
+        <MenuItem render={<Link to="/profile" />} className="no-underline">
+          {m["shell.nav.profile"]()}
+        </MenuItem>
         {/* Reader preferences live with who you are, not as controls on every
             screen that shows a figure. Both are checkboxes for the same reason:
             a *state*, not an action, so the menu item says what is on. */}
-        {/* Self-service, from the caller's own groups only — the endpoint
-            already refuses one the caller does not belong to (ADR 0061), so
-            this is the picker for it rather than a second copy of that rule.
-            Absent when there is nothing to pick from: a user in no group has
-            no default to choose, and a picker with zero options is worse than
-            the plain sentence above. */}
-        {me.groups.length > 0 && (
-          <MenuItem onClick={openBillingGroupDialog}>
-            {me.default_billing_group
-              ? m["shell.change_billing_group"]()
-              : m["shell.set_billing_group"]()}
-          </MenuItem>
-        )}
-        {/* Only a login in the bundled Authelia has a password this console
-            can change; any other provider's is changed there. */}
-        {me.bundled_login && (
-          <MenuItem onClick={() => setChangingPassword(true)}>
-            {m["shell.change_password"]()}
-          </MenuItem>
-        )}
         <MenuSection label={m["shell.preferences"]()}>
           {me.is_admin && (
             <MenuCheckboxItem
@@ -710,104 +721,6 @@ function UserMenu({
         </MenuItem>
       </MenuContent>
 
-      <BillingGroupDialog
-        me={me}
-        open={changingBillingGroup}
-        groupId={billingGroupId}
-        onChangeGroupId={setBillingGroupId}
-        onClose={() => setChangingBillingGroup(false)}
-      />
-      <ChangePasswordDialog
-        me={me}
-        open={changingPassword}
-        onClose={() => setChangingPassword(false)}
-      />
     </MenuRoot>
-  );
-}
-
-/**
- * Choosing your own default billing group, from your own groups.
- *
- * `PUT /api/me/default-billing-group` (ADR 0061) already refuses a group the
- * caller does not belong to, so `me.groups` — the only groups the endpoint
- * would ever accept — is offered without a second membership check here. This
- * is the console half of the gap a bootstrap admin fell into live: the
- * gateway's own 403 named the fix ("set a default billing group in the
- * management API") and the console had no way to do it, only to report that
- * it was missing.
- */
-function BillingGroupDialog({
-  me,
-  open,
-  groupId,
-  onChangeGroupId,
-  onClose,
-}: {
-  me: Me;
-  open: boolean;
-  groupId: string;
-  onChangeGroupId: (id: string) => void;
-  onClose: () => void;
-}) {
-  const setDefault = useSetDefaultBillingGroup();
-  const toast = useOptionalToast();
-  const [error, setError] = useState<string | null>(null);
-
-  const close = () => {
-    setError(null);
-    setDefault.reset();
-    onClose();
-  };
-
-  const submit = () => {
-    setError(null);
-    setDefault.mutate(
-      { group_id: groupId },
-      {
-        onSuccess: () => {
-          toast?.add({ title: m["shell.billing_group.set"](), type: "success" });
-          close();
-        },
-        onError: (caught: unknown) =>
-          // i18n: server text — the API's own error message.
-          setError(
-            caught instanceof Error ? caught.message : m["shell.billing_group.unknown_error"](),
-          ),
-      },
-    );
-  };
-
-  return (
-    <Dialog
-      open={open}
-      title={m["shell.billing_group.title"]()}
-      onClose={close}
-      footer={
-        <>
-          <Button onClick={close}>{m["shell.billing_group.cancel"]()}</Button>
-          <Button variant="primary" busy={setDefault.isPending} disabled={!groupId} onClick={submit}>
-            {m["shell.billing_group.save"]()}
-          </Button>
-        </>
-      }
-    >
-      {error ? (
-        <Notice tone="danger" title={m["shell.billing_group.error_title"]()}>
-          {error}
-        </Notice>
-      ) : null}
-      <Select
-        label={m["shell.billing_group.group_label"]()}
-        value={groupId}
-        onChange={(event) => onChangeGroupId(event.target.value)}
-      >
-        {me.groups.map((group) => (
-          <option key={group.id} value={group.id}>
-            {group.name}
-          </option>
-        ))}
-      </Select>
-    </Dialog>
   );
 }

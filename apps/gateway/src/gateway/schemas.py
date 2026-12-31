@@ -852,8 +852,8 @@ class MeResponse(ResponseModel):
     #: `GATEWAY_CHAT__ENABLED`: the console shows the chat-only capabilities
     #: (code agents, local connectors) only when true.
     chat_enabled: bool = False
-    #: `GATEWAY_CHAT__URL`: where members open the chat, for the page a member
-    #: without console access lands on. Empty when the deployment does not say.
+    #: `GATEWAY_CHAT__URL`: where members open the chat, for the console's link
+    #: back to it. Empty when the deployment does not say.
     chat_url: str = ""
     #: The caller's login in the bundled Authelia, when they have one under the
     #: active provider: the console offers "Change password" only then. Same

@@ -201,11 +201,11 @@ export function AdminSearch() {
           the page ends at the list and its Add button until then. */}
       {backends.length > 0 ? (
         <>
-      {/* -- what a request costs --------------------------------------- */}
-      <SearchPricesCard backends={backends} />
-
       {/* -- which groups search, and with what ------------------------- */}
       <SearchGroups />
+
+      {/* -- what a request costs --------------------------------------- */}
+      <SearchPricesCard backends={backends} />
         </>
       ) : null}
 

@@ -496,8 +496,8 @@ class ChatSettings(BaseModel):
     #: way, so flipping this later needs no migration.
     enabled: bool = False
     #: Where members reach the chat in a browser (`GATEWAY_CHAT__URL`). Optional:
-    #: only the console's "your account is managed through the chat" page uses
-    #: it, to link back; empty means no link.
+    #: the console links back to it, in its top bar and on the "your account is
+    #: managed through the chat" page; empty means no link.
     url: str = ""
     erasure_url: str = ""
     erasure_token: SecretStr = SecretStr("")

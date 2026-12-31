@@ -6,12 +6,11 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiKey, Me, UsageReport } from "../lib/types";
 import { jsonResponse } from "../test-helpers";
-import { Overview } from "./Overview";
+import { ApiKeys } from "./ApiKeys";
+import { Quotas } from "./Quotas";
 
 /**
- * What this screen must get right is not layout, it is honesty about money:
- * amounts come from the API as strings and are never recomputed here, and the
- * API's caveats are shown rather than quietly dropped.
+ * The API keys page, and what the Quotas page leaves to "Your usage".
  */
 
 const ME: Me = {
@@ -185,40 +184,54 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Overview", () => {
-  it("leaves spend and the breakdown to Your usage, and links there", async () => {
-    // They were here as well, with their own period picker and the same table.
-    vi.stubGlobal("fetch", respondWith(report()));
-    renderScreen(<Overview me={ME} />);
-
-    const link = await screen.findByRole("link", { name: /Your usage/ });
-    expect(link).toHaveAttribute("href", "/reports");
-    expect(screen.queryByText(/Spend · /)).not.toBeInTheDocument();
-    expect(screen.queryByText("gpt-4o")).not.toBeInTheDocument();
-  });
-
-  it("does not put the report's caveats on the balance screen", async () => {
-    // They belong on Your usage, where somebody is reading the breakdown they
-    // qualify. Beside a single spend figure they were the loudest thing on a
-    // screen most people open to check one number.
+describe("Quotas", () => {
+  it("leaves spend, the breakdown and its caveats to Your usage", async () => {
     const note = "3 of 12 requests have estimated token counts: the provider did not report usage.";
     vi.stubGlobal("fetch", respondWith(report({ disclosures: [note] })));
-    renderScreen(<Overview me={ME} />);
+    renderScreen(<Quotas />);
 
-    await screen.findByRole("link", { name: /Your usage/ });
+    await screen.findByText("No limit applies to you.");
+    expect(screen.queryByText(/Spend · /)).not.toBeInTheDocument();
+    expect(screen.queryByText("gpt-ish")).not.toBeInTheDocument();
     expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
+  it("titles the page once, and offers to add a quota", async () => {
+    vi.stubGlobal("fetch", respondWith(report()));
+    renderScreen(<Quotas />);
+
+    await screen.findByRole("button", { name: "Add a quota" });
+    expect(screen.getAllByRole("heading", { name: "Quotas" })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: "Quotas" })).toBeInTheDocument();
   });
 
   it("asks for the current month by default", async () => {
     const fetchMock = respondWith(report());
     vi.stubGlobal("fetch", fetchMock);
-    renderScreen(<Overview me={ME} />);
+    renderScreen(<Quotas />);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const urls = fetchMock.mock.calls.map((call) => String(call[0]));
     expect(urls.some((url) => url.includes("period=2026-08"))).toBe(true);
   });
 
+  it("shows the error the API gave rather than a generic one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: { message: "'nope' is not a period." } }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    renderScreen(<Quotas />);
+
+    expect(await screen.findByText("'nope' is not a period.")).toBeInTheDocument();
+  });
+});
+
+describe("ApiKeys", () => {
   describe("API keys", () => {
     const setup = () => userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
 
@@ -232,7 +245,7 @@ describe("Overview", () => {
       const user = setup();
       const calls: Calls = { minted: [], revoked: [], deleted: [] };
       vi.stubGlobal("fetch", keyRoutes([], calls));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       const dialog = await openMintDialog(user);
       await user.type(dialog.getByLabelText("Name"), "notebook");
@@ -252,7 +265,7 @@ describe("Overview", () => {
       // one thing it must not keep.
       const user = setup();
       vi.stubGlobal("fetch", keyRoutes([]));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       const dialog = await openMintDialog(user);
       await user.click(dialog.getByRole("button", { name: "Create" }));
@@ -273,7 +286,7 @@ describe("Overview", () => {
       const user = setup();
       const calls: Calls = { minted: [], revoked: [], deleted: [] };
       vi.stubGlobal("fetch", keyRoutes([], calls));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       const dialog = await openMintDialog(user);
       await user.selectOptions(dialog.getByLabelText("Billing group"), "g1");
@@ -292,7 +305,7 @@ describe("Overview", () => {
       const user = setup();
       const calls: Calls = { minted: [], revoked: [], deleted: [] };
       vi.stubGlobal("fetch", keyRoutes([], calls));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       const dialog = await openMintDialog(user);
       await user.selectOptions(dialog.getByLabelText("Billing group"), "g1");
@@ -307,10 +320,9 @@ describe("Overview", () => {
       // billed is worth catching before it is asked for.
       const user = setup();
       vi.stubGlobal("fetch", keyRoutes([]));
-      renderScreen(<Overview me={{ ...ME, default_billing_group: null }} />);
+      renderScreen(<ApiKeys me={{ ...ME, default_billing_group: null }} />);
 
-      // Scoped: the Groups stat tile says "No default billing group" too, and
-      // the point here is that the *dialog* says it, where it can be acted on.
+      // The dialog says it, where it can be acted on.
       const dialog = await openMintDialog(user);
       expect(dialog.getByText(/no default billing group/i)).toBeInTheDocument();
     });
@@ -330,7 +342,7 @@ describe("Overview", () => {
           return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 });
         }),
       );
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       const dialog = await openMintDialog(user);
       await user.click(dialog.getByRole("button", { name: "Create" }));
@@ -345,7 +357,7 @@ describe("Overview", () => {
       // so there is no 403 to catch — the refusal is stated where Create
       // would have been.
       vi.stubGlobal("fetch", keyRoutes([]));
-      renderScreen(<Overview me={{ ...ME, capabilities: { code_agents: true, api_keys: false, local_connectors: true, byok: false, console: true } }} />);
+      renderScreen(<ApiKeys me={{ ...ME, capabilities: { code_agents: true, api_keys: false, local_connectors: true, byok: false, console: true } }} />);
 
       await waitFor(() =>
         expect(screen.getByText(/may not use API keys/i)).toBeInTheDocument(),
@@ -357,7 +369,7 @@ describe("Overview", () => {
       const user = setup();
       const calls: Calls = { minted: [], revoked: [], deleted: [] };
       vi.stubGlobal("fetch", keyRoutes([apiKey()], calls));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       await waitFor(() => expect(screen.getByText("laptop")).toBeInTheDocument());
       await user.click(screen.getByRole("button", { name: "Revoke" }));
@@ -373,7 +385,7 @@ describe("Overview", () => {
 
     it("offers nothing to revoke on a key that is already revoked", async () => {
       vi.stubGlobal("fetch", keyRoutes([apiKey({ revoked_at: "2026-08-10T10:00:00Z" })]));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       await waitFor(() => expect(screen.getByText("Revoked")).toBeInTheDocument());
       expect(screen.queryByRole("button", { name: "Revoke" })).not.toBeInTheDocument();
@@ -383,7 +395,7 @@ describe("Overview", () => {
       const user = setup();
       const calls: Calls = { minted: [], revoked: [], deleted: [] };
       vi.stubGlobal("fetch", keyRoutes([apiKey()], calls));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       await waitFor(() => expect(screen.getByText("laptop")).toBeInTheDocument());
       await user.click(screen.getByRole("button", { name: "Delete" }));
@@ -400,7 +412,7 @@ describe("Overview", () => {
     it("offers delete even on a key that is already revoked", async () => {
       // A revoked entry is exactly the clutter delete exists to prune.
       vi.stubGlobal("fetch", keyRoutes([apiKey({ revoked_at: "2026-08-10T10:00:00Z" })]));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       await waitFor(() => expect(screen.getByText("Revoked")).toBeInTheDocument());
       expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
@@ -414,7 +426,7 @@ describe("Overview", () => {
 
     it("offers the one-liner for this console's own origin, and a way to read how it works", async () => {
       vi.stubGlobal("fetch", keyRoutes([]));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       await waitFor(() => expect(screen.getByText("API keys")).toBeInTheDocument());
       expect(screen.getByText("Use Pystino with coding agents")).toBeInTheDocument();
@@ -434,7 +446,7 @@ describe("Overview", () => {
     it("copies the address from the address's own button, and gives Claude Code the origin without /v1", async () => {
       const user = setup();
       vi.stubGlobal("fetch", keyRoutes([]));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       const address = await screen.findByLabelText("OpenAI-compatible API endpoint");
       await user.click(within(address.parentElement!).getByRole("button", { name: "Copy" }));
@@ -450,7 +462,7 @@ describe("Overview", () => {
     it("shows it again, as the next step, once a key has been minted", async () => {
       const user = setup();
       vi.stubGlobal("fetch", keyRoutes([]));
-      renderScreen(<Overview me={ME} />);
+      renderScreen(<ApiKeys me={ME} />);
 
       await waitFor(() => expect(screen.getByText("API keys")).toBeInTheDocument());
       await user.click(screen.getByRole("button", { name: "New key" }));
@@ -464,22 +476,5 @@ describe("Overview", () => {
       // The command is not the secret: the key must still appear exactly once.
       expect(screen.getAllByText("sk-live-THE-ONLY-COPY")).toHaveLength(1);
     });
-  });
-
-  it("shows the error the API gave rather than a generic one", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        new Response(JSON.stringify({ error: { message: "'nope' is not a period." } }), {
-          status: 400,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
-    renderScreen(<Overview me={ME} />);
-
-    await waitFor(() =>
-      expect(screen.getAllByText("'nope' is not a period.").length).toBeGreaterThan(0),
-    );
   });
 });
