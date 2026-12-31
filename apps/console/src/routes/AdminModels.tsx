@@ -36,6 +36,7 @@ import { PageHeader } from "../components/PageHeader";
 import { formatNumber } from "../lib/format";
 import { kindCounts, matchesSearch, searchWords } from "../lib/discoveryFilter";
 import { Message } from "../components/Message";
+import { priceForm } from "../lib/priceFields";
 import { m } from "../paraglide/messages.js";
 import {
   useCreateModel,
@@ -684,14 +685,13 @@ const RATE_LABELS: Record<string, () => string> = {
 const takesExtraMegapixel = (row: DiscoveredModel) => row.kind === "image";
 
 /** Kinds priced one of two ways, where the import takes either: none of these
- * rates is required alone, but one of `oneOf` must be given. An image model is
- * priced per picture or per token, a speech model per character or per input
- * token. */
+ * rates is required alone, and `lib/priceFields` says when they are enough, as
+ * on the model page. An image model is priced per picture or per token, a
+ * speech model per character or per input token. */
 const ALTERNATIVE_RATES: Record<
   string,
   {
     fields: ("perImage" | "perMchar" | "input" | "output")[];
-    oneOf: ("perImage" | "perMchar" | "input")[];
     hintOn: "perImage" | "perMchar";
     hint: () => string;
     needsOne: () => string;
@@ -699,19 +699,33 @@ const ALTERNATIVE_RATES: Record<
 > = {
   image: {
     fields: ["perImage", "input", "output"],
-    oneOf: ["perImage", "input"],
     hintOn: "perImage",
     hint: m["admin_models.discover.manual_rate.image_hint"],
     needsOne: m["admin_models.discover.manual_rate.image_needs_one"],
   },
   speech: {
     fields: ["perMchar", "input"],
-    oneOf: ["perMchar", "input"],
     hintOn: "perMchar",
     hint: m["admin_models.discover.manual_rate.speech_hint"],
     needsOne: m["admin_models.discover.manual_rate.speech_needs_one"],
   },
 };
+
+/** The draft's boxes, by the names the price rules know them by. */
+const DRAFT_NAMES = {
+  perImage: "per_image",
+  perMchar: "per_mchar",
+  input: "input_per_mtok",
+  output: "output_per_mtok",
+} as const;
+
+/** Whether the rates typed for a kind priced either way make up a price. */
+function enoughRates(kind: string, draft: ManualPriceDraft): boolean {
+  const typed = Object.entries(DRAFT_NAMES).flatMap(([field, name]) =>
+    draft[field as keyof typeof DRAFT_NAMES] === "" ? [] : [name],
+  );
+  return priceForm(kind).complete((field) => (typed as string[]).includes(field));
+}
 
 /** Money is a string end to end, so a draft is judged by shape and never by
  * parsing it into a float: digits and one decimal point, nothing else. */
@@ -751,7 +765,7 @@ function manualPricePayload(
   if (fields.some((field) => draft[field] === "")) return undefined;
   const either = ALTERNATIVE_RATES[row.kind];
   if (either) {
-    if (either.oneOf.every((field) => draft[field] === "")) return undefined;
+    if (!enoughRates(row.kind, draft)) return undefined;
     if (either.fields.some((field) => optionalRateError(draft[field]))) return undefined;
   }
   if (currencyError(draft.currency) !== null) return undefined;
@@ -764,14 +778,8 @@ function manualPricePayload(
   if (fields.includes("perPage")) price.per_page = draft.perPage;
   if (fields.includes("perMinute")) price.per_minute = draft.perMinute;
   if (either) {
-    const names = {
-      perImage: "per_image",
-      perMchar: "per_mchar",
-      input: "input_per_mtok",
-      output: "output_per_mtok",
-    } as const;
     for (const field of either.fields) {
-      if (draft[field] !== "") price[names[field]] = draft[field];
+      if (draft[field] !== "") price[DRAFT_NAMES[field]] = draft[field];
     }
   }
   if (takesExtraMegapixel(row) && draft.perExtraMegapixel !== "")
@@ -813,7 +821,7 @@ function manualPriceProblem(
   }
   const either = ALTERNATIVE_RATES[row.kind];
   if (either) {
-    if (either.oneOf.every((field) => draft[field] === "")) {
+    if (!enoughRates(row.kind, draft)) {
       return either.needsOne();
     }
     for (const field of either.fields) {
