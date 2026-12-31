@@ -44,8 +44,8 @@ export class NotAuthenticatedError extends ApiError {
 }
 
 export class ForbiddenError extends ApiError {
-  constructor(message = "You do not have access to this.") {
-    super(403, message);
+  constructor(message = "You do not have access to this.", code: string | null = null) {
+    super(403, message, code);
     this.name = "ForbiddenError";
   }
 }
@@ -70,7 +70,7 @@ export async function readError(response: Response): Promise<ApiError> {
   }
 
   if (response.status === 401) return new NotAuthenticatedError(message);
-  if (response.status === 403) return new ForbiddenError(message);
+  if (response.status === 403) return new ForbiddenError(message, code);
   return new ApiError(response.status, message, code, fromGateway);
 }
 
@@ -111,6 +111,15 @@ export function login(next?: string, provider?: string): void {
   const here = next ?? window.location.pathname + window.location.search;
   const chosen = provider ? `&provider=${encodeURIComponent(provider)}` : "";
   window.location.assign(`/auth/login?next=${encodeURIComponent(here)}${chosen}`);
+}
+
+/**
+ * Signs in again, password included, to be shown one API key
+ * (`GATEWAY_SHOW_API_KEYS`). A full navigation: the gateway redirects to the
+ * identity provider and brings the browser back to the API keys page.
+ */
+export function loginToShowKey(keyId: string): void {
+  window.location.assign(`/auth/login?show_key=${encodeURIComponent(keyId)}`);
 }
 
 /**

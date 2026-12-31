@@ -12,6 +12,7 @@ next login silently reverts would be worse than offering none.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import math
 import time
@@ -23,7 +24,7 @@ from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, undefer
 
 from gateway.caller_usage import caller_group_usage, caller_limits, caller_usage
 from gateway.capabilities import effective_capabilities, reported_flags
@@ -78,6 +79,7 @@ from gateway.schemas import (
     ApiKeyCreatedResponse,
     ApiKeyCreateRequest,
     ApiKeyResponse,
+    ApiKeySecretResponse,
     CallerUsageResponse,
     ChangePasswordRequest,
     GroupSummary,
@@ -89,10 +91,12 @@ from gateway.schemas import (
     UsageReport,
     UsageSummaryResponse,
 )
-from gateway.security import generate_api_key
+from gateway.secrets import SecretDecryptionError
+from gateway.security import generate_api_key, hash_api_key
 from gateway.self_quotas import delete_self_imposed_rules
 from gateway.session_cookie import set_session_cookie
 from gateway.session_revocation import revoke_sessions_and_credentials
+from gateway.stored_keys import PROOF_COOKIE, PROOF_PATH, read_show_proof
 from gateway.types import utcnow
 
 router = APIRouter(prefix="/api", tags=["self-service"])
@@ -125,7 +129,9 @@ def _group_summary(group: Group | None) -> GroupSummary | None:
     return GroupSummary(id=group.id, name=group.name, description=group.description)
 
 
-def _key_response(key: ApiKey) -> ApiKeyResponse:
+def _key_response(key: ApiKey, *, has_copy: bool = False) -> ApiKeyResponse:
+    """``has_copy`` is passed in: the column is deferred, and a listing asks for
+    all of them in its own query."""
     return ApiKeyResponse(
         id=key.id,
         name=key.name,
@@ -135,6 +141,7 @@ def _key_response(key: ApiKey) -> ApiKeyResponse:
         expires_at=key.expires_at,
         revoked_at=key.revoked_at,
         last_used_at=key.last_used_at,
+        can_be_shown=has_copy and key.is_issued_key and key.is_usable(),
     )
 
 
@@ -165,6 +172,7 @@ async def me(user: SessionUserDep, session: SessionDep, settings: SettingsDep) -
         capabilities=capabilities,
         chat_enabled=settings.chat.enabled,
         chat_url=settings.chat.url,
+        api_keys_can_be_shown=settings.show_api_keys,
     )
 
 
@@ -352,7 +360,7 @@ async def change_password(
 
 @router.get("/me/keys", response_model=Page[ApiKeyResponse])
 async def list_keys(
-    user: ManagementUserDep, session: SessionDep, page: PageDep
+    user: ManagementUserDep, session: SessionDep, settings: SettingsDep, page: PageDep
 ) -> Page[ApiKeyResponse]:
     """The caller's keys, newest first, revoked ones included.
 
@@ -367,14 +375,18 @@ async def list_keys(
     the dozens this endpoint would otherwise show churning through.
     """
     stmt = (
-        select(ApiKey)
+        # Whether there is a copy, not the copy itself.
+        select(ApiKey, ApiKey.secret_encrypted.is_not(None))
         .where(ApiKey.user_id == user.id, ApiKey.minted_by.is_(None))
         .options(selectinload(ApiKey.billing_group))
         .order_by(ApiKey.created_at.desc())
     )
     total = await count_of(session, stmt)
-    keys = (await session.execute(page.apply(stmt))).scalars().all()
-    return page.page([_key_response(key) for key in keys], total)
+    rows = (await session.execute(page.apply(stmt))).all()
+    shown = settings.show_api_keys
+    return page.page(
+        [_key_response(key, has_copy=shown and has_copy) for key, has_copy in rows], total
+    )
 
 
 @router.post("/me/keys", response_model=ApiKeyCreatedResponse, status_code=status.HTTP_201_CREATED)
@@ -383,8 +395,10 @@ async def create_key(
     user: ManagementUserDep,
     session: SessionDep,
     settings: SettingsDep,
+    secrets: SecretsDep,
 ) -> ApiKeyCreatedResponse:
-    """Mint a key. The secret is in this response and nowhere else, ever."""
+    """Mint a key. The secret is in this response; it can be had again only
+    with `GATEWAY_SHOW_API_KEYS` on, from `show_key`."""
     # ADR 0096: a person without the api_keys capability may not mint. Refused
     # with 403, never silently: the console's key page reads the same fact
     # from /api/me and explains instead of offering Create.
@@ -414,12 +428,14 @@ async def create_key(
             utcnow() + timedelta(days=payload.expires_in_days) if payload.expires_in_days else None
         ),
     )
+    if settings.show_api_keys:
+        key.secret_encrypted = secrets.encrypt(generated.secret)
     session.add(key)
     await session.commit()
     await session.refresh(key, attribute_names=["billing_group"])
 
     return ApiKeyCreatedResponse(
-        **_key_response(key).model_dump(),
+        **_key_response(key, has_copy=settings.show_api_keys).model_dump(),
         secret=generated.secret,
     )
 
@@ -444,11 +460,111 @@ async def revoke_key(
     if key is None:
         raise PermissionError_("No such key.")
 
+    # In the same transaction as the revocation; also for a key already revoked.
+    key.secret_encrypted = None
     if key.revoked_at is None:
         key.revoked_at = utcnow()
-        await session.commit()
-        await session.refresh(key)
+    await session.commit()
+    await session.refresh(key)
     return _key_response(key)
+
+
+_SIGN_IN_AGAIN = (
+    "To see this key, sign in again. If you just did, your identity provider did not "
+    "confirm it, and keys cannot be shown with it."
+)
+_UNREADABLE_COPY = "The stored copy of this key cannot be read. Create a new key instead."
+
+
+@router.post("/me/keys/{key_id}/show", response_model=ApiKeySecretResponse)
+async def show_key(
+    key_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    user: ManagementUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    secrets: SecretsDep,
+) -> ApiKeySecretResponse:
+    """Show a user one of their own keys again (`GATEWAY_SHOW_API_KEYS`).
+
+    Needs the console session *and* the proof that `/auth/login?show_key=`
+    leaves after a fresh sign-in, for this user and this key. No API key or
+    bearer token counts here: a leaked key must not be able to fetch another.
+    """
+    if not settings.show_api_keys:
+        raise NotFoundError("Showing API keys again is not enabled.")
+    stmt = (
+        select(ApiKey)
+        .where(ApiKey.id == key_id, ApiKey.user_id == user.id, ApiKey.minted_by.is_(None))
+        .options(undefer(ApiKey.secret_encrypted))
+    )
+    key = (await session.execute(stmt)).scalar_one_or_none()
+    if key is None:
+        raise PermissionError_("No such key.")
+
+    token = request.cookies.get(PROOF_COOKIE)
+    proof = (
+        read_show_proof(token, secret=settings.session_secret.get_secret_value()) if token else None
+    )
+    if (
+        proof is None
+        or proof.user_id != user.id
+        or proof.key_id != key.id
+        # A sign-in from before the sessions were ended is ended with them.
+        or (user.sessions_valid_after is not None and proof.issued_at < user.sessions_valid_after)
+    ):
+        raise PermissionError_(_SIGN_IN_AGAIN, code="sign_in_again")
+    if not effective_capabilities(user).api_keys:
+        raise ApiKeysNotAllowedError("This account may not use API keys on this deployment.")
+    if key.revoked_at is not None:
+        raise BadRequestError("This key was revoked.", code="key_revoked")
+    if not key.is_usable():
+        raise BadRequestError("This key has expired.", code="key_expired")
+    if key.secret_encrypted is None:
+        raise NotFoundError(
+            "There is no stored copy of this key. Create a new key instead.",
+            code="no_stored_copy",
+        )
+
+    user_id, prefix = user.id, key.prefix
+    try:
+        secret = secrets.decrypt(key.secret_encrypted)
+    except SecretDecryptionError:
+        logger.warning("stored API key copy cannot be decrypted: key=%s user=%s", key_id, user_id)
+        raise BadRequestError(_UNREADABLE_COPY, code="stored_copy_unreadable") from None
+    # A copy pasted in from another row decrypts, but is not this key.
+    if not hmac.compare_digest(hash_api_key(secret), key.key_hash):
+        logger.warning("stored API key copy is not this key: key=%s user=%s", key_id, user_id)
+        raise BadRequestError(_UNREADABLE_COPY, code="stored_copy_unreadable")
+
+    # On record before it leaves: no audit row, no key.
+    try:
+        await record_event(
+            session,
+            actor_type=IdentityEventActor.USER,
+            actor_user_id=user_id,
+            actor_label=user.email or "",
+            action=IdentityEventAction.API_KEY_SHOW,
+            target_user_id=user_id,
+            target_label=user.email or "",
+            detail={"prefix": prefix},
+        )
+        await session.commit()
+    except Exception:
+        logger.exception("API key not shown, the audit row failed: key=%s", key_id)
+        await session.rollback()
+        raise ServiceUnavailableError("The key cannot be shown right now. Try again.") from None
+
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(
+        PROOF_COOKIE,
+        path=PROOF_PATH,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="strict",
+    )
+    return ApiKeySecretResponse(secret=secret)
 
 
 @router.delete("/me/keys/{key_id}/permanent", status_code=status.HTTP_204_NO_CONTENT)

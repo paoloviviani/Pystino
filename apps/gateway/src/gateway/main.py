@@ -89,6 +89,7 @@ from gateway.routers import (
 )
 from gateway.routers import responses as responses_router
 from gateway.secrets import SecretBox
+from gateway.stored_keys import StoredKeyLoop
 from gateway.upstream import build_http_client
 
 logger = logging.getLogger(__name__)
@@ -353,6 +354,10 @@ async def init_app_state(
     if settings.transcript_retention_hours > 0:
         app.state.transcript_retention_loop = TranscriptRetentionLoop(session_factory, settings)
         app.state.transcript_retention_loop.start()
+    # Stored API key copies: expiry, key rotation, and deleting them all when
+    # showing keys is off (stored_keys.py).
+    app.state.stored_key_loop = StoredKeyLoop(session_factory, settings, app.state.secrets)
+    app.state.stored_key_loop.start()
     try:
         async with session_factory() as session:
             await reseed_from_env(session, settings, app.state.secrets)
@@ -471,6 +476,7 @@ async def shutdown_app_state(app: FastAPI) -> None:
             getattr(app.state, "credit_notifier", None),
             getattr(app.state, "erasure_retry_loop", None),
             getattr(app.state, "transcript_retention_loop", None),
+            getattr(app.state, "stored_key_loop", None),
             getattr(app.state, "quota_auto_reconcile", None),
         )
         if service is not None

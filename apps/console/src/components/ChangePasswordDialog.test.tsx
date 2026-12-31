@@ -17,6 +17,7 @@ function me(overrides: Partial<Me> = {}): Me {
     issuer: "https://gw.example.org/authelia",
     has_password: false,
     capabilities: null,
+    api_keys_can_be_shown: false,
     chat_enabled: true,
     chat_url: "",
     bundled_login: "dave",

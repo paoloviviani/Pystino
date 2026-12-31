@@ -39,6 +39,8 @@ DETAIL_ALLOWLIST: dict[IdentityEventAction, frozenset[str]] = {
     IdentityEventAction.ADMIN_REVOKE: frozenset({"rule"}),
     IdentityEventAction.ADMIN_REFUSED_LAST: frozenset(),
     IdentityEventAction.PASSWORD_RESET: frozenset(),
+    # The key's public handle, never anything of its secret part.
+    IdentityEventAction.API_KEY_SHOW: frozenset({"prefix"}),
     IdentityEventAction.PASSWORD_CHANGE: frozenset({"sign_out_others"}),
     IdentityEventAction.PASSWORD_CHANGE_FAILED: frozenset(),
     IdentityEventAction.LOGIN_CREATE: frozenset(),
