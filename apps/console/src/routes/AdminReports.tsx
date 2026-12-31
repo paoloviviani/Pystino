@@ -132,7 +132,7 @@ export function AdminReports() {
                     ? m["admin_reports.stat.measured_detail.incomplete"]()
                     : m["admin_reports.stat.measured_detail.complete"]()
                 }
-                tone={measuredPercent(report.data.totals) < 100 ? "warn" : "ok"}
+                tone={measuredPercent(report.data.totals) < 100 ? "warn" : undefined}
               />
             </div>
 
@@ -243,6 +243,7 @@ export function AdminReports() {
               </div>
             )}
             <Table
+              stack
               columns={columns}
               rows={report.data?.rows ?? []}
               rowKey={(row, index) => row.key ?? `row-${index}`}

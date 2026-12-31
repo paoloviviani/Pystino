@@ -15,7 +15,7 @@
 
 import { Card, EmptyState, Notice, Select, Spinner, formatMoney } from "@llmp/ui";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { formatNumber } from "../lib/format";
 import { buildPlot, niceScale } from "../lib/plots";
@@ -60,7 +60,8 @@ export function UsagePlots({ splits, useChartReport, followSplit }: UsagePlotsPr
 
   return (
     <Card title={m["plots.title"]()} description={m["plots.subtitle"]()}>
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
+      {/* Pickers keep a picker's width: one alone must not span the card. */}
+      <div className="flex flex-wrap gap-4 [&>*]:w-64 [&>*]:max-w-full">
         <Select
           label={m["plots.filter.metric"]()}
           value={metric}
@@ -136,7 +137,7 @@ function PlotBody({
     <div className="flex flex-col gap-4" data-testid="usage-plot">
       <StackedBars plot={plot} metric={metric} currency={currency} label={label} />
 
-      <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-body" aria-label={m["plots.legend"]()}>
+      <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-dense" aria-label={m["plots.legend"]()}>
         {plot.series.map((series) => (
           <li key={series.key} className="flex items-center gap-2">
             <span
@@ -153,7 +154,7 @@ function PlotBody({
       <div>
         <button
           type="button"
-          className="text-body text-accent underline underline-offset-2"
+          className="text-dense text-accent underline underline-offset-2"
           aria-expanded={showTable}
           onClick={() => setShowTable((open) => !open)}
         >
@@ -177,9 +178,31 @@ function swatch(series: Series): string {
   return series.isOther ? "var(--plot-other)" : `var(--plot-${series.colour + 1})`;
 }
 
+/** The width drawn when the box cannot be measured, and the narrowest one drawn. */
 const WIDTH = 720;
+const MIN_WIDTH = 544;
 const HEIGHT = 280;
 const PAD = { top: 12, right: 8, bottom: 28, left: 56 };
+
+/**
+ * The chart is drawn at the width of its box, one SVG unit to one pixel, so the
+ * axis text is the size it says instead of growing with the window.
+ */
+function useWidth(): [(node: HTMLDivElement | null) => void, number] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(WIDTH);
+  useEffect(() => {
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0) {
+        setWidth(Math.max(MIN_WIDTH, Math.round(entry.contentRect.width)));
+      }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  return [setNode, width];
+}
 
 function StackedBars({
   plot,
@@ -192,32 +215,35 @@ function StackedBars({
   currency: string;
   label: string;
 }) {
+  const [box, WIDE] = useWidth();
   const totals = plot.dayTotals.map(Number);
   const scale = niceScale(Math.max(0, ...totals));
-  const innerWidth = WIDTH - PAD.left - PAD.right;
+  const innerWidth = WIDE - PAD.left - PAD.right;
   const innerHeight = HEIGHT - PAD.top - PAD.bottom;
   const slot = innerWidth / plot.days.length;
   const barWidth = Math.max(1, Math.min(28, slot * 0.72));
   const y = (value: number) => PAD.top + innerHeight - (value / scale.top) * innerHeight;
   // Thin the day labels so they do not collide on a long range.
-  const every = Math.max(1, Math.ceil(plot.days.length / 10));
+  const every = Math.max(1, Math.ceil(plot.days.length / Math.floor(innerWidth / 64)));
 
   return (
-    // A floor on the width: scaled into a phone's 300px the axis text is 5px
-    // tall. Below it the chart scrolls sideways inside its own box instead.
-    <div className="overflow-x-auto">
+    // A floor on the width: below it the chart scrolls sideways inside its own
+    // box rather than squeezing the bars into each other.
+    <div ref={box} className="overflow-x-auto">
     <svg
       role="img"
       aria-label={label}
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      className="h-auto w-full min-w-[34rem] text-ink-muted"
+      viewBox={`0 0 ${WIDE} ${HEIGHT}`}
+      width={WIDE}
+      height={HEIGHT}
+      className="block h-[280px] max-w-none text-ink-muted"
     >
       <title>{label}</title>
       {scale.ticks.map((tick) => (
         <g key={tick}>
           <line
             x1={PAD.left}
-            x2={WIDTH - PAD.right}
+            x2={WIDE - PAD.right}
             y1={y(tick)}
             y2={y(tick)}
             stroke="var(--colour-border)"
@@ -228,7 +254,7 @@ function StackedBars({
             y={y(tick)}
             textAnchor="end"
             dominantBaseline="middle"
-            fontSize={11}
+            fontSize={12}
             fill="currentColor"
           >
             {metric === "cost"
@@ -270,7 +296,7 @@ function StackedBars({
                 x={x + barWidth / 2}
                 y={HEIGHT - 8}
                 textAnchor="middle"
-                fontSize={11}
+                fontSize={12}
                 fill="currentColor"
               >
                 {day.slice(5)}
@@ -295,7 +321,7 @@ function PlotTable({
 }) {
   return (
     <div className="mt-3 max-h-80 overflow-auto rounded-md border border-line-quiet">
-      <table className="w-full border-collapse text-body tabular-nums">
+      <table className="w-full border-collapse text-dense tabular-nums">
         <caption className="sr-only">{label}</caption>
         <thead className="sticky top-0 bg-sunken text-left">
           <tr>
