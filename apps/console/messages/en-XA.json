@@ -932,13 +932,13 @@
   "admin_search.column.api_key": "[ÁÞÍ ķéý]",
   "admin_search.column.tiers": "[Ťíéŕś]",
   "admin_search.column.status": "[Śťáťúś]",
-  "admin_search.no_key": "[ńóńé — śéť óńé ƀéƒóŕé śéáŕćȟíńǧ]",
+  "admin_search.no_key": "[ńóńé: śéť óńé ƀéƒóŕé śéáŕćȟíńǧ]",
   "admin_search.badge.active": "[Áćťíǚé]",
   "admin_search.badge.inactive": "[Íńáćťíǚé]",
   "admin_search.action.edit": "[Éďíť]",
   "admin_search.action.delete": "[Ďéľéťé]",
   "admin_search.title": "[Ŵéƀ śéáŕćȟ]",
-  "admin_search.intro": "[Á śéáŕćȟ ƀáćķéńď ľéťś úśéŕś śéáŕćȟ ťȟé ŵéƀ ťȟŕóúǧȟ ťȟíś śéŕǚéŕ. Éáćȟ ŕéǫúéśť íś ćóúńťéď áńď úśéś ťȟé ƀáćķéńď'ś óŵń ķéý. Ŵȟó ḿáý śéáŕćȟ íś ťȟé ǧŕáńť ƀéľóŵ; ȟóŵ ḿúćȟ ťȟéý ḿáý śéáŕćȟ íś á ŕéǫúéśť ľíḿíť óń Ǫúóťáś.]",
+  "admin_search.intro": "[Úśéŕś śéáŕćȟ ťȟé ŵéƀ ťȟŕóúǧȟ ťȟíś śéŕǚéŕ, óń éáćȟ ƀáćķéńď'ś óŵń ķéý. Ćȟóóśé ŵȟó ḿáý ƀéľóŵ; ľíḿíť ȟóŵ ḿúćȟ ŵíťȟ á ŕéǫúéśť ľíḿíť óń Ǫúóťáś.]",
   "admin_search.backends_card": "[Ɓáćķéńďś]",
   "admin_search.loading_backends": "[Ĺóáďíńǧ ƀáćķéńďś]",
   "admin_search.count": [
@@ -957,7 +957,7 @@
       }
     }
   ],
-  "admin_search.state.none": "[ńóńé ýéť — áďď ťȟé ƒíŕśť óńé]",
+  "admin_search.state.none": "[áďď ťȟé ƒíŕśť óńé]",
   "admin_search.state.active": [
     {
       "declarations": [
@@ -996,7 +996,7 @@
   "admin_search.dialog.save": "[Śáǚé]",
   "admin_search.dialog.add": "[Áďď]",
   "admin_search.field.vendor": "[Ǚéńďóŕ]",
-  "admin_search.field.vendor_hint": "[Ťȟé éńďþóíńť áńď ťȟé ćŕéďéńťíáľ śćȟéḿé áŕé ťȟé ǚéńďóŕ'ś óŵń — ćóńƒíǧúŕéď ȟéŕé, ńóť ťýþéď áńýŵȟéŕé.]",
+  "admin_search.field.vendor_hint": "[Ťȟé éńďþóíńť áńď ćŕéďéńťíáľ śćȟéḿé ćóḿé ŵíťȟ ťȟé ǚéńďóŕ.]",
   "admin_search.field.vendor_choose": "[Ćȟóóśé á ǚéńďóŕ…]",
   "admin_search.field.endpoint": "[Éńďþóíńť]",
   "admin_search.field.endpoint_hint": "[Ŵȟíćȟ óƒ ťȟé ǚéńďóŕ'ś ďóćúḿéńťéď ȟóśťś ťȟé śéáŕćȟéś ǧó ťó.]",
@@ -1020,8 +1020,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "[Ɓáćķéńď ďéľéťéď — {groups} ľóśť íťś úńíƒíéď-śéáŕćȟ þóľíćý]",
-        "countPlural=other": "[Ɓáćķéńď ďéľéťéď — {groups} ľóśť ťȟéíŕ úńíƒíéď-śéáŕćȟ þóľíćý]"
+        "countPlural=one": "[Ɓáćķéńď ďéľéťéď. {groups} ľóśť íťś úńíƒíéď-śéáŕćȟ þóľíćý]",
+        "countPlural=other": "[Ɓáćķéńď ďéľéťéď. {groups} ľóśť ťȟéíŕ úńíƒíéď-śéáŕćȟ þóľíćý]"
       }
     }
   ],
@@ -1046,7 +1046,7 @@
   "admin_search.delete.spend_note": "[Ŕéćóŕďéď śþéńď íś úńáƒƒéćťéď: þáśť śéáŕćȟéś ķééþ ťȟéíŕ áťťŕíƀúťíóń íń ťȟé ľéďǧéŕ.]",
   "admin_search.unknown_error": "[Úńķńóŵń éŕŕóŕ.]",
   "admin_search.price.heading": "[Þŕíćé þéŕ ŕéǫúéśť]",
-  "admin_search.price.body": "[Ŵȟáť óńé śéáŕćȟ ťȟŕóúǧȟ á ƀáćķéńď ćóśťś, ŵȟáťéǚéŕ ťȟé ńúḿƀéŕ óƒ ŕéśúľťś. Úńťíľ ýóú śéť á þŕíćé, śéáŕćȟéś ťȟŕóúǧȟ ťȟáť ƀáćķéńď áŕé ŕéćóŕďéď áť á ćóśť óƒ 0 áńď śȟóŵń áś úńþŕíćéď íń ŕéþóŕťś. Śéť íť ťó 0 íƒ ýóú śéťťľé ťȟé ǚéńďóŕ'ś íńǚóíćé óúťśíďé Þýśťíńó: ťȟáť íś ŕéćóŕďéď áś \"ƀíľľéď óúť óƒ ƀáńď\", ŵȟíćȟ íś ńóť ťȟé śáḿé áś úńþŕíćéď. Á þŕíćé áþþľíéś ƒŕóḿ íťś śťáŕť ťíḿé áńď ńéǚéŕ ćȟáńǧéś ŵȟáť éáŕľíéŕ śéáŕćȟéś ŵéŕé ƀíľľéď.]",
+  "admin_search.price.body": "[Þéŕ śéáŕćȟ, ŵȟáťéǚéŕ ťȟé ńúḿƀéŕ óƒ ŕéśúľťś. Ŵíťȟóúť á þŕíćé, śéáŕćȟéś áŕé ŕéćóŕďéď áť 0 áńď ŕéþóŕťéď áś úńþŕíćéď. Á þŕíćé óƒ 0 ḿéáńś ƀíľľéď óúť óƒ ƀáńď: ýóú śéťťľé ťȟé ǚéńďóŕ'ś íńǚóíćé óúťśíďé Þýśťíńó. Á ńéŵ þŕíćé ńéǚéŕ ćȟáńǧéś ŵȟáť éáŕľíéŕ śéáŕćȟéś ŵéŕé ƀíľľéď.]",
   "admin_search.price.loading": "[Ĺóáďíńǧ þŕíćéś]",
   "admin_search.price.backends_empty": "[Ńó ƀáćķéńďś ýéť. Áďď óńé áƀóǚé.]",
   "admin_search.price.column.backend": "[Ɓáćķéńď]",
@@ -1067,13 +1067,13 @@
   "admin_search.price.dialog.title": "[Śéť ťȟé þŕíćé þéŕ ŕéǫúéśť ƒóŕ {backend}]",
   "admin_search.price.dialog.submit": "[Śéť þŕíćé]",
   "admin_search.price.field.amount": "[Þŕíćé þéŕ ŕéǫúéśť]",
-  "admin_search.price.field.amount_hint": "[Ƒóŕ óńé śéáŕćȟ, ńóť þéŕ ťȟóúśáńď. 0 ḿéáńś ƀíľľéď óúť óƒ ƀáńď: ýóú śéťťľé ťȟé ǚéńďóŕ'ś íńǚóíćé óúťśíďé Þýśťíńó, áńď śéáŕćȟéś áŕé ŕéćóŕďéď áť ńó ćóśť.]",
+  "admin_search.price.field.amount_hint": "[Ƒóŕ óńé śéáŕćȟ, ńóť þéŕ ťȟóúśáńď. 0 ḿéáńś ƀíľľéď óúť óƒ ƀáńď: ýóú śéťťľé ťȟé ǚéńďóŕ'ś íńǚóíćé óúťśíďé Þýśťíńó.]",
   "admin_search.price.field.currency": "[Ćúŕŕéńćý]",
-  "admin_search.price.field.currency_hint": "[Ĺéáǚé éḿþťý ƒóŕ ťȟé ƀíľľíńǧ ćúŕŕéńćý.]",
+  "admin_search.price.field.currency_hint": "[Éḿþťý: ťȟé ƀíľľíńǧ ćúŕŕéńćý.]",
   "admin_search.price.field.tier": "[Ťíéŕ (óþťíóńáľ)]",
-  "admin_search.price.field.tier_hint": "[Ĺéáǚé éḿþťý ƒóŕ ťȟé ƀáćķéńď'ś óŵń þŕíćé. Ńáḿé á ťíéŕ óńľý ťó þŕíćé íť ďíƒƒéŕéńťľý ƒŕóḿ ťȟé ŕéśť.]",
+  "admin_search.price.field.tier_hint": "[Éḿþťý: ťȟé ƀáćķéńď'ś óŵń þŕíćé. Ńáḿé á ťíéŕ ťó þŕíćé íť ďíƒƒéŕéńťľý.]",
   "admin_search.price.field.effective": "[Áþþľíéś ƒŕóḿ]",
-  "admin_search.price.field.effective_hint": "[Ĺéáǚé éḿþťý ƒóŕ ńóŵ. Á ľáťéŕ ťíḿé śćȟéďúľéś ťȟé ćȟáńǧé.]",
+  "admin_search.price.field.effective_hint": "[Éḿþťý: ńóŵ. Á ľáťéŕ ťíḿé śćȟéďúľéś íť.]",
   "admin_search.price.toast.saved": "[Þŕíćé śáǚéď]",
   "admin_search.price.toast.failed": "[Ćóúľď ńóť śáǚé ťȟé þŕíćé]",
   "quota_metric.unit.own_search_requests": "[ŵéƀ śéáŕćȟéś]",
