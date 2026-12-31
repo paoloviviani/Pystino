@@ -38,6 +38,11 @@ export function AdminPolicies() {
     <div className={PAGE}>
       <PrivacyHeader
         tab="policies"
+        lead={
+          <>
+            {m["privacy.policies.lead"]()} <Tip text={m["privacy.policies.lead_tip"]()} />
+          </>
+        }
         actions={
           <>
             <Button variant="primary" onClick={() => navigate("/admin/privacy/policies/new")}>
@@ -65,10 +70,6 @@ export function AdminPolicies() {
           });
         }}
       />
-      <p className={`m-0 flex items-center gap-2 text-small ${MUTED}`}>
-        {m["privacy.policies.lead"]()}
-        <Tip text={m["privacy.policies.lead_tip"]()} />
-      </p>
       {policies.isPending && <Spinner label={m["privacy.loading"]()} />}
       {Boolean(policies.error) && (
         <Notice tone="danger" title={m["privacy.load_error"]()}>
@@ -92,10 +93,10 @@ export function AdminPolicies() {
               <div className="flex flex-wrap items-center gap-2">
                 <Link to={`/admin/privacy/policies/${p.id}`}>
                   {/* i18n: server text, the name the administrator gave the policy. */}
-                  <strong>{p.name}</strong>
+                  <strong className="text-control font-semibold">{p.name}</strong>
                 </Link>
                 {p.shared_with_users && (
-                  <Badge tone="accent">{m["privacy.policies.shared_badge"]()}</Badge>
+                  <Badge>{m["privacy.policies.shared_badge"]()}</Badge>
                 )}
                 {p.engine_available === false && (
                   <Badge tone="warn">{m["privacy.policies.engine_down"]()}</Badge>
@@ -125,7 +126,7 @@ export function AdminPolicies() {
                 </Button>
               </div>
             </div>
-            <p className="m-0 text-body">{summariseDefinition(p.policy)}</p>
+            <p className="m-0 text-control">{summariseDefinition(p.policy)}</p>
             {p.used_by.length > 0 && (
               <p className={`m-0 text-small ${MUTED}`}>
                 {m["privacy.policies.used_by_names"]({ names: p.used_by.join(", ") })}

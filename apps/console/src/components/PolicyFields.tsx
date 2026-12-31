@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Dialog, Input, Notice, Select } from "@llmp/ui";
+import { Badge, Button, Card, Checkbox, Dialog, Disclosure, Input, Notice, Select } from "@llmp/ui";
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { MODES, entityLabel, modeRank } from "../lib/entities";
@@ -14,7 +14,7 @@ import type {
   PrivacyEngines,
   RedactionPolicy,
 } from "../lib/types";
-import { CODE, FIELD_LABEL, FORM, MUTED } from "../lib/layout";
+import { CODE, FIELD_LABEL, FORM, MUTED, SUBHEADING } from "../lib/layout";
 import { Tip } from "./Tip";
 
 export interface PolicyFieldsProps {
@@ -207,10 +207,9 @@ export function PolicyFields({
             />
             <Tip text={m["policy_fields.default_mode_hint"]()} />
           </div>
-          <details className="text-body text-ink-muted">
-            <summary className="cursor-pointer">{m["policy_fields.actions_key"]()}</summary>
+          <Disclosure summary={m["policy_fields.actions_key"]()}>
             <ModeKey />
-          </details>
+          </Disclosure>
         </div>
       </Card>
       )}
@@ -249,7 +248,7 @@ export function PolicyFields({
 
           <section className="flex flex-col gap-3 border-t border-line-quiet pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="m-0 flex items-center gap-2 text-body font-semibold">
+              <h3 className={`m-0 flex items-center gap-2 ${SUBHEADING}`}>
                 {m["policy_fields.patterns_card"]()}
                 <Tip text={m["policy_fields.patterns_hint"]()} />
               </h3>
@@ -336,7 +335,7 @@ export function PolicyFields({
 
           <section className="flex flex-col gap-3 border-t border-line-quiet pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="m-0 flex items-center gap-2 text-body font-semibold">
+              <h3 className={`m-0 flex items-center gap-2 ${SUBHEADING}`}>
                 {m["policy_fields.keywords_heading"]()}
                 <Tip text={m["policy_fields.keywords_tip"]()} />
               </h3>
@@ -466,7 +465,7 @@ export function NoNerNotice({ items, off = false }: { items: number; off?: boole
     <div className="flex flex-col gap-2" data-testid="no-ner">
       {off ? (
         // Installed but switched off: say so, and point at the switch, not at the docs.
-        <p className={`m-0 text-body ${MUTED}`}>
+        <p className={`m-0 text-control ${MUTED}`}>
           {m["policy_fields.no_ner_off"]()}{" "}
           <a href="/console/admin/privacy/detectors" className="underline">
             {m["policy_fields.no_ner_off_link"]()}
@@ -474,7 +473,7 @@ export function NoNerNotice({ items, off = false }: { items: number; off?: boole
         </p>
       ) : (
         <>
-          <p className={`m-0 text-body ${MUTED}`}>
+          <p className={`m-0 text-control ${MUTED}`}>
             {m["policy_fields.no_ner"]()}{" "}
             <a href={NER_DOCS_URL} target="_blank" rel="noreferrer" className="underline">
               {m["policy_fields.no_ner_docs"]()}
@@ -633,15 +632,21 @@ function TypeTable({
   const add = (name: string) =>
     set(name, { mode: modeRank(defaultMode) < modeRank("redact") ? "redact" : "block" });
 
-  const rowClass = withThreshold ? TYPE_ROW : TYPE_ROW_PLAIN;
+  const rowClass = detectionOnly
+    ? withThreshold
+      ? TYPE_ROW_STORED
+      : TYPE_ROW_STORED_PLAIN
+    : withThreshold
+      ? TYPE_ROW
+      : TYPE_ROW_PLAIN;
   return (
     <section className="flex flex-col gap-3" aria-label={heading}>
-      <h3 className="m-0 flex items-center gap-2 text-body font-semibold">
+      <h3 className={`m-0 flex items-center gap-2 ${SUBHEADING}`}>
         {heading}
         <Tip text={tip} />
       </h3>
       {named.length === 0 ? (
-        <p className="m-0 text-body text-ink-muted">
+        <p className="m-0 text-control text-ink-muted">
           {detectionOnly ? m["policy_fields.none_listed"]() : m["policy_fields.types_empty"]()}
         </p>
       ) : (
@@ -651,7 +656,9 @@ function TypeTable({
             className={`${rowClass} border-b border-line pb-1 text-small font-medium text-ink-faint max-[40rem]:hidden`}
           >
             <span>{m["policy_fields.col_type"]()}</span>
-            <span>{m["policy_fields.col_action"]()}</span>
+            <span>
+              {detectionOnly ? m["policy_fields.col_placeholder"]() : m["policy_fields.col_action"]()}
+            </span>
             {withThreshold && <span>{m["policy_fields.col_confidence"]()}</span>}
             <span />
           </li>
@@ -669,7 +676,7 @@ function TypeTable({
                 className={`${rowClass} border-b border-line-quiet py-2 max-[40rem]:py-3`}
               >
                 <div className="flex min-w-0 flex-col gap-0.5" title={entity}>
-                  <span className="text-body font-medium">{labelled ? name : entity}</span>
+                  <span className="text-control font-medium">{labelled ? name : entity}</span>
                   {labelled && (
                     <span className="flex flex-wrap items-center gap-1.5 text-small text-ink-faint">
                       <code className={CODE}>{entity}</code>
@@ -683,6 +690,15 @@ function TypeTable({
                     </span>
                   )}
                 </div>
+                {detectionOnly ? (
+                  <PlaceholderSelect
+                    inRow
+                    label={m["policy_fields.placeholder_for"]({ name })}
+                    mode={mode}
+                    value={entries[entity]?.placeholder ?? "tagged"}
+                    onChange={(placeholder) => set(entity, { placeholder })}
+                  />
+                ) : (
                 <ModeSegments
                   name={`mode-${group}-${entity}`}
                   legend={m["policy_fields.mode_group"]({
@@ -693,6 +709,7 @@ function TypeTable({
                   locked={unlisted}
                   onChange={(next) => set(entity, { mode: next })}
                 />
+                )}
                 {withThreshold && (
                   <Input
                     label={m["policy_fields.confidence_for"]({ name })}
@@ -740,18 +757,25 @@ function TypeTable({
                 </Button>
                 {/* Only the two modes that write a derived token have a form to
                     choose; redact writes the bare label. */}
-                <div className="col-span-full max-w-md">
-                  <PlaceholderSelect
-                    label={m["policy_fields.placeholder_for"]({ name })}
-                    mode={mode}
-                    value={entries[entity]?.placeholder ?? "tagged"}
-                    onChange={(placeholder) => set(entity, { placeholder })}
-                  />
-                </div>
+                {!detectionOnly && (
+                  <div className="col-span-full max-w-md">
+                    <PlaceholderSelect
+                      label={m["policy_fields.placeholder_for"]({ name })}
+                      mode={mode}
+                      value={entries[entity]?.placeholder ?? "tagged"}
+                      onChange={(placeholder) => set(entity, { placeholder })}
+                    />
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
+      )}
+      {detectionOnly && named.length > 0 && (
+        <p className="m-0 max-w-[75ch] text-small text-ink-faint">
+          {m["policy_fields.placeholder_hint"]()}
+        </p>
       )}
       <div className="max-w-sm">
         <Select
@@ -833,15 +857,14 @@ function KeywordRow({
           {m["policy_fields.pattern_remove"]()}
         </Button>
       </div>
-      <label className="col-span-full flex items-center gap-2 text-body">
-        <input
-          type="checkbox"
+      <div className="col-span-full flex items-center gap-2">
+        <Checkbox
+          label={m["policy_fields.keyword_case"]({ number })}
           checked={keyword.case_sensitive ?? false}
           onChange={(event) => onChange({ case_sensitive: event.target.checked })}
         />
-        {m["policy_fields.keyword_case"]({ number })}
         <Tip text={m["policy_fields.keyword_case_tip"]()} />
-      </label>
+      </div>
       <div className="col-span-full max-w-md">
         <PlaceholderSelect
           label={m["policy_fields.keyword_placeholder_label"]({ number })}
@@ -877,7 +900,7 @@ function CustomEntities({
       aria-label={m["policy_fields.custom_heading"]()}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 flex items-center gap-2 text-body font-semibold">
+        <h3 className={`m-0 flex items-center gap-2 ${SUBHEADING}`}>
           {m["policy_fields.custom_heading"]()}
           <Tip text={m["policy_fields.custom_tip"]()} />
         </h3>
@@ -971,6 +994,17 @@ const TYPE_ROW_PLAIN =
   "max-[40rem]:grid-cols-[1fr_auto] max-[40rem]:[&>*:nth-child(2)]:col-span-2 " +
   "max-[40rem]:[&>*:nth-child(2)]:row-start-2";
 
+/** A stored policy's row: the placeholder in the middle, sharing the width with the name. */
+const TYPE_ROW_STORED =
+  "grid grid-cols-[minmax(8rem,1fr)_minmax(12rem,1.4fr)_5.5rem_auto] items-center gap-x-3 gap-y-2 " +
+  "max-[40rem]:grid-cols-[1fr_auto] max-[40rem]:[&>*:nth-child(2)]:col-span-2 " +
+  "max-[40rem]:[&>*:nth-child(2)]:row-start-2 max-[40rem]:[&>*:nth-child(3)]:row-start-3 " +
+  "max-[40rem]:[&>*:nth-child(3)]:col-span-2";
+const TYPE_ROW_STORED_PLAIN =
+  "grid grid-cols-[minmax(8rem,1fr)_minmax(12rem,1.4fr)_auto] items-center gap-x-3 gap-y-2 " +
+  "max-[40rem]:grid-cols-[1fr_auto] max-[40rem]:[&>*:nth-child(2)]:col-span-2 " +
+  "max-[40rem]:[&>*:nth-child(2)]:row-start-2";
+
 /**
  * The template catalogue, offered rather than seeded.
  *
@@ -1003,7 +1037,7 @@ function PatternTemplatesDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="m-0 text-body text-ink-muted">{m["policy_fields.templates_note"]()}</p>
+        <p className="m-0 text-control text-ink-muted">{m["policy_fields.templates_note"]()}</p>
         {REDACTION_PATTERN_TEMPLATES.map((template) => {
           const added = policy.patterns.some(
             (pattern) => pattern.name === template.name && pattern.regex === template.regex,
@@ -1029,7 +1063,7 @@ function PatternTemplatesDialog({
                     </Badge>
                   )}
                 </div>
-                <p className={`m-0 text-body ${MUTED}`}>{template.description()}</p>
+                <p className={`m-0 text-control ${MUTED}`}>{template.description()}</p>
                 <code className={CODE}>{template.regex}</code>
               </div>
               <Button
@@ -1224,7 +1258,7 @@ function ModeSegmentsInner({
  */
 function ModeKey() {
   return (
-    <dl className="m-0 mt-2 grid gap-x-4 gap-y-1 bg-sunken p-3 text-body [grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
+    <dl className="m-0 mt-2 grid gap-x-4 gap-y-1 bg-sunken p-3 text-control [grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
       {MODES.map((mode) => (
         <div key={mode.value} className="flex items-baseline gap-2">
           <dt className="font-medium whitespace-nowrap">{mode.short()}</dt>
@@ -1258,7 +1292,10 @@ function PlaceholderSelect({
   mode,
   value,
   onChange,
+  inRow = false,
 }: {
+  /** In a row of the types table: no visible label, and the hint is given once under the table. */
+  inRow?: boolean;
   label: ReactNode;
   mode: EntityMode;
   value: PlaceholderStyle;
@@ -1269,8 +1306,9 @@ function PlaceholderSelect({
   return (
     <Select
       label={label}
+      hideLabel={inRow}
       value={value}
-      hint={m["policy_fields.placeholder_hint"]()}
+      hint={inRow ? undefined : m["policy_fields.placeholder_hint"]()}
       onChange={(event) => onChange(event.target.value as PlaceholderStyle)}
     >
       <option value="tagged">{m["policy_fields.placeholder_tagged"]()}</option>
