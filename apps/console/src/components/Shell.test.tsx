@@ -582,8 +582,7 @@ describe("Shell: the user's sidebar", () => {
     ["API keys", "/keys"],
   ];
   const rest = [
-    ["Redactions", "/redactions"],
-    ["Privacy pipelines", "/privacy"],
+    ["Privacy", "/privacy"],
     ["User profile", "/profile"],
   ];
 
