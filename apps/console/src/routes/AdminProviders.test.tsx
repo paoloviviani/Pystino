@@ -552,7 +552,7 @@ describe("AdminProviders: the prefix preview", () => {
     expect(preview).toHaveTextContent("becomes whisper-faster-whisper-small");
 
     expect(
-      within(dialog).getByText(/Used exactly as typed; end it with - or \/ to separate\./),
+      within(dialog).getByText(/Used as typed; end it with - or \/ to separate\./),
     ).toBeInTheDocument();
   });
 });

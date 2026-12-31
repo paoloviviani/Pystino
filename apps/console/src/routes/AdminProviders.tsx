@@ -2,6 +2,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
   Input,
   Notice,
@@ -32,7 +33,6 @@ import { PageHeader } from "../components/PageHeader";
 import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import {
   CHIPS,
-  CHECK_ITEM,
   CLAMP,
   CODE,
   FINGERPRINT,
@@ -118,7 +118,7 @@ export function AdminProviders() {
               it silently. */}
           {endpointDiffers(provider) && (
             <div className={CHIPS}>
-              <Badge tone="warn">
+              <Badge>
                 {m["admin_providers.badge.endpoint_differs"]()}
               </Badge>
               <Button
@@ -166,17 +166,18 @@ export function AdminProviders() {
       header: m["admin_providers.column.type"](),
       render: (provider) => (
         <>
-          {/* The label, not the internal name: the operator chose "Cortecs
-              (router)" and should see that back. */}
-          <div className={NOWRAP}>
-            {pluginLabel(plugins.data, provider.plugin)}
-          </div>
-          <div className={CHIPS}>
+          {/* Badges share the type's line, and wrap under it when there is no
+              room. The label, not the internal name: the operator chose
+              "Cortecs (router)" and should see that back. */}
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className={NOWRAP}>
+              {pluginLabel(plugins.data, provider.plugin)}
+            </span>
             {provider.kind === "router" && (
-              <Badge tone="accent">{m["admin_providers.badge.router"]()}</Badge>
+              <Badge>{m["admin_providers.badge.router"]()}</Badge>
             )}
             {provider.billing_mode === "provider_reported" && (
-              <Badge tone="warn">
+              <Badge>
                 {m["admin_providers.badge.bills_from_provider"]()}
               </Badge>
             )}
@@ -203,7 +204,7 @@ export function AdminProviders() {
               </Badge>
             )}
             {provider.catalogue_missing && (
-              <Badge tone="warn">
+              <Badge>
                 {m["admin_providers.badge.catalogue_missing"]()}
               </Badge>
             )}
@@ -432,9 +433,7 @@ export function AdminProviders() {
                 headline={m["admin_providers.count"]({ count: items.length })}
                 detail={providerState(items)}
                 active={items.length > 0}
-                attention={items.some(
-                  (provider) => !provider.is_active || provider.unpriced_model_count > 0,
-                )}
+                attention={items.some((provider) => provider.unpriced_model_count > 0)}
               />
             </div>
             <Table
@@ -1071,15 +1070,12 @@ export function ProviderDialog({
       />
 
       {editing && provider?.has_api_key && (
-        <label className={CHECK_ITEM}>
-          <input
-            type="checkbox"
-            checked={clearKey}
-            disabled={apiKey.length > 0}
-            onChange={(event) => setClearKey(event.target.checked)}
-          />
-          <span>{m["admin_providers.field.remove_key"]()}</span>
-        </label>
+        <Checkbox
+          checked={clearKey}
+          disabled={apiKey.length > 0}
+          onChange={(event) => setClearKey(event.target.checked)}
+          label={m["admin_providers.field.remove_key"]()}
+        />
       )}
 
       <Input

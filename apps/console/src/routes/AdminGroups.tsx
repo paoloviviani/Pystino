@@ -13,10 +13,13 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   EmptyState,
+  FieldGroup,
   Input,
   Notice,
   Pagination,
+  Radio,
   Select,
   Spinner,
   Table,
@@ -38,7 +41,7 @@ import {
   useUpdateGroup,
   useUpdateOidcPolicy,
 } from "../lib/admin";
-import { CHIPS, MUTED, PAGE, ROW_ACTIONS } from "../lib/layout";
+import { CHIPS, MUTED, PAGE, ROW_ACTIONS, SUBHEADING } from "../lib/layout";
 import { usePaginated } from "../lib/paging";
 import type { AdminGroup, SeenGroup, SeenGroupImport } from "../lib/types";
 import { PageHeader } from "../components/PageHeader";
@@ -96,7 +99,11 @@ export function AdminGroups() {
       render: (group) => (
         <>
           <div>{group.name}</div>
-          {group.description && <div className={MUTED}>{group.description}</div>}
+          {group.description && (
+            <div className={`${MUTED} max-w-[18rem] truncate`} title={group.description}>
+              {group.description}
+            </div>
+          )}
         </>
       ),
     },
@@ -107,7 +114,7 @@ export function AdminGroups() {
       // screen's to change, an OIDC group's belongs to the directory. Showing
       // it as a badge on every row is cheaper than a refusal nobody expected.
       // `source` is the API's enum value, shown as it arrives.
-      render: (group) => <Badge tone={group.source === "manual" ? "accent" : "neutral"}>{group.source}</Badge>,
+      render: (group) => <Badge>{group.source}</Badge>,
     },
     {
       key: "members",
@@ -123,88 +130,60 @@ export function AdminGroups() {
       // editor — no dialog, no confirm. The mutation invalidates the users
       // too, so a badge there changes with the flag that decides it.
       render: (group) => (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1 whitespace-nowrap">
           {chatEnabled && (
-          <label className="inline-flex items-center gap-1.5 text-body">
-            <input
-              type="checkbox"
+            <Checkbox
+              dense
               aria-label={m["admin_groups.capability.agents_aria"]({ name: group.name })}
               checked={group.code_agents_allowed}
-              onChange={(event) =>
-                flipCapability(group, "code_agents_allowed", event.target.checked)
-              }
+              onChange={(event) => flipCapability(group, "code_agents_allowed", event.target.checked)}
               disabled={updateGroup.isPending}
-              className="accent-accent"
+              label={m["admin_groups.capability.agents"]()}
             />
-            {m["admin_groups.capability.agents"]()}
-          </label>
           )}
-          <label className="inline-flex items-center gap-1.5 text-body">
-            <input
-              type="checkbox"
-              aria-label={m["admin_groups.capability.api_keys_aria"]({ name: group.name })}
-              checked={group.api_keys_allowed}
-              onChange={(event) =>
-                flipCapability(group, "api_keys_allowed", event.target.checked)
-              }
-              disabled={updateGroup.isPending}
-              className="accent-accent"
-            />
-            {m["admin_groups.capability.api_keys"]()}
-          </label>
+          <Checkbox
+            dense
+            aria-label={m["admin_groups.capability.api_keys_aria"]({ name: group.name })}
+            checked={group.api_keys_allowed}
+            onChange={(event) => flipCapability(group, "api_keys_allowed", event.target.checked)}
+            disabled={updateGroup.isPending}
+            label={m["admin_groups.capability.api_keys"]()}
+          />
           {chatEnabled && (
-          <label className="inline-flex items-center gap-1.5 text-body">
-            <input
-              type="checkbox"
+            <Checkbox
+              dense
               aria-label={m["admin_groups.capability.local_connectors_aria"]({ name: group.name })}
               checked={group.local_connectors_allowed}
-              onChange={(event) =>
-                flipCapability(group, "local_connectors_allowed", event.target.checked)
-              }
+              onChange={(event) => flipCapability(group, "local_connectors_allowed", event.target.checked)}
               disabled={updateGroup.isPending}
-              className="accent-accent"
+              label={m["admin_groups.capability.local_connectors"]()}
             />
-            {m["admin_groups.capability.local_connectors"]()}
-          </label>
           )}
           {/* Not a chat concept: private providers are used on /v1 whether or
               not this deployment serves a chat, so it is always offered. */}
-          <label className="inline-flex items-center gap-1.5 text-body">
-            <input
-              type="checkbox"
-              aria-label={m["admin_groups.capability.byok_aria"]({ name: group.name })}
-              checked={group.byok_allowed}
-              onChange={(event) =>
-                flipCapability(group, "byok_allowed", event.target.checked)
-              }
-              disabled={updateGroup.isPending}
-              className="accent-accent"
-            />
-            {m["admin_groups.capability.byok"]()}
-          </label>
+          <Checkbox
+            dense
+            aria-label={m["admin_groups.capability.byok_aria"]({ name: group.name })}
+            checked={group.byok_allowed}
+            onChange={(event) => flipCapability(group, "byok_allowed", event.target.checked)}
+            disabled={updateGroup.isPending}
+            label={m["admin_groups.capability.byok"]()}
+          />
           {/* BYOK is managed in the console, so a group that has it without
               the console gives its members a capability they cannot use. */}
           {group.byok_allowed && !group.console_allowed && (
-            <div className={`text-body ${MUTED}`} role="note">
+            <div className="max-w-[18rem] text-small whitespace-normal text-ink-muted" role="note">
               {m["admin_groups.capability.byok_needs_console"]()}
             </div>
           )}
-          <label className="inline-flex items-center gap-1.5 text-body">
-            <input
-              type="checkbox"
-              aria-label={m["admin_groups.capability.console_aria"]({ name: group.name })}
-              checked={group.console_allowed}
-              onChange={(event) =>
-                flipCapability(group, "console_allowed", event.target.checked)
-              }
-              disabled={updateGroup.isPending}
-              className="accent-accent"
-            />
-            {m["admin_groups.capability.console"]()}
-          </label>
-          <div className={`text-body ${MUTED}`}>
-            {m["admin_groups.capability.console_admins_note"]()}
-          </div>
+          <Checkbox
+            dense
+            aria-label={m["admin_groups.capability.console_aria"]({ name: group.name })}
+            checked={group.console_allowed}
+            onChange={(event) => flipCapability(group, "console_allowed", event.target.checked)}
+            disabled={updateGroup.isPending}
+            label={m["admin_groups.capability.console"]()}
+          />
         </div>
       ),
     },
@@ -306,12 +285,19 @@ export function AdminGroups() {
         ) : (
           <>
             <Table
+              stack
               columns={columns}
               rows={rows}
               rowKey={(group) => group.id}
               empty={paged.query ? m["admin_groups.empty_query"]() : m["admin_groups.empty"]()}
               caption={m["admin_groups.caption"]()}
             />
+            {/* Said once, not in every row. */}
+            {rows.length > 0 && (
+              <p className="border-t border-line-quiet px-5 py-2 text-small text-ink-faint">
+                {m["admin_groups.capability.console_admins_note"]()}
+              </p>
+            )}
             <Pagination
               total={page?.total ?? 0}
               limit={paged.limit}
@@ -471,7 +457,7 @@ function GroupMembersDialog({ group, onClose }: { group: AdminGroup | null; onCl
                   className="flex items-center justify-between gap-2 rounded-md border border-line p-2"
                 >
                   <div className="min-w-0">
-                    <div className="truncate text-body">
+                    <div className="truncate text-control">
                       {user.display_name || user.email || user.subject}
                     </div>
                     <div className="truncate text-dense text-ink-faint">
@@ -504,7 +490,7 @@ function GroupMembersDialog({ group, onClose }: { group: AdminGroup | null; onCl
                 </div>
               ))}
               {(picker.data?.items ?? []).length === 0 && (
-                <p className="m-0 text-body text-ink-muted">
+                <p className="m-0 text-control text-ink-muted">
                   {m["admin_groups.members.no_match"]()}
                 </p>
               )}
@@ -523,7 +509,7 @@ function GroupMembersDialog({ group, onClose }: { group: AdminGroup | null; onCl
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="truncate text-body">
+                    <span className="truncate text-control">
                       {user.display_name || user.email || user.subject}
                     </span>
                     {/* Which of these the directory will still be deciding at
@@ -561,7 +547,7 @@ function GroupMembersDialog({ group, onClose }: { group: AdminGroup | null; onCl
               </div>
             ))}
             {(members.data?.items ?? []).length === 0 && (
-              <p className="m-0 text-body text-ink-muted">{m["admin_groups.members.none_yet"]()}</p>
+              <p className="m-0 text-control text-ink-muted">{m["admin_groups.members.none_yet"]()}</p>
             )}
           </div>
         )}
@@ -581,9 +567,11 @@ function DeleteGroupDialog({ group, onClose }: { group: AdminGroup | null; onClo
   return (
     <Dialog
       open={group !== null}
-      title={m["admin_groups.delete.title"]({
-        name: group?.name ?? m["admin_groups.delete.title_fallback"](),
-      })}
+      title={
+        group
+          ? m["admin_groups.delete.title"]({ name: group.name })
+          : m["admin_groups.delete.title_fallback"]()
+      }
       onClose={onClose}
       footer={
         <>
@@ -736,9 +724,8 @@ function SeenGroups() {
   ];
 
   return (
-    <Card
-      title={m["admin_groups.seen.card"]()}
-    >
+    <Card title={m["admin_groups.seen.card"]()}>
+      <div className={FORM}>
       {page ? (
         <AboutServer title={m["admin_groups.seen.how_title"]()}>
           <p>
@@ -756,8 +743,8 @@ function SeenGroups() {
           Memberships granted through a mapping are the directory's to
           reconcile, so they go at the next sign-in — the confirm says so. */}
       {policy.data && policy.data.group_mappings.length > 0 ? (
-        <div className="mb-4">
-          <p className="mb-2 text-body font-medium">{m["admin_groups.seen.mappings_heading"]()}</p>
+        <div className="flex flex-col gap-2">
+          <p className={SUBHEADING}>{m["admin_groups.seen.mappings_heading"]()}</p>
           <div className={CHIPS}>
             {policy.data.group_mappings.map((rule) => (
               <span
@@ -805,29 +792,30 @@ function SeenGroups() {
           </div>
         </div>
       ) : null}
-      <div className={FORM}>
-        <div className="flex flex-wrap items-start gap-3">
+        <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56 flex-1">
             <Input
               label={m["admin_groups.search"]()}
               value={paged.search}
               onChange={(event) => paged.setSearch(event.target.value)}
               placeholder={m["admin_groups.seen.search_placeholder"]()}
-              hint={
-                page
-                  ? showDismissed
-                    ? m["admin_groups.seen.hint_dismissed"]({ count: page.total })
-                    : m["admin_groups.seen.hint_waiting"]({ count: page.total })
-                  : undefined
-              }
             />
           </div>
-          {/* Aligned with the input, not its label. */}
-          <Button className="mt-6" onClick={() => setShowDismissed((value) => !value)}>
+          <Button onClick={() => setShowDismissed((value) => !value)}>
             {showDismissed
               ? m["admin_groups.seen.show_waiting"]()
               : m["admin_groups.seen.show_dismissed"]()}
           </Button>
+        </div>
+        {/* The count is under the row, so the button stays level with the field. */}
+        {page ? (
+          <p className="text-small text-ink-faint">
+            {showDismissed
+              ? m["admin_groups.seen.hint_dismissed"]({ count: page.total })
+              : m["admin_groups.seen.hint_waiting"]({ count: page.total })}
+          </p>
+        ) : null}
         </div>
         {seen.isPending ? (
           <Spinner label={m["admin_groups.seen.loading"]()} />
@@ -954,9 +942,7 @@ function MapSeenDialog({ seen, onClose }: { seen: SeenGroup | null; onClose: () 
             {map.error instanceof Error ? map.error.message : m["admin_groups.unknown_error"]()}
           </Notice>
         ) : null}
-        <fieldset>
-          <legend className="p-0 text-body">{m["admin_groups.map.legend"]()}</legend>
-          <div className="flex flex-col gap-1.5">
+        <FieldGroup label={m["admin_groups.map.legend"]()}>
             {(
               [
                 ["new_same_name", m["admin_groups.map.option.new_same_name"]],
@@ -964,19 +950,15 @@ function MapSeenDialog({ seen, onClose }: { seen: SeenGroup | null; onClose: () 
                 ["existing", m["admin_groups.map.option.existing"]],
               ] as const
             ).map(([value, label]) => (
-              <label key={value} className="flex cursor-pointer items-center gap-2 text-body">
-                <input
-                  type="radio"
-                  name="map-target"
-                  checked={target === value}
-                  onChange={() => setTarget(value)}
-                  className="mt-[0.2em] accent-accent"
-                />
-                {label()}
-              </label>
+              <Radio
+                key={value}
+                name="map-target"
+                checked={target === value}
+                onChange={() => setTarget(value)}
+                label={label()}
+              />
             ))}
-          </div>
-        </fieldset>
+        </FieldGroup>
         {target === "new_named" ? (
           <Input
             label={m["admin_groups.map.new_name"]()}
