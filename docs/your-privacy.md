@@ -13,7 +13,7 @@ Your administrator decides what is hidden from model providers. You can see what
 
 ## Redactions report
 
-It lists, for each request, how many items of each type were hidden, the mode, which policy found them and where (message, tool result or document). It never stores the values. A request blocked by a rule is listed too. See [the redaction log](redaction-log.md). The old `/console/redactions` address leads here.
+It lists, for each request, how many items of each type were hidden, the mode, which rule decided and where (message, tool result or document). It never stores the values. A request blocked by a rule is listed too. See [the redaction log](redaction-log.md). The old `/console/redactions` address leads here.
 
 ## Your own pipelines and policies
 

@@ -291,6 +291,13 @@ export function MyPolicies() {
           {remove.error.message}
         </Notice>
       )}
+      {policies.isPending && <Spinner label={m["privacy.loading"]()} />}
+      {Boolean(policies.error) && (
+        <Notice tone="danger" title={m["privacy.load_error"]()}>
+          {/* i18n: server text, the API's own message. */}
+          {policies.error instanceof Error ? policies.error.message : m["privacy.unknown_error"]()}
+        </Notice>
+      )}
       {policies.data && items.length === 0 && (
         <p className={`m-0 ${MUTED}`}>{m["my_privacy.policies.empty"]()}</p>
       )}

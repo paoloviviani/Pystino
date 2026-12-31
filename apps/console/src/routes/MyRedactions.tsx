@@ -14,7 +14,7 @@ import { m } from "../paraglide/messages.js";
 /**
  * The redactions report, a tab of the user's Privacy page: the log of requests
  * where something was hidden or refused. It holds no values, only what type of
- * data, how many and which policy.
+ * data, how many and which rule.
  */
 
 const PAGE_SIZE = 25;
@@ -119,15 +119,15 @@ function Log() {
     },
     {
       key: "rule",
-      header: m["my_redaction.log.column.policy"](),
+      header: m["my_redaction.log.column.rule"](),
       hideBelow: "md",
       render: (event) =>
         event.entities.map((entity) => (
           <span key={entity.type} className="block text-small">
             {entity.rule
               ? entity.rule.owner === "user"
-                ? m["my_redaction.log.policy_you"]({ name: entity.rule.name })
-                : m["my_redaction.log.policy_admin"]({ name: entity.rule.name })
+                ? m["my_redaction.log.rule_you"]({ name: entity.rule.name })
+                : m["my_redaction.log.rule_admin"]({ name: entity.rule.name })
               : m["my_redaction.test.by_unknown"]()}
           </span>
         )),

@@ -139,6 +139,19 @@ describe("My privacy pipelines", () => {
     expect(within(nav).getByRole("link", { name: "Policies" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("says so when the policies could not be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: { message: "No access." } }, 403)));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <MyPolicies />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("No access.")).toBeInTheDocument();
+    expect(screen.queryByText(/No policies of yours yet/)).not.toBeInTheDocument();
+  });
+
   it("keeps the policies off the pipelines tab", async () => {
     render_(<MyPrivacy />);
     await screen.findByText("My names rule");

@@ -106,7 +106,7 @@ describe("My redactions", () => {
     expect(await screen.findByText("req-1")).toBeInTheDocument();
     expect(screen.getByText("Person name × 2 (Anonymise, restore in the answer)")).toBeInTheDocument();
     expect(screen.getByText("Administrators: Cloud providers")).toBeInTheDocument();
-    expect(screen.getByText("Your policy: US_SSN")).toBeInTheDocument();
+    expect(screen.getByText("Your rule: US_SSN")).toBeInTheDocument();
     expect(screen.getByText("Refused")).toBeInTheDocument();
     expect(screen.getByText("Own key")).toBeInTheDocument();
   });
