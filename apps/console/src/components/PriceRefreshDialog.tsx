@@ -18,15 +18,18 @@ import { m } from "../paraglide/messages.js";
 
 type Rates = NonNullable<PriceRefreshItem["current"]>;
 
-function rates(value: Rates | null | undefined): string {
+export function rates(value: Rates | null | undefined): string {
   if (!value) return "—";
   const unit = (amount: string | null | undefined) =>
     amount == null ? "—" : formatMoney(amount, value.currency);
-  // Token models read input / output; the other kinds name the unit they charge by.
-  if (value.per_page != null) return `${unit(value.per_page)} / page`;
-  if (value.per_minute != null) return `${unit(value.per_minute)} / min`;
-  if (value.per_mchar != null) return `${unit(value.per_mchar)} / Mchar`;
-  if (value.per_image != null && Number(value.input_per_mtok) === 0)
+  // A unit a model is not charged by is stored as zero (a self-hosted server's
+  // blank units are), so only a nonzero rate names the unit. Token rates, input
+  // / output, are what is left.
+  const charged = (amount: string | null | undefined) => amount != null && Number(amount) !== 0;
+  if (charged(value.per_page)) return `${unit(value.per_page)} / page`;
+  if (charged(value.per_minute)) return `${unit(value.per_minute)} / min`;
+  if (charged(value.per_mchar)) return `${unit(value.per_mchar)} / Mchar`;
+  if (charged(value.per_image) && Number(value.input_per_mtok) === 0)
     return `${unit(value.per_image)} / image`;
   return `${unit(value.input_per_mtok)} / ${unit(value.output_per_mtok)}`;
 }

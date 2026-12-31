@@ -101,6 +101,10 @@ interface Captured {
   bodies: { method: string; url: string; body: unknown }[];
   aliases: AdminAlias[];
   models: AdminModel[];
+  /** When set, every alias PATCH is refused with this message. */
+  refuse?: string;
+  /** Alias PATCHes are answered once this settles. */
+  hold?: Promise<void>;
 }
 
 function routes(captured: Captured) {
@@ -140,6 +144,9 @@ function routes(captured: Captured) {
       return jsonResponse(alias({ id: "a-new" }), 201);
     }
     if (url.includes("/api/admin/aliases") && method === "PATCH") {
+      await captured.hold;
+      if (captured.refuse) return jsonResponse({ error: { message: captured.refuse } }, 409);
+      captured.aliases = [{ ...captured.aliases[0]!, ...JSON.parse(String(init?.body)) }];
       return jsonResponse(captured.aliases[0]);
     }
     if (url.includes("/api/admin/aliases") && method === "DELETE") {
@@ -350,7 +357,7 @@ describe("the Routing tab", () => {
     expect(captured.bodies.filter((b) => b.method === "PATCH")).toHaveLength(0);
   });
 
-  it("shows the kind only once a target is chosen, and folds stickiness under More options", async () => {
+  it("shows the kind only once a target is chosen, and stickiness always", async () => {
     const { user } = await open([alias()]);
 
     await user.click(screen.getByRole("button", { name: /Add alias/ }));
@@ -359,8 +366,94 @@ describe("the Routing tab", () => {
     expect(within(dialog).queryByLabelText("Kind")).toBeNull();
     await user.selectOptions(within(dialog).getByLabelText("Target 1"), "m1");
     expect(within(dialog).getByLabelText("Kind")).toBeInTheDocument();
-    const more = within(dialog).getByText("More options").closest("details");
-    expect(more).not.toHaveAttribute("open");
+    expect(
+      within(dialog).getByLabelText("Session stickiness (minutes)").closest("details"),
+    ).toBeNull();
+  });
+
+  it("saves Public at once on an existing alias, and leaves it out of Save", async () => {
+    const { captured, user } = await open([alias()]);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+
+    const box = () => within(dialog).getByRole("checkbox", { name: "Public" });
+    expect(box()).not.toBeChecked();
+    await user.click(box());
+
+    // The dialog stays open and shows what was saved, not what it opened with.
+    await waitFor(() => expect(box()).toBeChecked());
+    expect(captured.bodies.map((b) => b.body)).toEqual([{ is_public: true }]);
+
+    await user.click(within(dialog).getByRole("button", { name: /Save alias/ }));
+    await waitFor(() => expect(captured.bodies).toHaveLength(2));
+    expect(captured.bodies[1]!.body).not.toHaveProperty("is_public");
+  });
+
+  it("puts the Public box back and says why when the change is refused", async () => {
+    const { captured, user } = await open([alias()]);
+    captured.refuse = "Not while the moon is up.";
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Public" }));
+
+    expect(await within(dialog).findByText("Not while the moon is up.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: "Public" })).not.toBeChecked();
+  });
+
+  it("still says a Public change failed after the dialog has closed", async () => {
+    const { captured, user } = await open([alias()]);
+    let answer = () => {};
+    captured.hold = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    captured.refuse = "Not while the moon is up.";
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Public" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    answer();
+
+    expect(await screen.findByText("Not while the moon is up.")).toBeInTheDocument();
+  });
+
+  it("compares stickiness with what the dialog opened with, not what was refetched", async () => {
+    const { captured, user } = await open([alias()]);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    // Changed by someone else while the dialog is open; the refetch after the
+    // Public toggle brings it in.
+    captured.aliases = [alias({ route_sticky_ttl_seconds: 600 })];
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Public" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("checkbox", { name: "Public" })).toBeChecked(),
+    );
+    await user.click(within(dialog).getByRole("button", { name: /Save alias/ }));
+
+    await waitFor(() => expect(captured.bodies).toHaveLength(2));
+    expect(captured.bodies[1]!.body).not.toHaveProperty("route_sticky_ttl_seconds");
+  });
+
+  it("sends Public with a new alias, and offers grants only once it exists", async () => {
+    const { captured, user } = await open([alias()]);
+    await user.click(screen.getByRole("button", { name: /Add alias/ }));
+    const dialog = await screen.findByRole("dialog");
+
+    expect(
+      within(dialog).getByText("Give access to groups and users once the alias is created."),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: "research" })).toBeNull();
+    await user.type(within(dialog).getByLabelText("Name"), "quick");
+    await user.selectOptions(within(dialog).getByLabelText("Target 1"), "m1");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Public" }));
+    expect(captured.bodies).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: /Create alias/ }));
+
+    await waitFor(() => expect(captured.bodies).toHaveLength(1));
+    expect(captured.bodies[0]!.body).toMatchObject({ name: "quick", is_public: true });
   });
 
   it("shows the kind read-only, taken from the target", async () => {

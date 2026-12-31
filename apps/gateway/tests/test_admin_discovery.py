@@ -745,6 +745,41 @@ class TestManualPriceImport:
         assert results["vendor/the-embedder"]["imported"] is False
         assert "input rate" in results["vendor/the-embedder"]["reason"]
 
+    @pytest.mark.parametrize(
+        ("typed", "imported"),
+        [
+            ({"per_image": "0.04"}, True),
+            ({"input_per_mtok": "5", "output_per_mtok": "40"}, True),
+            # Half a token price: the missing rate would be stored as zero and
+            # the pictures given away, as the model page's price form refuses.
+            ({"input_per_mtok": "5"}, False),
+            ({"input_per_mtok": "5", "per_image": "0.04"}, False),
+            ({"output_per_mtok": "40"}, False),
+        ],
+    )
+    async def test_an_image_model_takes_a_picture_rate_or_both_token_rates(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        catalogue_of_kinds: None,
+        session_factory: async_sessionmaker[AsyncSession],
+        typed: dict[str, str],
+        imported: bool,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            "/api/admin/models/import?provider_id=" + str(seeded.provider.id),
+            json={
+                "models": [
+                    {"upstream_model": "vendor/plain-chat", "kind": "image", "manual_price": typed}
+                ]
+            },
+        )
+        assert response.status_code == 201, response.text
+        result = response.json()["results"][0]
+        assert result["imported"] is imported, result
+
     async def test_an_ocr_model_needs_a_per_page_price(
         self,
         app: object,
