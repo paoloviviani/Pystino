@@ -38,7 +38,9 @@ export function Select({
   const hintId = `${id}-hint`;
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
+      {/* With nothing visible in it this row takes no box: an empty one would set the baseline, and
+          drop the control a line below its table row. */}
+      <div className={hideLabel && !tip ? "contents" : "flex items-center gap-2"}>
         <label className={cx(labelClass, hideLabel && "sr-only")} htmlFor={id}>
           {label}
         </label>

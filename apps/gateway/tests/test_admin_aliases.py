@@ -487,22 +487,21 @@ class TestTheModelEndpointsIgnoreAliases:
         rows = (await client.get("/api/admin/aliases")).json()
         assert rows[0]["granted_to_users"] == ["member@example.org"]
 
-    async def test_a_group_search_policy_still_refuses_an_alias_id(
+    async def test_a_group_search_choice_refuses_an_alias_of_a_chat_model(
         self,
         admin: None,
         client: httpx.AsyncClient,
         seeded: Seeded,
         alias: str,
     ) -> None:
-        """A policy names a served backend, not a name: the alias would resolve
-        and then fail the SearchPlugin check one level down, so the clear 400
-        is here rather than at request time."""
+        """An alias may be a group's search choice, like any granted name; one
+        that does not search may not."""
         response = await client.put(
             f"/api/admin/groups/{seeded.group.id}/search-backend",
             json={"model_id": alias},
         )
         assert response.status_code == 400
-        assert response.json()["error"]["code"] == "model_is_alias"
+        assert response.json()["error"]["code"] == "wrong_model_kind"
 
     async def test_the_detail_of_an_alias_id_is_a_clear_400(
         self,

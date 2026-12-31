@@ -946,7 +946,7 @@
   "admin_search.action.edit": "Edit",
   "admin_search.action.delete": "Delete",
   "admin_search.title": "Web search",
-  "admin_search.intro": "Users search the web through this server, on each backend's own key. Choose who may below; limit how much with a request limit on Quotas.",
+  "admin_search.intro": "Users search the web through this server, on each backend's own key. Choose what each group searches with below; limit how much with a request limit on Quotas.",
   "admin_search.backends_card": "Backends",
   "admin_search.loading_backends": "Loading backends",
   "admin_search.count": [
@@ -978,22 +978,25 @@
   ],
   "admin_search.add_backend": "Add backend",
   "admin_search.backends_empty": "No backends yet.",
-  "admin_search.grants_heading": "Who may search",
-  "admin_search.grants_body": "One grant per backend — creating the backend made its row. What the caller sends inside the body (a depth, a result count) is the vendor's own pricing, not a decision this screen makes.",
-  "admin_search.loading_tiers": "Loading tiers",
-  "admin_search.tier_column.grants": "Groups that may run it",
-  "admin_search.no_groups_yet": "no groups yet",
-  "admin_search.tiers_empty": "No backends yet. Add one above.",
-  "admin_search.policy_heading": "Which backend each group searches through",
-  "admin_search.policy_body": "The backend a group's searches use unless the caller names one: one request in, one answer out, at the backend's default depth. Only backends the group is granted above are offered. A group with none set cannot use unified search at all.",
-  "admin_search.policy_how": "Unified search is {#code}POST /v1/search{/code} (no backend in the path); it runs through this policy. Callers that name a backend use {#code}POST /v1/search/\\{backend\\}{/code} instead.",
-  "admin_search.policy_error.title": "Could not set the search backend",
-  "admin_search.loading_groups": "Loading groups",
-  "admin_search.group_column.group": "Group",
-  "admin_search.group_column.backend": "Searches through",
-  "admin_search.backend_for_group": "Search backend for {group}",
-  "admin_search.backend_unset": "Unset — no unified search",
-  "admin_search.groups_empty": "No groups yet.",
+  "admin_search.policy_how": "A {#code}POST /v1/search{/code} request that names no backend uses the one chosen for the group under Who searches with what. Callers that name a backend in the path use {#code}POST /v1/search/\\{backend\\}{/code} instead.",
+  "admin_search.groups.heading": "Who searches with what",
+  "admin_search.groups.intro": "Choosing a backend also gives the group access to it. Chats in Cerea and requests that name no backend use it.",
+  "admin_search.groups.also_how": "Also allowed: for programs that ask for another backend by name.",
+  "admin_search.groups.column.group": "Group",
+  "admin_search.groups.column.backend": "Searches with",
+  "admin_search.groups.column.also": "Also allowed",
+  "admin_search.groups.select_label": "Search backend for {group}",
+  "admin_search.groups.off": "Off",
+  "admin_search.groups.named_only": "Only requests that name a backend can search.",
+  "admin_search.groups.none": "None",
+  "admin_search.groups.change": "Change",
+  "admin_search.groups.change_label": "Change also allowed for {group}",
+  "admin_search.groups.done": "Done",
+  "admin_search.groups.done_label": "Done changing also allowed for {group}",
+  "admin_search.groups.chips_label": "Also allowed for {group}",
+  "admin_search.groups.error_title": "Could not change search access",
+  "admin_search.groups.loading": "Loading groups",
+  "admin_search.groups.empty": "No groups yet.",
   "admin_search.toast.updated": "Backend updated",
   "admin_search.toast.update_failed": "Could not update the backend",
   "admin_search.toast.added": "Backend added",
@@ -1028,8 +1031,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Backend deleted. {groups} lost its unified-search policy",
-        "countPlural=other": "Backend deleted. {groups} lost their unified-search policy"
+        "countPlural=one": "Backend deleted. Web search is switched to Off for {groups}.",
+        "countPlural=other": "Backend deleted. Web search is switched to Off for {groups}."
       }
     }
   ],
@@ -1046,8 +1049,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Removes the backend and its {n} tier from the gateway outright. Callers of {#code}POST /v1/search/\\{backend\\}{/code} get \"unknown backend\" from the next request on, and groups searching through it lose their unified-search policy. This cannot be undone.",
-        "countPlural=other": "Removes the backend and its {n} tiers from the gateway outright. Callers of {#code}POST /v1/search/\\{backend\\}{/code} get \"unknown backend\" from the next request on, and groups searching through it lose their unified-search policy. This cannot be undone."
+        "countPlural=one": "Removes the backend and its {n} tier from the gateway outright. Callers of {#code}POST /v1/search/\\{backend\\}{/code} get \"unknown backend\" from the next request on, and groups that search with it are switched to Off. This cannot be undone.",
+        "countPlural=other": "Removes the backend and its {n} tiers from the gateway outright. Callers of {#code}POST /v1/search/\\{backend\\}{/code} get \"unknown backend\" from the next request on, and groups that search with it are switched to Off. This cannot be undone."
       }
     }
   ],
@@ -2130,7 +2133,7 @@
     }
   ],
   "admin_models.discover.search_models": "Search models",
-  "admin_models.discover.search_models_body": "Search engines this backend can run, metered per request at the price shown, which importing records. Importing grants nothing: grant each to a group on the Web search screen, whose search policy decides which engine runs.",
+  "admin_models.discover.search_models_body": "Search engines this backend can run, metered per request at the price shown, which importing records. Importing grants nothing: on the Web search screen, choose what each group searches with.",
   "admin_models.discover.caption_search_models": [
     {
       "declarations": [
@@ -2747,12 +2750,14 @@
   "admin_audit.prefix.grant": "Grants",
   "admin_audit.prefix.provider": "Providers",
   "admin_audit.prefix.limit": "Quota rules",
+  "admin_audit.prefix.group": "Groups",
   "admin_audit.target.model": "model",
   "admin_audit.target.price": "price",
   "admin_audit.target.alias": "alias",
   "admin_audit.target.grant": "grant",
   "admin_audit.target.provider": "provider",
   "admin_audit.target.limit": "quota rule",
+  "admin_audit.target.group": "group",
   "admin_audit.column.time": "Time",
   "admin_audit.column.actor": "Who",
   "admin_audit.column.action": "Action",

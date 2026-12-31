@@ -50,8 +50,8 @@ a group:
   contract. There is no redaction exemption for this backend: the unified
   route screens the query under the effective policy first, exactly as for
   every other backend.
-* **The kill switch is the policy.** There is no credential to revoke on a
-  keyless backend; unassigning the group's search policy (or deactivating
+* **The kill switch is the group's choice.** There is no credential to revoke on a
+  keyless backend; switching the group's search Off (or deactivating
   the provider) stops the egress. ``requires_api_key`` is ``False`` so the
   console offers creation without a key.
 * **A challenge is a 502, not an empty answer.** Where DuckDuckGo serves

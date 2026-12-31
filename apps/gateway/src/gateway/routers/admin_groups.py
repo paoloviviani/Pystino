@@ -753,6 +753,75 @@ async def remove_group_member(
     await session.commit()
 
 
+async def _lock_group(session: AsyncSession, group_id: uuid.UUID) -> Group | None:
+    """The group's row, locked until commit, as it is now.
+
+    Everything that reads or changes a group's search choice or its grants takes
+    this lock first, so no two of them interleave. ``populate_existing`` because
+    an administrator who belongs to the group already has it loaded, and the
+    locking select would otherwise hand back that older copy.
+    """
+    stmt = (
+        select(Group)
+        .where(Group.id == group_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def _add_group_grant(
+    session: AsyncSession, admin: User, group: Group, model: ModelDef
+) -> None:
+    """Grant ``model`` to ``group`` and audit it; nothing when already granted.
+
+    The caller commits, so the grant and whatever else it does land together.
+    """
+    existing = await session.execute(
+        select(GroupModelAccess).where(
+            GroupModelAccess.group_id == group.id,
+            GroupModelAccess.model_id == model.id,
+        )
+    )
+    if existing.scalar_one_or_none() is not None:
+        return
+    session.add(GroupModelAccess(group_id=group.id, model_id=model.id))
+    record_audit(
+        session,
+        admin,
+        "grant.group.add",
+        "grant",
+        f"{group.id}:{model.id}",
+        f"{group.name} -> {model.name}",
+        after={"group": group.name, "model": model.name},
+    )
+
+
+async def _remove_group_grant(
+    session: AsyncSession, admin: User, group_id: uuid.UUID, model_id: uuid.UUID
+) -> None:
+    """Remove a group's grant of a model and audit it; nothing when there is none."""
+    removed = await session.execute(
+        delete(GroupModelAccess).where(
+            GroupModelAccess.group_id == group_id,
+            GroupModelAccess.model_id == model_id,
+        )
+    )
+    if not removed.rowcount:  # type: ignore[attr-defined]
+        return
+    group_name = await session.scalar(select(Group.name).where(Group.id == group_id))
+    model_name = await session.scalar(select(ModelDef.name).where(ModelDef.id == model_id))
+    record_audit(
+        session,
+        admin,
+        "grant.group.remove",
+        "grant",
+        f"{group_id}:{model_id}",
+        f"{group_name} -> {model_name}",
+        before={"group": group_name, "model": model_name},
+    )
+
+
 @router.put(
     "/groups/{group_id}/models/{model_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -761,31 +830,12 @@ async def grant_model_access(
     group_id: uuid.UUID, model_id: uuid.UUID, admin: AdminUserDep, session: SessionDep
 ) -> None:
     """Let a group use a model. Idempotent."""
-    group = (await session.execute(select(Group).where(Group.id == group_id))).scalar_one_or_none()
+    group = await _lock_group(session, group_id)
     if group is None:
         raise NotFoundError(f"No group with id {group_id}.")
     granted = await _load_model(session, model_id, grantable=True)
-
-    existing = (
-        await session.execute(
-            select(GroupModelAccess).where(
-                GroupModelAccess.group_id == group_id,
-                GroupModelAccess.model_id == model_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if existing is None:
-        session.add(GroupModelAccess(group_id=group_id, model_id=model_id))
-        record_audit(
-            session,
-            admin,
-            "grant.group.add",
-            "grant",
-            f"{group_id}:{model_id}",
-            f"{group.name} -> {granted.name}",
-            after={"group": group.name, "model": granted.name},
-        )
-        await session.commit()
+    await _add_group_grant(session, admin, group, granted)
+    await session.commit()
 
 
 @router.delete(
@@ -796,44 +846,17 @@ async def revoke_model_access(
     group_id: uuid.UUID, model_id: uuid.UUID, admin: AdminUserDep, session: SessionDep
 ) -> None:
     """Take the model away from a group. Idempotent, and immediate."""
-    # A grant that a search policy points at cannot go quietly: the group's
-    # unified searches would start 404ing with no administrator action
-    # recording why. Point the policy elsewhere — or clear it — first.
-    policy = (
-        await session.execute(
-            select(Group.id, Group.name).where(
-                Group.id == group_id, Group.search_model_id == model_id
-            )
-        )
-    ).first()
-    if policy is not None:
+    # A group's default search backend cannot lose its grant quietly: the
+    # group's unified searches would start 404ing with no administrator action
+    # recording why. The choice is changed where it is made, and changing it
+    # removes the grant.
+    group = await _lock_group(session, group_id)
+    if group is not None and group.search_model_id == model_id:
         raise ConflictError(
-            f"Group {policy.name!r} searches through this backend. Point its "
-            "search policy at another backend, or clear it, before revoking "
-            "access.",
+            f"Group {group.name!r} searches with this backend. Choose another "
+            "backend or Off for the group on Web search before revoking access.",
         )
-    removed = await session.execute(
-        delete(GroupModelAccess).where(
-            GroupModelAccess.group_id == group_id,
-            GroupModelAccess.model_id == model_id,
-        )
-    )
-    if removed.rowcount:  # type: ignore[attr-defined]
-        group_name = (
-            await session.execute(select(Group.name).where(Group.id == group_id))
-        ).scalar_one_or_none()
-        model_name = (
-            await session.execute(select(ModelDef.name).where(ModelDef.id == model_id))
-        ).scalar_one_or_none()
-        record_audit(
-            session,
-            admin,
-            "grant.group.remove",
-            "grant",
-            f"{group_id}:{model_id}",
-            f"{group_name} -> {model_name}",
-            before={"group": group_name, "model": model_name},
-        )
+    await _remove_group_grant(session, admin, group_id, model_id)
     await session.commit()
 
 
@@ -844,40 +867,51 @@ async def set_group_search_backend(
     admin: AdminUserDep,
     session: SessionDep,
 ) -> None:
-    """Point a group's unified-search policy at a backend, or clear it.
+    """Choose the search backend a group searches with, or switch it off.
 
-    Setting requires the group to already be granted the backend: a policy
-    the group may not use would 404 every unified search, which is a
-    misconfiguration, not a permission. The grant is made on the Models
-    screen first; this screen only chooses among granted backends.
+    One choice, not two settings (ADR 0136, amendment): choosing a backend
+    also grants it to the group, and the backend it replaces loses the group's
+    grant, so a group that changes vendor does not keep spending on the old one.
+    Off removes the previous default's grant too. Every other grant the group
+    holds is left alone: those are for programs that name a backend themselves.
     """
-    group = (await session.execute(select(Group).where(Group.id == group_id))).scalar_one_or_none()
+    group = await _lock_group(session, group_id)
     if group is None:
         raise NotFoundError(f"No group with id {group_id}.")
-    if payload.model_id is None:
-        group.search_model_id = None
-        await session.commit()
-        return
-    model = await _load_model(session, payload.model_id)
-    if model.kind != ModelKind.SEARCH:
-        raise BadRequestError(
-            f"{model.name!r} is a {model.kind.value} model, not a search backend.",
-            code="wrong_model_kind",
-        )
-    granted = (
-        await session.execute(
-            select(GroupModelAccess).where(
-                GroupModelAccess.group_id == group_id,
-                GroupModelAccess.model_id == model.id,
+    model: ModelDef | None = None
+    if payload.model_id is not None:
+        model = await _load_model(session, payload.model_id, grantable=True)
+        if model.kind != ModelKind.SEARCH:
+            raise BadRequestError(
+                f"{model.name!r} is a {model.kind.value} model, not a search backend.",
+                code="wrong_model_kind",
             )
+
+    previous = group.search_model_id
+    chosen = model.id if model is not None else None
+    if previous != chosen:
+        previous_name = (
+            await session.scalar(select(ModelDef.name).where(ModelDef.id == previous))
+            if previous is not None
+            else None
         )
-    ).scalar_one_or_none()
-    if granted is None:
-        raise ConflictError(
-            f"Group {group.name!r} is not granted {model.name!r}. Grant the "
-            "backend to the group on the Models screen first.",
+        if previous is not None:
+            await _remove_group_grant(session, admin, group.id, previous)
+        group.search_model_id = chosen
+        record_audit(
+            session,
+            admin,
+            "group.update",
+            "group",
+            group.id,
+            group.name,
+            before={"search_backend": previous_name},
+            after={"search_backend": model.name if model is not None else None},
         )
-    group.search_model_id = model.id
+    # Also when the choice did not change: a default whose grant went missing
+    # is healed by choosing it again.
+    if model is not None:
+        await _add_group_grant(session, admin, group, model)
     await session.commit()
 
 

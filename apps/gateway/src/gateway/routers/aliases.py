@@ -59,6 +59,7 @@ from gateway.models import (
     UserModelAccess,
 )
 from gateway.routers.admin import ConflictError, NotFoundError
+from gateway.routers.admin_common import _refuse_while_searched_with
 from gateway.routing import RULES
 from gateway.schemas import (
     AliasCreateRequest,
@@ -594,6 +595,7 @@ async def delete_alias(alias_id: uuid.UUID, admin: AdminUserDep, session: Sessio
     name is gone.
     """
     alias = await _load_alias(session, alias_id)
+    await _refuse_while_searched_with(session, alias.id)
     target_name = _names(alias.targets)
     await record_event(
         session,

@@ -588,12 +588,13 @@ export interface paths {
         get?: never;
         /**
          * Set Group Search Backend
-         * @description Point a group's unified-search policy at a backend, or clear it.
+         * @description Choose the search backend a group searches with, or switch it off.
          *
-         *     Setting requires the group to already be granted the backend: a policy
-         *     the group may not use would 404 every unified search, which is a
-         *     misconfiguration, not a permission. The grant is made on the Models
-         *     screen first; this screen only chooses among granted backends.
+         *     One choice, not two settings (ADR 0136, amendment): choosing a backend
+         *     also grants it to the group, and the backend it replaces loses the group's
+         *     grant, so a group that changes vendor does not keep spending on the old one.
+         *     Off removes the previous default's grant too. Every other grant the group
+         *     holds is left alone: those are for programs that name a backend themselves.
          */
         put: operations["set_group_search_backend_api_admin_groups__group_id__search_backend_put"];
         post?: never;
@@ -1691,10 +1692,10 @@ export interface paths {
          *     longer resolves — is worse than an atomic delete. So in one transaction the
          *     tiers die with the backend (prices and access grants among them, exactly as
          *     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-         *     groups whose unified-search policy named one of those tiers have the policy
-         *     cleared — named in the response, so the console can say so rather than
-         *     letting the administrator discover it as a 404 later — and the provider row
-         *     goes last. Historical spend stays readable the way a model delete leaves
+         *     groups that searched with one of those tiers are switched to Off (named in
+         *     the response, so the console can say so rather than letting the
+         *     administrator discover it as a 404 later, and recorded in the audit log),
+         *     and the provider row goes last. Historical spend stays readable the way a model delete leaves
          *     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
          *     the denormalised name.
          */
@@ -3344,10 +3345,10 @@ export interface paths {
          *     longer resolves — is worse than an atomic delete. So in one transaction the
          *     tiers die with the backend (prices and access grants among them, exactly as
          *     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-         *     groups whose unified-search policy named one of those tiers have the policy
-         *     cleared — named in the response, so the console can say so rather than
-         *     letting the administrator discover it as a 404 later — and the provider row
-         *     goes last. Historical spend stays readable the way a model delete leaves
+         *     groups that searched with one of those tiers are switched to Off (named in
+         *     the response, so the console can say so rather than letting the
+         *     administrator discover it as a 404 later, and recorded in the audit log),
+         *     and the provider row goes last. Historical spend stays readable the way a model delete leaves
          *     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
          *     the denormalised name.
          */
@@ -5978,13 +5979,12 @@ export interface components {
         };
         /**
          * GroupSearchBackendRequest
-         * @description Point a group's unified-search policy at a backend, or clear it.
+         * @description Choose the search backend a group searches with, or switch it off.
          *
-         *     ``model_id`` is the backend's anchor row. Setting it requires the group to
-         *     already be granted that backend — a policy the group may not use would
-         *     resolve to a 404 on every search, which is a misconfiguration, not a
-         *     permission. Null clears the policy: the group loses the unified route,
-         *     and keeps the passthrough exactly as granted.
+         *     ``model_id`` is the backend's anchor row. Setting it also grants the
+         *     backend to the group and removes the grant of the one it replaces. Null is
+         *     Off: it clears the default and removes that backend's grant, leaving the
+         *     group's other grants as they are.
          */
         GroupSearchBackendRequest: {
             /** Model Id */
@@ -9398,7 +9398,7 @@ export interface components {
          *     screen (ADR 0071), so deleting the backend cascades instead of refusing —
          *     and the answer names what the cascade touched, the way a *refusal* names
          *     what blocked it elsewhere. The console repeats the cleared groups in its
-         *     notice: a policy that silently vanished would otherwise be discovered the
+         *     notice: a choice that silently vanished would otherwise be discovered the
          *     first time a group's unified search 404s, which is the wrong moment.
          */
         SearchBackendDeleteResponse: {
@@ -9415,6 +9415,11 @@ export interface components {
          *     reads the card instead of probing the route for a 400.
          */
         SearchCapability: {
+            /**
+             * Default
+             * @default false
+             */
+            default: boolean;
             /** Options */
             options: string[];
             /**
@@ -9477,7 +9482,7 @@ export interface components {
         };
         /**
          * SearchRequest
-         * @description ``POST /v1/search`` — one search through the caller's billing-group policy.
+         * @description ``POST /v1/search`` — one search, through the backend the caller's group chose.
          *
          *     **The one ``/v1`` request model that forbids unknown fields.** Every other
          *     one allows them, because every other one *forwards* the body it was given
@@ -9501,7 +9506,7 @@ export interface components {
          *     that needs a dearer tier names the backend directly on the passthrough.
          *
          *     This revisits ADR 0071's refusal to translate, narrowly and for a reason
-         *     that did not exist then: a group policy is unenforceable while the vendor
+         *     that did not exist then: a group's choice is unenforceable while the vendor
          *     dialect lives in the caller. The translation surface is three fields in
          *     and three fields out, and anything fancier stays on the passthrough.
          */

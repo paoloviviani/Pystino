@@ -4567,7 +4567,7 @@
       },
       "GroupSearchBackendRequest": {
         "additionalProperties": false,
-        "description": "Point a group's unified-search policy at a backend, or clear it.\n\n``model_id`` is the backend's anchor row. Setting it requires the group to\nalready be granted that backend — a policy the group may not use would\nresolve to a 404 on every search, which is a misconfiguration, not a\npermission. Null clears the policy: the group loses the unified route,\nand keeps the passthrough exactly as granted.",
+        "description": "Choose the search backend a group searches with, or switch it off.\n\n``model_id`` is the backend's anchor row. Setting it also grants the\nbackend to the group and removes the grant of the one it replaces. Null is\nOff: it clears the default and removes that backend's grant, leaving the\ngroup's other grants as they are.",
         "properties": {
           "model_id": {
             "anyOf": [
@@ -13866,7 +13866,7 @@
         "type": "object"
       },
       "SearchBackendDeleteResponse": {
-        "description": "What deleting a search backend took down with it.\n\nA search backend and its tiers are one concept on the console's search\nscreen (ADR 0071), so deleting the backend cascades instead of refusing —\nand the answer names what the cascade touched, the way a *refusal* names\nwhat blocked it elsewhere. The console repeats the cleared groups in its\nnotice: a policy that silently vanished would otherwise be discovered the\nfirst time a group's unified search 404s, which is the wrong moment.",
+        "description": "What deleting a search backend took down with it.\n\nA search backend and its tiers are one concept on the console's search\nscreen (ADR 0071), so deleting the backend cascades instead of refusing —\nand the answer names what the cascade touched, the way a *refusal* names\nwhat blocked it elsewhere. The console repeats the cleared groups in its\nnotice: a choice that silently vanished would otherwise be discovered the\nfirst time a group's unified search 404s, which is the wrong moment.",
         "properties": {
           "cleared_groups": {
             "items": {
@@ -13890,6 +13890,11 @@
       "SearchCapability": {
         "description": "What ``POST /v1/search`` does with one search backend (ADR 0136).\n\nPresent on a search backend's card, absent on an older gateway: a client\nreads the card instead of probing the route for a 400.",
         "properties": {
+          "default": {
+            "default": false,
+            "title": "Default",
+            "type": "boolean"
+          },
           "options": {
             "items": {
               "type": "string"
@@ -13912,6 +13917,7 @@
         },
         "required": [
           "unified",
+          "default",
           "options",
           "vendor_fields"
         ],
@@ -14045,7 +14051,7 @@
       },
       "SearchRequest": {
         "additionalProperties": false,
-        "description": "``POST /v1/search`` — one search through the caller's billing-group policy.\n\n**The one ``/v1`` request model that forbids unknown fields.** Every other\none allows them, because every other one *forwards* the body it was given\nand a gateway that validated a counterparty's whole option set would refuse\nvalid requests each time the counterparty added a field. Nothing is\nforwarded here: the body is rebuilt in the backend's own shape by its\nplugin, because Linkup wants ``q``/``depth`` and Exa wants\n``query``/``numResults`` and no passthrough can be both. An unrecognised\nfield would therefore be *dropped*, silently, and a caller who asked for a\ndate range and did not get one deserves a refusal rather than results they\nwill trust. (A 400, not FastAPI's 422: this app rewrites validation errors\ninto the OpenAI error shape every ``/v1`` client parses.)\n\nThere is no ``depth``, ``type`` or ``tier`` field, and that is the design.\nWhich backend runs is the billing group's policy\n(``groups.search_model_id``) unless the caller names one with the optional\n``backend`` (a model name it is granted — an ungranted name is a 404, never\na fallback). The backend always runs at the\nvendor's default depth: the ledger records no tier because none was asked\nfor, and a ceiling counted in requests bounds volume, not spend. A caller\nthat needs a dearer tier names the backend directly on the passthrough.\n\nThis revisits ADR 0071's refusal to translate, narrowly and for a reason\nthat did not exist then: a group policy is unenforceable while the vendor\ndialect lives in the caller. The translation surface is three fields in\nand three fields out, and anything fancier stays on the passthrough.",
+        "description": "``POST /v1/search`` — one search, through the backend the caller's group chose.\n\n**The one ``/v1`` request model that forbids unknown fields.** Every other\none allows them, because every other one *forwards* the body it was given\nand a gateway that validated a counterparty's whole option set would refuse\nvalid requests each time the counterparty added a field. Nothing is\nforwarded here: the body is rebuilt in the backend's own shape by its\nplugin, because Linkup wants ``q``/``depth`` and Exa wants\n``query``/``numResults`` and no passthrough can be both. An unrecognised\nfield would therefore be *dropped*, silently, and a caller who asked for a\ndate range and did not get one deserves a refusal rather than results they\nwill trust. (A 400, not FastAPI's 422: this app rewrites validation errors\ninto the OpenAI error shape every ``/v1`` client parses.)\n\nThere is no ``depth``, ``type`` or ``tier`` field, and that is the design.\nWhich backend runs is the billing group's policy\n(``groups.search_model_id``) unless the caller names one with the optional\n``backend`` (a model name it is granted — an ungranted name is a 404, never\na fallback). The backend always runs at the\nvendor's default depth: the ledger records no tier because none was asked\nfor, and a ceiling counted in requests bounds volume, not spend. A caller\nthat needs a dearer tier names the backend directly on the passthrough.\n\nThis revisits ADR 0071's refusal to translate, narrowly and for a reason\nthat did not exist then: a group's choice is unenforceable while the vendor\ndialect lives in the caller. The translation surface is three fields in\nand three fields out, and anything fancier stays on the passthrough.",
         "properties": {
           "backend": {
             "anyOf": [
@@ -17576,7 +17582,7 @@
     },
     "/api/admin/groups/{group_id}/search-backend": {
       "put": {
-        "description": "Point a group's unified-search policy at a backend, or clear it.\n\nSetting requires the group to already be granted the backend: a policy\nthe group may not use would 404 every unified search, which is a\nmisconfiguration, not a permission. The grant is made on the Models\nscreen first; this screen only chooses among granted backends.",
+        "description": "Choose the search backend a group searches with, or switch it off.\n\nOne choice, not two settings (ADR 0136, amendment): choosing a backend\nalso grants it to the group, and the backend it replaces loses the group's\ngrant, so a group that changes vendor does not keep spending on the old one.\nOff removes the previous default's grant too. Every other grant the group\nholds is left alone: those are for programs that name a backend themselves.",
         "operationId": "set_group_search_backend_api_admin_groups__group_id__search_backend_put",
         "parameters": [
           {
@@ -20406,7 +20412,7 @@
     },
     "/api/admin/providers/{provider_id}": {
       "delete": {
-        "description": "Remove a provider.\n\nFor an inference provider, refused while any model points at it: the\ndatabase would refuse anyway — the foreign key is ON DELETE RESTRICT — but\na 409 naming the count is a far better answer than an integrity error, and\ncascading would leave historical spend attributed to a model that can no\nlonger be explained.\n\nFor a **search backend** the answer is the opposite, deliberately (ADR\n0071): a backend and its tiers are one concept on the search screen, and a\nhalf-deleted backend — tiers orphaned, policies pointing at a row that no\nlonger resolves — is worse than an atomic delete. So in one transaction the\ntiers die with the backend (prices and access grants among them, exactly as\n``delete_model`` does it; the usage ledger is conspicuously untouched),\ngroups whose unified-search policy named one of those tiers have the policy\ncleared — named in the response, so the console can say so rather than\nletting the administrator discover it as a 404 later — and the provider row\ngoes last. Historical spend stays readable the way a model delete leaves\nit: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries\nthe denormalised name.",
+        "description": "Remove a provider.\n\nFor an inference provider, refused while any model points at it: the\ndatabase would refuse anyway — the foreign key is ON DELETE RESTRICT — but\na 409 naming the count is a far better answer than an integrity error, and\ncascading would leave historical spend attributed to a model that can no\nlonger be explained.\n\nFor a **search backend** the answer is the opposite, deliberately (ADR\n0071): a backend and its tiers are one concept on the search screen, and a\nhalf-deleted backend — tiers orphaned, policies pointing at a row that no\nlonger resolves — is worse than an atomic delete. So in one transaction the\ntiers die with the backend (prices and access grants among them, exactly as\n``delete_model`` does it; the usage ledger is conspicuously untouched),\ngroups that searched with one of those tiers are switched to Off (named in\nthe response, so the console can say so rather than letting the\nadministrator discover it as a 404 later, and recorded in the audit log),\nand the provider row goes last. Historical spend stays readable the way a model delete leaves\nit: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries\nthe denormalised name.",
         "operationId": "delete_provider_api_admin_providers__provider_id__delete",
         "parameters": [
           {
@@ -24620,7 +24626,7 @@
     },
     "/api/me/providers/{provider_id}": {
       "delete": {
-        "description": "Remove a provider.\n\nFor an inference provider, refused while any model points at it: the\ndatabase would refuse anyway — the foreign key is ON DELETE RESTRICT — but\na 409 naming the count is a far better answer than an integrity error, and\ncascading would leave historical spend attributed to a model that can no\nlonger be explained.\n\nFor a **search backend** the answer is the opposite, deliberately (ADR\n0071): a backend and its tiers are one concept on the search screen, and a\nhalf-deleted backend — tiers orphaned, policies pointing at a row that no\nlonger resolves — is worse than an atomic delete. So in one transaction the\ntiers die with the backend (prices and access grants among them, exactly as\n``delete_model`` does it; the usage ledger is conspicuously untouched),\ngroups whose unified-search policy named one of those tiers have the policy\ncleared — named in the response, so the console can say so rather than\nletting the administrator discover it as a 404 later — and the provider row\ngoes last. Historical spend stays readable the way a model delete leaves\nit: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries\nthe denormalised name.",
+        "description": "Remove a provider.\n\nFor an inference provider, refused while any model points at it: the\ndatabase would refuse anyway — the foreign key is ON DELETE RESTRICT — but\na 409 naming the count is a far better answer than an integrity error, and\ncascading would leave historical spend attributed to a model that can no\nlonger be explained.\n\nFor a **search backend** the answer is the opposite, deliberately (ADR\n0071): a backend and its tiers are one concept on the search screen, and a\nhalf-deleted backend — tiers orphaned, policies pointing at a row that no\nlonger resolves — is worse than an atomic delete. So in one transaction the\ntiers die with the backend (prices and access grants among them, exactly as\n``delete_model`` does it; the usage ledger is conspicuously untouched),\ngroups that searched with one of those tiers are switched to Off (named in\nthe response, so the console can say so rather than letting the\nadministrator discover it as a 404 later, and recorded in the audit log),\nand the provider row goes last. Historical spend stays readable the way a model delete leaves\nit: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries\nthe denormalised name.",
         "operationId": "delete_provider_api_me_providers__provider_id__delete",
         "parameters": [
           {

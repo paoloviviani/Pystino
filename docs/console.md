@@ -30,7 +30,7 @@ The account menu at the top right has **User profile**, **Dark theme** and **Sig
 | add models, prices and access | **Models** | [Models](models.md), [Prices](prices.md) |
 | try a speech model: type text, pick a voice, play or download the audio | **Speech** | [Text to speech](speech.md#text-to-speech-v1audiospeech) |
 | offer one name over several models | **Routing** | [Aliases](model-aliases.md), [Failover](failover.md) |
-| choose search backends, prices and who may search | **Web search** | [Web search](search.md) |
+| set search backends, prices and who searches with what | **Web search** | [Web search](search.md) |
 | hide or block content | **Privacy** (**Pipelines**, **Redaction policies**, **Classifiers**, **Detectors**, **Test**) | [Privacy](privacy.md) |
 | add, invite, disable, merge or delete users | **Users** | [Bundled accounts](bundled-accounts.md), [Accounts](accounts-recovery.md) |
 | manage groups, their capabilities and provider group names | **Groups** | [Groups](groups.md) |
@@ -44,7 +44,7 @@ The account menu at the top right has **User profile**, **Dark theme** and **Sig
 
 ## The administrator audit log
 
-**Audit log** lists what administrators changed, newest first: when, who, the action, the target and the before and after. It records models and imports, prices, aliases, grants, providers, quota rules and holds on users' own providers. Credentials are never recorded: a key shows only as set, rotated or cleared. Filter by date, administrator, action prefix (`grant.`) and target type. Entries are kept indefinitely.
+**Audit log** lists what administrators changed, newest first: when, who, the action, the target and the before and after. It records models and imports, prices, aliases, grants, providers, quota rules, holds on users' own providers and the search backend a group searches with. Credentials are never recorded: a key shows only as set, rotated or cleared. Filter by date, administrator, action prefix (`grant.`) and target type. Entries are kept indefinitely.
 
 User and sign-in actions are in the [identity audit trail](accounts-recovery.md#the-audit-trail) instead.
 

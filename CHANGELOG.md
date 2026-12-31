@@ -4,6 +4,17 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Web search has one table, *Who searches with what* (gateway, console).** It replaces *Who may search* and *Which backend each group searches through*. Each group has one choice, **Searches with** (a backend, or **Off**), and **Also allowed** for programs that ask for another backend by name. Choosing a backend grants it to the group and removes the grant of the one it replaces; **Off** removes that grant too. [Web search](https://paoloviviani.github.io/Pystino/search/#who-searches-with-what) has the details.
+- **Check the table on Web search after the update.** A group granted exactly one usable search backend and with none chosen now searches with it, so its chats and requests can search. A group granted several stays **Off**, with its grants under **Also allowed**, until an administrator chooses. New migration `0102` (data only).
+- **Going back to 0.52.0 takes a step first.** Migration `0102` is new, and 0.52.0 does not start on the new database. Run this before you change the version. Nothing is lost; the choices the migration made stay:
+
+  ```bash
+  docker compose stop gateway
+  docker compose run --rm migrate alembic -c apps/gateway/alembic.ini downgrade 0101
+  ```
+
+  Then put the 0.52.0 files back and run `docker compose up -d --wait`.
+- **For API clients (gateway).** A search backend's model card has a new field, `search.default`. `PUT /api/admin/groups/{id}/search-backend` now grants the backend itself (no more 409 for one not granted), replaces the previous grant, and accepts an alias of a search backend. Deleting an alias a group searches with is refused (409), as deleting such a model already was. The change of a group's backend is now in the audit log (`group.update`), which can be filtered to groups.
 - **Readability pass on the console.** Cards, summary lines, tables, choices and folded sections look the same everywhere, texts are shorter, colour marks only what needs attention, and most tables stack on a phone. On a model's page the price history spans the page, above the forms, and **Append price** is now **Add price**. On Groups, "Administrators always have the console." is said once, under the table. On Users the identity provider's address shows once users come from more than one. In **Routing**, public aliases read "Public" under Access, and each failover mode is explained when selected. The same pass covers Privacy and the user's pages: a detector is a card with a switch, a stored pattern's placeholder sits in its row, a policy's edit dialog names it, and API keys, the request log and a pipeline's rules fit a phone. A quota counted in requests or tokens no longer shows its window twice, counts read "1 request" rather than "1 requests", and the text on your own providers no longer says their usage is shown to you only: administrators see its totals. In the pipeline editor, moving between kinds or between who and where choices keeps what each held, and only the selected one is saved. Delete and Revoke buttons are red, and on a phone a stacked row shows each label beside its value.
 - **Public is set in the Access section (console).** On a model's page it replaces the **Make public** button. In an alias's dialog it is saved as soon as it is ticked, like the grants, and **Save alias** no longer changes it. **Session stickiness** is always shown.
 - **The search box on Models lines up with the filters beside it (console).** The number of matches moved under the row.

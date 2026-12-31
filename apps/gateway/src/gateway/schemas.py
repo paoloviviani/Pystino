@@ -526,7 +526,7 @@ class OcrRequest(BaseModel):
 
 
 class SearchRequest(BaseModel):
-    """``POST /v1/search`` — one search through the caller's billing-group policy.
+    """``POST /v1/search`` — one search, through the backend the caller's group chose.
 
     **The one ``/v1`` request model that forbids unknown fields.** Every other
     one allows them, because every other one *forwards* the body it was given
@@ -550,7 +550,7 @@ class SearchRequest(BaseModel):
     that needs a dearer tier names the backend directly on the passthrough.
 
     This revisits ADR 0071's refusal to translate, narrowly and for a reason
-    that did not exist then: a group policy is unenforceable while the vendor
+    that did not exist then: a group's choice is unenforceable while the vendor
     dialect lives in the caller. The translation surface is three fields in
     and three fields out, and anything fancier stays on the passthrough.
     """
@@ -746,6 +746,9 @@ class SearchCapability(ResponseModel):
     """
 
     unified: bool = True
+    #: True on the one backend the caller's billing group searches with when a
+    #: request names none. False everywhere else and for anonymous callers.
+    default: bool = False
     #: The unified options the backend acts on; the others are accepted and
     #: answered as warnings.
     options: list[str] = Field(default_factory=list)
@@ -1465,14 +1468,14 @@ class SearchBackendDeleteResponse(ResponseModel):
     screen (ADR 0071), so deleting the backend cascades instead of refusing —
     and the answer names what the cascade touched, the way a *refusal* names
     what blocked it elsewhere. The console repeats the cleared groups in its
-    notice: a policy that silently vanished would otherwise be discovered the
+    notice: a choice that silently vanished would otherwise be discovered the
     first time a group's unified search 404s, which is the wrong moment.
     """
 
     #: How many model rows (the anchor and its tiers) went with the backend.
     tiers_deleted: int
-    #: Names of the groups whose unified-search policy pointed at one of the
-    #: deleted tiers, and now point at nothing.
+    #: Names of the groups that searched with one of the deleted tiers, and
+    #: are now Off.
     cleared_groups: list[str]
 
 
@@ -2188,8 +2191,8 @@ class GroupAdminResponse(ResponseModel):
     #: of those are names we defined" are one list and a set drawn from it.
     aliases: list[str] = Field(default_factory=list)
     #: The search backend this group searches through on ``POST /v1/search``,
-    #: by model-row name. Null means no policy: the group cannot use the
-    #: unified route at all.
+    #: by model-row name. Null is Off: a request that names no backend is
+    #: refused; one that names a backend the group is granted still works.
     search_backend: str | None = None
 
 
@@ -2286,13 +2289,12 @@ class SeenGroupMapRequest(BaseModel):
 
 
 class GroupSearchBackendRequest(BaseModel):
-    """Point a group's unified-search policy at a backend, or clear it.
+    """Choose the search backend a group searches with, or switch it off.
 
-    ``model_id`` is the backend's anchor row. Setting it requires the group to
-    already be granted that backend — a policy the group may not use would
-    resolve to a 404 on every search, which is a misconfiguration, not a
-    permission. Null clears the policy: the group loses the unified route,
-    and keeps the passthrough exactly as granted.
+    ``model_id`` is the backend's anchor row. Setting it also grants the
+    backend to the group and removes the grant of the one it replaces. Null is
+    Off: it clears the default and removes that backend's grant, leaving the
+    group's other grants as they are.
     """
 
     model_config = ConfigDict(extra="forbid", protected_namespaces=())

@@ -622,3 +622,20 @@ async def _latest_oidc_config(session: SessionDep) -> OIDCPolicyConfig | None:
             select(OIDCPolicyConfig).order_by(OIDCPolicyConfig.created_at.desc()).limit(1)
         )
     ).scalar_one_or_none()
+
+
+async def _refuse_while_searched_with(session: AsyncSession, model_id: uuid.UUID) -> None:
+    """Refuse to delete a model or alias a group searches with.
+
+    The column is ON DELETE SET NULL, which would silently switch those groups'
+    search off. Name them instead, so the administrator chooses again first.
+    """
+    pointed = (
+        await session.execute(select(Group.name).where(Group.search_model_id == model_id))
+    ).all()
+    if pointed:
+        names = ", ".join(sorted(f"{name!r}" for (name,) in pointed))
+        raise ConflictError(
+            f"Groups {names} search with this backend. Choose another backend or "
+            "Off for them on Web search before deleting it.",
+        )

@@ -3,13 +3,13 @@
 ``POST /v1/search/{backend}`` is an authenticated, metering passthrough — and
 stays one. ``POST /v1/search`` (no backend) is the unified route: one request
 shape in, one response shape out, through the backend the caller's
-*billing-group policy* names (``groups.search_model_id``).
+*billing group* searches with (``groups.search_model_id``).
 
 The unified route revisits ADR 0071's refusal to translate, narrowly and for
-a reason that did not exist then: a group policy is unenforceable while the
+a reason that did not exist then: a group's choice is unenforceable while the
 vendor dialect lives in the caller. Linkup wants ``q``/``depth`` and Exa
 wants ``query``/``numResults``; a chat that must send the right one per group
-is a chat that chooses backends, which is exactly what the policy takes away
+is a chat that chooses backends, which is exactly what the choice takes away
 from it. The translation surface is three fields in and three fields out —
 query, count; title, URL, snippet — and it lives on the plugins, where vendor
 quirks belong (ADR 0032). Anything fancier stays on the passthrough, whose
@@ -28,11 +28,11 @@ The body carries no depth and no tier, and an optional ``backend`` — a model
 name, resolved exactly as the passthrough resolves ``/search/{backend}`` — so
 an application with its own setting (Cerea's admin screen) can choose among
 the backends its caller already holds. A name outside the caller's grants is
-a 404, never a fallback to the policy. Without one, the policy names one
+a 404, never a fallback to the group's choice. Without one, the choice is one
 backend anchor row; the
 grant check runs against it exactly as the passthrough checks the backend in
-the path, so a policy pointing somewhere the group may not go is as invisible
-as a backend that does not exist: a 404, not a 403. A group with no policy
+the path, so a choice pointing somewhere the group may not go is as invisible
+as a backend that does not exist: a 404, not a 403. A group that is Off
 cannot use this route at all — also a 404, with a message an administrator
 can act on rather than one the caller can route around.
 
@@ -136,13 +136,13 @@ SURFACE = ApiSurface.SEARCH
 async def _policy_backend(
     backend_id: uuid.UUID, principal: PrincipalDep, session: SessionDep
 ) -> tuple[ResolvedModel, SearchPlugin]:
-    """The billing group's policy backend, as its plugin and its grant anchor.
+    """The billing group's chosen backend, as its plugin and its grant anchor.
 
-    The grant check runs against the policy's anchor row through the same
+    The grant check runs against the chosen anchor row through the same
     access predicate every other surface uses — group grants, personal grants
-    and public models alike — so a policy pointing somewhere the group may not
+    and public models alike — so a choice pointing somewhere the group may not
     go resolves to nothing: a 404, not a 403, because which backends exist is
-    not the caller's business. A policy naming a row of the wrong kind is a
+    not the caller's business. A choice naming a row of the wrong kind is a
     400 instead, a mistake the administrator can fix.
     """
     stmt = (
@@ -159,7 +159,7 @@ async def _policy_backend(
     model = (await session.execute(stmt)).scalars().first()
     if model is None:
         raise NotFoundError("No search backend is available to your billing group.")
-    # A policy may name an alias, in which case the kind that matters is the
+    # A group's choice may name an alias, in which case the kind that matters is the
     # target's — checked after dereferencing, below, for the same reason the
     # request path checks the target's kind.
     resolved = ResolvedModel(model=model, requested_name=model.name)
@@ -168,7 +168,7 @@ async def _policy_backend(
     if model.kind != ModelKind.SEARCH:
         raise BadRequestError(
             f"{model.name!r} is a {model.kind.value} model, not a search backend. "
-            "Point the group's search policy at a search backend.",
+            "Choose a search backend for the group on Web search.",
             code="wrong_model_kind",
         )
     provider = model.provider
@@ -206,12 +206,12 @@ async def unified_search(
         # A named backend, chosen by the caller's application (Cerea's admin
         # setting). It resolves through the passthrough's own access-checked
         # path, so it must be one this caller is granted: an ungranted or
-        # unknown name is a 404 and is *not* retried against the policy — a
+        # unknown name is a 404 and is *not* retried against the group's choice — a
         # silent fallback would spend on a backend nobody asked for and hide a
         # stale setting from whoever has to fix it.
         resolved, plugin = await _backend(payload.backend_name, principal, session)
     else:
-        # No name: the policy names the backend. None means the group cannot
+        # No name: the group's choice names the backend. None means the group cannot
         # use this route at all — a 404 with a message an administrator can act
         # on, rather than a backend the caller could route around.
         backend_id = principal.require_billing_group().search_model_id
@@ -221,7 +221,7 @@ async def unified_search(
                 code="no_search_provider",
             )
         resolved, plugin = await _policy_backend(backend_id, principal, session)
-    # The target, when the name came from an alias (ADR 0101). A policy may name
+    # The target, when the name came from an alias (ADR 0101). A group's choice may name
     # an alias just as a caller may send one.
     resolved = await _metered.dereference(session, resolved)
     model = resolved.model
@@ -512,8 +512,8 @@ async def search(
         # the route that does serve it named.
         raise BadRequestError(
             f"The {plugin.name!r} backend answers HTML to a form POST and has no "
-            "JSON API to pass through. Use POST /v1/search, which serves it "
-            "through your billing group's search policy.",
+            "JSON API to pass through. Use POST /v1/search and name the backend "
+            'in "model".',
             code="form_backend_has_no_passthrough",
         )
     upstream = await _metered.resolve_upstream(providers, resolved)

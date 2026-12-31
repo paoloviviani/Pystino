@@ -476,10 +476,10 @@ async def delete_provider(
     longer resolves — is worse than an atomic delete. So in one transaction the
     tiers die with the backend (prices and access grants among them, exactly as
     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-    groups whose unified-search policy named one of those tiers have the policy
-    cleared — named in the response, so the console can say so rather than
-    letting the administrator discover it as a 404 later — and the provider row
-    goes last. Historical spend stays readable the way a model delete leaves
+    groups that searched with one of those tiers are switched to Off (named in
+    the response, so the console can say so rather than letting the
+    administrator discover it as a 404 later, and recorded in the audit log),
+    and the provider row goes last. Historical spend stays readable the way a model delete leaves
     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
     the denormalised name.
     """
@@ -536,26 +536,38 @@ async def delete_provider(
         await _refuse_while_quota_rules(session, model_ids=tier_ids, what="tier")
     # Annotated for mypy: an inline conditional's bare-list branch gives strict
     # mode nothing to infer a row type from.
-    pointed: Sequence[Row[tuple[uuid.UUID, str]]] = []
+    pointed: Sequence[Row[tuple[uuid.UUID, str, str]]] = []
     if tier_ids:
         pointed = (
             await session.execute(
-                select(Group.id, Group.name).where(Group.search_model_id.in_(tier_ids))
+                select(Group.id, Group.name, ModelDef.name)
+                .join(ModelDef, ModelDef.id == Group.search_model_id)
+                .where(Group.search_model_id.in_(tier_ids))
             )
         ).all()
-    cleared = sorted(name for (_group_id, name) in pointed)
+    cleared = sorted(name for (_group_id, name, _backend) in pointed)
 
-    # The cascade, in one transaction: the policy first (it names a tier that is
+    # The cascade, in one transaction: the groups' choice first (it names a tier that is
     # about to stop existing), then the tiers' children, then the tiers, then
     # the backend. Any failure rolls the whole thing back — a deletion that
-    # cleared the policy but kept the backend would be its own half-deleted
+    # cleared the choice but kept the backend would be its own half-deleted
     # state, the exact shape this route exists to prevent.
     if pointed:
         await session.execute(
             update(Group)
-            .where(Group.id.in_([group_id for (group_id, _name) in pointed]))
+            .where(Group.id.in_([group_id for (group_id, _name, _backend) in pointed]))
             .values(search_model_id=None)
         )
+        for group_id, group_name, backend_name in pointed:
+            scope.audit(
+                session,
+                "group.update",
+                "group",
+                group_id,
+                group_name,
+                before={"search_backend": backend_name},
+                after={"search_backend": None},
+            )
     if tier_ids:
         await session.execute(delete(ModelPrice).where(ModelPrice.model_id.in_(tier_ids)))
         await session.execute(

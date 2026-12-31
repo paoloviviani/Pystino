@@ -54,7 +54,14 @@ from gateway.access import (
 )
 from gateway.capabilities import holds_byok
 from gateway.db import release_connection
-from gateway.deps import ControlHttpDep, OptionalPrincipalDep, PrincipalDep, SessionDep, SettingsDep
+from gateway.deps import (
+    ControlHttpDep,
+    OptionalPrincipalDep,
+    Principal,
+    PrincipalDep,
+    SessionDep,
+    SettingsDep,
+)
 from gateway.errors import BadRequestError
 from gateway.models import ModelDef, ModelKind, ModelRouteTarget, Provider, ProviderKind
 from gateway.plugins import registry as plugin_registry
@@ -165,6 +172,7 @@ async def list_models(
     # The extractor may be asked below which engines it has.
     await release_connection(session)
 
+    default_search = _default_search(principal)
     cards = []
     listed: set[uuid.UUID] = set()
     # The built-in extractor's models are one per engine, and only those its image
@@ -190,7 +198,7 @@ async def list_models(
         # name, and the name is listed as long as any target works.
         if model.id in listed:
             continue
-        card = _card(model, target, target_provider)
+        card = _card(model, target, target_provider, default_search)
         if card is not None:
             cards.append(card)
             listed.add(model.id)
@@ -277,7 +285,7 @@ def _ocr_capability(model: ModelDef, provider: Provider | None) -> OcrCapability
 
 
 def _search_capability(
-    provider: Provider | None, upstream_model: str | None = None
+    provider: Provider | None, upstream_model: str | None = None, *, default: bool = False
 ) -> SearchCapability | None:
     """The unified-search capability of a search backend's plugin, or ``None``
     when the plugin is unknown or not a search backend."""
@@ -289,11 +297,21 @@ def _search_capability(
         return None
     if not isinstance(plugin, SearchPlugin):
         return None
-    return SearchCapability(**search_capability(plugin, upstream_model))
+    return SearchCapability(**search_capability(plugin, upstream_model), default=default)
+
+
+def _default_search(principal: Principal | None) -> uuid.UUID | None:
+    """The search model the caller's billing group searches with, if any."""
+    if principal is None or principal.billing_group is None:
+        return None
+    return principal.billing_group.search_model_id
 
 
 def _card(
-    model: ModelDef, target: ModelDef | None, target_provider: Provider | None
+    model: ModelDef,
+    target: ModelDef | None,
+    target_provider: Provider | None,
+    default_search: uuid.UUID | None,
 ) -> ModelCard | None:
     """The card for one catalogue row, or None if it must not be listed.
 
@@ -331,7 +349,9 @@ def _card(
             kind=model.kind.value,
             decision_forms=_forms(model),
             ocr=_ocr_capability(model, model.provider),
-            search=_search_capability(model.provider, model.upstream_model)
+            search=_search_capability(
+                model.provider, model.upstream_model, default=model.id == default_search
+            )
             if model.kind == ModelKind.SEARCH
             else None,
             input_modalities=list(model.input_modalities or []),
@@ -363,7 +383,10 @@ def _card(
         kind=target.kind.value,
         decision_forms=_forms(target),
         ocr=_ocr_capability(target, target_provider),
-        search=_search_capability(target_provider, target.upstream_model)
+        # The alias's own id: a group's default is the name it chose.
+        search=_search_capability(
+            target_provider, target.upstream_model, default=model.id == default_search
+        )
         if target.kind == ModelKind.SEARCH
         else None,
         input_modalities=list(target.input_modalities or []),
@@ -403,8 +426,14 @@ async def retrieve_model(
     # "not available to you" for an inaccessible model, and an alias whose
     # targets are all deleted or off is not available. A routed alias has one
     # row per target; the first that can serve gives the card.
+    default_search = _default_search(principal)
     card = next(
-        (c for model, target, provider in rows if (c := _card(model, target, provider))), None
+        (
+            c
+            for model, target, provider in rows
+            if (c := _card(model, target, provider, default_search))
+        ),
+        None,
     )
     if card is None:
         raise ModelNotFoundError(

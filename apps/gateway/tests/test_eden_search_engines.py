@@ -407,13 +407,24 @@ class TestCards:
         assert response.status_code == 200, response.text
         cards = {card["id"]: card["search"] for card in response.json()["data"]}
         options = ["exclude_domains", "include_domains"]
-        assert cards["eden-linkup"] == {"unified": True, "options": options, "vendor_fields": []}
+        assert cards["eden-linkup"] == {
+            "unified": True,
+            "default": False,
+            "options": options,
+            "vendor_fields": [],
+        }
         assert cards["eden-tavily"] == {
             "unified": True,
+            "default": False,
             "options": options,
             "vendor_fields": ["country"],
         }
-        assert cards["eden-zai"] == {"unified": True, "options": options, "vendor_fields": []}
+        assert cards["eden-zai"] == {
+            "unified": True,
+            "default": False,
+            "options": options,
+            "vendor_fields": [],
+        }
 
 
 class TestPassthroughStaysOnTheGrantedEngine:

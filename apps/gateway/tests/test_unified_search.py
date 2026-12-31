@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 from conftest import FakeUpstream, Seeded
 from gateway.models import (
+    AdminAuditEvent,
     ApiSurface,
     Group,
     GroupModelAccess,
@@ -25,12 +26,14 @@ from gateway.models import (
     LimitRule,
     LimitScope,
     ModelDef,
+    ModelKind,
+    ModelRouteTarget,
     UsageRecord,
     UsageStatus,
 )
 from gateway.redaction import RedactionOutcome
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_oidc_policy import admin_session as admin_session
 from test_search_surface import add_backend, exa_body, jina_body, latest_record, linkup_body
 
@@ -38,7 +41,7 @@ SEARCH = LimitMetric.OWN_SEARCH_REQUESTS
 
 
 async def set_policy(session: AsyncSession, group_id: uuid.UUID, model: ModelDef | None) -> None:
-    """Point the group's unified-search policy at a backend, the way the
+    """Set the backend the group searches with, the way the
     admin route would after validating it. Loaded fresh rather than mutated
     through the fixture object, so no test depends on whose session the
     fixture row is bound to."""
@@ -46,6 +49,64 @@ async def set_policy(session: AsyncSession, group_id: uuid.UUID, model: ModelDef
     assert group is not None
     group.search_model_id = model.id if model is not None else None
     await session.commit()
+
+
+async def add_search_alias(session: AsyncSession, name: str, target: ModelDef) -> ModelDef:
+    alias = ModelDef(name=name, is_alias=True, kind=ModelKind.SEARCH)
+    session.add(alias)
+    await session.flush()
+    session.add(ModelRouteTarget(alias_id=alias.id, target_model_id=target.id, position=0))
+    await session.commit()
+    return alias
+
+
+async def choose(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    model: ModelDef | None,
+    headers: dict[str, str],
+) -> httpx.Response:
+    return await client.put(
+        f"/api/admin/groups/{seeded.group.id}/search-backend",
+        json={"model_id": str(model.id) if model is not None else None},
+        headers=headers,
+    )
+
+
+async def search_state(
+    session_factory: async_sessionmaker[AsyncSession], seeded: Seeded
+) -> tuple[str | None, set[str]]:
+    """The group's default and the names of the search backends it is granted."""
+    async with session_factory() as session:
+        default = await session.scalar(
+            select(ModelDef.name)
+            .join(Group, Group.search_model_id == ModelDef.id)
+            .where(Group.id == seeded.group.id)
+        )
+        granted = await session.scalars(
+            select(ModelDef.name)
+            .join(GroupModelAccess, GroupModelAccess.model_id == ModelDef.id)
+            .where(GroupModelAccess.group_id == seeded.group.id, ModelDef.kind == ModelKind.SEARCH)
+        )
+        return default, set(granted)
+
+
+async def audit_trail(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> list[tuple[str, dict[str, object]]]:
+    """Every audit row as (action, new values), or the old ones for a removal."""
+    async with session_factory() as session:
+        rows = (await session.scalars(select(AdminAuditEvent))).all()
+    return sorted(
+        (
+            row.action,
+            {
+                field: change.get("before" if row.action.endswith(".remove") else "after")
+                for field, change in row.changes.items()
+            },
+        )
+        for row in rows
+    )
 
 
 class TestPolicyResolution:
@@ -747,20 +808,166 @@ class TestAdminPolicy:
         row = next(item for item in listing.json()["items"] if item["id"] == str(seeded.group.id))
         assert row["search_backend"] == anchor.name
 
-    async def test_setting_an_ungranted_backend_is_a_409(
+    async def test_choosing_an_ungranted_backend_grants_it(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
         session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
         admin_session: dict[str, str],
     ) -> None:
         anchor = await add_backend(session, seeded, granted=False)
-        response = await client.put(
-            f"/api/admin/groups/{seeded.group.id}/search-backend",
-            json={"model_id": str(anchor.id)},
-            headers=admin_session,
-        )
-        assert response.status_code == 409, response.text
+        response = await choose(client, seeded, anchor, admin_session)
+        assert response.status_code == 204, response.text
+
+        assert await search_state(session_factory, seeded) == ("linkup", {"linkup"})
+        assert await audit_trail(session_factory) == [
+            ("grant.group.add", {"group": "research", "model": "linkup"}),
+            ("group.update", {"search_backend": "linkup"}),
+        ]
+
+    async def test_choosing_another_backend_replaces_the_old_grant(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        linkup = await add_backend(session, seeded)
+        jina = await add_backend(session, seeded, plugin="jina", granted=False)
+        await add_backend(session, seeded, plugin="exa")
+        await set_policy(session, seeded.group.id, linkup)
+
+        response = await choose(client, seeded, jina, admin_session)
+        assert response.status_code == 204, response.text
+
+        # exa was "also allowed": it stays.
+        assert await search_state(session_factory, seeded) == ("jina", {"jina", "exa"})
+        assert await audit_trail(session_factory) == [
+            ("grant.group.add", {"group": "research", "model": "jina"}),
+            ("grant.group.remove", {"group": "research", "model": "linkup"}),
+            ("group.update", {"search_backend": "jina"}),
+        ]
+
+    async def test_choosing_an_already_granted_backend_adds_no_second_grant(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        anchor = await add_backend(session, seeded)
+        assert (await choose(client, seeded, anchor, admin_session)).status_code == 204
+        assert await audit_trail(session_factory) == [
+            ("group.update", {"search_backend": "linkup"})
+        ]
+
+    async def test_choosing_the_same_backend_again_changes_nothing(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        anchor = await add_backend(session, seeded)
+        await set_policy(session, seeded.group.id, anchor)
+
+        assert (await choose(client, seeded, anchor, admin_session)).status_code == 204
+
+        assert await search_state(session_factory, seeded) == ("linkup", {"linkup"})
+        assert await audit_trail(session_factory) == []
+
+    async def test_choosing_the_same_backend_again_heals_a_missing_grant(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        anchor = await add_backend(session, seeded, granted=False)
+        await set_policy(session, seeded.group.id, anchor)
+
+        assert (await choose(client, seeded, anchor, admin_session)).status_code == 204
+
+        assert await search_state(session_factory, seeded) == ("linkup", {"linkup"})
+        assert await audit_trail(session_factory) == [
+            ("grant.group.add", {"group": "research", "model": "linkup"})
+        ]
+
+    async def test_off_removes_the_default_grant_and_only_that_one(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        linkup = await add_backend(session, seeded)
+        await add_backend(session, seeded, plugin="exa")
+        await set_policy(session, seeded.group.id, linkup)
+
+        assert (await choose(client, seeded, None, admin_session)).status_code == 204
+
+        assert await search_state(session_factory, seeded) == (None, {"exa"})
+        assert await audit_trail(session_factory) == [
+            ("grant.group.remove", {"group": "research", "model": "linkup"}),
+            ("group.update", {"search_backend": None}),
+        ]
+
+    async def test_off_when_already_off_changes_nothing(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        await add_backend(session, seeded)
+
+        assert (await choose(client, seeded, None, admin_session)).status_code == 204
+
+        assert await search_state(session_factory, seeded) == (None, {"linkup"})
+        assert await audit_trail(session_factory) == []
+
+    async def test_a_private_model_is_refused_and_nothing_changes(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        linkup = await add_backend(session, seeded)
+        await set_policy(session, seeded.group.id, linkup)
+        private = await add_backend(session, seeded, plugin="exa", granted=False)
+        private.owner_id = seeded.user.id
+        private.owner_kind = "user"
+        await session.commit()
+
+        response = await choose(client, seeded, private, admin_session)
+        assert response.status_code == 404, response.text
+        assert await search_state(session_factory, seeded) == ("linkup", {"linkup"})
+
+    async def test_an_alias_of_a_search_backend_can_be_chosen(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        fake_upstream: FakeUpstream,
+        admin_session: dict[str, str],
+    ) -> None:
+        target = await add_backend(session, seeded, granted=False)
+        alias = await add_search_alias(session, "web", target)
+
+        assert (await choose(client, seeded, alias, admin_session)).status_code == 204
+
+        fake_upstream.set_json(linkup_body())
+        response = await client.post("/v1/search", json={"query": "one"}, headers=seeded.auth)
+        assert response.status_code == 200, response.text
 
     async def test_setting_a_non_search_model_is_a_400(
         self,
@@ -815,6 +1022,10 @@ class TestAdminPolicy:
             headers=admin_session,
         )
         assert refused.status_code == 409, refused.text
+        assert refused.json()["error"]["message"] == (
+            "Group 'research' searches with this backend. Choose another backend or Off "
+            "for the group on Web search before revoking access."
+        )
 
         # Other groups' grants are untouched by the guard: revoking elsewhere
         # still works.
@@ -836,6 +1047,60 @@ class TestAdminPolicy:
 
         refused = await client.delete(f"/api/admin/models/{anchor.id}", headers=admin_session)
         assert refused.status_code == 409, refused.text
+        assert (
+            "Choose another backend or Off for them on Web search"
+            in refused.json()["error"]["message"]
+        )
+
+    async def test_deleting_an_alias_a_group_searches_with_is_blocked(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        target = await add_backend(session, seeded, granted=False)
+        alias = await add_search_alias(session, "web", target)
+        assert (await choose(client, seeded, alias, admin_session)).status_code == 204
+
+        refused = await client.delete(f"/api/admin/aliases/{alias.id}", headers=admin_session)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"]["message"] == (
+            "Groups 'research' search with this backend. Choose another backend or "
+            "Off for them on Web search before deleting it."
+        )
+        assert await search_state(session_factory, seeded) == ("web", {"web"})
+
+        assert (await choose(client, seeded, None, admin_session)).status_code == 204
+        deleted = await client.delete(f"/api/admin/aliases/{alias.id}", headers=admin_session)
+        assert deleted.status_code == 204, deleted.text
+
+    async def test_deleting_a_backend_audits_each_group_it_switches_off(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session: AsyncSession,
+        session_factory: async_sessionmaker[AsyncSession],
+        admin_session: dict[str, str],
+    ) -> None:
+        anchor = await add_backend(session, seeded)
+        await set_policy(session, seeded.group.id, anchor)
+
+        deleted = await client.delete(
+            f"/api/admin/providers/{anchor.provider_id}", headers=admin_session
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json()["cleared_groups"] == ["research"]
+
+        async with session_factory() as fresh:
+            (row,) = (
+                await fresh.scalars(
+                    select(AdminAuditEvent).where(AdminAuditEvent.action == "group.update")
+                )
+            ).all()
+        assert (row.target_type, row.target_id) == ("group", str(seeded.group.id))
+        assert row.changes == {"search_backend": {"before": "linkup", "after": None}}
 
     async def test_unknown_group_is_404(
         self,

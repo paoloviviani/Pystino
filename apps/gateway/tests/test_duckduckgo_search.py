@@ -464,7 +464,7 @@ class TestAdminFlow:
         fake_upstream: FakeUpstream,
         admin_session: dict[str, str],
     ) -> None:
-        """Grant the anchor, point the group's policy at it, search: the
+        """Point the group at the backend (which grants it), search: the
         unified route serves DDG like it serves the JSON backends."""
         created = await client.post(
             "/api/admin/providers",
@@ -483,11 +483,6 @@ class TestAdminFlow:
             )
         ).scalar_one()
 
-        granted = await client.put(
-            f"/api/admin/groups/{seeded.group.id}/models/{anchor_id}",
-            headers=admin_session,
-        )
-        assert granted.status_code == 204, granted.text
         pointed = await client.put(
             f"/api/admin/groups/{seeded.group.id}/search-backend",
             json={"model_id": str(anchor_id)},

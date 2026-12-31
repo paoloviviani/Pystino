@@ -359,7 +359,7 @@ export function useDeleteProvider() {
  * Delete a search backend, which the gateway answers with a cascade rather
  * than a refusal (ADR 0071): the backend and its tiers are one concept on the
  * search screen, so the tiers, their prices and their grants go with it, and
- * groups whose unified-search policy named one of those tiers lose it — named
+ * groups that searched with one of those tiers are switched to Off — named
  * in the response, so the screen can say who was affected instead of letting
  * it surface as a 404 the next time someone searches.
  *
@@ -857,19 +857,21 @@ export function useModelAccess() {
       request<void>(`/api/admin/groups/${groupId}/models/${modelId}`, {
         method: grant ? "PUT" : "DELETE",
       }),
-    onSuccess: () => {
-      // Access is denormalised into both listings, so both are now stale.
-      client.invalidateQueries({ queryKey: adminKeys.models });
-      client.invalidateQueries({ queryKey: adminKeys.groups });
-    },
+    // Access is denormalised into both listings, so both are now stale. Returned,
+    // so the mutation stays pending until they are fresh and nothing acts on the
+    // old answer.
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: adminKeys.models }),
+        client.invalidateQueries({ queryKey: adminKeys.groups }),
+      ]),
   });
 }
 
 /**
- * Point a group's unified-search policy at a backend, or clear it. The
- * server refuses a backend the group is not granted (409) and a non-search
- * model (400) with sentences the screen shows verbatim — both are states the
- * administrator resolves, not failures to retry.
+ * Choose the backend a group searches with, or Off (`null`). The server grants
+ * the choice and removes the grant of the one it replaces, so models are stale
+ * afterwards as well as groups. A refusal is a sentence shown verbatim.
  */
 export function useSetGroupSearchBackend() {
   const client = useQueryClient();
@@ -885,9 +887,11 @@ export function useSetGroupSearchBackend() {
         method: "PUT",
         body: { model_id: modelId },
       }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: adminKeys.groups });
-    },
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: adminKeys.models }),
+        client.invalidateQueries({ queryKey: adminKeys.groups }),
+      ]),
   });
 }
 
