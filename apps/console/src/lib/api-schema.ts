@@ -1692,8 +1692,7 @@ export interface paths {
          *     longer resolves — is worse than an atomic delete. So in one transaction the
          *     tiers die with the backend (prices and access grants among them, exactly as
          *     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-         *     groups whose unified-search policy named one of those tiers have the policy
-         *     cleared — named in the response, so the console can say so rather than
+         *     groups that searched with one of those tiers are switched to Off — named in the response, so the console can say so rather than
          *     letting the administrator discover it as a 404 later — and the provider row
          *     goes last. Historical spend stays readable the way a model delete leaves
          *     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
@@ -3345,8 +3344,7 @@ export interface paths {
          *     longer resolves — is worse than an atomic delete. So in one transaction the
          *     tiers die with the backend (prices and access grants among them, exactly as
          *     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-         *     groups whose unified-search policy named one of those tiers have the policy
-         *     cleared — named in the response, so the console can say so rather than
+         *     groups that searched with one of those tiers are switched to Off — named in the response, so the console can say so rather than
          *     letting the administrator discover it as a 404 later — and the provider row
          *     goes last. Historical spend stays readable the way a model delete leaves
          *     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
@@ -9398,7 +9396,7 @@ export interface components {
          *     screen (ADR 0071), so deleting the backend cascades instead of refusing —
          *     and the answer names what the cascade touched, the way a *refusal* names
          *     what blocked it elsewhere. The console repeats the cleared groups in its
-         *     notice: a policy that silently vanished would otherwise be discovered the
+         *     notice: a choice that silently vanished would otherwise be discovered the
          *     first time a group's unified search 404s, which is the wrong moment.
          */
         SearchBackendDeleteResponse: {
@@ -9482,7 +9480,7 @@ export interface components {
         };
         /**
          * SearchRequest
-         * @description ``POST /v1/search`` — one search through the caller's billing-group policy.
+         * @description ``POST /v1/search`` — one search, through the backend the caller's group chose.
          *
          *     **The one ``/v1`` request model that forbids unknown fields.** Every other
          *     one allows them, because every other one *forwards* the body it was given
@@ -9506,7 +9504,7 @@ export interface components {
          *     that needs a dearer tier names the backend directly on the passthrough.
          *
          *     This revisits ADR 0071's refusal to translate, narrowly and for a reason
-         *     that did not exist then: a group policy is unenforceable while the vendor
+         *     that did not exist then: a group's choice is unenforceable while the vendor
          *     dialect lives in the caller. The translation surface is three fields in
          *     and three fields out, and anything fancier stays on the passthrough.
          */

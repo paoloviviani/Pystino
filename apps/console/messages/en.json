@@ -1024,8 +1024,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Backend deleted — {groups} lost its unified-search policy",
-        "countPlural=other": "Backend deleted — {groups} lost their unified-search policy"
+        "countPlural=one": "Backend deleted. Web search is switched to Off for {groups}.",
+        "countPlural=other": "Backend deleted. Web search is switched to Off for {groups}."
       }
     }
   ],
@@ -2130,7 +2130,7 @@
     }
   ],
   "admin_models.discover.search_models": "Search models",
-  "admin_models.discover.search_models_body": "Each is a search engine this backend can run. Search is metered per request, at the per-request price shown, which is recorded for that engine when you import it. Importing grants nothing: grant each model to a group on the Web search screen, and the group’s search policy decides which engine runs.",
+  "admin_models.discover.search_models_body": "Each is a search engine this backend can run. Search is metered per request, at the per-request price shown, which is recorded for that engine when you import it. Importing grants nothing: grant each model to a group on the Web search screen, and each group searches with the one chosen for it.",
   "admin_models.discover.caption_search_models": [
     {
       "declarations": [

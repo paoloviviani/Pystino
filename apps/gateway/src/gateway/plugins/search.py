@@ -5,7 +5,7 @@ count, forward the body verbatim, return the answer verbatim (ADR 0071). It
 did not translate, so the translation vocabulary this module once carried — a
 common query type, a normalised result type, per-vendor ``build_request`` and
 ``read_results`` — was gone. It is back, deliberately smaller, for the one
-reason a passthrough cannot serve: a billing group's search policy
+reason a passthrough cannot serve: a billing group's search choice
 (``groups.search_model_id``) names *which* backend runs, and a backend the
 gateway picks is one whose dialect the caller cannot be expected to speak.
 ``POST /v1/search`` therefore sends one shape and receives one shape, and

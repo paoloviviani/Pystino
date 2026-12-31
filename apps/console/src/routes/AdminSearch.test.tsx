@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
+  AdminAlias,
   AdminGroup,
   AdminModel,
   AdminProvider,
@@ -174,6 +175,18 @@ const PLUGINS: ProviderPlugin[] = [
   },
 ];
 
+function alias(overrides: Partial<AdminAlias> = {}): AdminAlias {
+  return {
+    id: "a-web",
+    name: "web",
+    kind: "search",
+    is_active: true,
+    status: "available",
+    granted_to: [],
+    ...overrides,
+  } as AdminAlias;
+}
+
 interface PolicyCalls {
   set: { groupId: string; body: unknown }[];
 }
@@ -206,6 +219,10 @@ function searchRoutes(
     tiers?: AdminModel[];
     groups?: AdminGroup[];
     failAccessWith?: { status: number; message: string };
+    aliases?: AdminAlias[];
+    /** Holds every PUT of a choice or a grant until it resolves. */
+    hold?: Promise<void>;
+    urls?: string[];
   } = {},
 ) {
   const {
@@ -220,11 +237,18 @@ function searchRoutes(
     tiers = TIERS,
     groups,
     failAccessWith,
+    aliases = [],
+    hold,
+    urls,
   } = options;
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
+    urls?.push(url);
+    if (method !== "GET") await hold;
 
+    // A plain list, not a page: `jsonResponse` would wrap an array in one.
+    if (url.includes("/api/admin/aliases")) return new Response(JSON.stringify(aliases));
     if (url.includes("/api/admin/search-prices")) {
       if (method === "POST") {
         writes?.captured.push({ url, method, body: JSON.parse(String(init?.body)) });
@@ -499,6 +523,87 @@ describe("AdminSearch who searches with what", () => {
     await selectFor("cerea");
 
     expect(screen.getByRole("columnheader", { name: "Also allowed" })).toBeInTheDocument();
+  });
+
+  it("offers search aliases as choices and as chips", async () => {
+    const calls: PolicyCalls = { set: [] };
+    const writes: Writes = { captured: [] };
+    vi.stubGlobal("fetch", searchRoutes(calls, { writes, aliases: [alias()] }));
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+
+    const select = await selectFor("cerea");
+    expect(options(select)).toEqual(["Off", "linkup", "exa", "web"]);
+    await user.click(screen.getByRole("button", { name: "Change also allowed for cerea" }));
+    await user.click(screen.getByRole("checkbox", { name: "web" }));
+    await waitFor(() =>
+      expect(writes.captured[0]?.url).toBe("/api/admin/groups/g-cerea/models/a-web"),
+    );
+    await waitFor(() => expect(select.getAttribute("aria-disabled")).toBe("false"));
+    await user.selectOptions(select, "a-web");
+    await waitFor(() =>
+      expect(calls.set).toEqual([{ groupId: "g-cerea", body: { model_id: "a-web" } }]),
+    );
+  });
+
+  it("offers an unavailable alias only where it is current or granted", async () => {
+    const broken = alias({ status: "unavailable" });
+    vi.stubGlobal(
+      "fetch",
+      searchRoutes(
+        { set: [] },
+        {
+          aliases: [broken],
+          groups: [
+            group({ search_backend: "web" }),
+            group({ id: "g-other", name: "other", search_backend: null }),
+          ],
+        },
+      ),
+    );
+    renderScreen(<AdminSearch />);
+
+    const current = await selectFor("cerea");
+    expect(current.value).toBe("a-web");
+    expect(options(await selectFor("other"))).toEqual(["Off", "linkup", "exa"]);
+  });
+
+  it("keeps focus while saving, and ignores further changes until it is done", async () => {
+    const calls: PolicyCalls = { set: [] };
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", searchRoutes(calls, { hold }));
+    const user = userEvent.setup();
+    renderScreen(<AdminSearch />);
+
+    const select = await selectFor("other");
+    await user.selectOptions(select, "m-exa");
+    expect(select).not.toBeDisabled();
+    expect(select).toHaveFocus();
+    expect(select.getAttribute("aria-disabled")).toBe("true");
+    expect(select.value).toBe("m-exa");
+    await user.selectOptions(select, "m-linkup");
+    expect(select.value).toBe("m-exa");
+
+    release();
+    await waitFor(() => expect(select.getAttribute("aria-disabled")).toBe("false"));
+    expect(calls.set).toEqual([{ groupId: "g-other", body: { model_id: "m-exa" } }]);
+  });
+
+  it("asks only for search models, as many as one page holds", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", searchRoutes({ set: [] }, { urls }));
+    renderScreen(<AdminSearch />);
+    await selectFor("cerea");
+
+    const asked = urls.filter((url) => url.startsWith("/api/admin/models?"));
+    expect(asked.length).toBeGreaterThan(0);
+    for (const url of asked) {
+      expect(url).toContain("kind=search");
+      expect(url).toContain("limit=200");
+    }
   });
 
   it("keeps the endpoint name inside the folded How it works section", async () => {

@@ -41,7 +41,7 @@ SEARCH = LimitMetric.OWN_SEARCH_REQUESTS
 
 
 async def set_policy(session: AsyncSession, group_id: uuid.UUID, model: ModelDef | None) -> None:
-    """Point the group's unified-search policy at a backend, the way the
+    """Set the backend the group searches with, the way the
     admin route would after validating it. Loaded fresh rather than mutated
     through the fixture object, so no test depends on whose session the
     fixture row is bound to."""

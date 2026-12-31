@@ -1101,7 +1101,7 @@ class TestSearchBackendDeletion:
         assert body["tiers_deleted"] == 2
         # The group is named the way a *refusal* would have named it — the
         # console repeats this in its notice, so the administrator hears which
-        # groups lost their unified-search policy without going to look.
+        # groups were switched to Off without going to look.
         assert body["cleared_groups"] == ["research"]
 
         async with session_factory() as session:

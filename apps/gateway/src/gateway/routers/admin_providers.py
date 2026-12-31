@@ -476,8 +476,7 @@ async def delete_provider(
     longer resolves — is worse than an atomic delete. So in one transaction the
     tiers die with the backend (prices and access grants among them, exactly as
     ``delete_model`` does it; the usage ledger is conspicuously untouched),
-    groups whose unified-search policy named one of those tiers have the policy
-    cleared — named in the response, so the console can say so rather than
+    groups that searched with one of those tiers are switched to Off — named in the response, so the console can say so rather than
     letting the administrator discover it as a 404 later — and the provider row
     goes last. Historical spend stays readable the way a model delete leaves
     it: ``usage_records.model_id`` is ON DELETE SET NULL and every row carries
@@ -547,10 +546,10 @@ async def delete_provider(
         ).all()
     cleared = sorted(name for (_group_id, name, _backend) in pointed)
 
-    # The cascade, in one transaction: the policy first (it names a tier that is
+    # The cascade, in one transaction: the groups' choice first (it names a tier that is
     # about to stop existing), then the tiers' children, then the tiers, then
     # the backend. Any failure rolls the whole thing back — a deletion that
-    # cleared the policy but kept the backend would be its own half-deleted
+    # cleared the choice but kept the backend would be its own half-deleted
     # state, the exact shape this route exists to prevent.
     if pointed:
         await session.execute(

@@ -20,7 +20,9 @@ The table on **Web search** has one row per group.
 
 **Off** clears the choice and removes that backend's grant. Grants under **Also allowed** stay, so a request that names one still works; a request that names no backend is refused (404 `no_search_provider`).
 
-A request uses the choice of the group it is billed to. A backend that a group searches with cannot be revoked from the group or deleted until the group is given another, or Off. Changes are in the [audit log](console.md#the-administrator-audit-log).
+A request uses the choice of the group it is billed to. An [alias](model-aliases.md) of a search backend can be chosen or allowed like a backend.
+
+A backend or alias that a group searches with cannot be revoked from the group until the group is given another, or Off. Deleting its model or alias is refused in the same way. Deleting the backend itself on **Web search** is not: its groups are switched to Off. Changes are in the [audit log](console.md#the-administrator-audit-log).
 
 ## `POST /v1/search`
 

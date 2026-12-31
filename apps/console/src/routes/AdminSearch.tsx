@@ -37,6 +37,7 @@ import {
   shortHint,
 } from "../lib/layout";
 import { formatNumber } from "../lib/format";
+import { MAX_LIMIT } from "../lib/paging";
 import { AboutServer } from "../components/AboutServer";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -56,7 +57,7 @@ import { m } from "../paraglide/messages.js";
 export function AdminSearch() {
   const providers = useProviders();
   const plugins = useProviderPlugins();
-  const models = useModels();
+  const models = useModels({ limit: MAX_LIMIT }, { kind: "search" });
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AdminProvider | null>(null);
@@ -473,7 +474,7 @@ function BackendDialog({
  * the operator to meet later. The gateway cascades here on purpose (ADR 0071)
  * — a backend and its tiers are one concept, and a half-deleted backend is
  * worse than an atomic delete — so the dialog says what goes with it: the
- * tiers, the grants, and the groups' unified-search policy. What it also says,
+ * tiers, the grants, and the groups' choice of backend. What it also says,
  * because "delete" beside money has to answer it before the click: the ledger
  * is untouched, the same guarantee the model delete makes.
  */
@@ -506,7 +507,7 @@ function DeleteBackendDialog({
               backend &&
               del.mutate(backend.id, {
                 onSuccess: (result) => {
-                  // The gateway names the groups whose unified-search policy
+                  // The gateway names the groups whose choice of backend
                   // the cascade cleared; the toast repeats them, so the
                   // administrator hears who was affected without going to
                   // look — and hears nothing extra when nobody was.
