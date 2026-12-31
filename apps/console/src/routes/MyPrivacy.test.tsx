@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "../test-helpers";
-import { MyPrivacy, MyPrivacyTest } from "./MyPrivacy";
+import { MyPolicies, MyPrivacy, MyPrivacyTest } from "./MyPrivacy";
 
 /** A user's own pipelines and policies, under what the administrator already set (read only). */
 
@@ -50,6 +50,7 @@ function render_(
   element: React.ReactElement,
   seen: Seen[] = [],
   options: Record<string, unknown> = {},
+  entries: unknown[] = [{ kind: "mode", name: "PERSON", regex: null }],
 ) {
   vi.stubGlobal(
     "fetch",
@@ -67,7 +68,7 @@ function render_(
             {
               id: "pol1",
               name: "My names",
-              entries: [{ kind: "mode", name: "PERSON", regex: null }],
+              entries,
               used_by: [],
               created_at: "",
               updated_at: "",
@@ -125,20 +126,55 @@ describe("My privacy pipelines", () => {
     expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute("href", "/privacy/pipelines/m1");
   });
 
-  it("edits a policy of their own with the types the administrator offers", async () => {
-    const seen: Seen[] = [];
-    render_(<MyPrivacy />, seen);
+  it("has four tabs, and marks the one shown", async () => {
+    render_(<MyPolicies />);
+    const nav = screen.getByRole("navigation", { name: "Privacy sections" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Pipelines", "/privacy"],
+      ["Policies", "/privacy/policies"],
+      ["Test", "/privacy/test"],
+      ["Redactions report", "/privacy/redactions"],
+    ]);
+    expect(within(nav).getByRole("link", { name: "Policies" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("keeps the policies off the pipelines tab", async () => {
+    render_(<MyPrivacy />);
+    await screen.findByText("My names rule");
+    expect(screen.queryByRole("region", { name: "My policies" })).toBeNull();
+  });
+
+  async function newPolicy(seen: Seen[] = [], options: Record<string, unknown> = {}) {
+    render_(<MyPolicies />, seen, options);
     const user = userEvent.setup();
     await screen.findByText("My names");
-    await user.click(within(screen.getByRole("region", { name: "My policies" })).getByRole("button", { name: "New policy" }));
+    await user.click(screen.getByRole("button", { name: "New policy" }));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("What should this policy look for?")).toBeInTheDocument();
+    const list = async () => {
+      const input = within(dialog).getByRole("combobox", { name: "Type of data" });
+      await waitFor(() => expect(input).toBeEnabled());
+      await user.click(input);
+      return { input, names: () => screen.queryAllByRole("option").map((o) => o.textContent) };
+    };
+    return { user, dialog, list };
+  }
+
+  it("edits a policy of their own with the types the administrator offers", async () => {
+    const seen: Seen[] = [];
+    const { user, dialog, list } = await newPolicy(seen);
     await user.type(within(dialog).getByLabelText("Name"), "Mine");
-    await user.click(within(dialog).getByRole("button", { name: "Add an entry" }));
-    const types = within(dialog).getByLabelText("Kind of value") as HTMLSelectElement;
-    expect([...types.options].map((o) => o.value)).toEqual(["", "PERSON", "IBAN_CODE"]);
-    await user.selectOptions(types, "IBAN_CODE");
+    const { names } = await list();
+    expect(names()).toEqual(["Bank account (IBAN)IBAN_CODE", "Person namePERSON"]);
+    await user.click(screen.getByRole("option", { name: /IBAN_CODE/ }));
     // A policy only says what to look for: what happens to it is the pipeline rule's.
     expect(within(dialog).queryByLabelText("What happens to it")).toBeNull();
+    expect(
+      within(dialog).getByText(
+        "This policy only finds data. Add it to a pipeline to hide or block what it finds.",
+      ),
+    ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Save policy" }));
     await waitFor(() => expect(seen.some((c) => c.method === "POST" && c.url.endsWith("/policies"))).toBe(true));
     expect(seen.find((c) => c.method === "POST" && c.url.endsWith("/policies"))?.body).toEqual({
@@ -147,25 +183,87 @@ describe("My privacy pipelines", () => {
     });
   });
 
+  it("still lists the types when any is allowed, searchable by either name", async () => {
+    const { user, list } = await newPolicy([], {
+      entity_types: null,
+      offered_types: ["EMAIL_ADDRESS", "IP_ADDRESS", "PERSON"],
+    });
+    const { input, names } = await list();
+    expect(names()).toEqual(["Email addressEMAIL_ADDRESS", "IP addressIP_ADDRESS", "Person namePERSON"]);
+    await user.type(input, "ip addr");
+    expect(names()).toEqual(["IP addressIP_ADDRESS"]);
+    await user.clear(input);
+    await user.type(input, "email_");
+    expect(names()).toEqual(["Email addressEMAIL_ADDRESS"]);
+  });
+
+  it("falls back to the types it knows when the service cannot be asked", async () => {
+    const { list } = await newPolicy([], { entity_types: null, offered_types: null });
+    const { names } = await list();
+    expect(names()).toContain("Bank account (IBAN)IBAN_CODE");
+    expect(names().length).toBeGreaterThan(20);
+  });
+
+  it("offers nothing allowed that the service does not find now", async () => {
+    const { list } = await newPolicy([], {
+      entity_types: ["IBAN_CODE", "PERSON"],
+      offered_types: ["IBAN_CODE"],
+    });
+    const { names } = await list();
+    expect(names()).toEqual(["Bank account (IBAN)IBAN_CODE"]);
+  });
+
+  it("keeps a stored type that is not in the list visible and selectable", async () => {
+    render_(<MyPolicies />, [], { entity_types: ["IBAN_CODE"] }, [
+      { kind: "mode", name: "OLD_TYPE", regex: null },
+    ]);
+    const user = userEvent.setup();
+    await screen.findByText("My names");
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByRole("combobox", { name: "Type of data" });
+    expect(input).toHaveValue("OLD_TYPE");
+    await waitFor(() => expect(input).toBeEnabled());
+    await user.click(input);
+    expect(screen.getByRole("option", { name: "OLD_TYPE" })).toBeInTheDocument();
+  });
+
+  it("does not send an incomplete entry, and says why", async () => {
+    const seen: Seen[] = [];
+    const { user, dialog } = await newPolicy(seen);
+    const save = within(dialog).getByRole("button", { name: "Save policy" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Give the policy a name.");
+    await user.type(within(dialog).getByLabelText("Name"), "Mine");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Choose a type of data.");
+    expect(save).toBeDisabled();
+    await user.selectOptions(within(dialog).getByLabelText("Find"), "pattern");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Give the pattern a name");
+    await user.type(within(dialog).getAllByLabelText("Name")[1]!, "ticket");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Write the regular expression.");
+    expect(save).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("Regular expression"), "TICKET-\\d+");
+    await user.click(save);
+    await waitFor(() => expect(seen.some((c) => c.method === "POST")).toBe(true));
+    expect(seen.find((c) => c.method === "POST")?.body).toEqual({
+      name: "Mine",
+      entries: [{ kind: "pattern", name: "ticket", regex: "TICKET-\\d+" }],
+    });
+  });
+
   it("says no NER engine is installed, and offers no model types, on a pattern-only service", async () => {
-    render_(<MyPrivacy />, [], {
+    const { dialog, list } = await newPolicy([], {
       entity_types: ["IBAN_CODE"],
       ner_available: false,
       ner_note: "No NER engine is installed in the redaction service; entities need one.",
     });
-    const user = userEvent.setup();
-    await screen.findByText("My names");
-    await user.click(within(screen.getByRole("region", { name: "My policies" })).getByRole("button", { name: "New policy" }));
-    const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/No NER engine is installed in the redaction service/)).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "How to enable it" })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Add an entry" }));
-    const types = within(dialog).getByLabelText("Kind of value") as HTMLSelectElement;
-    expect([...types.options].map((o) => o.value)).toEqual(["", "IBAN_CODE"]);
+    const { names } = await list();
+    expect(names()).toEqual(["Bank account (IBAN)IBAN_CODE"]);
   });
 
   it("offers templates limited to the types the administrator allows", async () => {
-    render_(<MyPrivacy />, [], { entity_types: ["IBAN_CODE"], ner_available: false });
+    render_(<MyPolicies />, [], { entity_types: ["IBAN_CODE"], ner_available: false });
     const user = userEvent.setup();
     await screen.findByText("My names");
     await user.click(screen.getByRole("button", { name: "New policy from template" }));
@@ -175,16 +273,12 @@ describe("My privacy pipelines", () => {
     await user.click(within(picker).getByRole("button", { name: "Use the template Personal and banking data" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("Name")).toHaveValue("Personal and banking data");
-    const types = within(dialog).getAllByLabelText("Kind of value") as HTMLSelectElement[];
-    expect(types.map((t) => t.value)).toEqual(["IBAN_CODE"]);
+    const types = within(dialog).getAllByRole("combobox", { name: "Type of data" }) as HTMLInputElement[];
+    expect(types.map((t) => t.value)).toEqual(["Bank account (IBAN)"]);
   });
 
   it("has no detector-profile picker in a user's policy", async () => {
-    render_(<MyPrivacy />);
-    const user = userEvent.setup();
-    await screen.findByText("My names");
-    await user.click(within(screen.getByRole("region", { name: "My policies" })).getByRole("button", { name: "New policy" }));
-    const dialog = await screen.findByRole("dialog");
+    const { dialog } = await newPolicy();
     expect(within(dialog).queryByLabelText("Detector profile")).toBeNull();
   });
 

@@ -69,7 +69,6 @@ const NAV_YOU: NavItem[] = [
   { to: "/", label: m["shell.nav.overview"], icon: HouseIcon, end: true },
   { to: "/reports", label: m["shell.nav.your_usage"], icon: ChartColumnIcon },
   { to: "/requests", label: m["shell.nav.your_requests"], icon: ListIcon },
-  { to: "/redactions", label: m["shell.nav.your_redactions"], icon: ShieldIcon },
   { to: "/privacy", label: m["shell.nav.your_privacy"], icon: ShieldIcon },
 ];
 

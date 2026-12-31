@@ -1,9 +1,8 @@
 import { Badge, Card, Input, Notice, Pagination, Spinner, Table } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { useState } from "react";
-import { Link } from "react-router";
 
-import { PageHeader } from "../components/PageHeader";
+import { MyPrivacyHeader } from "../components/MyPrivacyHeader";
 import { kindLabel } from "../lib/privacy";
 import { entityLabel, modeLabel } from "../lib/entities";
 import { formatDateTime } from "../lib/format";
@@ -13,12 +12,9 @@ import type { RedactionEvent } from "../lib/types";
 import { m } from "../paraglide/messages.js";
 
 /**
- * Redactions: what the gateway hides from providers for a user, in one place.
- *
- * Four things, top to bottom: what the administrators' rules already do (read
- * only), the user's own rules (which can only add protection), a box to try
- * text against both, and the log of requests where something was hidden. The
- * log holds no values, only what kind of thing, how many and which rule.
+ * The redactions report, a tab of the user's Privacy page: the log of requests
+ * where something was hidden or refused. It holds no values, only what type of
+ * data, how many and which policy.
  */
 
 const PAGE_SIZE = 25;
@@ -123,15 +119,15 @@ function Log() {
     },
     {
       key: "rule",
-      header: m["my_redaction.log.column.rule"](),
+      header: m["my_redaction.log.column.policy"](),
       hideBelow: "md",
       render: (event) =>
         event.entities.map((entity) => (
           <span key={entity.type} className="block text-small">
             {entity.rule
               ? entity.rule.owner === "user"
-                ? m["my_redaction.log.rule_you"]({ name: entity.rule.name })
-                : m["my_redaction.log.rule_admin"]({ name: entity.rule.name })
+                ? m["my_redaction.log.policy_you"]({ name: entity.rule.name })
+                : m["my_redaction.log.policy_admin"]({ name: entity.rule.name })
               : m["my_redaction.test.by_unknown"]()}
           </span>
         )),
@@ -214,13 +210,7 @@ function Log() {
 export function MyRedactions() {
   return (
     <div className={PAGE}>
-      <PageHeader
-        title={m["my_redaction.title"]()}
-        subtitle={m["my_redaction.subtitle"]()}
-      />
-      <p className={`m-0 text-body ${MUTED}`}>
-        {m["my_redaction.pipelines_note"]()} <Link to="/privacy">{m["my_redaction.pipelines_link"]()}</Link>
-      </p>
+      <MyPrivacyHeader tab="redactions" />
       <Log />
     </div>
   );

@@ -36,8 +36,6 @@ export interface PolicyFieldsProps {
    * they wanted is not available.
    */
   floor?: RedactionPolicy | null;
-  /** The gateway will not use this policy's allowlist, so the card says so. */
-  allowListIgnored?: boolean;
   /** A stored policy: what to look for, with no mode (ADR 0114). */
   detectionOnly?: boolean;
 }
@@ -155,7 +153,6 @@ export function PolicyFields({
   scoreThreshold = null,
   allowList = true,
   floor = null,
-  allowListIgnored = false,
   detectionOnly = false,
 }: PolicyFieldsProps) {
   const engines = usableEngines(reported);
@@ -417,7 +414,11 @@ export function PolicyFields({
             />
             <TypeTable
               heading={m["policy_fields.types_heading"]()}
-              tip={m["policy_fields.detection_note"]()}
+              tip={
+                detectionOnly
+                  ? m["policy_fields.detection_note_policy"]()
+                  : m["policy_fields.detection_note"]()
+              }
               group="entities"
               known={engine?.entities ?? []}
               entries={policy.entities}
@@ -442,11 +443,7 @@ export function PolicyFields({
       {allowList && (
         <Card
           title={m["policy_fields.allowlist_card"]()}
-          description={
-            allowListIgnored
-              ? m["policy_fields.allowlist_ignored"]()
-              : m["policy_fields.allowlist_card_hint"]()
-          }
+          description={m["policy_fields.allowlist_card_hint"]()}
         >
           <AllowList
             values={policy.allow_list}
@@ -602,6 +599,7 @@ function TypeTable({
   scoreThreshold: number | null;
   onChange: (entries: Record<string, EntityPolicy>) => void;
 }) {
+  const detectionOnly = useContext(DetectionOnly);
   const named = Object.keys(entries);
   const unnamed = [...new Set(known)]
     .filter((name) => !(name in entries))
@@ -643,7 +641,9 @@ function TypeTable({
         <Tip text={tip} />
       </h3>
       {named.length === 0 ? (
-        <p className="m-0 text-body text-ink-muted">{m["policy_fields.types_empty"]()}</p>
+        <p className="m-0 text-body text-ink-muted">
+          {detectionOnly ? m["policy_fields.none_listed"]() : m["policy_fields.types_empty"]()}
+        </p>
       ) : (
         <ul className="m-0 flex list-none flex-col p-0">
           <li
@@ -677,7 +677,9 @@ function TypeTable({
                   )}
                   {unlisted && (
                     <span className="text-small text-warn">
-                      {m["policy_fields.format_unlisted"]()}
+                      {detectionOnly
+                        ? m["policy_fields.type_unlisted"]()
+                        : m["policy_fields.format_unlisted"]()}
                     </span>
                   )}
                 </div>
@@ -720,11 +722,16 @@ function TypeTable({
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={m["policy_fields.remove_type"]({ name })}
-                  title={m["policy_fields.remove_type"]({ name })}
+                  aria-label={
+                    detectionOnly
+                      ? m["privacy.cond.remove"]({ name })
+                      : m["policy_fields.remove_type"]({ name })
+                  }
                   onClick={() => remove(entity)}
                 >
-                  {m["policy_fields.remove_type_short"]()}
+                  {detectionOnly
+                    ? m["policy_fields.pattern_remove"]()
+                    : m["policy_fields.remove_type_short"]()}
                 </Button>
                 {/* Only the two modes that write a derived token have a form to
                     choose; redact writes the bare label. */}
@@ -978,6 +985,7 @@ function PatternTemplatesDialog({
   onClose: () => void;
   onChange: (policy: RedactionPolicy) => void;
 }) {
+  const detectionOnly = useContext(DetectionOnly);
   return (
     <Dialog
       open={open}
@@ -1008,11 +1016,13 @@ function PatternTemplatesDialog({
                       ? m["policy_fields.templates.kind.credential"]()
                       : m["policy_fields.templates.kind.identifier"]()}
                   </Badge>
-                  <Badge>
-                    {template.mode === "block"
-                      ? m["policy_fields.templates.mode.block"]()
-                      : m["policy_fields.templates.mode.redact"]()}
-                  </Badge>
+                  {!detectionOnly && (
+                    <Badge>
+                      {template.mode === "block"
+                        ? m["policy_fields.templates.mode.block"]()
+                        : m["policy_fields.templates.mode.redact"]()}
+                    </Badge>
+                  )}
                 </div>
                 <p className={`m-0 text-body ${MUTED}`}>{template.description()}</p>
                 <code className={CODE}>{template.regex}</code>

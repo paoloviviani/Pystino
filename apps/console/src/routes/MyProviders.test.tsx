@@ -204,11 +204,15 @@ function gateway(seen: Seen, createFails = false) {
   });
 }
 
-function renderPage(user: Me, part: "providers" | "models" | "model" = "providers") {
+function renderPage(
+  user: Me,
+  part: "providers" | "models" | "model" = "providers",
+  path = "/",
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <MyProviders me={user} part={part} />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -218,6 +222,21 @@ function renderPage(user: Me, part: "providers" | "models" | "model" = "provider
 afterEach(() => vi.unstubAllGlobals());
 
 describe("MyProviders", () => {
+  it.each([
+    ["providers", "/me/providers", "Providers"],
+    ["models", "/me/models", "Models"],
+    // A model's own page is under Models.
+    ["model", "/me/models/m1", "Models"],
+  ] as const)("marks the %s tab current", async (part, path, current) => {
+    vi.stubGlobal("fetch", gateway({ calls: [] }));
+    renderPage(me(true), part, path);
+    const nav = await screen.findByRole("navigation", { name: "Your providers and models" });
+    for (const link of within(nav).getAllByRole("link")) {
+      if (link.textContent === current) expect(link).toHaveAttribute("aria-current", "page");
+      else expect(link).not.toHaveAttribute("aria-current");
+    }
+  });
+
   it("is shown only with the capability, and calls nothing without it", async () => {
     const seen: Seen = { calls: [] };
     vi.stubGlobal("fetch", gateway(seen));
