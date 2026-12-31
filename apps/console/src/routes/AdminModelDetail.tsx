@@ -28,6 +28,8 @@ import { PageHeader } from "../components/PageHeader";
 import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import { pricePartsOf, unitOf } from "../lib/modelCatalogue";
 import { pricePartLabel } from "../lib/priceLabels";
+import { copiedRates, priceColumns, priceForm } from "../lib/priceFields";
+import type { PriceColumn, PriceField } from "../lib/priceFields";
 import { formatDateTime, formatNumber } from "../lib/format";
 import { Message } from "../components/Message";
 import { m } from "../paraglide/messages.js";
@@ -313,46 +315,6 @@ function ModelPage({ model }: { model: AdminModel }) {
               <Badge>{m["model_detail.badge.inactive"]()}</Badge>
             )}
           </Detail>
-          {!mine && (
-            <Detail label={m["model_detail.detail.visibility"]()}>
-              <div className={CHIPS}>
-                {model.is_public ? (
-                  <Badge tone="accent">
-                    {m["model_detail.badge.public"]()}
-                  </Badge>
-                ) : (
-                  <Badge>{m["model_detail.badge.private"]()}</Badge>
-                )}
-                <Button
-                  busy={
-                    update.isPending &&
-                    update.variables?.is_public !== undefined
-                  }
-                  onClick={() =>
-                    update.mutate(
-                      { id: model.id, is_public: !model.is_public },
-                      {
-                        onSuccess: () =>
-                          toast?.add({
-                            title: m["model_detail.toast.updated"](),
-                            type: "success",
-                          }),
-                        onError: () =>
-                          toast?.add({
-                            title: m["model_detail.toast.update_failed"](),
-                            type: "error",
-                          }),
-                      },
-                    )
-                  }
-                >
-                  {model.is_public
-                    ? m["model_detail.action.restrict"]()
-                    : m["model_detail.action.make_public"]()}
-                </Button>
-              </div>
-            </Detail>
-          )}
           <Detail label={m["model_detail.detail.callers_name"]()}>
             {mine ? (
               <ApiName name={model.name} />
@@ -382,8 +344,27 @@ function ModelPage({ model }: { model: AdminModel }) {
               id={model.id}
               name={model.name}
               grantedToUsers={model.granted_to_users}
-              revokedNote={() => m["model_detail.access.revoke_note"]()}
-              cardDescription={() => m["model_detail.access.description"]()}
+              isPublic={model.is_public}
+              publicBusy={
+                update.isPending && update.variables?.is_public !== undefined
+              }
+              onPublicChange={(isPublic) =>
+                update.mutate(
+                  { id: model.id, is_public: isPublic },
+                  {
+                    onSuccess: () =>
+                      toast?.add({
+                        title: m["model_detail.toast.updated"](),
+                        type: "success",
+                      }),
+                    onError: () =>
+                      toast?.add({
+                        title: m["model_detail.toast.update_failed"](),
+                        type: "error",
+                      }),
+                  },
+                )
+              }
             />
           )}
 
@@ -815,7 +796,7 @@ function Pricing({ model }: { model: AdminModel }) {
   // unit (a transcription model billed per token).
   const unit = unitOf(model.kind);
   const parts =
-    current && unit !== "chat" && model.kind !== "decision"
+    current && (model.kind === "search" || (unit !== "chat" && model.kind !== "decision"))
       ? pricePartsOf(model.kind, current, model.provider_self_hosted)
       : [];
   // These kinds also charge for the tokens a reply reports, beside their own
@@ -853,6 +834,9 @@ function Pricing({ model }: { model: AdminModel }) {
           }),
         });
 
+  const shown = priceColumns(model.kind, items);
+  // A kind's own unit is its whole price, so it stays on a narrow screen.
+  const billed = new Set(priceForm(model.kind).fields);
   const columns: Column<Price>[] = [
     {
       key: "effective",
@@ -940,7 +924,7 @@ function Pricing({ model }: { model: AdminModel }) {
           )}
         </span>
       ),
-      hideBelow: "md",
+      hideBelow: billed.has("per_image") ? undefined : "md",
     },
     {
       key: "page",
@@ -949,7 +933,7 @@ function Pricing({ model }: { model: AdminModel }) {
       render: (price) => (
         <Rate amount={price.per_page} currency={price.currency} />
       ),
-      hideBelow: "md",
+      hideBelow: billed.has("per_page") ? undefined : "md",
     },
     {
       key: "minute",
@@ -958,21 +942,16 @@ function Pricing({ model }: { model: AdminModel }) {
       render: (price) => (
         <Rate amount={price.per_minute} currency={price.currency} />
       ),
-      hideBelow: "md",
+      hideBelow: billed.has("per_minute") ? undefined : "md",
     },
-    // Only a speech model is priced by the character.
-    ...(model.kind === "speech"
-      ? [
-          {
-            key: "mchar",
-            header: m["model_detail.price.column.mchar"](),
-            numeric: true,
-            render: (price: Price) => (
-              <Rate amount={price.per_mchar} currency={price.currency} />
-            ),
-          },
-        ]
-      : []),
+    {
+      key: "mchar",
+      header: m["model_detail.price.column.mchar"](),
+      numeric: true,
+      render: (price) => (
+        <Rate amount={price.per_mchar} currency={price.currency} />
+      ),
+    },
     {
       key: "search",
       header: m["model_detail.price.column.search"](),
@@ -980,7 +959,8 @@ function Pricing({ model }: { model: AdminModel }) {
       render: (price) => (
         <Rate amount={price.per_search} currency={price.currency} />
       ),
-      hideBelow: "lg",
+      // A search model has no other rate.
+      hideBelow: model.kind === "search" ? undefined : "lg",
     },
     {
       key: "source",
@@ -1031,7 +1011,12 @@ function Pricing({ model }: { model: AdminModel }) {
               />
             </div>
             <Table
-              columns={columns}
+              columns={columns.filter(
+                (column) =>
+                  column.key === "effective" ||
+                  column.key === "source" ||
+                  shown.has(column.key as PriceColumn),
+              )}
               rows={items}
               rowKey={(price) => price.id}
               empty={m["model_detail.price.empty"]()}
@@ -1082,6 +1067,51 @@ export function parseSizeRates(
   return rates;
 }
 
+/** The label of each rate's box, its step, and what there is to say under it. */
+const PRICE_INPUTS: Record<
+  PriceField,
+  { label: () => string; hint?: () => string; step?: string }
+> = {
+  input_per_mtok: { label: () => m["model_detail.append.input"]() },
+  output_per_mtok: { label: () => m["model_detail.append.output"]() },
+  cache_read_per_mtok: {
+    label: () => m["model_detail.append.cache_read"](),
+    hint: () => m["model_detail.append.cache_read_hint"](),
+  },
+  cache_write_per_mtok: { label: () => m["model_detail.append.cache_write"]() },
+  per_search: {
+    label: () => m["model_detail.append.per_search"](),
+    hint: () => m["model_detail.append.per_search_hint"](),
+    step: "0.0000001",
+  },
+  per_page: {
+    label: () => m["model_detail.append.per_page"](),
+    hint: () => m["model_detail.append.per_page_hint"](),
+    step: "0.0000001",
+  },
+  per_minute: {
+    label: () => m["model_detail.append.per_minute"](),
+    hint: () => m["model_detail.append.per_minute_hint"](),
+    step: "0.0000001",
+  },
+  per_mchar: {
+    label: () => m["model_detail.append.per_mchar"](),
+    hint: () => m["model_detail.append.per_mchar_hint"](),
+  },
+  per_image: {
+    label: () => m["model_detail.append.per_image"](),
+    hint: () => m["model_detail.append.per_image_hint"](),
+  },
+  per_image_by_size: {
+    label: () => m["model_detail.append.per_image_by_size"](),
+    hint: () => m["model_detail.append.per_image_by_size_hint"](),
+  },
+  per_extra_megapixel: {
+    label: () => m["model_detail.append.per_extra_megapixel"](),
+    hint: () => m["model_detail.append.per_extra_megapixel_hint"](),
+  },
+};
+
 function AppendPrice({
   model,
   current,
@@ -1091,93 +1121,55 @@ function AppendPrice({
 }) {
   const create = useCreatePrice();
   const toast = useOptionalToast();
-  const [input, setInput] = useState("");
-  const [output, setOutput] = useState("");
-  const [cacheRead, setCacheRead] = useState("");
-  const [cacheWrite, setCacheWrite] = useState("");
-  const [perImage, setPerImage] = useState("");
-  const [perSize, setPerSize] = useState("");
-  const [perExtraMp, setPerExtraMp] = useState("");
-  const [perPage, setPerPage] = useState("");
-  const [perMinute, setPerMinute] = useState("");
-  const [perMchar, setPerMchar] = useState("");
-  const [perSearch, setPerSearch] = useState("");
+  const [values, setValues] = useState<Partial<Record<PriceField, string>>>({});
   const [effective, setEffective] = useState("");
+  const [byTokenOpen, setByTokenOpen] = useState(false);
 
-  const sizes = parseSizeRates(perSize);
-  const speech = model.kind === "speech";
-  // What the form must hold before it can be sent: the rule `create_price`
-  // applies on the gateway, by the model's kind.
-  const noTokens = input === "" && output === "";
-  const bothTokens = input !== "" && output !== "";
-  // A kind with a unit of its own is priced by that rate alone, or by both
-  // token rates. OCR is metered on pages only, so it needs the page rate,
-  // except on a self-hosted server, where both token rates still do. With one token rate typed the other is missing, not zero.
-  const unitOrTokens = (unit: boolean) => bothTokens || (unit && noTokens);
-  const complete = (() => {
-    switch (model.kind) {
-      case "embedding":
-      case "rerank":
-        return input !== "";
-      case "speech":
-        return input !== "" || perMchar !== "";
-      case "transcription":
-        return unitOrTokens(perMinute !== "");
-      case "ocr":
-        return (
-          perPage !== "" || (model.provider_self_hosted && bothTokens)
-        );
-      case "image":
-        return unitOrTokens(perImage !== "" || sizes != null);
-      default:
-        return bothTokens;
-    }
-  })();
+  // Only what the gateway bills this kind by is shown, read or sent.
+  const form = priceForm(model.kind, current);
+  const shown = new Set<PriceField>([...form.fields, ...form.byToken]);
+  const typed = (field: PriceField) =>
+    shown.has(field) ? (values[field] ?? "") : "";
+  const sizes = parseSizeRates(typed("per_image_by_size"));
+  const complete =
+    sizes !== undefined &&
+    form.complete((field) =>
+      // Blank space in the sizes box is no rate at all.
+      field === "per_image_by_size" ? sizes !== null : typed(field) !== "",
+    );
+  // A rate that will be sent is never folded out of sight.
+  const holdsByToken = form.byToken.some((field) => typed(field) !== "");
 
   // A new row replaces the whole current price, never merges with it, so
   // starting from the current figures is how a one-unit change is made without
   // dropping the rest.
   const copyCurrent = () => {
     if (!current) return;
-    const text = (value: string | null | undefined) => value ?? "";
-    setInput(text(current.input_per_mtok));
-    setOutput(text(current.output_per_mtok));
-    setCacheRead(text(current.cache_read_per_mtok));
-    setCacheWrite(text(current.cache_write_per_mtok));
-    setPerImage(text(current.per_image));
-    setPerSize(
-      Object.entries(current.per_image_by_size ?? {})
-        .map(([size, rate]) => `${size}=${rate}`)
-        .join(", "),
-    );
-    setPerExtraMp(text(current.per_extra_megapixel));
-    setPerPage(text(current.per_page));
-    setPerMinute(text(current.per_minute));
-    setPerMchar(text(current.per_mchar));
-    setPerSearch(text(current.per_search));
+    setValues(copiedRates(model.kind, current));
   };
 
   const submit = () => {
     if (sizes === undefined) return;
+    const rate = (field: PriceField) => typed(field) || null;
     create.mutate(
       {
         modelId: model.id,
         // A blank that `complete` let through is a rate this kind does not
         // need; any other blank keeps the button disabled.
-        input_per_mtok: input === "" ? "0" : input,
-        output_per_mtok: output === "" ? "0" : output,
+        input_per_mtok: typed("input_per_mtok") || "0",
+        output_per_mtok: typed("output_per_mtok") || "0",
         // Omitted rather than sent as zero: zero is a real price meaning
         // "free", and a model with no cache rate is billed at the input rate,
         // which is a different statement from being billed nothing.
-        cache_read_per_mtok: cacheRead === "" ? null : cacheRead,
-        cache_write_per_mtok: cacheWrite === "" ? null : cacheWrite,
-        per_image: perImage === "" ? null : perImage,
+        cache_read_per_mtok: rate("cache_read_per_mtok"),
+        cache_write_per_mtok: rate("cache_write_per_mtok"),
+        per_image: rate("per_image"),
         per_image_by_size: sizes,
-        per_extra_megapixel: perExtraMp === "" ? null : perExtraMp,
-        per_page: perPage === "" ? null : perPage,
-        per_minute: perMinute === "" ? null : perMinute,
-        per_mchar: perMchar === "" ? null : perMchar,
-        per_search: perSearch === "" ? null : perSearch,
+        per_extra_megapixel: rate("per_extra_megapixel"),
+        per_page: rate("per_page"),
+        per_minute: rate("per_minute"),
+        per_mchar: rate("per_mchar"),
+        per_search: rate("per_search"),
         // A datetime-local value carries no zone; converting through Date makes
         // the browser's zone explicit rather than letting the server guess.
         effective_from: effective ? new Date(effective).toISOString() : null,
@@ -1188,17 +1180,8 @@ function AppendPrice({
             title: m["model_detail.append.toast_done"](),
             type: "success",
           });
-          setInput("");
-          setOutput("");
-          setCacheRead("");
-          setCacheWrite("");
-          setPerImage("");
-          setPerSize("");
-          setPerExtraMp("");
-          setPerPage("");
-          setPerMinute("");
-          setPerMchar("");
-          setPerSearch("");
+          setValues({});
+          setByTokenOpen(false);
           setEffective("");
         },
         onError: () =>
@@ -1207,6 +1190,38 @@ function AppendPrice({
             type: "error",
           }),
       },
+    );
+  };
+
+  const box = (field: PriceField) => {
+    const sized = field === "per_image_by_size";
+    const { label, step } = PRICE_INPUTS[field];
+    // Searches through /v1/search are priced per backend, not by this row.
+    const hint =
+      field === "per_search" && model.kind === "search"
+        ? m["model_detail.append.per_search_hint_search_model"]
+        : PRICE_INPUTS[field].hint;
+    return (
+      <Input
+        key={field}
+        label={label()}
+        {...(sized
+          ? {
+              placeholder:
+                m["model_detail.append.per_image_by_size_placeholder"](),
+              error:
+                sizes === undefined
+                  ? m["model_detail.append.per_image_by_size_invalid"]()
+                  : undefined,
+            }
+          : { type: "number", min: "0", step: step ?? "0.000001" })}
+        value={values[field] ?? ""}
+        onChange={(event) => {
+          const { value } = event.target;
+          setValues((before) => ({ ...before, [field]: value }));
+        }}
+        hint={hint?.()}
+      />
     );
   };
 
@@ -1232,114 +1247,7 @@ function AppendPrice({
         )}
 
         <div className={FORM_ROW}>
-          <Input
-            label={m["model_detail.append.input"]()}
-            type="number"
-            min="0"
-            step="0.000001"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            hint={m["model_detail.append.input_hint"]()}
-          />
-          <Input
-            label={m["model_detail.append.output"]()}
-            type="number"
-            min="0"
-            step="0.000001"
-            value={output}
-            onChange={(event) => setOutput(event.target.value)}
-          />
-          <Input
-            label={m["model_detail.append.cache_read"]()}
-            type="number"
-            min="0"
-            step="0.000001"
-            value={cacheRead}
-            onChange={(event) => setCacheRead(event.target.value)}
-            hint={m["model_detail.append.cache_read_hint"]()}
-          />
-          <Input
-            label={m["model_detail.append.cache_write"]()}
-            type="number"
-            min="0"
-            step="0.000001"
-            value={cacheWrite}
-            onChange={(event) => setCacheWrite(event.target.value)}
-          />
-          <Input
-            label={m["model_detail.append.per_image"]()}
-            type="number"
-            min="0"
-            step="0.000001"
-            value={perImage}
-            onChange={(event) => setPerImage(event.target.value)}
-            hint={m["model_detail.append.per_image_hint"]()}
-          />
-          {model.kind === "image" && (
-            <Input
-              label={m["model_detail.append.per_image_by_size"]()}
-              value={perSize}
-              placeholder={m[
-                "model_detail.append.per_image_by_size_placeholder"
-              ]()}
-              onChange={(event) => setPerSize(event.target.value)}
-              hint={m["model_detail.append.per_image_by_size_hint"]()}
-              error={
-                sizes === undefined
-                  ? m["model_detail.append.per_image_by_size_invalid"]()
-                  : undefined
-              }
-            />
-          )}
-          {model.kind === "image" && (
-            <Input
-              label={m["model_detail.append.per_extra_megapixel"]()}
-              type="number"
-              min="0"
-              step="0.000001"
-              value={perExtraMp}
-              onChange={(event) => setPerExtraMp(event.target.value)}
-              hint={m["model_detail.append.per_extra_megapixel_hint"]()}
-            />
-          )}
-          <Input
-            label={m["model_detail.append.per_page"]()}
-            type="number"
-            min="0"
-            step="0.0000001"
-            value={perPage}
-            onChange={(event) => setPerPage(event.target.value)}
-            hint={m["model_detail.append.per_page_hint"]()}
-          />
-          <Input
-            label={m["model_detail.append.per_minute"]()}
-            type="number"
-            min="0"
-            step="0.0000001"
-            value={perMinute}
-            onChange={(event) => setPerMinute(event.target.value)}
-            hint={m["model_detail.append.per_minute_hint"]()}
-          />
-          {speech && (
-            <Input
-              label={m["model_detail.append.per_mchar"]()}
-              type="number"
-              min="0"
-              step="0.000001"
-              value={perMchar}
-              onChange={(event) => setPerMchar(event.target.value)}
-              hint={m["model_detail.append.per_mchar_hint"]()}
-            />
-          )}
-          <Input
-            label={m["model_detail.append.per_search"]()}
-            type="number"
-            min="0"
-            step="0.0000001"
-            value={perSearch}
-            onChange={(event) => setPerSearch(event.target.value)}
-            hint={m["model_detail.append.per_search_hint"]()}
-          />
+          {form.fields.map(box)}
           <Input
             label={m["model_detail.append.effective"]()}
             type="datetime-local"
@@ -1348,6 +1256,23 @@ function AppendPrice({
             hint={m["model_detail.append.effective_hint"]()}
           />
         </div>
+
+        {form.byToken.length > 0 && (
+          <details
+            open={byTokenOpen || holdsByToken}
+            onToggle={(event) => setByTokenOpen(event.currentTarget.open)}
+          >
+            <summary
+              className="cursor-pointer text-body font-medium"
+              onClick={(event) => {
+                if (holdsByToken) event.preventDefault();
+              }}
+            >
+              {m["model_detail.append.by_token"]()}
+            </summary>
+            <div className={`mt-3 ${FORM_ROW}`}>{form.byToken.map(box)}</div>
+          </details>
+        )}
 
         <div className="flex gap-2">
           <Button

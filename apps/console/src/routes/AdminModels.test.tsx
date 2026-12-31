@@ -1578,6 +1578,17 @@ describe("AdminModels", () => {
       });
     });
 
+    it("holds an image row with half a token price, with or without a picture rate", async () => {
+      const { user } = await setup([unpriced("provider/gpt-image", "image")]);
+      await user.click(screen.getByRole("checkbox", { name: "Import gpt-image" }));
+      await user.type(screen.getByLabelText("Input, per million tokens"), "5");
+      expect(screen.getByRole("button", { name: /^Import/ })).toBeDisabled();
+      await user.type(screen.getByLabelText("Per image"), "0.02");
+      expect(screen.getByRole("button", { name: /^Import/ })).toBeDisabled();
+      await user.type(screen.getByLabelText("Output, per million tokens"), "40");
+      expect(screen.getByRole("button", { name: /^Import/ })).toBeEnabled();
+    });
+
     it("omits an empty cache field, and blocks a malformed one", async () => {
       const { user, calls } = await setup([unpriced("provider/chatty")]);
       await user.click(screen.getByRole("checkbox", { name: "Import chatty" }));

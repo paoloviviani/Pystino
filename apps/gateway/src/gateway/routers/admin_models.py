@@ -1508,8 +1508,9 @@ _KIND_RATES: dict[ModelKind, tuple[str, ...]] = {
     ModelKind.CHAT: ("input_per_mtok", "output_per_mtok"),
     ModelKind.EMBEDDING: ("input_per_mtok",),
     # An image model is priced per picture (Cortecs) or per token (OpenAI's
-    # newer ones); the check below accepts either, see `per_image`.
-    ModelKind.IMAGE: ("input_per_mtok",),
+    # newer ones); the check below accepts either, see `per_image`. By token it
+    # needs both rates, as on the price form.
+    ModelKind.IMAGE: ("input_per_mtok", "output_per_mtok"),
     ModelKind.OCR: ("per_page",),
     ModelKind.TRANSCRIPTION: ("per_minute",),
     # Speech is priced on the text sent to the synthesizer, per character (see
@@ -1576,6 +1577,9 @@ def _missing_price_rates(
     on pages only (``TokenCounts.from_ocr_usage``), so it needs the page rate
     whatever token rates are given: without one every request bills zero. On a
     self-hosted server zero is the true cost, so both token rates still do.
+
+    A search model is priced by ``per_search`` alone; both token rates are
+    still accepted, as they were before that.
     """
     given_in = payload.input_per_mtok is not None
     given_out = payload.output_per_mtok is not None
@@ -1587,6 +1591,10 @@ def _missing_price_rates(
 
     if kind in (ModelKind.EMBEDDING, ModelKind.RERANK):
         return None if given_in else _RATE_PHRASES["input_per_mtok"]
+    if kind is ModelKind.SEARCH:
+        if payload.per_search is not None or not tokens:
+            return None
+        return "a rate per search"
     if kind is ModelKind.SPEECH:
         if given_in or payload.per_mchar is not None:
             return None
@@ -1673,7 +1681,8 @@ async def _manual_catalogue_price(
         for name in _KIND_RATES.get(kind, ("input_per_mtok", "output_per_mtok"))
         if getattr(manual, name) is None
     ]
-    if kind is ModelKind.IMAGE and manual.per_image is not None:
+    no_tokens = manual.input_per_mtok is None and manual.output_per_mtok is None
+    if kind is ModelKind.IMAGE and manual.per_image is not None and no_tokens:
         missing = []
     if kind is ModelKind.SPEECH and manual.per_mchar is not None:
         missing = []
@@ -1681,8 +1690,10 @@ async def _manual_catalogue_price(
         phrases = " and ".join(_RATE_PHRASES[name] for name in missing)
         if kind is ModelKind.SPEECH:
             phrases = f"a rate per million characters or {phrases}"
+        elif kind is ModelKind.IMAGE and no_tokens:
+            phrases = f"a rate per image or {phrases}"
         return None, (
-            f"a {kind.value} model needs {phrases}: the price entered by hand is missing them"
+            f"{_named_kind(kind)} model needs {phrases}: the price entered by hand is missing them"
         )
     # The rates the kind does not meter are stored as zeros, as the catalogue
     # path stores them for an OCR model — an absent rate and a zero one must
