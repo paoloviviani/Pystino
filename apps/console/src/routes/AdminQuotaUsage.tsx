@@ -9,7 +9,7 @@ import { useGroups, useLimits, useQuotaUsage, useResetLimit, useUserQuotaUsage }
 import { formatDateTime, formatNumber } from "../lib/format";
 import { quotaFilter } from "../lib/quota-filter";
 import { spentAndReserved } from "../lib/quota-reserved";
-import { MUTED, PAGE } from "../lib/layout";
+import { FORM, MUTED, PAGE } from "../lib/layout";
 import { usePaginated } from "../lib/paging";
 import { useOptionalToast } from "../lib/toast";
 import type { LimitRule, UserQuotaEntry, UserQuotaSummary } from "../lib/types";
@@ -446,6 +446,7 @@ function ResetDialog({ target, onClose }: { target: ResetTarget | null; onClose:
         </>
       }
     >
+      <div className={FORM}>
       <Notice tone={mode === "shared" ? "warn" : "info"} title={noticeTitle}>
         {noticeBody}
       </Notice>
@@ -462,6 +463,7 @@ function ResetDialog({ target, onClose }: { target: ResetTarget | null; onClose:
         placeholder={m["quota_usage.reset.reason_placeholder"]()}
         hint={m["quota_usage.reset.reason_hint"]()}
       />
+      </div>
     </Dialog>
   );
 }

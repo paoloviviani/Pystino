@@ -25,7 +25,7 @@ export function QuotasTabs({ tab }: { tab: QuotasTab }) {
             <Link
               to={item.to}
               aria-current={item.tab === tab ? "page" : undefined}
-              className={`-mb-px inline-block border-b-2 px-3 py-2 text-body no-underline ${
+              className={`-mb-px inline-block border-b-2 px-3 py-2 text-control no-underline ${
                 item.tab === tab
                   ? "border-accent font-semibold text-ink"
                   : "border-transparent text-ink-muted hover:text-ink"

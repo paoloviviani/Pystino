@@ -2,7 +2,9 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
+  Disclosure,
   Input,
   Meter,
   Notice,
@@ -38,7 +40,7 @@ import { usePaginated } from "../lib/paging";
 import type { LimitRule, QuotaWindowHealth } from "../lib/types";
 import { PageHeader } from "../components/PageHeader";
 import { QuotasTabs } from "../components/QuotasTabs";
-import { CHIPS, FORM_ROW, MUTED, NOWRAP, PAGE, ROW_ACTIONS } from "../lib/layout";
+import { CHIPS, FORM, FORM_ROW, MUTED, NOWRAP, PAGE, ROW_ACTIONS } from "../lib/layout";
 import { useOptionalToast } from "../lib/toast";
 
 
@@ -133,10 +135,10 @@ export function AdminQuotas() {
             <Badge tone="ok">{m["admin_quotas.badge.active"]()}</Badge>
           )}
           {rule.overrides_each_user && (
-            <Badge tone="accent">{m["admin_quotas.badge.overrides"]()}</Badge>
+            <Badge>{m["admin_quotas.badge.overrides"]()}</Badge>
           )}
           {rule.last_reset_at && (
-            <Badge tone="accent">
+            <Badge>
               {m["admin_quotas.badge.reset_date"]({ date: formatShortDate(rule.last_reset_at) })}
             </Badge>
           )}
@@ -338,6 +340,9 @@ function QuotaHealthPanel() {
       render: (row) =>
         row.counter_ttl_seconds === null ? (
           <span className={MUTED}>{m["admin_quotas.health.no_counter"]()}</span>
+        ) : row.counter_ttl_seconds < 0 ? (
+          // A store without expiry answers -1.
+          <span className={MUTED}>{m["admin_quotas.health.none"]()}</span>
         ) : (
           m["admin_quotas.health.ttl"]({ hours: Math.round(row.counter_ttl_seconds / 3600) })
         ),
@@ -355,12 +360,11 @@ function QuotaHealthPanel() {
   ];
 
   return (
-    <Card flush>
-      <div className="flex items-center justify-between gap-4 p-5">
-        <div>
-          <h2 className="text-heading font-semibold">{m["admin_quotas.health.title"]()}</h2>
-          <p className={MUTED}>{m["admin_quotas.health.body"]()}</p>
-        </div>
+    <Card
+      flush
+      title={m["admin_quotas.health.title"]()}
+      description={m["admin_quotas.health.body"]()}
+      actions={
         <Button
           busy={reconcile.isPending}
           onClick={() =>
@@ -380,7 +384,8 @@ function QuotaHealthPanel() {
         >
           {m["admin_quotas.health.reconcile"]()}
         </Button>
-      </div>
+      }
+    >
       {health.isPending ? (
         <Spinner label={m["admin_quotas.health.loading"]()} />
       ) : health.error ? (
@@ -541,6 +546,7 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
         </>
       }
     >
+      <div className={FORM}>
       {create.error ? (
         <Notice tone="danger">
           {/* i18n: server text — the API's own error message. */}
@@ -625,17 +631,12 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
       </div>
 
       {scope === "user" && (
-        <>
-          <label className="flex cursor-pointer items-baseline gap-2">
-            <input
-              type="checkbox"
-              checked={overrides}
-              onChange={(event) => setOverrides(event.target.checked)}
-            />
-            <span>{m["admin_quotas.create.overrides"]()}</span>
-          </label>
-          <div className={MUTED}>{m["admin_quotas.create.overrides_help"]()}</div>
-        </>
+        <Checkbox
+          checked={overrides}
+          onChange={(event) => setOverrides(event.target.checked)}
+          label={m["admin_quotas.create.overrides"]()}
+          hint={m["admin_quotas.create.overrides_help"]()}
+        />
       )}
 
       <div className={FORM_ROW}>
@@ -657,8 +658,7 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
             {m["admin_quotas.create.metric.own_search"]()}
           </option>
         </Select>
-      </div>
-      <Input
+        <Input
         label={
           metric === "cost"
             ? m["admin_quotas.create.limit_eur"]()
@@ -669,12 +669,9 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
         step="0.01"
         value={limitValue}
         onChange={(e) => setLimitValue(e.target.value)}
-        hint={
-          kind === "period"
-            ? m["admin_quotas.create.limit_hint.period"]()
-            : m["admin_quotas.create.limit_hint.rolling"]()
-        }
+        hint={kind === "period" ? m["admin_quotas.create.limit_hint.period"]() : undefined}
       />
+      </div>
 
       <div className={FORM_ROW}>
         <Select
@@ -712,11 +709,10 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
       </div>
 
       {/* Rarely used, so it sits last: opened when a filter is already set. */}
-      <details open={providerId !== "" || modelId !== ""}>
-        <summary className="cursor-pointer text-body font-medium">
-          {m["admin_quotas.create.only_for"]()}
-        </summary>
-        <div className="mt-3 flex flex-col gap-3">
+      <Disclosure
+        summary={m["admin_quotas.create.only_for"]()}
+        defaultOpen={providerId !== "" || modelId !== ""}
+      >
       <div className={FORM_ROW}>
         <Select
           label={m["admin_quotas.create.provider"]()}
@@ -749,10 +745,8 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
           ))}
         </Select>
       </div>
-      <div className={MUTED}>{m["admin_quotas.create.filter_help"]()}</div>
-
-        </div>
-      </details>
+      <p className={`${MUTED} text-small`}>{m["admin_quotas.create.filter_help"]()}</p>
+      </Disclosure>
 
       {/* Said here rather than left to be discovered from an invoice. Our
           search backends charge per request at rates that differ by more than
@@ -763,6 +757,7 @@ function CreateRuleDialog({ open, onClose }: { open: boolean; onClose: () => voi
           {m["admin_quotas.create.volume_body"]()}
         </Notice>
       )}
+      </div>
     </Dialog>
   );
 }
