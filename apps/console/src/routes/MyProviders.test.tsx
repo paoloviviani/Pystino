@@ -150,7 +150,7 @@ interface Seen {
  * A gateway with one user's private rows. `createFails` makes the provider
  * create answer the way the network guard does.
  */
-function gateway(seen: Seen, createFails = false) {
+function gateway(seen: Seen, createFails = false, catalogue: unknown[] = []) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -163,7 +163,7 @@ function gateway(seen: Seen, createFails = false) {
         headers: { "content-type": "application/json" },
       });
     if (url.includes("/provider-plugins")) return plain(PLUGINS);
-    if (url.includes("/provider-catalogue")) return plain([]);
+    if (url.includes("/provider-catalogue")) return plain(catalogue);
     if (url.includes("/models/discover")) return jsonResponse(DISCOVERY);
     if (url.includes("/models/import") && method === "POST")
       return jsonResponse({
@@ -261,6 +261,29 @@ describe("MyProviders", () => {
     expect(await screen.findByText("my-vllm")).toBeInTheDocument();
     // Never the administrators' endpoints: the same screen, another audience.
     expect(seen.calls.every((call) => !call.url.includes("/api/admin/"))).toBe(true);
+  });
+
+  it("does not tell a user about the operator's files", async () => {
+    const user = userEvent.setup({ delay: null });
+    const added = {
+      id: "ollama-cloud",
+      name: "Ollama Cloud",
+      plugin: "generic",
+      base_url: "https://ollama.com/v1",
+      base_url_example: null,
+      prefix: "",
+      notes: [],
+      origins: [{ field: "name", layer: "override", file: "mine.yaml" }],
+    };
+    vi.stubGlobal("fetch", gateway({ calls: [] }, false, [added]));
+    renderPage(me(true));
+
+    await user.click(await screen.findByRole("button", { name: "Add provider" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("option", { name: "Ollama Cloud" });
+    const groups = [...dialog.getByLabelText("Provider").querySelectorAll("optgroup")];
+    expect(groups.map((group) => group.label)).toEqual(["Hosted services"]);
+    expect(dialog.queryByRole("link", { name: "Add it with a file" })).not.toBeInTheDocument();
   });
 
   it("posts a new provider to /api/me/providers and never renders the key", async () => {

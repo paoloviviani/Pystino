@@ -7,11 +7,14 @@ recorded. The figure written is the provider's own, never a community one.
 
 from __future__ import annotations
 
+import uuid
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
 from conftest import Seeded
+from gateway.catalogue import load_catalogue
 from gateway.models import ModelDef, ModelKind, ModelPrice, PriceSource, Provider
 from gateway.pricing import CataloguePrice, _differs
 from gateway.routers.admin_models import _free_prices
@@ -203,3 +206,77 @@ def test_a_blank_character_rate_is_zero_only_outside_speech(kind: ModelKind, dif
         kind=kind,
     )
     assert _differs(existing, published) is differs
+
+
+class TestRefreshReadsTheEntrysModelList:
+    """`model_list` is how the provider's own figure is read; hints are not it."""
+
+    async def _link(
+        self,
+        app: object,
+        tmp_path: Path,
+        session_factory: async_sessionmaker[AsyncSession],
+        provider_id: uuid.UUID,
+    ) -> None:
+        (tmp_path / "p.yaml").write_text(
+            """
+providers:
+  - id: per-token
+    name: Per token
+    plugin: openai
+    model_list: {currency: EUR, price_per: token}
+    prices:
+      upstream/unpriced:
+        - {effective_from: 2020-01-01, input_per_mtok: "7", output_per_mtok: "7", currency: EUR}
+"""
+        )
+        app.state.catalogue = load_catalogue(builtin_dir=tmp_path)  # type: ignore[attr-defined]
+        async with session_factory() as db:
+            await db.execute(
+                update(Provider)
+                .where(Provider.id == provider_id)
+                .values(catalogue_id="per-token", plugin="openai")
+            )
+            await db.commit()
+
+    async def test_a_per_token_price_is_refreshed_per_million(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        await self._link(app, tmp_path, session_factory, seeded.provider.id)
+        publish(
+            app,
+            [
+                {
+                    "id": "upstream/test-model",
+                    "pricing": {"prompt": "0.0000015", "completion": "0.000002"},
+                }
+            ],
+        )
+        url = f"/api/admin/providers/{seeded.provider.id}/price-refresh"
+        (item,) = (await client.post(url, json={})).json()["items"]
+        assert Decimal(item["new"]["input_per_mtok"]) == Decimal("1.5")
+        assert Decimal(item["new"]["output_per_mtok"]) == Decimal("2")
+
+    async def test_a_hint_is_not_used(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        await self._link(app, tmp_path, session_factory, seeded.provider.id)
+        async with session_factory() as db:
+            await db.execute(update(ModelDef).values(upstream_model="upstream/unpriced"))
+            await db.commit()
+        publish(app, [{"id": "upstream/unpriced"}])
+        url = f"/api/admin/providers/{seeded.provider.id}/price-refresh"
+        (item,) = (await client.post(url, json={})).json()["items"]
+        assert item["status"] == "unpriced" and item["new"] is None

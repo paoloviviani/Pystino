@@ -1,0 +1,43 @@
+# An example provider file. The gateway does not read this one: copy it to a
+# name ending in .yaml, edit it, and run `docker compose restart gateway`.
+# For a hosted service or server that speaks OpenAI's API (plugin: generic).
+# Steps and other examples: docs/add-provider-file.md
+providers:
+  - id: example                        # your own id, lower case
+    name: Example                      # shown under "From your files"
+    plugin: generic                    # or: anthropic (no model_list there)
+    base_url: https://api.example.com/v1
+
+    # Where each value is in the provider's model list (<base_url>/models).
+    # Paths are field names joined by dots. Remove what you do not need.
+    model_list:
+      currency: USD                    # the provider's currency
+      price_per: million_tokens        # or: token. Check this one carefully.
+      fields:
+        input_price: pricing.prompt
+        output_price: pricing.completion
+        # cache_read_price: pricing.input_cache_read
+        # context_window: context_length
+        # max_output_tokens: max_output_length
+      # features:
+      #   tools: capabilities.function_calling
+
+    # The message field the provider reads a model's earlier thinking from:
+    # reasoning_content, reasoning or reasoning_text. Not for anthropic.
+    # thinking_field: reasoning
+
+    # Facts by hand, for a model the list describes poorly.
+    # models:
+    #   "example-model":
+    #     kind: chat
+    #     context_window: 131072
+    #     features: [tools]
+
+    # Prices by hand, per million tokens, for a list that has none. The
+    # numbers are placeholders: use the ones on the provider's price page.
+    # prices:
+    #   "example-model":
+    #     - effective_from: 2027-01-01
+    #       input_per_mtok: "999.00"
+    #       output_per_mtok: "999.00"
+    #       currency: USD

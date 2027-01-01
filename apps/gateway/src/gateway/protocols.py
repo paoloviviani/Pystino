@@ -91,6 +91,37 @@ def is_answer(slot: Slot) -> bool:
 REASONING_FIELDS = ("reasoning_content", "reasoning", "reasoning_text")
 
 
+def move_thinking(messages: list[Any], field: str) -> list[Any]:
+    """Each assistant message's earlier thinking under *field*, one of
+    ``REASONING_FIELDS``, for a provider that reads only that name.
+
+    A message that already has text there is left as it is. Changed messages are
+    copies, never edits: the list may be sent again to another provider, which
+    reads another name.
+    """
+    out: list[Any] = []
+    for message in messages:
+        if (
+            isinstance(message, dict)
+            and message.get("role") == "assistant"
+            and message.get(field) in (None, "")
+        ):
+            source = next(
+                (
+                    name
+                    for name in REASONING_FIELDS
+                    if name != field and isinstance(message.get(name), str) and message[name]
+                ),
+                None,
+            )
+            if source is not None:
+                moved = {k: v for k, v in message.items() if k != source}
+                moved[field] = message[source]
+                message = moved
+        out.append(message)
+    return out
+
+
 def shift_annotations(annotations: Any, shift: Shift, choice: int) -> bool:
     """Move the offsets in one OpenAI-shaped ``annotations`` array.
 

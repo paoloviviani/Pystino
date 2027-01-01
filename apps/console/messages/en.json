@@ -900,6 +900,8 @@
   "admin_providers.type.anthropic": "Anthropic",
   "admin_providers.type.customisations": "{protocol}, with {plugin} customisations",
   "admin_providers.type.generic_openai": "OpenAI-compatible (generic)",
+  "admin_providers.group.from_files": "From your files",
+  "admin_providers.field.file_hint": "Not in the list? {#link}Add it with a file{/link}.",
   "admin_providers.group.own_server": "Your own server (no price list)",
   "admin_providers.group.hosted": "Hosted services",
   "admin_providers.field.generic_hint": "For a server you run yourself, choose vLLM, SGLang, llama.cpp or Kokoro above: its models import free.",

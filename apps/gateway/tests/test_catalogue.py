@@ -10,6 +10,7 @@ import textwrap
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from gateway.catalogue import (
@@ -17,10 +18,12 @@ from gateway.catalogue import (
     BUILTIN_DIR,
     OVERRIDE,
     CatalogueError,
+    KindName,
     load_catalogue,
 )
 from gateway.config import Settings
 from gateway.main import create_app, init_app_state
+from gateway.models import ModelKind
 from gateway.plugins import registry as plugin_registry
 from gateway.plugins.base import ProviderKind
 
@@ -622,3 +625,163 @@ class TestStartup:
             assert app.state.catalogue.entries["mistral"].region == "fr"
         finally:
             await shutdown_app_state(app)
+
+
+class TestModelListAndModels:
+    """The three fields of ADR 0182: what is refused at start, and how layers merge."""
+
+    def _load(self, builtin: Path, overrides: Path, body: str) -> None:
+        write(overrides, "o.yaml", body)
+        load_catalogue(builtin_dir=builtin, override_dir=overrides)
+
+    @pytest.mark.parametrize(
+        ("body", "message"),
+        [
+            ("model_list: {currency: USD}", "currency and price_per come together"),
+            ("model_list: {price_per: token}", "currency and price_per come together"),
+            ("model_list: {fields: {input_price: a.b}}", "fields.input_price: a price field"),
+            ("model_list: {fields: {cache_write_price: a}}", "fields.cache_write_price"),
+            ("model_list: {currency: USD, price_per: thousand}", "model_list.price_per"),
+            ("model_list: {features: {vision: a}}", "model_list.features"),
+            ("model_list: {inputs: {video: a}}", "model_list.inputs"),
+            ("model_list: {fields: {context_window: a..b}}", "context_window"),
+            ("model_list: {fields: {price: a}}", "unknown key"),
+            ("models: {m: {kind: search}}", "models.m.kind"),
+            ("models: {m: {features: [vision]}}", "models.m.features"),
+            ("models: {m: {input_modalities: [video]}}", "models.m.input_modalities"),
+            ("models: {m: {reasoning_efforts: [huge]}}", "models.m.reasoning_efforts"),
+            ("models: {m: {context_window: 0}}", "models.m.context_window"),
+            ("models: {m: {price: 1}}", "unknown key"),
+            ("price_file_tag: 'a b'", "price_file_tag"),
+            ("models: {m: {context_window: sk-abc}}", "looks like a credential"),
+            ("model_list: {fields: {api_key: a}}", "named like a secret"),
+        ],
+    )
+    def test_a_wrong_value_stops_the_gateway(
+        self, builtin: Path, overrides: Path, body: str, message: str
+    ) -> None:
+        with pytest.raises(CatalogueError) as caught:
+            self._load(builtin, overrides, f"providers:\n  - id: acme\n    {body}\n")
+        assert message in str(caught.value)
+        assert "o.yaml" in str(caught.value)
+
+    @pytest.mark.parametrize(
+        "plugin", ["mistral", "anthropic", "melious", "edenai", "kokoro", "openrouter"]
+    )
+    def test_a_type_with_its_own_list_takes_no_mapping(
+        self, builtin: Path, overrides: Path, plugin: str
+    ) -> None:
+        body = f"providers:\n  - id: acme\n    plugin: {plugin}\n    model_list: {{}}\n"
+        with pytest.raises(CatalogueError, match="reads its own model list"):
+            self._load(builtin, overrides, body)
+
+    def test_token_in_a_field_or_model_name_is_not_a_secret(
+        self, builtin: Path, overrides: Path
+    ) -> None:
+        write(
+            overrides,
+            "o.yaml",
+            """
+            providers:
+              - id: acme
+                price_file_tag: ollama
+                model_list:
+                  currency: USD
+                  price_per: million_tokens
+                  fields:
+                    input_price: pricing.prompt
+                    max_output_tokens: limits.max_completion_tokens
+                models:
+                  some-tokenizer:
+                    max_output_tokens: 10
+            """,
+        )
+        entry = load_catalogue(builtin_dir=builtin, override_dir=overrides).get("acme")
+        assert entry is not None and entry.model_list is not None
+        assert entry.price_file_tag == "ollama"
+        assert entry.models["some-tokenizer"].max_output_tokens == 10
+        assert entry.origins["model_list"].layer == OVERRIDE
+        assert entry.origins["price_file_tag"].layer == OVERRIDE
+
+    def test_model_list_is_replaced_and_models_merged_per_field(
+        self, builtin: Path, overrides: Path
+    ) -> None:
+        write(
+            overrides,
+            "1.yaml",
+            """
+            providers:
+              - id: acme
+                model_list: {currency: USD, price_per: token, fields: {input_price: a}}
+                models: {m: {context_window: 1, max_output_tokens: 2}, n: {kind: chat}}
+            """,
+        )
+        write(
+            overrides,
+            "2.yaml",
+            """
+            providers:
+              - id: acme
+                model_list: {inputs: {image: b}}
+                models: {m: {context_window: 3, max_output_tokens: null}}
+            """,
+        )
+        entry = load_catalogue(builtin_dir=builtin, override_dir=overrides).get("acme")
+        assert entry is not None and entry.model_list is not None
+        assert entry.model_list.price_per is None and not entry.model_list.fields
+        assert dict(entry.model_list.inputs) == {"image": "b"}
+        assert (entry.models["m"].context_window, entry.models["m"].max_output_tokens) == (3, None)
+        assert entry.models["n"].kind == "chat"
+        assert entry.origins["models.m.context_window"].file == "2.yaml"
+
+    def test_the_kinds_are_the_inference_providers(self) -> None:
+        assert set(get_args(KindName)) == {k.value for k in ModelKind} - {"search"}
+
+
+class TestSelfHostedAndModelNames:
+    @pytest.mark.parametrize("plugin", ["vllm", "sglang", "llamacpp"])
+    @pytest.mark.parametrize(
+        "mapping",
+        [
+            "{currency: EUR, price_per: token}",
+            "{currency: EUR}",
+            "{price_per: token}",
+            "{fields: {input_price: a}}",
+            "{fields: {cache_write_price: a}}",
+        ],
+    )
+    def test_a_self_hosted_type_takes_no_prices(
+        self, builtin: Path, overrides: Path, plugin: str, mapping: str
+    ) -> None:
+        write(
+            overrides,
+            "o.yaml",
+            f"providers:\n  - id: acme\n    plugin: {plugin}\n    model_list: {mapping}\n",
+        )
+        with pytest.raises(CatalogueError, match="plugin: generic"):
+            load_catalogue(builtin_dir=builtin, override_dir=overrides)
+
+    def test_a_self_hosted_type_still_maps_the_rest(self, builtin: Path, overrides: Path) -> None:
+        write(
+            overrides,
+            "o.yaml",
+            "providers:\n  - id: acme\n    plugin: vllm\n"
+            "    model_list: {fields: {context_window: a}, features: {tools: b}}\n",
+        )
+        assert load_catalogue(builtin_dir=builtin, override_dir=overrides).get("acme")
+
+    @pytest.mark.parametrize("name", ["my-token-model", "secret-llm", "bearer-7b"])
+    def test_a_model_name_under_prices_is_not_a_secret(
+        self, builtin: Path, overrides: Path, name: str
+    ) -> None:
+        price = '{effective_from: 2027-01-01, input_per_mtok: "1", output_per_mtok: "1"}'
+        body = f"providers:\n  - id: acme\n    prices: {{{name}: [{price}]}}\n"
+        write(overrides, "o.yaml", body)
+        entry = load_catalogue(builtin_dir=builtin, override_dir=overrides).get("acme")
+        assert entry is not None and name in {h.model for h in entry.prices}
+
+    def test_a_value_under_prices_is_still_scanned(self, builtin: Path, overrides: Path) -> None:
+        body = "providers:\n  - id: acme\n    prices: {m: [{api_key: x}]}\n"
+        write(overrides, "o.yaml", body)
+        with pytest.raises(CatalogueError, match="named like a secret"):
+            load_catalogue(builtin_dir=builtin, override_dir=overrides)

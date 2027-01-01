@@ -669,6 +669,62 @@ describe("AdminProviders: choosing a type", () => {
     expect(dialog.getByText(/choose vLLM, SGLang, llama\.cpp or Kokoro/)).toBeInTheDocument();
   });
 
+  it("lists entries that come only from the operator's files first", async () => {
+    const user = userEvent.setup({ delay: null });
+    const added: CatalogueEntry["origins"] = [{ field: "name", layer: "override", file: "mine.yaml" }];
+    vi.stubGlobal(
+      "fetch",
+      routes([], undefined, undefined, [
+        // An override of a built-in entry has mixed origins and stays put.
+        CORTECS(),
+        entry({ id: "ollama-cloud", name: "Ollama Cloud", plugin: "generic", origins: added }),
+        entry({ id: "lab", name: "Lab server", plugin: "vllm", origins: added }),
+      ]),
+    );
+    renderScreen(<AdminProviders />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Add provider" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("option", { name: "Lab server" });
+    const groups = [
+      ...dialog.getByLabelText("Provider").querySelectorAll("optgroup"),
+    ];
+    expect(groups.map((group) => group.label)).toEqual([
+      "From your files",
+      "Hosted services",
+    ]);
+    expect([...groups[0]!.querySelectorAll("option")].map((o) => o.text)).toEqual([
+      "Ollama Cloud",
+      "Lab server",
+    ]);
+    expect(dialog.getAllByRole("option", { name: "Lab server" })).toHaveLength(1);
+    expect(dialog.getByRole("option", { name: "Cortecs" })).toBeInTheDocument();
+  });
+
+  it("links the how-to for a provider file from both generic types", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal("fetch", routes([], undefined, undefined, [CORTECS()]));
+    renderScreen(<AdminProviders />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Add provider" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    const select = await dialog.findByLabelText("Provider");
+    await dialog.findByRole("option", { name: "Anthropic (generic)" });
+    for (const value of ["g:openai", "g:anthropic"]) {
+      await user.selectOptions(select, value);
+      expect(dialog.getByRole("link", { name: "Add it with a file" })).toHaveAttribute(
+        "href",
+        "https://paoloviviani.github.io/Pystino/add-provider-file/",
+      );
+    }
+    await user.selectOptions(select, "c:cortecs");
+    expect(dialog.queryByRole("link", { name: "Add it with a file" })).not.toBeInTheDocument();
+  });
+
   it("only offers pass-through billing for a type that can support it", async () => {
     // The generic type reads no authoritative figure, so offering the choice
     // would be offering a configuration the API refuses.

@@ -8,6 +8,8 @@ For administrators. A **provider** is an endpoint with its credential (encrypted
 
 Types cover OpenAI-compatible servers (generic), OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, OpenRouter, Cortecs, Tensorix, another Pystino, self-hosted vLLM, SGLang, llama.cpp and Kokoro (speech), the built-in document reader, and the search backends DuckDuckGo, Exa, Jina and Linkup. **Add provider** groups them as *Your own server (no price list)* and *Hosted services*.
 
+You can also add your own entries with a file, for a service or server that speaks OpenAI's or Anthropic's API: see [Add a provider with a file](add-provider-file.md). In **Add provider** they appear under *From your files*.
+
 The type decides headers, what cost figure can be read and whether it is a provider or a **router**. See [Routers and other gateways](routers.md) and [Self-hosted servers](self-hosted.md).
 
 Mistral refuses fields it does not know, so on chat completions to a Mistral (direct) provider, `max_completion_tokens` is sent as `max_tokens`, and earlier reasoning a client sends back (`reasoning_content`, `reasoning` or `reasoning_text` on an assistant message) is sent as a `thinking` content part ahead of the text. The reply goes the other way: Mistral's reasoning models answer with `content` as a list of parts, which OpenAI-compatible clients refuse, so the gateway gives the client the thinking as `reasoning_content` and the answer as a string `content`, streamed or not. A reply with other parts too (references, images) keeps its list, without the thinking.

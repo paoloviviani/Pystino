@@ -134,6 +134,7 @@ nav:
           - Providers: providers.md
           - Self-hosted servers: self-hosted.md
           - Routers and other gateways: routers.md
+          - Add a provider with a file: add-provider-file.md
           - Provider catalogue: provider-catalogue.md
           - Model aliases: model-aliases.md
           - Failover and circuit breaker: failover.md

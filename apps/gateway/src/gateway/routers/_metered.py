@@ -48,7 +48,7 @@ from gateway.accounting.cost import CostBreakdown, compute_cost, select_price
 from gateway.accounting.search_price import quote_search
 from gateway.accounting.tokens import TokenEstimator
 from gateway.capabilities import holds_byok
-from gateway.catalogue import Catalogue, CatalogueFacts
+from gateway.catalogue import Catalogue, CatalogueFacts, takes_thinking_field
 from gateway.config import EffectivePolicy, Settings
 from gateway.db import release_connection
 from gateway.deps import Principal
@@ -83,6 +83,7 @@ from gateway.privacy.combine import Combined, plan
 from gateway.privacy.evaluate import Facts
 from gateway.privacy.finds import ContentJudge
 from gateway.privacy.state import state_of
+from gateway.protocols import move_thinking
 from gateway.providers import ProviderConfigurationError, ProviderRegistry
 from gateway.quota import (
     QuotaAmounts,
@@ -180,6 +181,9 @@ class ResolvedModel:
     #: request. True on the first attempt, unless a session's pin put that
     #: target in front of the rule's own choice; a later attempt moves on.
     quota_final: bool = True
+    #: The message field this target's provider reads earlier thinking from, as
+    #: its catalogue entry says. Per attempt: a fallback may read another name.
+    thinking_field: str | None = None
     #: A session's pin put this target in front of the rule's own choice. A
     #: quota refusal then hands the request to `RoutePlan.as_new_session`, even
     #: with one attempt allowed: the refused pin is not one of them.
@@ -316,6 +320,22 @@ def _facts_of(target: ModelDef, catalogue: Catalogue | None) -> CatalogueFacts |
     return catalogue.facts_for(provider.catalogue_id)
 
 
+def _thinking_field_of(target: ModelDef, catalogue: Catalogue | None) -> str | None:
+    """The catalogue's ``thinking_field`` for the provider behind *target*.
+
+    The row's type is asked too: it can differ from the entry's.
+    """
+    provider = target.provider
+    if catalogue is None or provider is None:
+        return None
+    entry = catalogue.get(provider.catalogue_id)
+    if entry is None or entry.thinking_field is None:
+        return None
+    if not takes_thinking_field(provider.plugin):
+        return None
+    return entry.thinking_field
+
+
 async def resolve_plan(
     session: AsyncSession,
     name: str,
@@ -379,7 +399,12 @@ async def resolve_plan(
         # What follows can wait on another service (a classifier, a document
         # reader) without needing the database.
         await release_connection(session)
-        return RoutePlan(attempts=(ResolvedModel(model=model, requested_name=name),))
+        direct = ResolvedModel(
+            model=model,
+            requested_name=name,
+            thinking_field=_thinking_field_of(model, catalogue),
+        )
+        return RoutePlan(attempts=(direct,))
 
     rows = (await session.execute(alias_targets(model))).unique().all()
     candidates: list[Candidate] = []
@@ -469,6 +494,7 @@ async def resolve_plan(
                 last=index == len(chosen) - 1,
                 routed=routed,
                 quota_final=index == 0,
+                thinking_field=_thinking_field_of(candidate.target, catalogue),
                 policy=policy,
             )
             for index, candidate in enumerate(chosen)
@@ -842,6 +868,8 @@ class Metered:
     #: byte before the target counts as hung (circuit breaker, P36). None for a
     #: direct call or an alias with one target, which have nowhere to go.
     first_byte_limit: float | None = None
+    #: `ResolvedModel.thinking_field` of this attempt.
+    thinking_field: str | None = None
 
     def shape_payload(self, payload: dict[str, Any], *, surface: ApiSurface) -> dict[str, Any]:
         """Let the counterparty's plugin adjust the body before it is sent.
@@ -873,7 +901,13 @@ class Metered:
         field = getattr(plugin, "request_id_body_field", None)
         if field and surface is ApiSurface.CHAT_COMPLETIONS:
             payload.setdefault(field, self.accounting.request_id)
-        return plugin.prepare_payload(payload, surface=surface)
+        payload = plugin.prepare_payload(payload, surface=surface)
+        if self.thinking_field and surface is ApiSurface.CHAT_COMPLETIONS:
+            # A new dict and new messages: the ones given are shared with the
+            # next attempt of a routed alias.
+            messages = move_thinking(payload.get("messages") or [], self.thinking_field)
+            payload = {**payload, "messages": messages}
+        return payload
 
     def scrub_cost_beside_usage(self, body: dict[str, Any]) -> None:
         """Remove a counterparty's bare ``cost`` that sits beside ``usage``.
@@ -1466,6 +1500,7 @@ async def begin(
         quota=quota,
         may_fall_back=not resolved.last,
         provider_name=resolved.provider.name,
+        thinking_field=resolved.thinking_field,
         first_byte_limit=(resolved.policy.breaker_first_byte_seconds if resolved.routed else None),
         error_mode=resolved.policy.error_mode if resolved.routed else route_policy.STANDARD,
     )
