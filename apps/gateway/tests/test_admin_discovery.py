@@ -2053,6 +2053,8 @@ class TestAProviderDescribedByAFile:
         def handler(request: httpx.Request) -> httpx.Response:
             if request.url.host == "raw.githubusercontent.com":
                 return httpx.Response(200, json=ZERO_AND_PRICED)
+            if request.url.host == "models.dev":
+                return httpx.Response(200, json={"other": {"models": {}}})
             return httpx.Response(200, json=MAPPED_LIST)
 
         app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]

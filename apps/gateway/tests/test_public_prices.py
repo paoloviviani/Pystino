@@ -72,6 +72,20 @@ def _parse(models: dict[str, Any], facts: dict[str, Any] | None = None) -> dict[
     return {p.model_id: p for p in parse_models_dev_catalogue(_dev(models), "acme", facts or {})}
 
 
+def _typed(
+    kind: str | None,
+    cost: Any,
+    facts: dict[str, Any] | None = None,
+    *,
+    modalities: Any = None,
+) -> dict[str, Any]:
+    model = {"cost": cost, **({"type": kind} if kind else {})}
+    if modalities:
+        model["modalities"] = modalities
+    payload = {"acme": {"models": {"m": model}}}
+    return {p.model_id: p for p in parse_models_dev_catalogue(payload, "acme", facts or {})}
+
+
 class TestTheParser:
     def test_prices_are_usd_per_million_read_through_strings(self) -> None:
         price = _parse({"m": {"input": 0.15, "output": 0.6, "cache_read": 0.003}})["m"]
@@ -136,6 +150,53 @@ class TestTheParser:
         assert price.kind is ModelKind.EMBEDDING
         # But not free.
         assert _parse({"e": {"input": 0}}, facts) == {}
+
+    @pytest.mark.parametrize("kind", ["image", "video", "speech", "transcription", "realtime"])
+    def test_a_type_billed_by_another_unit_is_skipped(self, kind: str) -> None:
+        assert _typed(kind, {"input": 1, "output": 1}) == {}
+
+    @pytest.mark.parametrize(
+        ("kind", "expected"),
+        [("embedding", ModelKind.EMBEDDING), ("reranking", ModelKind.RERANK)],
+    )
+    def test_the_type_says_the_kind_where_the_listing_does_not(
+        self, kind: str, expected: ModelKind
+    ) -> None:
+        price = _typed(kind, {"input": 1})["m"]
+        assert (price.kind, price.output_per_mtok) == (expected, Decimal(0))
+        # The listing's word comes first.
+        said = {"m": {"kind": ModelKind.CHAT, "output_modalities": ("text",)}}
+        assert _typed(kind, {"input": 1}, said) == {}
+
+    @pytest.mark.parametrize(
+        ("cost", "modalities"),
+        [
+            ({"input": 1, "output": 2, "input_audio": 3}, {"input": ["text", "audio"]}),
+            ({"input": 1, "output": 2, "output_audio": 3}, {"output": ["text", "audio"]}),
+            (
+                {"input": 1, "output": 2, "tiers": [{"input_audio": 3}]},
+                {"input": ["audio"]},
+            ),
+        ],
+    )
+    def test_dearer_audio_the_listing_does_not_speak_of_gives_no_price(
+        self, cost: Any, modalities: Any
+    ) -> None:
+        assert _typed(None, cost, modalities=modalities) == {}
+        said = {"m": {"input_modalities": ("text",), "output_modalities": ("text",)}}
+        assert "m" in _typed(None, cost, said, modalities=modalities)
+
+    @pytest.mark.parametrize(
+        ("cost", "modalities"),
+        [
+            ({"input": 1, "output": 2, "input_audio": 1}, {"input": ["audio"]}),
+            ({"input": 1, "output": 2, "input_audio": 3}, {"input": ["text"]}),
+        ],
+    )
+    def test_audio_that_costs_no_more_or_is_not_taken_changes_nothing(
+        self, cost: Any, modalities: Any
+    ) -> None:
+        assert "m" in _typed(None, cost, modalities=modalities)
 
     def test_token_rates_are_not_given_to_a_model_billed_by_another_unit(self) -> None:
         facts = {"t": {"kind": ModelKind.TRANSCRIPTION}}
@@ -427,34 +488,62 @@ class TestTheChoice:
 
 
 class TestOneSourceDown:
-    @pytest.mark.parametrize("broken", DOWN[:2] + DOWN[2:])
-    async def test_both_uses_litellm_and_says_the_higher_was_not_checked(
+    """A list that cannot be read never lowers a price: nothing is filled."""
+
+    @pytest.mark.parametrize("down", ["dev", "community"])
+    @pytest.mark.parametrize("broken", DOWN)
+    async def test_both_fills_nothing_and_says_what_to_do(
         self,
         client: httpx.AsyncClient,
         seeded: Seeded,
         setup: _Setup,
+        session: AsyncSession,
+        down: str,
         broken: httpx.Response,
     ) -> None:
-        setup.dev = broken
+        setattr(setup, down, broken)
         rows, body = await _discover(client, seeded)
-        assert _rates(rows["mixed"]) == (3, 4)
-        assert _rates(rows["only-dev"]) == (None, None)
+        assert {_rates(r) for n, r in rows.items() if n != "typed"} == {(None, None)}
+        # A typed price is not from a public list.
+        assert _rates(rows["typed"]) == (11, 12)
         (warning,) = body["warnings"]
-        assert "models.dev" in warning
-        assert "higher" in warning
-        results = await _import(client, seeded, "mixed", "only-dev")
-        assert results["mixed"]["warnings"] == [warning]
-        assert results["only-dev"]["reason"] == warning
+        assert ("models.dev" if down == "dev" else "LiteLLM") in warning
+        assert "try again" in warning.lower()
+        assert "For more information" not in warning
+        assert "public" in rows["mixed"]["blocked_reason"]
+        results = await _import(client, seeded, "mixed", "typed")
+        assert results["mixed"]["imported"] is False
+        assert results["mixed"]["reason"] == warning
+        assert results["typed"]["imported"] is True
+        assert results["typed"]["warnings"] == []
+        assert set(await _stored(session)) == {SEEDED, "typed"}
 
-    async def test_both_uses_models_dev_when_litellm_is_down(
-        self, client: httpx.AsyncClient, seeded: Seeded, setup: _Setup
+    @pytest.mark.parametrize("down", ["dev", "community"])
+    async def test_a_list_lost_between_preview_and_import_writes_nothing_lower(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        setup: _Setup,
+        session: AsyncSession,
+        down: str,
     ) -> None:
-        setup.community = httpx.Response(503)
-        rows, body = await _discover(client, seeded)
-        assert _rates(rows["mixed"]) == (9, 2)
-        (warning,) = body["warnings"]
-        assert "LiteLLM" in warning
-        assert "higher" in warning
+        rows, _ = await _discover(client, seeded)
+        assert _rates(rows["mixed"]) == (9, 4)
+        setattr(setup, down, httpx.Response(503))
+        results = await _import(client, seeded, "mixed")
+        assert results["mixed"]["imported"] is False
+        assert set(await _stored(session)) == {SEEDED}
+
+    async def test_a_typed_price_imports_while_a_list_is_down(
+        self, client: httpx.AsyncClient, seeded: Seeded, setup: _Setup, session: AsyncSession
+    ) -> None:
+        setup.dev = httpx.Response(503)
+        url = f"/api/admin/models/import?provider_id={seeded.provider.id}{TICK}"
+        typed = {"input_per_mtok": "20", "output_per_mtok": "30", "currency": "USD"}
+        body = {"models": [{"upstream_model": "mixed", "manual_price": typed}]}
+        (result,) = (await client.post(url, json=body)).json()["results"]
+        assert (result["imported"], result["price_source"]) == (True, "manual")
+        assert result["warnings"] == []
 
     @pytest.mark.parametrize(
         ("source", "name"), [("litellm", "LiteLLM"), ("models_dev", "models.dev")]
@@ -477,9 +566,10 @@ class TestOneSourceDown:
         assert name in warning
         results = await _import(client, seeded, "mixed", query=query)
         assert results["mixed"]["imported"] is False
+        assert results["mixed"]["reason"] == warning
         assert set(await _stored(session)) == {SEEDED}
 
-    async def test_both_down_never_gives_a_zero(
+    async def test_both_down_names_both(
         self, client: httpx.AsyncClient, seeded: Seeded, setup: _Setup, session: AsyncSession
     ) -> None:
         setup.community = setup.dev = httpx.Response(503)

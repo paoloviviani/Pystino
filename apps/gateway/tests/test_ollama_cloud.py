@@ -163,6 +163,15 @@ class TestTheLists:
         (warning,) = payload["gateway_warnings"]
         assert "/api/tags" in warning
 
+    async def test_a_model_the_tags_do_not_list_is_named(self) -> None:
+        tags = {"models": [m for m in TAGS["models"] if m["name"] not in ("ergo", "clef:27b")]}
+        payload, _ = await self._fetch(httpx.Response(200, json=tags))
+        (warning,) = payload["gateway_warnings"]
+        assert "/api/tags" in warning
+        assert "ergo, clef:27b" in warning
+        assert "gpt-oss" not in warning
+        assert [r["id"] for r in payload["data"]] == list(IDS)
+
     async def test_no_model_list_is_an_error(self) -> None:
         client = _client(lambda _: httpx.Response(200, json={"error": "x"}))
         with pytest.raises(CatalogueUnavailable):
@@ -221,7 +230,19 @@ class TestTheRequest:
             # a schema: neither is one.
             "properties": {"type": "object", "default": {"properties": {"z": True}}},
             "list": {"type": "array", "items": True},
+            "u": {"anyOf": [True, False]},
+            "branch": {
+                "if": {"properties": {"a": False, "b": True}},
+                "then": {"properties": {"c": False}},
+                "else": {"properties": {"d": False}},
+                "contains": {"properties": {"e": False}},
+                "propertyNames": {"properties": {"f": False}},
+                "dependentSchemas": {"g": {"properties": {"h": False}}, "i": False, "j": True},
+            },
         },
+        "$defs": {"no": False, "yes": True},
+        "definitions": {"no": False},
+        "patternProperties": {"^x": False, "^y": True},
         "required": ["any", "never"],
     }
     CLEAN: ClassVar[dict[str, Any]] = {
@@ -232,8 +253,20 @@ class TestTheRequest:
             "deep": {"type": "array", "items": {"type": "object", "properties": {"x": {}}}},
             "either": {"anyOf": [{"properties": {"y": {}}}]},
             "properties": {"type": "object", "default": {"properties": {"z": True}}},
-            "list": {"type": "array", "items": True},
+            "list": {"type": "array", "items": {}},
+            "u": {"anyOf": [{}, False]},
+            "branch": {
+                "if": {"properties": {"b": {}}},
+                "then": {"properties": {}},
+                "else": {"properties": {}},
+                "contains": {"properties": {}},
+                "propertyNames": {"properties": {}},
+                "dependentSchemas": {"g": {"properties": {}}, "i": False, "j": {}},
+            },
         },
+        "$defs": {"no": False, "yes": {}},
+        "definitions": {"no": False},
+        "patternProperties": {"^x": False, "^y": {}},
         "required": ["any"],
     }
 
@@ -285,6 +318,60 @@ class TestTheRequest:
         body = {**body, "input": "What is this?", "images": ["AA=="]}
         wire, _ = translate_request(body, source="decisions", target="systemone")
         assert wire["images"] == ["AA=="]
+
+
+class TestDecisionInput:
+    """``input`` for a System One provider: text is read, anything else refused."""
+
+    def _state(self, value: Any) -> Any:
+        body = {
+            "model": "clef:27b",
+            "input": value,
+            "questions": [{"type": "predicate", "instructions": "A cat?"}],
+        }
+        return translate_request(body, source="decisions", target="systemone")[0]["state"]
+
+    def test_bare_text_parts_are_read(self) -> None:
+        assert self._state([{"type": "input_text", "text": "A cat."}]) == "A cat."
+        parts = [{"type": "input_text", "text": t} for t in ("A cat.", "It sits.")]
+        assert self._state(parts) == "A cat.\nIt sits."
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            [{"type": "input_image", "image_url": "data:x"}],
+            [{"type": "input_text", "text": "a"}, {"type": "input_image", "image_url": "x"}],
+            [{"role": "user", "content": {"type": "input_image", "image_url": "x"}}],
+            [{"role": "user", "content": None}],
+            [{"role": "user", "content": 3}],
+            [{"role": "user", "content": [3]}],
+            [{"type": "function_call", "name": "f"}],
+        ],
+    )
+    def test_what_is_not_text_is_refused_not_dropped(self, value: Any) -> None:
+        with pytest.raises(BadRequestError):
+            self._state(value)
+
+
+class TestTheTypesOwnTags:
+    async def test_a_provider_without_the_entry_still_finds_its_prices(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        linked: None,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        async with session_factory() as db:
+            provider = await db.get(Provider, seeded.provider.id)
+            assert provider is not None
+            provider.catalogue_id = None
+            await db.commit()
+        url = (
+            f"/api/admin/models/discover?provider_id={seeded.provider.id}&fill_missing_prices=true"
+        )
+        rows = {r["upstream_model"]: r for r in (await client.get(url)).json()["available"]}
+        assert Decimal(rows[DATED]["input_per_mtok"]) == Decimal("0.3")
+        assert rows["gpt-oss:20b"]["price_lists"] == ["models_dev"]
 
 
 class TestTheProbe:

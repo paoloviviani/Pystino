@@ -108,19 +108,30 @@ def _entry(
 # -- requests ------------------------------------------------------------------
 
 #: Where a JSON Schema holds further schemas, by how it holds them.
-_ONE_SCHEMA = ("items", "additionalProperties", "not")
+_ONE_SCHEMA = (
+    "items",
+    "additionalProperties",
+    "not",
+    "if",
+    "then",
+    "else",
+    "contains",
+    "propertyNames",
+)
 _SCHEMA_LISTS = ("items", "prefixItems", "anyOf", "oneOf", "allOf")
-_NAMED_SCHEMAS = ("properties", "patternProperties", "$defs", "definitions")
+_NAMED_SCHEMAS = ("properties", "patternProperties", "$defs", "definitions", "dependentSchemas")
 
 
 def _clean_schema(schema: Any) -> Any:
-    """*schema* without boolean property schemas, as a copy where it changes.
+    """*schema* without the boolean schemas Ollama refuses, as a copy.
 
-    ``true`` means "anything", which ``{}`` says too. ``false`` means the
-    property may not be present, which no schema Ollama reads can say: the
-    property is left out, and out of ``required``, so the model is not told of
-    it at all.
+    ``true`` means "anything", which ``{}`` says too, wherever it stands. A
+    property whose schema is ``false`` may not be present, which no schema
+    Ollama reads can say: it is left out, and out of ``required``, so the model
+    is not told of it at all. ``false`` elsewhere is sent as it is.
     """
+    if schema is True:
+        return {}
     if not isinstance(schema, dict):
         return schema
     out = dict(schema)
@@ -128,12 +139,11 @@ def _clean_schema(schema: Any) -> Any:
         named = schema.get(key)
         if not isinstance(named, dict):
             continue
-        cleaned = {
-            name: {} if value is True else _clean_schema(value)
+        out[key] = {
+            name: _clean_schema(value)
             for name, value in named.items()
-            if value is not False
+            if not (key == "properties" and value is False)
         }
-        out[key] = cleaned
         required = schema.get("required")
         if key == "properties" and isinstance(required, list):
             gone = {name for name, value in named.items() if value is False}
@@ -143,7 +153,7 @@ def _clean_schema(schema: Any) -> Any:
         if isinstance(items := schema.get(key), list):
             out[key] = [_clean_schema(item) for item in items]
     for key in _ONE_SCHEMA:
-        if isinstance(item := schema.get(key), dict):
+        if isinstance(item := schema.get(key), (bool, dict)):
             out[key] = _clean_schema(item)
     return out
 
@@ -195,6 +205,10 @@ class OllamaCloudPlugin(GenericOpenAIPlugin):
     requires_api_key = True
     #: The entries ``fetch_catalogue`` builds carry ``reasoning_efforts``.
     catalogue_carries_efforts = True
+    #: The provider's names in the public price lists, which a catalogue entry
+    #: may override.
+    price_file_tag = "ollama"
+    models_dev_tag = "ollama-cloud"
     #: System One only, and no judge: chat returns no ``logprobs``.
     decisions = DecisionSupport(paths={DIALECT_SYSTEMONE: "/systemone"})
 
@@ -227,6 +241,7 @@ class OllamaCloudPlugin(GenericOpenAIPlugin):
             logger.warning("%s", warnings[0])
 
         entries = []
+        unlisted: list[str] = []
         for item in listed:
             model_id = item.get("id") if isinstance(item, dict) else None
             if not isinstance(model_id, str):
@@ -236,8 +251,16 @@ class OllamaCloudPlugin(GenericOpenAIPlugin):
                 stated = tags.get(model_id, {}).get("capabilities")
                 # Not in the tags at all: as little is known as without them.
                 capabilities = set(stated) if isinstance(stated, list) else None
+                if capabilities is None:
+                    unlisted.append(model_id)
             if entry := _entry(model_id, details.get(model_id, {}), capabilities):
                 entries.append(entry)
+        if unlisted:
+            warnings.append(
+                f"{tags_url} does not list {', '.join(unlisted)}, so no tools are listed for "
+                "them. Try again before you import."
+            )
+            logger.warning("%s", warnings[-1])
         result: dict[str, Any] = {"data": entries}
         if warnings:
             result["gateway_warnings"] = warnings

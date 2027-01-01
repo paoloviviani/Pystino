@@ -793,6 +793,15 @@ def _models_dev_rows(
     return parse_models_dev_catalogue(payload, tag, facts)
 
 
+def _litellm_rows(payload: Any, tag: str | None) -> list[CataloguePrice]:
+    """LiteLLM's prices under *tag*. An answer that is not its file is an error,
+    not a list with no price for anything."""
+    entries = payload.values() if isinstance(payload, dict) else ()
+    if not any(isinstance(e, dict) and "litellm_provider" in e for e in entries):
+        raise CatalogueUnavailable(f"{LITELLM_CATALOGUE_URL} is not LiteLLM's price file")
+    return parse_litellm_catalogue(payload, providers=[tag] if tag else None)[0]
+
+
 async def _public_prices(
     http: Any,
     provider: Provider,
@@ -808,7 +817,8 @@ async def _public_prices(
     models.dev is not read under the type's name for ``generic`` or a server of
     one's own. A row that is free (0 and 0) is no price: the lists file local
     models as free under the names of hosted services. A list that cannot be
-    read is named in *warnings*, and the other one still counts.
+    read is named in *warnings* and nothing is filled: with "both", the other
+    alone could be lower than what was previewed.
     """
     plugin = plugin_registry.resolve(provider.plugin)
     names_of = getattr(plugin, "public_price_names", None)
@@ -817,7 +827,9 @@ async def _public_prices(
         for model_id in unpriced
         if model_id not in ANONYMOUS_UNPARSABLE
     }
-    own_tag = entry.models_dev_tag if entry is not None else None
+    own_tag = (entry.models_dev_tag if entry is not None else None) or getattr(
+        plugin, "models_dev_tag", None
+    )
     type_tag = (
         None
         if provider.plugin in (None, "generic") or plugin_registry.is_self_hosted(provider.plugin)
@@ -831,11 +843,12 @@ async def _public_prices(
             continue
         try:
             if name == "litellm":
-                tag = (entry.price_file_tag if entry is not None else None) or provider.plugin
-                rows, _ = parse_litellm_catalogue(
-                    await fetch_catalogue(http, LITELLM_CATALOGUE_URL, None),
-                    providers=[tag] if tag else None,
+                tag = (
+                    (entry.price_file_tag if entry is not None else None)
+                    or getattr(plugin, "price_file_tag", None)
+                    or provider.plugin
                 )
+                rows = _litellm_rows(await fetch_catalogue(http, LITELLM_CATALOGUE_URL, None), tag)
             else:
                 rows = _models_dev_rows(
                     await fetch_models_dev(http),
@@ -861,18 +874,21 @@ async def _public_prices(
         label = _PUBLIC_LISTS[name]
         if warnings is None:
             continue
-        if lists:
-            other = _PUBLIC_LISTS[next(iter(lists))]
+        if source == "both" and lists:
+            other = next(n for key, n in _PUBLIC_LISTS.items() if key != name)
             warnings.append(
-                f"{label} could not be read ({error}), so the higher of the two prices could not "
-                f"be checked: a price filled here is {other}'s alone."
+                f"{label} could not be read ({error}), so the higher of the two prices cannot "
+                f"be checked and no price is filled. Try again, choose {other} alone, or type "
+                "the price."
             )
         else:
             warnings.append(
-                f"Prices from {label} could not be read ({error}); "
-                "models that need them have no price from it."
+                f"Prices from {label} could not be read ({error}). Try again, choose another "
+                "source, or type the price."
             )
-    return highest_public_prices(lists)
+    # One list alone could be lower than the two together, and what was
+    # previewed: with "both", it is both or nothing.
+    return highest_public_prices({} if failed else lists)
 
 
 async def _catalogue_with_prices(
@@ -1195,6 +1211,9 @@ async def discover_models(
                 else (
                     "the provider publishes no price: enter one to import it"
                     if not fill_missing_prices
+                    else "the public price lists could not be checked: try again, or enter "
+                    "a price to import it"
+                    if price_warnings
                     else (
                         "neither the provider nor the public price lists give a "
                         "price: enter one to import it"
@@ -2364,11 +2383,7 @@ async def import_models(
                     if reported_only
                     else (fill_source or ("manual" if manual_used else "provider"))
                 ),
-                warnings=[
-                    *listing_warnings,
-                    *price_warnings,
-                    *(found.warnings if found is not None else ()),
-                ],
+                warnings=[*listing_warnings, *(found.warnings if found is not None else ())],
             )
         )
 

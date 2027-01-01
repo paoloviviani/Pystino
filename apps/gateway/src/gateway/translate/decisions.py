@@ -74,36 +74,51 @@ def _label(item: Any, *, keys: tuple[str, ...], fallback: str) -> Any:
 def _state_of(value: Any) -> Any:
     """The ``input`` form's text as System One's ``state``.
 
-    A bare string stays. Messages (content a string or ``input_text`` parts)
-    are joined: one message is its text, several are ``role: text`` lines, so a
-    conversation keeps who said what.
+    A bare string stays. Messages (content a string or text parts) are joined:
+    one message is its text, several are ``role: text`` lines, so a conversation
+    keeps who said what. A list of parts alone is one user message. Anything
+    that is not text is refused: dropped, the question would be answered
+    without it.
     """
     if not isinstance(value, list):
         return value
+
+    def is_part(item: Any) -> bool:
+        return isinstance(item, dict) and "content" not in item and "role" not in item
+
+    if value and all(map(is_part, value)):
+        value = [{"role": "user", "content": value}]
     lines: list[tuple[str, str]] = []
     for message in value:
-        content = message.get("content") if isinstance(message, dict) else message
+        if isinstance(message, str):
+            lines.append(("user", message))
+            continue
+        if is_part(message):
+            message = {"content": [message]}
+        content = message.get("content") if isinstance(message, dict) else None
         if isinstance(content, list):
-            # A part with no text (a picture) would be dropped, and the question
-            # answered without it.
-            if any(isinstance(part, dict) and "text" not in part for part in content):
-                raise _refuse(
-                    "'input' may hold only text for this provider, which speaks System One. "
-                    "Send pictures as base64 strings in 'images'."
-                )
-            content = "\n".join(
-                str(part.get("text", "")) if isinstance(part, dict) else str(part)
-                for part in content
-            )
-        lines.append(
-            (
-                str(message.get("role", "user")) if isinstance(message, dict) else "user",
-                str(content),
-            )
-        )
+            content = "\n".join(map(_text_of, content))
+        elif not isinstance(content, str):
+            raise _only_text()
+        lines.append((str(message.get("role", "user")), content))
     if len(lines) == 1:
         return lines[0][1]
     return "\n".join(f"{role}: {text}" for role, text in lines)
+
+
+def _text_of(part: Any) -> str:
+    if isinstance(part, str):
+        return part
+    if isinstance(part, dict) and isinstance(part.get("text"), str):
+        return str(part["text"])
+    raise _only_text()
+
+
+def _only_text() -> BadRequestError:
+    return _refuse(
+        "'input' may hold only text for this provider, which speaks System One. "
+        "Send pictures as base64 strings in 'images'."
+    )
 
 
 def _decisions_to_systemone(body: dict[str, Any]) -> tuple[dict[str, Any], Plan]:

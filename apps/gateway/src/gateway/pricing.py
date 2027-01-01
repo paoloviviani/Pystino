@@ -123,7 +123,12 @@ async def fetch_catalogue(client: httpx.AsyncClient, url: str, api_key: str | No
         response.raise_for_status()
         return response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise CatalogueUnavailable(f"could not fetch {url}: {exc}") from exc
+        raise CatalogueUnavailable(f"could not fetch {url}: {_why(exc)}") from exc
+
+
+def _why(exc: Exception) -> str:
+    """The failure for an administrator, without httpx's pointer to its docs."""
+    return str(exc).split("\nFor more information", 1)[0]
 
 
 async def fetch_models_dev(client: httpx.AsyncClient) -> Any:
@@ -144,7 +149,7 @@ async def fetch_models_dev(client: httpx.AsyncClient) -> Any:
             parse_float=lambda digits: digits,
         )
     except (httpx.HTTPError, ValueError, RecursionError) as exc:
-        raise CatalogueUnavailable(f"could not fetch {MODELS_DEV_URL}: {exc}") from exc
+        raise CatalogueUnavailable(f"could not fetch {MODELS_DEV_URL}: {_why(exc)}") from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -439,7 +444,18 @@ def parse_litellm_catalogue(
 #: one would round to nothing in the ledger.
 _MIN_RATE = Decimal("0.000001")
 _MAX_RATE = Decimal(1_000_000)
-_MODELS_DEV_RATES = ("input", "output", "cache_read", "cache_write", "reasoning")
+_MODELS_DEV_RATES = (
+    "input",
+    "output",
+    "cache_read",
+    "cache_write",
+    "reasoning",
+    "input_audio",
+    "output_audio",
+)
+#: models.dev ``type`` values billed by another unit than text tokens.
+_MODELS_DEV_OTHER_UNITS = frozenset({"image", "video", "speech", "transcription", "realtime"})
+_MODELS_DEV_KINDS = {"embedding": ModelKind.EMBEDDING, "reranking": ModelKind.RERANK}
 
 
 def _highest_rates(cost: Any) -> dict[str, Decimal] | None:
@@ -471,6 +487,23 @@ def _highest_rates(cost: Any) -> dict[str, Decimal] | None:
     return highest
 
 
+def _audio_would_be_underbilled(
+    model: Mapping[str, Any], rates: Mapping[str, Decimal], known: Mapping[str, Any]
+) -> bool:
+    modalities = model.get("modalities")
+    stated = modalities if isinstance(modalities, dict) else {}
+    for side in ("input", "output"):
+        audio = rates.get(f"{side}_audio")
+        if (
+            audio is not None
+            and audio > rates.get(side, Decimal(0))
+            and "audio" in (stated.get(side) or ())
+            and not known.get(f"{side}_modalities")
+        ):
+            return True
+    return False
+
+
 def parse_models_dev_catalogue(
     payload: Any, provider: str, facts: Mapping[str, Mapping[str, Any]]
 ) -> list[CataloguePrice]:
@@ -480,7 +513,10 @@ def parse_models_dev_catalogue(
     output rate, or 0 for both, gets no price; an embedding or rerank model
     needs no output rate. ``facts`` (``facts_by_id`` of the provider's own
     listing) says which those are, and which models are billed by another unit
-    and take no token rate at all.
+    and take no token rate at all; where the listing states no kind, models.dev's
+    ``type`` says it. Audio dearer than text on a model models.dev says handles
+    audio, where the listing says nothing of its modalities, gives no price:
+    only text rates are read, so the audio would be billed too little.
     """
     entry = payload.get(provider) if isinstance(payload, dict) else None
     models = entry.get("models") if isinstance(entry, dict) else None
@@ -489,11 +525,18 @@ def parse_models_dev_catalogue(
 
     prices: list[CataloguePrice] = []
     for model_id, model in models.items():
-        kind = (facts.get(model_id) or {}).get("kind") or ModelKind.CHAT
+        if not isinstance(model, dict) or model.get("type") in _MODELS_DEV_OTHER_UNITS:
+            continue
+        known = facts.get(model_id) or {}
+        kind = known.get("kind") or ModelKind.CHAT
+        if kind is ModelKind.CHAT and not known.get("output_modalities"):
+            kind = _MODELS_DEV_KINDS.get(str(model.get("type")), kind)
         if kind not in (ModelKind.CHAT, ModelKind.EMBEDDING, ModelKind.RERANK):
             continue
-        rates = _highest_rates(model.get("cost") if isinstance(model, dict) else None)
+        rates = _highest_rates(model.get("cost"))
         if rates is None:
+            continue
+        if kind is ModelKind.CHAT and _audio_would_be_underbilled(model, rates, known):
             continue
         if kind is not ModelKind.CHAT:
             rates.setdefault("output", Decimal(0))

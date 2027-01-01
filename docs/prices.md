@@ -22,7 +22,7 @@ At discovery and import, for each model the first that has one wins:
 2. `prices` in the [catalogue](provider-catalogue.md#price-hints) or in your [file](add-provider-file.md), if you tick **Fill missing prices from public sources** (Anthropic and Mistral apply theirs without the tick);
 3. the public price lists, only with that tick: [LiteLLM's price file](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) and [models.dev](https://models.dev).
 
-Otherwise you type the price on the model's row. Nothing is taken as free: a list that says 0 for both input and output, or lacks one of them, has no price for that model (an embedding or rerank model needs no output price).
+Otherwise you type the price on the model's row. A public list that says 0 for both input and output, or lacks one of them, has no price for that model (an embedding or rerank model needs no output price). A model can still be free in two cases: the provider's own list states 0 for it (a list read through `model_list` leaves it unpriced instead), or its provider's type is self-hosted.
 
 Beside the tick, choose which list:
 
@@ -34,7 +34,7 @@ Beside the tick, choose which list:
 
 Both lists are kept by volunteers. They can be late or wrong, so check a price against the provider's price page. Where models.dev lists a higher price for long prompts, that price is used for all prompts.
 
-If one list cannot be read, **Both** uses the other and warns you that the higher price could not be checked. With a single list, the models stay unpriced and you are told. **Refresh prices** reads only the provider's own prices.
+If a list cannot be read, the models that need it stay unpriced and you are told; this includes **Both** when only one of its two lists fails, because the other one alone could be lower. Try again, choose the list that works, or type the price. Audio is charged as text: where models.dev lists a dearer audio price for a model and the provider's own list does not say what the model takes, models.dev gives no price. **Refresh prices** reads only the provider's own prices.
 
 Each list is read under the provider type's name, or the catalogue entry's [`price_file_tag` and `models_dev_tag`](provider-catalogue.md). models.dev is not read for a generic provider without `models_dev_tag`. For Ollama Cloud, a dated model name such as `deepseek-v4.1-flash:1017` is also looked up without the date, and the higher price counts.
 
