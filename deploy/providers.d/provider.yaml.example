@@ -22,6 +22,10 @@ providers:
       # features:
       #   tools: capabilities.function_calling
 
+    # The message field the provider reads a model's earlier thinking from:
+    # reasoning_content, reasoning or reasoning_text. Not for anthropic.
+    # thinking_field: reasoning
+
     # Facts by hand, for a model the list describes poorly.
     # models:
     #   "example-model":

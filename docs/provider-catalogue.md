@@ -101,6 +101,8 @@ providers:
 
 **`price_file_tag`** is the provider's name in LiteLLM's price file, when it differs from the type's. **Fill missing prices from LiteLLM** then looks there under this name. An entry there whose input and output prices are both 0 is ignored, because the file lists local models as free under the same name as a hosted service.
 
+**`thinking_field`** is the message field in which the provider reads a model's earlier thinking: `reasoning_content`, `reasoning` or `reasoning_text`. On Chat Completions requests, thinking that a client sent back under another of these names is moved to this one, after redaction. A message that already has text in this field is sent as it is. Without `thinking_field`, requests are not changed. The Anthropic and Mistral types refuse it.
+
 ## Price hints
 
 **Price hints** are used at import when you tick *fill missing prices*: they apply to a model the provider lists without a price, ahead of the community file. A published price is never replaced. Anthropic publishes no prices, so its built-in table applies without the tick; Haiku 5.5 is listed at its higher tier so that short prompts may be overbilled rather than long ones underbilled. Update or override it when Anthropic changes prices. Mistral works the same way, with its list prices in USD; on its EU and US endpoints discovery multiplies token rates by 1.1, so write list prices in an override too. A model without a hint of its own takes the one of an alias the provider's list gives it.

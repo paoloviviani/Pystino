@@ -48,6 +48,7 @@ providers:
     name: Ollama Cloud (OpenAI-compatible)
     plugin: generic
     base_url: https://ollama.com/v1
+    thinking_field: reasoning
     models:
       "clef:27b":
         kind: chat
@@ -63,6 +64,8 @@ providers:
           output_per_mtok: "999.00"   # placeholder
           currency: USD
 ```
+
+`thinking_field: reasoning` sends a model's earlier thinking back in the field this provider reads, whatever name your client used for it.
 
 The names under `models` and `prices` are the provider's own. `models` describes models the provider lists; it does not add any.
 

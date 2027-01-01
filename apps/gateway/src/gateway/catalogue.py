@@ -173,6 +173,9 @@ FeatureName = Literal["tools", "reasoning", "json_mode"]
 KindName = Literal[
     "chat", "embedding", "image", "ocr", "transcription", "speech", "decision", "rerank"
 ]
+#: ``gateway.protocols.REASONING_FIELDS``, the names redaction screens: moving
+#: thinking to any other would carry it past redaction.
+ThinkingField = Literal["reasoning_content", "reasoning", "reasoning_text"]
 PRICE_FIELDS: Final = ("input_price", "output_price", "cache_read_price", "cache_write_price")
 
 
@@ -245,6 +248,8 @@ class EntryPatch(_Strict):
     models: dict[str, ModelFactsPatch] | None = None
     #: The provider's name in LiteLLM's price file, where it is not the type's.
     price_file_tag: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.-]{1,64}$")] | None = None
+    #: The message field the provider reads a model's earlier thinking from.
+    thinking_field: ThinkingField | None = None
 
 
 class _FileDoc(_Strict):
@@ -352,6 +357,7 @@ class CatalogueEntry:
     model_list: ModelList | None = None
     models: Mapping[str, ModelFacts] = field(default_factory=dict)
     price_file_tag: str | None = None
+    thinking_field: ThinkingField | None = None
     #: Field path (``name``, ``retention.note``, ``prices.<model>@<date>``) to
     #: where its current value came from.
     origins: Mapping[str, Origin] = field(default_factory=dict)
@@ -516,6 +522,7 @@ _SCALARS = (
     "region",
     "region_note",
     "price_file_tag",
+    "thinking_field",
 )
 
 
@@ -574,6 +581,13 @@ def reads_generic_list(plugin_name: str | None) -> bool:
     plugin = plugin_registry.resolve(plugin_name)
     own_fetch = callable(getattr(plugin, "fetch_catalogue", None))
     return not own_fetch and plugin.builtin_catalogue() is None and plugin_name != "openrouter"
+
+
+def takes_thinking_field(plugin_name: str | None) -> bool:
+    """Whether ``thinking_field`` means anything for a type. Anthropic's protocol
+    has no such message field, and Mistral's plugin rewrites thinking itself."""
+    plugin = plugin_registry.resolve(plugin_name)
+    return getattr(plugin, "protocol", "openai") != "anthropic" and plugin_name != "mistral"
 
 
 def _model_list(
@@ -650,6 +664,12 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
             )
         )
     model_list = _model_list(draft.model_list, plugin, problems)
+    if (
+        draft.scalars.get("thinking_field")
+        and plugin in plugin_registry.available()
+        and not takes_thinking_field(plugin)
+    ):
+        problems.append(f"thinking_field: the {plugin!r} type writes earlier thinking itself")
     if problems or not name or not plugin:
         errors.extend(f"{where}: {p}" for p in problems)
         return None
@@ -671,6 +691,7 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
         model_list=model_list,
         models={model: _model_facts(values) for model, values in draft.models.items()},
         price_file_tag=draft.scalars.get("price_file_tag"),
+        thinking_field=draft.scalars.get("thinking_field"),
         origins=dict(draft.origins),
     )
 
