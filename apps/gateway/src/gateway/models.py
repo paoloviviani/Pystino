@@ -333,7 +333,7 @@ class PriceSource(enum.StrEnum):
     #: third party's file. Still not the provider's published price.
     HINT = "catalogue_hint"
     #: A zero the gateway wrote because the provider is a server the administrator
-    #: runs (vLLM, SGLang, llama.cpp, ...): the hardware is theirs, so zero is the
+    #: runs (vLLM, SGLang, llama.cpp, Ollama, ...): the hardware is theirs, so zero is the
     #: true price, not a missing one. Written on import and discovery, and on a
     #: price row an admin saves for such a model with a unit left blank. Kept apart
     #: from `HINT` so the console and the ledger can say "free (self-hosted)"

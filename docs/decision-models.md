@@ -6,7 +6,7 @@ Pystino serves them on two routes with the same keys, groups, quotas and reports
 
 ## Setting one up
 
-1. Have a provider whose type supports decisions. Cortecs, Melious, Eden AI and Pystino have a Decisions API; every OpenAI-compatible type (generic, vLLM, SGLang, llama.cpp, OpenAI and others) can serve a yes/no judge. Anthropic and search types cannot. Ollama Cloud's hosted chat endpoint does not expose logprobs, so it cannot serve a decision judge.
+1. Have a provider whose type supports decisions. Cortecs, Melious, Eden AI and Pystino have a Decisions API; every OpenAI-compatible type (generic, vLLM, SGLang, llama.cpp, OpenAI and others) can serve a yes/no judge. Anthropic and search types cannot. Ollama Cloud's hosted chat endpoint does not expose logprobs, so it cannot serve a decision judge; Ollama (self-hosted) can serve one through its logprobs-based chat endpoint. Ollama models advertising the native `decision` capability are blocked by this integration; a chat model can be used as a yes/no judge instead.
 2. Add the model on **Models**, by import or by hand with kind **Decision**, the provider's model id as the upstream name and input and output prices per million tokens.
 3. Grant it to a group or make it public. An [alias](model-aliases.md) and routing work too.
 

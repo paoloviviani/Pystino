@@ -1,4 +1,4 @@
-# Self-hosted server presets (vLLM, SGLang, llama.cpp). The type is the OpenAI-compatible
+# Self-hosted server presets (vLLM, SGLang, llama.cpp, Ollama). The type is the OpenAI-compatible
 # protocol; what differs is in the plugin (plugins/selfhosted.py) and in these notes.
 # There is no endpoint to pre-fill: the administrator types their own server's address.
 providers:

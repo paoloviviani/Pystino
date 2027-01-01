@@ -5,6 +5,7 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 ## Unreleased
 
 - **Ollama Cloud provider (gateway, console).** Add Ollama's online Pro/Max serving through the official OpenAI-compatible endpoint at `https://ollama.com/v1`, using an Ollama API key. Model listing and chat completions use the hosted API; no local Ollama server or self-hosted pricing is involved.
+- **Self-hosted Ollama provider (gateway, console).** Add `ollama-self-hosted` for servers at a custom `/v1` URL. Discovery, import and server checks use `/api/version` and metadata-only `POST /api/show` probes, with free self-hosted pricing and optional API-key authentication. Context length, embedding vs chat kind, vision, tools and thinking are populated when reported; unsupported capabilities are blocked with a reason. The logprobs-based yes/no judge is available for self-hosted chat models, while models advertising Ollama's native `decision` capability are blocked because this integration does not implement `/v1/systemone`.
 
 ## v0.53.0 — 2026-12-31
 

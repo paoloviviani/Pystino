@@ -156,7 +156,7 @@ const MOVED_SECTIONS = {
 	"provider-catalogue": {
 		"what-it-is-and-what-it-is-not": "provider-catalogue/",
 		"region-and-retention-in-routing": "provider-catalogue/#built-in-facts-what-they-claim",
-		"self-hosted-servers-vllm-sglang-llamacpp": "self-hosted/#self-hosted-servers-vllm-sglang-llamacpp",
+		"self-hosted-servers-vllm-sglang-llamacpp": "self-hosted/#self-hosted-servers-vllm-sglang-llamacpp-ollama",
 		"pystino-as-an-upstream": "routers/#pystino-as-an-upstream",
 		"melious": "routers/#melious",
 		"eden-ai": "routers/#eden-ai",

@@ -1540,7 +1540,7 @@ class ProviderPluginResponse(ResponseModel):
     #: instead of demanding a dummy key. True for everything else, which is
     #: also what an installed third-party plugin reports by saying nothing.
     requires_api_key: bool = True
-    #: A server the administrator runs (vLLM, SGLang, llama.cpp): its models
+    #: A server the administrator runs (vLLM, SGLang, llama.cpp, Ollama): its models
     #: import free and the console can probe it for context window and tools.
     self_hosted: bool = False
     #: Whether a `decision` model can be served through this type (ADR 0100).

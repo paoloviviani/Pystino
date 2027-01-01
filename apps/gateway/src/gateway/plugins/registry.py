@@ -43,7 +43,12 @@ from gateway.plugins.ollama import OllamaPlugin
 from gateway.plugins.openai import OpenAIPlugin
 from gateway.plugins.openrouter import OpenRouterPlugin
 from gateway.plugins.pystino import PystinoPlugin
-from gateway.plugins.selfhosted import LlamaCppPlugin, SglangPlugin, VllmPlugin
+from gateway.plugins.selfhosted import (
+    LlamaCppPlugin,
+    OllamaSelfHostedPlugin,
+    SglangPlugin,
+    VllmPlugin,
+)
 from gateway.plugins.tensorix import TensorixPlugin
 
 logger = logging.getLogger(__name__)
@@ -78,6 +83,7 @@ _BUILTIN: dict[str, PluginFactory] = {
     "vllm": VllmPlugin,
     "sglang": SglangPlugin,
     "llamacpp": LlamaCppPlugin,
+    "ollama-self-hosted": OllamaSelfHostedPlugin,
     # Not a counterparty: this deployment's own extractor service. Listed
     # here because `providers.plugin` is already the answer to "what kind of
     # thing is behind this row", and a second discriminator for one case
