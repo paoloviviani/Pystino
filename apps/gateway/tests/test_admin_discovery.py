@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import pytest
@@ -2241,3 +2242,75 @@ class TestAMappedListNeverImportsAPerUnitModelAsFree:
         (row,) = body["available"]
         assert (Decimal(row["input_per_mtok"]), row["currency"]) == (Decimal(3), "EUR")
         assert row["context_window"] == 4096
+
+
+class TestAModelReallyGivenAway(TestAMappedListNeverImportsAPerUnitModelAsFree):
+    """A mapped list's 0 and 0 is not believed; a person's 0 is."""
+
+    FREE: ClassVar[dict[str, object]] = {"id": "free", "pricing": {"input": 0, "output": 0}}
+
+    async def test_import_refuses_it_until_zero_is_typed(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        await self._link(app, session_factory, seeded, tmp_path, [self.FREE])
+        url = f"/api/admin/models/import?provider_id={seeded.provider.id}"
+        (refused,) = (await client.post(url, json={"models": [{"upstream_model": "free"}]})).json()[
+            "results"
+        ]
+        assert refused["imported"] is False
+        typed = {"input_per_mtok": "0", "output_per_mtok": "0", "currency": "EUR"}
+        body = {"models": [{"upstream_model": "free", "manual_price": typed}]}
+        (done,) = (await client.post(url, json=body)).json()["results"]
+        assert (done["imported"], done["priced"], done["price_source"]) == (True, True, "manual")
+
+    async def test_a_zero_written_under_prices_is_applied(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        await self._link(app, session_factory, seeded, tmp_path, [self.FREE])
+        (tmp_path / "p.yaml").write_text(
+            """
+providers:
+  - id: u
+    name: U
+    plugin: generic
+    model_list: {currency: USD, price_per: million_tokens}
+    prices:
+      free: [{effective_from: 2020-01-01, input_per_mtok: "0", output_per_mtok: "0"}]
+"""
+        )
+        app.state.catalogue = load_catalogue(builtin_dir=tmp_path)  # type: ignore[attr-defined]
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}&fill_missing_prices=true",
+            json={"models": [{"upstream_model": "free"}]},
+        )
+        (done,) = response.json()["results"]
+        assert (done["imported"], done["priced"], done["price_source"]) == (True, True, "hint")
+
+    async def test_refresh_leaves_its_stored_price(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        listed = {"id": "upstream/test-model", "pricing": {"input": 0, "output": 0}}
+        await self._link(app, session_factory, seeded, tmp_path, [listed])
+        url = f"/api/admin/providers/{seeded.provider.id}/price-refresh"
+        body = (await client.post(url, json={})).json()
+        (item,) = body["items"]
+        assert (item["status"], item["new"], body["applied"]) == ("unpriced", None, 0)
+
+    # The parent's tests run once, in the parent.
+    test_import_refuses_them = None  # type: ignore[assignment]
+    test_a_self_hosted_row_ignores_the_entrys_price_part = None  # type: ignore[assignment]

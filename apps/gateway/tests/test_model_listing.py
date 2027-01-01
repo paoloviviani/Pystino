@@ -595,3 +595,75 @@ def test_no_efforts_written_by_hand_replaces_the_lists(tmp_path: Path) -> None:
     )
     payload = {"data": [{"id": "a", "efforts": ["low"]}, {"id": "b", "efforts": ["low"]}]}
     assert rewrite_listing(payload, entry).reasoning_efforts == {"a": [], "b": ["low"]}
+
+
+class TestZeroTokenRates:
+    """Token rates of 0 are a price only beside a unit rate that is really read.
+    Looking for unit rates the reader does not take misses some, and then a paid
+    model imports as free."""
+
+    PER_MTOK = "model_list: {{currency: USD, price_per: million_tokens, fields: {{{}}}}}"
+
+    @pytest.mark.parametrize(
+        ("fields", "model"),
+        [
+            (
+                "input_price: m.p.i, output_price: m.p.o",
+                {"currency": "USD", "m": {"p": {"i": 0, "o": 0, "ocr_cost": 4}}},
+            ),
+            (
+                "input_price: m.i, output_price: m.o",
+                {"pricing": {"currency": "USD"}, "m": {"i": 0, "o": 0, "ocr_cost": 4}},
+            ),
+            (
+                "input_price: m.in.v, output_price: m.out.v",
+                {"m": {"in": {"v": 0}, "out": {"v": 0}, "ocr_cost": 4}},
+            ),
+            (
+                "input_price: pricing.input, output_price: pricing.output,"
+                " cache_read_price: pricing.cr",
+                {"pricing": {"input": 0, "output": 0, "cr": 0.1, "ocr_cost": 4}},
+            ),
+        ],
+        ids=["top currency", "pricing currency", "one level up", "a cache rate"],
+    )
+    def test_unpriced(self, tmp_path: Path, fields: str, model: dict[str, Any]) -> None:
+        entry = entry_from(tmp_path, self.PER_MTOK.format(fields))
+        payload = {"data": [{"id": "a", "tags": ["ocr"], **model}]}
+        assert read(rewrite_listing(payload, entry)) == ({}, ["a"])
+
+    def test_a_unit_rate_in_the_lists_own_currency_is_the_price(self, tmp_path: Path) -> None:
+        entry = entry_from(tmp_path, self.PER_MTOK.format(""))
+        rates = {"currency": "EUR", "input_token": 0, "output_token": 0, "ocr_cost": 4}
+        payload = {"data": [{"id": "a", "tags": ["ocr"], "pricing": rates}]}
+        prices, _ = read(rewrite_listing(payload, entry))
+        assert (prices["a"].per_page, prices["a"].currency) == (Decimal("0.004"), "EUR")
+
+
+class TestEveryCurrencyStated:
+    @pytest.mark.parametrize(
+        ("fields", "model"),
+        [
+            (
+                "input_price: c.i, output_price: c.o",
+                {
+                    "pricing": {"currency": "EUR", "input": 1, "output": 1},
+                    "c": {"i": 1, "o": 2, "currency": "CNY"},
+                },
+            ),
+            (
+                "input_price: c.i",
+                {"pricing": {"currency": "EUR", "output": 10}, "c": {"i": 1, "currency": "CNY"}},
+            ),
+            (
+                "input_price: c.i, output_price: c.o, cache_read_price: d.r",
+                {"c": {"i": 1, "o": 2, "currency": "CNY"}, "d": {"r": 1, "currency": "EUR"}},
+            ),
+        ],
+        ids=["beside and pricing", "one side mapped", "a cache parent"],
+    )
+    def test_two_of_them_leave_it_unpriced(
+        self, tmp_path: Path, fields: str, model: dict[str, Any]
+    ) -> None:
+        entry = entry_from(tmp_path, TestZeroTokenRates.PER_MTOK.format(fields))
+        assert read(rewrite_listing({"data": [{"id": "a", **model}]}, entry)) == ({}, ["a"])

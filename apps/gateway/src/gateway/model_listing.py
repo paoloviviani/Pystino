@@ -257,21 +257,20 @@ def _map_prices(
     """``pricing`` in canonical keys, per million tokens; empty means unpriced."""
     nested = pricing._first(dict(item), pricing._PRICING_KEYS)
     source: Mapping[str, Any] = nested if isinstance(nested, dict) else item
-    listed_currency = pricing._first(dict(source), ("currency",)) or item.get("currency")
     factor = _MILLION if mapping.price_per == "token" else Decimal(1)
-    # Where the token prices sit may say what they are in.
-    parents: list[Mapping[str, Any]] = []
-    for declared in ("input_price", "output_price"):
-        if (path := mapping.fields.get(declared)) is None:
+    # Every currency the list states for this model. Two leave no way to tell
+    # which figure is in which.
+    holders: list[Mapping[str, Any]] = [item, source]
+    for declared, _, _ in _PRICES:
+        if (path := mapping.fields.get(declared)) is None or "." not in path:
             continue
-        parent = _value(item, path.rpartition(".")[0]) if "." in path else item
+        parent = _value(item, path.rpartition(".")[0])
         if isinstance(parent, dict):
-            parents.append(parent)
-    beside = {str(p["currency"]).upper() for p in parents if p.get("currency")}
-    currency = next(iter(beside), None) or listed_currency or mapping.currency
+            holders.append(parent)
+    stated = {str(h["currency"]).upper() for h in holders if h.get("currency")}
 
     rates: dict[str, Any] = {}
-    failed = len(beside) > 1
+    failed = len(stated) > 1
     output_absent = False
     for declared, key, known_keys in _PRICES:
         path = mapping.fields.get(declared)
@@ -295,26 +294,18 @@ def _map_prices(
 
     # Page, minute and image rates the list prices today keep being read. Without
     # a currency of the list's own they stay unread: the file's currency describes
-    # the token prices it maps. A model whose real price is one of them, with
-    # token rates of 0, is then unpriced, not free.
-    keeps_units = bool(listed_currency) and str(listed_currency).upper() == str(currency).upper()
-    if (
-        not keeps_units
-        and not any(Decimal(rate) for rate in rates.values())
-        and any(
-            holder.get(key) is not None and _rate(holder[key]) != 0
-            for holder in (source, *parents)
-            for key in _OTHER_RATE_KEYS
-        )
-    ):
-        failed = True
-
-    if failed:
+    # the token prices it maps.
+    units = {k: source[k] for k in _OTHER_RATE_KEYS if k in source} if stated else {}
+    # Token rates of 0 are a price only beside a unit rate that is read. A list
+    # says 0 for models priced some other way far more often than it gives one
+    # away, and a person can type the 0.
+    free = not any(Decimal(rates.get(key, 0)) for key in ("input", "output"))
+    if failed or (free and not any(_rate(value) for value in units.values())):
         rates = {}
-    elif keeps_units:
-        rates.update({k: source[k] for k in _OTHER_RATE_KEYS if k in source})
+    else:
+        rates.update(units)
     if rates:
-        rates["currency"] = currency
+        rates["currency"] = next(iter(stated), mapping.currency)
     for other in pricing._PRICING_KEYS:
         new.pop(other, None)
     new["pricing"] = rates

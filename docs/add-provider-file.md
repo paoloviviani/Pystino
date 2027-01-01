@@ -36,7 +36,7 @@ providers:
         max_output_tokens: max_output_length
 ```
 
-A path is field names joined by dots: `pricing.prompt` is `prompt` inside `pricing`. Set `price_per` to `token` if the list prices a single token, and check that `currency` is the one the provider charges in. Both are needed for any price. Leave `cache_write_price` out when the list says 0 but the provider's price page does not. For a server that charges, use `generic` and not a self-hosted type, which takes no prices here.
+A path is field names joined by dots: `pricing.prompt` is `prompt` inside `pricing`. Set `price_per` to `token` if the list prices a single token, and check that `currency` is the one the provider charges in. Both are needed for any price. Leave `cache_write_price` out when the list says 0 but the provider's price page does not. A model the list prices at 0 is left unpriced: if it really is free, type 0 when you import it. For a server that charges, use `generic` and not a self-hosted type, which takes no prices here.
 
 ## The list says little
 
