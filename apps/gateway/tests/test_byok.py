@@ -1136,7 +1136,12 @@ class TestPricesProbeDiscovery:
         result = await client.post(f"/api/me/providers/{provider['id']}/test")
         assert result.status_code == 200
         assert result.json()["ok"] is True
-        assert fake_upstream.headers[-1]["authorization"] == f"Bearer {USER_KEY}"
+        # The keyed request, then the same without it to learn whether the
+        # list is public.
+        assert [h.get("authorization") for h in fake_upstream.headers] == [
+            f"Bearer {USER_KEY}",
+            None,
+        ]
 
     async def test_discovery_and_import_read_the_providers_own_models_endpoint(
         self,
