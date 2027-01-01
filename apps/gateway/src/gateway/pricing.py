@@ -929,6 +929,24 @@ def facts_by_id(payload: Any) -> dict[str, dict[str, Any]]:
     return facts
 
 
+def blocked_reasons_by_id(payload: Any) -> dict[str, str]:
+    """Catalogue entries that must be shown but cannot be imported as-is.
+
+    Most providers do not emit this field. A plugin can use it when its metadata
+    describes a capability the gateway does not serve, rather than letting the
+    ordinary chat fallback turn that capability into an importable model.
+    """
+    blocked: dict[str, str] = {}
+    for entry in _catalogue_entries(payload):
+        if not isinstance(entry, dict):
+            continue
+        raw_id = _first(entry, _ID_KEYS)
+        reason = entry.get("blocked_reason")
+        if raw_id is not None and isinstance(reason, str) and reason.strip():
+            blocked[str(raw_id)] = reason.strip()
+    return blocked
+
+
 def is_pystino_listing(payload: Any) -> bool:
     """Whether a model list was served by another Pystino gateway.
 

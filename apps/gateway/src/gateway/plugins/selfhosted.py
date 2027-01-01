@@ -1,6 +1,6 @@
-"""Self-hosted OpenAI-compatible servers: vLLM, SGLang and llama.cpp.
+"""Self-hosted OpenAI-compatible servers: vLLM, SGLang, llama.cpp and Ollama.
 
-A provider's *type* is its protocol, and all three speak the OpenAI one, so none
+A provider's *type* is its protocol, and all four speak the OpenAI one, so none
 is a new type: each is a catalogue entry (``catalogue_data/providers.d/``) whose
 plugin names the vendor's quirks, the way Cortecs and Melious do.
 
@@ -11,23 +11,42 @@ What they have in common, and what separates them from a hosted API:
   quotas and usage reports work.
 * **No address of their own.** The administrator types the server's URL.
 * **A key is optional.** A server started without ``--api-key`` needs none.
-* **Capabilities depend on how the server was started** (tool-call and reasoning
-  parsers, ``--jinja``), so the console probes the server when its models are
-  listed or imported (``gateway/server_probe.py``) and proposes what it found.
+* **Capabilities depend on the server or model** (tool-call and reasoning
+  parsers, ``--jinja``, or Ollama's ``/api/show`` manifest), so the console
+  probes the server when its models are listed or imported
+  (``gateway/server_probe.py``) and proposes what it found.
 
-The plugin only declares the facts: the flavour the probe should speak, and where
-an upstream needs the request shaped differently (SGLang's DeepSeek V4).
+The plugin only declares the facts: the flavour the probe should speak, how to
+enrich Ollama's bare ``/v1/models`` list from ``/api/show``, and where an
+upstream needs the request shaped differently (SGLang's DeepSeek V4).
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit, urlunsplit
 
 from gateway.models import ApiSurface
-from gateway.plugins.base import REALTIME_TRANSCRIPTION
+from gateway.plugins.base import REALTIME_TRANSCRIPTION, ProbeResult
 from gateway.plugins.generic import GenericOpenAIPlugin
-from gateway.server_probe import LLAMACPP, SGLANG, VLLM
+from gateway.server_probe import (
+    LLAMACPP,
+    OLLAMA,
+    OLLAMA_SHOW_CONCURRENCY,
+    SGLANG,
+    VLLM,
+    fetch_ollama_show,
+    parse_ollama_show,
+    root_url,
+)
+from gateway.upstream import UpstreamError
+
+if TYPE_CHECKING:
+    import httpx
+
+    from gateway.upstream import OpenAICompatibleUpstream
 
 
 class SelfHostedPlugin(GenericOpenAIPlugin):
@@ -125,3 +144,140 @@ class SglangPlugin(SelfHostedPlugin):
         if effort == "none":
             payload.pop("reasoning_effort")
         return payload
+
+
+def _ollama_root_from_catalogue_url(url: str) -> str:
+    """Derive Ollama's root URL from a ``.../v1/models`` catalogue URL."""
+    parts = urlsplit(url.strip())
+    path = parts.path.rstrip("/")
+    if path.endswith("/models"):
+        path = path[: -len("/models")]
+    return root_url(urlunsplit((parts.scheme, parts.netloc, path, "", "")))
+
+
+class OllamaSelfHostedPlugin(SelfHostedPlugin):
+    name = "ollama-self-hosted"
+    label = "Ollama (self-hosted)"
+    description = (
+        "An Ollama server you run yourself, OpenAI-compatible. Models are free to the "
+        "gateway; context length, task and capabilities are read from /api/show."
+    )
+    flavour = OLLAMA
+
+    async def fetch_catalogue(
+        self, http: httpx.AsyncClient, url: str, api_key: str | None
+    ) -> dict[str, Any]:
+        """Fetch ``/v1/models`` and enrich each entry from ``POST /api/show``.
+
+        Ollama's ``/v1/models`` returns bare ids with ``owned_by: "library"``
+        and no task, context length or capabilities, which causes embedding
+        models without ``embed`` in the name (``bge-m3``, ``all-minilm``) to
+        land as chat models. ``/api/show`` reads the manifest without loading
+        the model into VRAM; failures degrade quietly to the bare listing.
+        """
+        from gateway.pricing import _catalogue_entries, fetch_catalogue
+
+        payload = await fetch_catalogue(http, url, api_key)
+        entries = [entry for entry in _catalogue_entries(payload) if isinstance(entry, dict)]
+        root = _ollama_root_from_catalogue_url(url)
+
+        gate = asyncio.Semaphore(OLLAMA_SHOW_CONCURRENCY)
+        show_by_id: dict[str, dict[str, Any] | None] = {}
+
+        async def enrich(raw: dict[str, Any]) -> dict[str, Any]:
+            entry = dict(raw)
+            model_id = entry.get("id")
+            if not isinstance(model_id, str) or not model_id:
+                return entry
+            async with gate:
+                show = await fetch_ollama_show(http, root, api_key, model_id)
+            show_by_id[model_id] = show
+            if show is None:
+                return entry
+            info = parse_ollama_show(show)
+            if info.context_window is not None:
+                entry.setdefault("context_length", info.context_window)
+            if info.capabilities is not None:
+                input_modalities = list(info.input_modalities)
+                if info.is_embedding:
+                    entry["input_modalities"] = input_modalities
+                    entry["output_modalities"] = ["embeddings"]
+                elif "decision" in info.capabilities:
+                    tags = entry.get("tags")
+                    entry["tags"] = [*(tags if isinstance(tags, list) else []), "decision"]
+                    entry["input_modalities"] = input_modalities
+                    entry["output_modalities"] = ["text"]
+                elif "speech" in info.capabilities:
+                    tags = entry.get("tags")
+                    entry["tags"] = [*(tags if isinstance(tags, list) else []), "speech"]
+                    entry["input_modalities"] = input_modalities
+                    entry["output_modalities"] = ["audio"]
+                elif "image" in info.capabilities:
+                    entry["input_modalities"] = input_modalities
+                    entry["output_modalities"] = ["image"]
+                else:
+                    entry["input_modalities"] = input_modalities
+                    entry["output_modalities"] = ["text"]
+                    features = [
+                        feature
+                        for feature, supported in (
+                            ("tools", info.tools),
+                            ("reasoning", info.reasoning),
+                        )
+                        if supported
+                    ]
+                    if features:
+                        entry["supported_features"] = features
+                blocked: list[str] = []
+                if info.unsupported_capabilities:
+                    blocked.append(
+                        "Ollama capability "
+                        + ", ".join(info.unsupported_capabilities)
+                        + " is not supported by this provider integration"
+                    )
+                if info.has_unsupported_task:
+                    blocked.append(
+                        "Ollama did not declare exactly one completion or embedding task"
+                    )
+                if blocked:
+                    entry["blocked_reason"] = "; ".join(blocked) + "."
+            return entry
+
+        enriched = list(await asyncio.gather(*(enrich(entry) for entry in entries)))
+        return {"data": enriched, "_ollama_show": show_by_id}
+
+    async def probe(
+        self, upstream: OpenAICompatibleUpstream, client: httpx.AsyncClient
+    ) -> ProbeResult:
+        """Test ``/models``, and when ``/v1`` was omitted check if Ollama answers at root."""
+        result = await upstream.default_probe()
+        if result.ok or result.status_code != 404:
+            return result
+        base = upstream.base_url.rstrip("/")
+        if base.endswith("/v1"):
+            return result
+        try:
+            ver = await upstream.get_json("/api/version")
+            version = (ver.payload or {}).get("version") if ver.ok else None
+            if isinstance(version, str) and version.strip():
+                return ProbeResult(
+                    ok=False,
+                    status_code=404,
+                    detail=(
+                        f"Ollama {version} is running here, but /models answered 404 — "
+                        f"add /v1 to the base URL (e.g. {base}/v1)"
+                    ),
+                )
+            root_resp = await upstream.get_json("/")
+            if root_resp.ok and b"ollama is running" in root_resp.raw.lower():
+                return ProbeResult(
+                    ok=False,
+                    status_code=404,
+                    detail=(
+                        "Ollama is running here, but /models answered 404 — "
+                        f"add /v1 to the base URL (e.g. {base}/v1)"
+                    ),
+                )
+        except UpstreamError:
+            pass
+        return result

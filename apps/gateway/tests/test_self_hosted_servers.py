@@ -1,8 +1,9 @@
-"""Self-hosted servers (vLLM, SGLang, llama.cpp): presets, import, probe, default
-effort and accounting. The probe's parsing is in ``test_server_probe.py``."""
+"""Self-hosted servers (vLLM, SGLang, llama.cpp, Ollama): presets, import, probe,
+default effort and accounting. The probe's parsing is in ``test_server_probe.py``."""
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from typing import Any
 
@@ -10,7 +11,7 @@ import httpx
 import pytest
 from conftest import FakeUpstream, Seeded
 from gateway.catalogue import load_catalogue
-from gateway.models import ModelDef, ModelPrice, PriceSource, Provider, UsageRecord
+from gateway.models import ModelDef, ModelKind, ModelPrice, PriceSource, Provider, UsageRecord
 from gateway.types import utcnow
 from helpers import chunk, completion_body, sse, usage_only_frame, usage_payload
 from sqlalchemy import select, update
@@ -56,6 +57,7 @@ class TestPresets:
                 ["--tool-call-parser", "--reasoning-parser", "--enable-cache-report"],
             ),
             ("llamacpp", "llamacpp", ["--jinja"]),
+            ("ollama-self-hosted", "ollama-self-hosted", ["/v1", "/api/show", "OLLAMA_HOST"]),
         ],
     )
     def test_the_preset_loads_as_an_openai_compatible_entry(
@@ -678,3 +680,320 @@ class TestUsageAccounting:
         )
         row = await latest_usage(session_factory)
         assert (row.prompt_tokens, row.completion_tokens) == (7, 3)
+
+
+OLLAMA_LISTING = {
+    "object": "list",
+    "data": [
+        {"id": "qwen3:8b", "object": "model", "owned_by": "library"},
+        {"id": "llama3.2-vision:11b", "object": "model", "owned_by": "library"},
+        {"id": "bge-m3:latest", "object": "model", "owned_by": "library"},
+        {"id": "all-minilm:latest", "object": "model", "owned_by": "library"},
+    ],
+}
+
+OLLAMA_SHOWS: dict[str, dict[str, Any]] = {
+    "qwen3:8b": {
+        "parameters": "num_ctx 16384\n",
+        "model_info": {"general.architecture": "qwen3", "qwen3.context_length": 40960},
+        "capabilities": ["completion", "tools", "thinking"],
+    },
+    "llama3.2-vision:11b": {
+        "model_info": {"general.architecture": "mllama", "mllama.context_length": 131072},
+        "capabilities": ["completion", "vision"],
+    },
+    "bge-m3:latest": {
+        "model_info": {"general.architecture": "bert", "bert.context_length": 8192},
+        "capabilities": ["embedding"],
+    },
+    "all-minilm:latest": {
+        "model_info": {"general.architecture": "bert", "bert.context_length": 512},
+        "capabilities": ["embedding"],
+    },
+}
+
+
+@pytest.fixture
+async def ollama(
+    app: Any, seeded: Seeded, session_factory: async_sessionmaker[AsyncSession]
+) -> list[httpx.Request]:
+    """The seeded provider made an Ollama server; rejects chat completions if probed."""
+    async with session_factory() as db:
+        await db.execute(
+            update(Provider)
+            .where(Provider.id == seeded.provider.id)
+            .values(
+                plugin="ollama-self-hosted",
+                catalogue_id="ollama-self-hosted",
+                base_url="http://ollama:11434/v1",
+            )
+        )
+        await db.commit()
+    seen: list[httpx.Request] = []
+    state: dict[str, Any] = {
+        "shows": dict(OLLAMA_SHOWS),
+        "show_status": 200,
+        "version": "0.6.5",
+        "listing": OLLAMA_LISTING,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        path = request.url.path
+        if path == "/v1/models":
+            return httpx.Response(200, json=state["listing"])
+        if path == "/api/version":
+            return httpx.Response(200, json={"version": state["version"]})
+        if path == "/api/show":
+            if state["show_status"] != 200:
+                return httpx.Response(state["show_status"], json={"error": "not found"})
+            model = json.loads(request.content)["model"]
+            body = state["shows"].get(model)
+            return httpx.Response(200, json=body) if body is not None else httpx.Response(404)
+        if path == "/v1/chat/completions":
+            raise AssertionError("Ollama discovery/probe must not run live chat completions")
+        return httpx.Response(404)
+
+    app.state.control_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    app.state.test_ollama_state = state
+    return seen
+
+
+class TestOllama:
+    async def test_discover_enriches_metadata_and_classifies_embeddings_without_inference(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        ollama: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["server"] == "Ollama 0.6.5"
+        assert body["warnings"] == []
+        rows = {r["upstream_model"]: r for r in body["available"]}
+
+        qwen = rows["qwen3:8b"]
+        assert qwen["kind"] == "chat"
+        assert qwen["context_window"] == 16384  # num_ctx wins over architecture length
+        assert qwen["supported_features"] == ["reasoning", "tools"]
+        assert qwen["input_modalities"] == ["text"]
+        assert Decimal(qwen["input_per_mtok"]) == 0
+        assert qwen["price_source"] == "self_hosted_default"
+
+        vision = rows["llama3.2-vision:11b"]
+        assert vision["kind"] == "chat"
+        assert vision["context_window"] == 131072
+        assert vision["input_modalities"] == ["image", "text"]
+        assert "tool_images" in vision["supported_features"]
+
+        # Embedding models without "embed" in the name are still classified as embedding.
+        for model_id, expected_ctx in (("bge-m3:latest", 8192), ("all-minilm:latest", 512)):
+            embed = rows[model_id]
+            assert embed["kind"] == "embedding"
+            assert embed["output_modalities"] == ["embeddings"]
+            assert embed["context_window"] == expected_ctx
+            assert Decimal(embed["input_per_mtok"]) == 0
+
+        # /api/show was called once per model (reused by probe, not duplicated).
+        show_calls = [r for r in ollama if r.url.path == "/api/show"]
+        assert len(show_calls) == 4
+        assert not any(r.url.path == "/v1/chat/completions" for r in ollama)
+
+    async def test_import_adopts_ollama_kinds_modalities_and_zero_prices(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        ollama: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+        session: AsyncSession,
+    ) -> None:
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={
+                "models": [
+                    {"upstream_model": "qwen3:8b"},
+                    {"upstream_model": "llama3.2-vision:11b"},
+                    {"upstream_model": "bge-m3:latest"},
+                ]
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert all(r["imported"] and r["priced"] for r in response.json()["results"])
+
+        models = {
+            m.upstream_model: m
+            for m in (
+                await session.execute(
+                    select(ModelDef).where(
+                        ModelDef.upstream_model.in_(
+                            ["qwen3:8b", "llama3.2-vision:11b", "bge-m3:latest"]
+                        )
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        }
+        assert models["qwen3:8b"].kind is ModelKind.CHAT
+        assert models["qwen3:8b"].context_window == 16384
+        assert models["qwen3:8b"].supported_features == ["reasoning", "tools"]
+
+        assert models["llama3.2-vision:11b"].kind is ModelKind.CHAT
+        assert models["llama3.2-vision:11b"].context_window == 131072
+        assert models["llama3.2-vision:11b"].input_modalities == ["image", "text"]
+        assert "tool_images" in models["llama3.2-vision:11b"].supported_features
+
+        assert models["bge-m3:latest"].kind is ModelKind.EMBEDDING
+        assert models["bge-m3:latest"].context_window == 8192
+        assert models["bge-m3:latest"].output_modalities == ["embeddings"]
+
+        price = (
+            await session.execute(
+                select(ModelPrice).where(ModelPrice.model_id == models["bge-m3:latest"].id)
+            )
+        ).scalar_one()
+        assert price.input_per_mtok == 0 and price.source is PriceSource.SELF_HOSTED_DEFAULT
+
+    async def test_unsupported_ollama_capabilities_are_blocked_not_chat(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        ollama: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        app.state.test_ollama_state["listing"] = {
+            "data": [
+                {"id": "nimble", "object": "model", "owned_by": "library"},
+                {"id": "audio-chat", "object": "model", "owned_by": "library"},
+                {"id": "speech", "object": "model", "owned_by": "library"},
+            ]
+        }
+        app.state.test_ollama_state["shows"] = {
+            "nimble": {"capabilities": ["decision"]},
+            "audio-chat": {"capabilities": ["completion", "audio"]},
+            "speech": {"capabilities": ["speech"]},
+        }
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        assert response.status_code == 200, response.text
+        rows = {row["upstream_model"]: row for row in response.json()["available"]}
+        assert rows["nimble"]["kind"] == "decision"
+        assert "decision" in rows["nimble"]["blocked_reason"]
+        assert "audio" in rows["audio-chat"]["input_modalities"]
+        assert "audio" in rows["audio-chat"]["blocked_reason"]
+        assert rows["speech"]["kind"] == "speech"
+        assert rows["speech"]["output_modalities"] == ["audio"]
+        assert "speech" in rows["speech"]["blocked_reason"]
+
+        imported = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={"models": [{"upstream_model": model} for model in rows]},
+        )
+        assert imported.status_code == 201, imported.text
+        assert all(not result["imported"] for result in imported.json()["results"])
+        assert all(result["reason"] for result in imported.json()["results"])
+
+    async def test_probe_existing_ollama_model_proposes_vision_and_features(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        ollama: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        async with session_factory() as db:
+            await db.execute(
+                update(ModelDef)
+                .where(ModelDef.id == seeded.model.id)
+                .values(
+                    upstream_model="llama3.2-vision:11b",
+                    context_window=None,
+                    supported_features=[],
+                    input_modalities=[],
+                )
+            )
+            await db.commit()
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.post(f"/api/admin/models/{seeded.model.id}/probe")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["server"] == "Ollama 0.6.5"
+        assert body["reported_context_window"] == 131072
+        assert body["proposal"]["context_window"] == 131072
+        assert body["proposal"]["input_modalities"] == ["text", "image"]
+
+        # Admin-set values are never overwritten by a probe.
+        async with session_factory() as db:
+            await db.execute(
+                update(ModelDef)
+                .where(ModelDef.id == seeded.model.id)
+                .values(
+                    upstream_model="qwen3:8b",
+                    context_window=4096,
+                    supported_features=["tools"],
+                    input_modalities=["text"],
+                )
+            )
+            await db.commit()
+        second = (await client.post(f"/api/admin/models/{seeded.model.id}/probe")).json()
+        assert second["reported_context_window"] == 16384
+        assert second["tools"] is True
+        assert second["reasoning"] is True
+        assert second["proposal"]["context_window"] is None
+        assert second["proposal"]["add_features"] == ["reasoning"]
+        assert second["proposal"]["input_modalities"] == []
+
+    async def test_discover_degrades_gracefully_when_api_show_fails(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        ollama: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        app.state.test_ollama_state["show_status"] = 404
+        as_user(app, await make_admin(session_factory, seeded))
+        response = await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        assert response.status_code == 200, response.text
+        rows = {r["upstream_model"]: r for r in response.json()["available"]}
+        assert set(rows) == {
+            "qwen3:8b",
+            "llama3.2-vision:11b",
+            "bge-m3:latest",
+            "all-minilm:latest",
+        }
+        assert all(Decimal(r["input_per_mtok"]) == 0 for r in rows.values())
+        for row in rows.values():
+            if row["kind"] == "chat":
+                assert row["input_modalities"] == []
+                assert any("api/show" in warning for warning in row["warnings"])
+
+    async def test_older_ollama_without_capabilities_warns_and_keeps_context(
+        self,
+        app: Any,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        ollama: list[httpx.Request],
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        app.state.test_ollama_state["version"] = "0.5.7"
+        app.state.test_ollama_state["shows"] = {
+            "qwen3:8b": {
+                "model_info": {"general.architecture": "qwen3", "qwen3.context_length": 40960}
+            }
+        }
+        as_user(app, await make_admin(session_factory, seeded))
+        body = (
+            await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        ).json()
+        assert body["server"] == "Ollama 0.5.7"
+        qwen = next(r for r in body["available"] if r["upstream_model"] == "qwen3:8b")
+        assert qwen["context_window"] == 40960
+        assert any("0.6.4" in w for w in qwen["warnings"])

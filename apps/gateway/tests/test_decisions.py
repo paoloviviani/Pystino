@@ -1172,6 +1172,9 @@ class TestCatalogue:
         # A chat endpoint that returns logprobs can judge (translate/judge.py)...
         assert support["generic"] is True
         assert support["vllm"] is True
+        # Ollama Cloud has no logprobs; its self-hosted chat endpoint does.
+        assert support["ollama"] is False
+        assert support["ollama-self-hosted"] is True
         # ...one that serves no chat, or has no logprobs, cannot.
         assert support["anthropic"] is False
         assert support["linkup"] is False

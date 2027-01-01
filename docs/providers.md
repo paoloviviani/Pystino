@@ -6,7 +6,9 @@ For administrators. A **provider** is an endpoint with its credential (encrypted
 
 ## Providers and plugins
 
-Types cover OpenAI-compatible servers (generic), OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, OpenRouter, Cortecs, Tensorix, another Pystino, self-hosted vLLM, SGLang, llama.cpp and Kokoro (speech), the built-in document reader, and the search backends DuckDuckGo, Exa, Jina and Linkup. **Add provider** groups them as *Your own server (no price list)* and *Hosted services*.
+Types cover OpenAI-compatible servers (generic), OpenAI, Ollama Cloud, Anthropic, Mistral, Nebius, Melious, Eden AI, OpenRouter, Cortecs, Tensorix, another Pystino, self-hosted vLLM, SGLang, llama.cpp, Ollama (self-hosted) and Kokoro (speech), the built-in document reader, and the search backends DuckDuckGo, Exa, Jina and Linkup. **Add provider** groups them as *Your own server (no price list)* and *Hosted services*.
+
+Ollama Cloud uses the official hosted endpoint `https://ollama.com/v1`. Create an Ollama API key at <https://ollama.com/settings/keys> and enter it as the provider's API key; Pro and Max accounts use Ollama's cloud models, not a server on your own hardware. Model prices are configured by the administrator.
 
 The type decides headers, what cost figure can be read and whether it is a provider or a **router**. See [Routers and other gateways](routers.md) and [Self-hosted servers](self-hosted.md).
 

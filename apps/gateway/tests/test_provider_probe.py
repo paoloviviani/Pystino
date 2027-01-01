@@ -25,6 +25,7 @@ from gateway.plugins.duckduckgo import DuckDuckGoSearchPlugin
 from gateway.plugins.extractor import LocalExtractorPlugin
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.plugins.linkup import LinkupSearchPlugin
+from gateway.plugins.selfhosted import OllamaSelfHostedPlugin
 from gateway.upstream import OpenAICompatibleUpstream
 
 Handler = Callable[[httpx.Request], httpx.Response]
@@ -212,3 +213,67 @@ class TestSearchProbe:
         assert result.ok is False
         assert result.status_code == 429
         assert "rate-limited" in result.detail
+
+
+# --------------------------------------------------------------------------
+# Ollama: /v1/models, plus a specific hint when /v1 was omitted
+# --------------------------------------------------------------------------
+
+
+class TestOllamaProbe:
+    async def test_reachable_with_v1_reports_model_count(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.path == "/v1/models"
+            return httpx.Response(
+                200,
+                json={"data": [{"id": "llama3.2:latest"}, {"id": "bge-m3:latest"}]},
+            )
+
+        upstream, client = _upstream(
+            OllamaSelfHostedPlugin(), handler, base_url="http://ollama.test:11434/v1"
+        )
+        result = await upstream.probe(client)
+        assert result.ok is True
+        assert result.model_count == 2
+
+    async def test_missing_v1_detects_ollama_via_api_version(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/version":
+                return httpx.Response(200, json={"version": "0.6.5"})
+            return httpx.Response(404, text="404 page not found")
+
+        upstream, client = _upstream(
+            OllamaSelfHostedPlugin(), handler, base_url="http://ollama.test:11434"
+        )
+        result = await upstream.probe(client)
+        assert result.ok is False
+        assert result.status_code == 404
+        assert "Ollama 0.6.5" in result.detail
+        assert "http://ollama.test:11434/v1" in result.detail
+
+    async def test_missing_v1_detects_ollama_via_root_banner(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/":
+                return httpx.Response(200, text="Ollama is running")
+            return httpx.Response(404, text="404 page not found")
+
+        upstream, client = _upstream(
+            OllamaSelfHostedPlugin(), handler, base_url="http://ollama.test:11434"
+        )
+        result = await upstream.probe(client)
+        assert result.ok is False
+        assert result.status_code == 404
+        assert "Ollama is running here" in result.detail
+        assert "http://ollama.test:11434/v1" in result.detail
+
+    async def test_404_when_v1_already_present_keeps_generic_error(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(404, text="not found")
+
+        upstream, client = _upstream(
+            OllamaSelfHostedPlugin(), handler, base_url="http://ollama.test:11434/v1"
+        )
+        result = await upstream.probe(client)
+        assert result.ok is False
+        assert result.status_code == 404
+        assert "Ollama" not in result.detail

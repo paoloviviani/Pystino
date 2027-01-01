@@ -514,10 +514,11 @@ workflow's sparse checkout of Cerea's `kit/` on the tag.
   `@source` for `packages/ui/src`: if a class "does nothing", check that line.
   Cerea carries a byte copy of `tokens.css` (see "How Pystino and Cerea
   relate").
-- **Self-hosted servers (vLLM, SGLang, llama.cpp) are OpenAI-compatible
+- **Self-hosted servers (vLLM, SGLang, llama.cpp, Ollama) are OpenAI-compatible
   catalogue entries, not provider types.** Listing, importing or refreshing their
-  models runs a server probe (one identity request, one tiny tool call per model,
-  unmetered) that only proposes values, never overwriting the admin's
+  models runs a server probe (one identity request, and either one tiny tool call
+  per model or, for Ollama, `POST /api/show` without loading the model, unmetered)
+  that only proposes values, never overwriting the admin's
   (`POST /api/admin/models/{id}/probe`; docs/provider-catalogue.md).
   `default_reasoning_effort` (migration 0087) is a per-model default applied to
   chat requests that name no effort. A fresh deployment has **no default

@@ -1,4 +1,4 @@
-"""Probing a self-hosted OpenAI-compatible server (vLLM, SGLang, llama.cpp).
+"""Probing a self-hosted OpenAI-compatible server (vLLM, SGLang, llama.cpp, Ollama).
 
 What a self-hosted server can do depends on how it was started, and nothing in
 ``/v1/models`` says so: a vLLM started without ``--tool-call-parser`` accepts a
@@ -8,6 +8,11 @@ such a model by hand has no way to know, and the chat then fails in ways that lo
 like the model's fault. This module asks the server, once, when its models are
 listed, imported or refreshed in the console, and reports what it found.
 
+Ollama is the exception to running inference: its ``POST /api/show`` reports
+each model's capabilities (``completion``, ``vision``, ``tools``, ``thinking``,
+``embedding``) and context length from the manifest without loading the model
+into VRAM, so probing Ollama never sends ``/v1/chat/completions``.
+
 **It proposes; it never decides.** The result is values the console shows and the
 administrator confirms (``context_window``, ``supported_features``,
 ``input_modalities``) plus warnings. Nothing here writes to the database, so a
@@ -16,10 +21,10 @@ proposal where the model has no value of its own.
 
 **These requests are not metered.** They go through the control-plane HTTP client
 straight to the administrator's own server, never through ``routers/_metered``,
-so they create no usage record, reserve no quota and bill nobody. They cost
-tokens on the administrator's own hardware only, which is why the tool request
-is one small non-streaming call (``max_tokens`` 128) and the whole probe is at
-most one identity request and one chat request per model, each time-bounded.
+so they create no usage record, reserve no quota and bill nobody. For servers
+that need a live check, the tool request is one small non-streaming call
+(``max_tokens`` 128) and the whole probe is at most one identity request and one
+chat request per model, each time-bounded.
 
 The parsing is separate from the HTTP so each server's response can be tested
 from a recorded fixture.
@@ -29,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -41,16 +47,25 @@ logger = logging.getLogger(__name__)
 VLLM: Final = "vllm"
 SGLANG: Final = "sglang"
 LLAMACPP: Final = "llamacpp"
-FLAVOURS: Final = (VLLM, SGLANG, LLAMACPP)
+OLLAMA: Final = "ollama"
+FLAVOURS: Final = (VLLM, SGLANG, LLAMACPP, OLLAMA)
 
-LABELS: Final = {VLLM: "vLLM", SGLANG: "SGLang", LLAMACPP: "llama.cpp"}
+LABELS: Final = {
+    VLLM: "vLLM",
+    SGLANG: "SGLang",
+    LLAMACPP: "llama.cpp",
+    OLLAMA: "Ollama",
+}
 
-#: The most models probed in one listing. A llama.cpp router or a vLLM behind a
-#: proxy can list many; each probe is a (tiny) generation on the administrator's
-#: own server, and nobody needs forty of them at once.
+#: The most generation probes in one listing. A llama.cpp router or a vLLM behind
+#: a proxy can list many; each probe is a (tiny) generation on the administrator's
+#: own server, and nobody needs forty of them at once. Ollama's metadata-only
+#: probes are not generation calls and are not capped here.
 MAX_PROBED_MODELS: Final = 8
 #: Generations in flight at once. A llama-server often has two slots.
 CONCURRENCY: Final = 2
+#: Metadata-only ``/api/show`` calls to Ollama in flight at once (no VRAM load).
+OLLAMA_SHOW_CONCURRENCY: Final = 8
 IDENTITY_TIMEOUT: Final = httpx.Timeout(5.0, connect=3.0)
 #: A CPU server may need most of this to evaluate a tool-laden prompt once.
 TOOL_TIMEOUT: Final = httpx.Timeout(60.0, connect=3.0)
@@ -121,15 +136,19 @@ class ServerIdentity:
 class ModelProbe:
     """What one model on the server turned out to support."""
 
-    #: ``True``: the server returned proper ``tool_calls``. ``False``: tools are
-    #: present but the server's parser is missing (markup in the answer, or the
-    #: server refused the request for want of the flag). ``None``: unknown.
+    #: ``True``: the server returned proper ``tool_calls`` (or Ollama declared
+    #: ``tools``). ``False``: tools are present but the server's parser is
+    #: missing (markup in the answer, or the server refused the request for
+    #: want of the flag). ``None``: unknown or not advertised.
     tools: bool | None = None
     #: ``True`` when the server separated reasoning from the answer or the model
-    #: visibly reasons; ``None`` when the probe did not see any.
+    #: visibly reasons (or Ollama declared ``thinking``); ``None`` otherwise.
     reasoning: bool | None = None
     context_window: int | None = None
     warnings: tuple[str, ...] = ()
+    #: Text by default for a text-only probe; Ollama's ``/api/show`` can also
+    #: report ``("text", "image")`` when the model declares ``vision``.
+    input_modalities: tuple[str, ...] = ("text",)
 
     @property
     def supported_features(self) -> tuple[str, ...]:
@@ -140,10 +159,67 @@ class ModelProbe:
             features.append("reasoning")
         return tuple(features)
 
+
+@dataclass(frozen=True, slots=True)
+class OllamaModelInfo:
+    """Metadata read from Ollama's ``POST /api/show`` without loading the model."""
+
+    context_window: int | None = None
+    #: Lower-cased capabilities reported by Ollama >= 0.6.4, or ``None`` when
+    #: absent (older Ollama).
+    capabilities: frozenset[str] | None = None
+
+    @property
+    def is_embedding(self) -> bool:
+        return (
+            self.capabilities is not None
+            and "embedding" in self.capabilities
+            and "completion" not in self.capabilities
+        )
+
+    @property
+    def tools(self) -> bool | None:
+        if self.capabilities is None:
+            return None
+        return True if "tools" in self.capabilities else None
+
+    @property
+    def reasoning(self) -> bool | None:
+        if self.capabilities is None:
+            return None
+        return True if "thinking" in self.capabilities else None
+
+    @property
+    def vision(self) -> bool | None:
+        if self.capabilities is None:
+            return None
+        return "vision" in self.capabilities
+
     @property
     def input_modalities(self) -> tuple[str, ...]:
-        # Text is the only modality a probe can establish by asking in text.
-        return ("text",)
+        if self.capabilities is None:
+            return ()
+        modalities = ["text"]
+        if self.vision:
+            modalities.append("image")
+        if "audio" in self.capabilities:
+            modalities.append("audio")
+        return tuple(modalities)
+
+    @property
+    def unsupported_capabilities(self) -> tuple[str, ...]:
+        """Capabilities this integration must not silently treat as chat."""
+        if self.capabilities is None:
+            return ()
+        supported = {"completion", "embedding", "vision", "tools", "thinking"}
+        return tuple(sorted(self.capabilities - supported))
+
+    @property
+    def has_unsupported_task(self) -> bool:
+        """Whether the capabilities do not declare exactly one served task."""
+        if self.capabilities is None:
+            return False
+        return ("completion" in self.capabilities) == ("embedding" in self.capabilities)
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +264,7 @@ def parse_identity(flavour: str, body: Any) -> ServerIdentity | None:
       arguments flat, with ``version`` among them.
     * llama.cpp ``GET /props``: ``default_generation_settings.n_ctx``,
       ``total_slots`` and ``build_info`` (``"b6123-abcdef0"``).
+    * Ollama ``GET /api/version``: ``{"version": "0.6.5"}``.
     """
     if not isinstance(body, dict):
         return None
@@ -213,21 +290,154 @@ def parse_identity(flavour: str, body: Any) -> ServerIdentity | None:
             context_window=n_ctx,
             slots=_positive_int(body.get("total_slots")),
         )
+    if flavour == OLLAMA:
+        version = body.get("version")
+        return (
+            ServerIdentity(OLLAMA, version)
+            if isinstance(version, str) and version.strip()
+            else None
+        )
     return None
+
+
+#: ``owned_by`` values in ``/v1/models`` that identify a server when its own
+#: identity endpoint did not answer. Ollama library models report ``library``.
+_OWNED_BY_FLAVOURS: Final[Mapping[str, str]] = {
+    VLLM: VLLM,
+    SGLANG: SGLANG,
+    LLAMACPP: LLAMACPP,
+    OLLAMA: OLLAMA,
+    "library": OLLAMA,
+}
 
 
 def flavour_from_models(payload: Any) -> str | None:
     """Which server a ``/v1/models`` listing came from, by its ``owned_by``.
 
     The fallback when the identity endpoint answered nothing: vLLM says
-    ``vllm``, SGLang ``sglang`` and llama.cpp ``llamacpp``.
+    ``vllm``, SGLang ``sglang``, llama.cpp ``llamacpp``, and Ollama ``library``
+    (or ``ollama``).
     """
     for entry in _model_entries(payload):
         owner = str(entry.get("owned_by") or "").lower().replace(".", "").replace("-", "")
-        for flavour in FLAVOURS:
-            if owner == flavour:
-                return flavour
+        if owner in _OWNED_BY_FLAVOURS:
+            return _OWNED_BY_FLAVOURS[owner]
     return None
+
+
+_NUM_CTX_RE: Final = re.compile(r'(?m)^\s*num_ctx\s+"?(\d+)"?\s*$')
+
+
+def parse_ollama_show(body: Any) -> OllamaModelInfo:
+    """Extract context window and capabilities from Ollama's ``POST /api/show``.
+
+    A Modelfile's ``num_ctx`` parameter overrides the architecture's context
+    length at runtime, so it wins when set; otherwise ``<arch>.context_length``
+    from ``model_info`` is read. ``capabilities`` is present on Ollama 0.6.4+.
+    """
+    if not isinstance(body, dict):
+        return OllamaModelInfo()
+
+    context_window: int | None = None
+    parameters = body.get("parameters")
+    if isinstance(parameters, str) and (match := _NUM_CTX_RE.search(parameters)):
+        context_window = _positive_int(match.group(1))
+
+    if context_window is None:
+        model_info = body.get("model_info")
+        if isinstance(model_info, dict):
+            arch = model_info.get("general.architecture")
+            if isinstance(arch, str) and arch.strip():
+                context_window = _positive_int(model_info.get(f"{arch}.context_length"))
+            if context_window is None:
+                for key, value in model_info.items():
+                    if (
+                        isinstance(key, str)
+                        and key.endswith(".context_length")
+                        and key.count(".") == 1
+                    ):
+                        context_window = _positive_int(value)
+                        if context_window is not None:
+                            break
+
+    capabilities: frozenset[str] | None = None
+    raw_caps = body.get("capabilities")
+    if isinstance(raw_caps, list):
+        parsed_caps = frozenset(
+            item.strip().lower() for item in raw_caps if isinstance(item, str) and item.strip()
+        )
+        if parsed_caps:
+            capabilities = parsed_caps
+
+    return OllamaModelInfo(context_window=context_window, capabilities=capabilities)
+
+
+def _ollama_version_at_least(version: str | None, minimum: tuple[int, int, int]) -> bool | None:
+    """Compare an Ollama version when it has the usual numeric shape."""
+    if not version:
+        return None
+    match = re.match(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?", version)
+    if match is None:
+        return None
+    actual = tuple(int(part or 0) for part in match.groups())
+    return actual >= minimum
+
+
+def analyse_ollama_show(body: Any, *, server_version: str | None = None) -> ModelProbe:
+    """Turn an Ollama ``/api/show`` body into a :class:`ModelProbe`.
+
+    ``thinking`` was added to the capabilities list in Ollama 0.9.0. On an
+    older server its absence means "not reported", not "not supported".
+    """
+    if not isinstance(body, dict):
+        return ModelProbe(
+            input_modalities=(),
+            warnings=(
+                "Ollama's /api/show returned no readable metadata; context window, "
+                "modalities and capabilities are unknown.",
+            ),
+        )
+    info = parse_ollama_show(body)
+    if info.capabilities is None:
+        return ModelProbe(
+            context_window=info.context_window,
+            input_modalities=("text",),
+            warnings=(
+                "Ollama did not report model capabilities (requires Ollama 0.6.4 or newer), "
+                "so tool, vision and reasoning support are unknown.",
+            ),
+        )
+
+    warnings: list[str] = []
+    if info.unsupported_capabilities:
+        warnings.append(
+            "Ollama capability "
+            + ", ".join(info.unsupported_capabilities)
+            + " is not supported by this provider integration; the model is blocked."
+        )
+    if info.has_unsupported_task:
+        warnings.append(
+            "Ollama did not declare exactly one completion or embedding task; the model is blocked."
+        )
+    if "thinking" not in info.capabilities:
+        thinking_since = _ollama_version_at_least(server_version, (0, 9, 0))
+        if thinking_since is False:
+            warnings.append(
+                "Ollama versions before 0.9.0 do not report the thinking capability, "
+                "so reasoning support is unknown."
+            )
+        elif thinking_since is None:
+            warnings.append(
+                "The Ollama version is unknown and no thinking capability was reported, "
+                "so reasoning support is unknown."
+            )
+    return ModelProbe(
+        tools=info.tools,
+        reasoning=info.reasoning,
+        context_window=info.context_window,
+        input_modalities=info.input_modalities,
+        warnings=tuple(warnings),
+    )
 
 
 def _model_entries(payload: Any) -> list[dict[str, Any]]:
@@ -255,10 +465,15 @@ def find_tool_markup(text: str) -> str | None:
 _VERIFIED_PARSERS: Final = frozenset({"deepseekv4"})
 
 
-def _tool_advice(flavour: str, marker: str | None) -> str:
-    """The flag to add. A parser name not checked against the server's docs is
-    offered as an example, with a pointer to them, never as the answer."""
-    flags = TOOL_FLAGS[flavour]
+def _tool_advice(flavour: str, marker: str | None) -> str | None:
+    """The flag to add, or ``None`` for a server without parser CLI flags (Ollama).
+
+    A parser name not checked against the server's docs is offered as an
+    example, with a pointer to them, never as the answer.
+    """
+    flags = TOOL_FLAGS.get(flavour)
+    if flags is None:
+        return None
     for known, parsers in _TOOL_MARKUP:
         if known == marker and flavour in parsers:
             name = parsers[flavour]
@@ -303,13 +518,13 @@ def analyse_tool_response(flavour: str, status: int, body: Any) -> ModelProbe:
             hint in text
             for hint in ("tool-call-parser", "enable-auto-tool-choice", "--jinja", "tool choice")
         ):
-            return ModelProbe(
-                tools=False,
-                warnings=(
-                    f"The server refused a tool request. Start it with "
-                    f"{TOOL_FLAGS[flavour]} to use tools.",
-                ),
+            flags = TOOL_FLAGS.get(flavour)
+            warning = (
+                f"The server refused a tool request. Start it with {flags} to use tools."
+                if flags
+                else "The server refused a tool request."
             )
+            return ModelProbe(tools=False, warnings=(warning,))
         return ModelProbe()
 
     choices = body.get("choices") if isinstance(body, dict) else None
@@ -327,10 +542,16 @@ def analyse_tool_response(flavour: str, status: int, body: Any) -> ModelProbe:
 
     if any(mark in content for mark in _THINK_MARKUP):
         reasoning = True
-        warnings.append(
-            "The answer contains the model's thinking inline. Start the server with "
-            f"{REASONING_FLAGS[flavour]} so it arrives as reasoning_content."
-        )
+        reasoning_flags = REASONING_FLAGS.get(flavour)
+        if reasoning_flags:
+            warnings.append(
+                "The answer contains the model's thinking inline. Start the server with "
+                f"{reasoning_flags} so it arrives as reasoning_content."
+            )
+        else:
+            warnings.append(
+                "The answer contains the model's thinking inline instead of reasoning_content."
+            )
 
     tool_calls = message.get("tool_calls")
     if isinstance(tool_calls, list) and tool_calls:
@@ -338,10 +559,17 @@ def analyse_tool_response(flavour: str, status: int, body: Any) -> ModelProbe:
 
     marker = find_tool_markup(content)
     if marker is not None:
-        warnings.append(
-            f"The model wrote a tool call ({marker}) as plain text, so the server's tool-call "
-            f"parser is missing. Start it with {_tool_advice(flavour, marker)}."
-        )
+        advice = _tool_advice(flavour, marker)
+        if advice:
+            warnings.append(
+                f"The model wrote a tool call ({marker}) as plain text, so the server's tool-call "
+                f"parser is missing. Start it with {advice}."
+            )
+        else:
+            warnings.append(
+                f"The model wrote a tool call ({marker}) as plain text instead of structured "
+                "tool_calls."
+            )
         return ModelProbe(tools=False, reasoning=reasoning, warnings=tuple(warnings))
     return ModelProbe(reasoning=reasoning, warnings=tuple(warnings))
 
@@ -380,6 +608,75 @@ async def _get_json(http: Any, url: str, api_key: str | None) -> Any:
         return None
 
 
+async def fetch_ollama_show(
+    http: Any, root: str, api_key: str | None, model_id: str
+) -> dict[str, Any] | None:
+    """Read one model's metadata from Ollama's ``POST {root}/api/show``.
+
+    Pure manifest inspection: does not load the model into memory or run
+    inference. Returns ``None`` on any HTTP or JSON failure so callers can
+    degrade cleanly.
+    """
+    url = f"{root.rstrip('/')}/api/show"
+    headers = {**_headers(api_key), "content-type": "application/json"}
+    try:
+        response = await http.post(
+            url, headers=headers, json={"model": model_id}, timeout=IDENTITY_TIMEOUT
+        )
+        if response.status_code >= 400:
+            return None
+        body = response.json()
+        return body if isinstance(body, dict) else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+async def _probe_ollama_model(
+    http: Any,
+    base_url: str,
+    api_key: str | None,
+    model_id: str,
+    *,
+    server_version: str | None = None,
+) -> ModelProbe:
+    root = root_url(base_url)
+    url = f"{root.rstrip('/')}/api/show"
+    headers = {**_headers(api_key), "content-type": "application/json"}
+    try:
+        response = await http.post(
+            url, headers=headers, json={"model": model_id}, timeout=IDENTITY_TIMEOUT
+        )
+        if response.status_code >= 400:
+            return ModelProbe(
+                input_modalities=(),
+                warnings=(
+                    "Could not read Ollama's /api/show metadata; context window, modalities "
+                    "and capabilities are unknown. Try again when the server is available.",
+                ),
+            )
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        return analyse_ollama_show(body, server_version=server_version)
+    except httpx.TimeoutException:
+        return ModelProbe(
+            input_modalities=(),
+            warnings=(
+                "Ollama's /api/show timed out, so context window, modalities and capabilities "
+                "are unknown. Try again when the server is idle.",
+            ),
+        )
+    except httpx.HTTPError:
+        return ModelProbe(
+            input_modalities=(),
+            warnings=(
+                "Could not read Ollama's /api/show metadata; context window, modalities "
+                "and capabilities are unknown. Try again when the server is available.",
+            ),
+        )
+
+
 async def identify(
     http: Any, base_url: str, api_key: str | None, flavour: str
 ) -> tuple[ServerIdentity, Any]:
@@ -395,6 +692,7 @@ async def identify(
         VLLM: ("/version",),
         SGLANG: ("/server_info", "/get_server_info"),
         LLAMACPP: ("/props",),
+        OLLAMA: ("/api/version",),
     }[flavour]
     for path in paths:
         identity = parse_identity(flavour, await _get_json(http, f"{root}{path}", api_key))
@@ -439,7 +737,12 @@ async def probe_server(
     model_ids: Sequence[str],
     models_payload: Any = None,
 ) -> ServerProbe:
-    """Identify the server, then check each model (at most :data:`MAX_PROBED_MODELS`).
+    """Identify the server, then check each model.
+
+    For vLLM, SGLang and llama.cpp this runs at most :data:`MAX_PROBED_MODELS`
+    small chat requests. For Ollama it reads metadata from ``POST /api/show``
+    (or reuses ``_ollama_show`` already fetched during catalogue discovery) so
+    no model is loaded into VRAM and no inference runs.
 
     ``models_payload`` is the ``/v1/models`` listing when the caller has it
     already; without one, vLLM and SGLang models get no context window here
@@ -455,6 +758,30 @@ async def probe_server(
         )
     served = identity.flavour or flavour
 
+    if served == OLLAMA:
+        prefetched = (
+            models_payload.get("_ollama_show") if isinstance(models_payload, dict) else None
+        )
+        ollama_gate = asyncio.Semaphore(OLLAMA_SHOW_CONCURRENCY)
+
+        async def one_ollama(model_id: str) -> tuple[str, ModelProbe]:
+            cached = prefetched.get(model_id) if isinstance(prefetched, Mapping) else None
+            if isinstance(cached, dict):
+                return model_id, analyse_ollama_show(cached, server_version=identity.version)
+            async with ollama_gate:
+                return model_id, await _probe_ollama_model(
+                    http,
+                    base_url,
+                    api_key,
+                    model_id,
+                    server_version=identity.version,
+                )
+
+        ollama_results = await asyncio.gather(*(one_ollama(m) for m in model_ids))
+        return ServerProbe(
+            server=identity.label, warnings=tuple(warnings), models=dict(ollama_results)
+        )
+
     gate = asyncio.Semaphore(CONCURRENCY)
 
     async def one(model_id: str) -> tuple[str, ModelProbe]:
@@ -468,6 +795,7 @@ async def probe_server(
             reasoning=found.reasoning,
             context_window=context,
             warnings=found.warnings,
+            input_modalities=found.input_modalities,
         )
 
     results = await asyncio.gather(*(one(m) for m in list(model_ids)[:MAX_PROBED_MODELS]))

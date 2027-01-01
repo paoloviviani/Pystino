@@ -78,6 +78,7 @@ from gateway.pricing import (
     CataloguePrice,
     CatalogueUnavailable,
     aliases_by_id,
+    blocked_reasons_by_id,
     default_features,
     facts_by_id,
     fetch_catalogue,
@@ -775,6 +776,7 @@ async def _catalogue_with_prices(
     dict[str, tuple[int | None, int | None]],
     dict[str, dict[str, Any]],
     dict[str, dict[str, Any]],
+    Any,
 ]:
     """The provider's catalogue, optionally with community prices in the gaps.
 
@@ -880,6 +882,7 @@ async def _catalogue_with_prices(
         or getattr(plugin, "catalogue_carries_efforts", False)
         or is_pystino_listing(payload)
         else {},
+        payload,
     )
 
 
@@ -922,7 +925,16 @@ async def discover_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _discover_search_models(session, http, provider, api_key)
-    by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
+    (
+        by_upstream,
+        unpriced,
+        filled,
+        kinds,
+        limits,
+        facts,
+        extras,
+        raw_payload,
+    ) = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
@@ -936,6 +948,7 @@ async def discover_models(
         ),
         currency=settings.billing_currency.upper(),
     )
+    blocked = blocked_reasons_by_id(raw_payload)
 
     # Only this provider's models. A model served by another provider is not
     # "missing upstream" here — it was never expected to be.
@@ -985,7 +998,7 @@ async def discover_models(
                 supported_features=default_features(
                     price.input_modalities, price.supported_features
                 ),
-                blocked_reason=None,
+                blocked_reason=blocked.get(upstream_id),
                 price_source=filled.get(upstream_id, "provider"),
             )
         )
@@ -996,7 +1009,12 @@ async def discover_models(
         http,
         provider,
         api_key,
-        [m.upstream_model for m in available if m.kind == ModelKind.CHAT.value],
+        [
+            m.upstream_model
+            for m in available
+            if m.kind == ModelKind.CHAT.value and m.upstream_model not in blocked
+        ],
+        models_payload=raw_payload,
     )
     if probe is not None:
         available = [
@@ -1019,6 +1037,22 @@ async def discover_models(
         kind = kinds.get(upstream_id, ModelKind.CHAT)
         known = facts.get(upstream_id) or {}
         prices_optional = _price_is_optional(provider.plugin, kind)
+        price_blocked_reason = (
+            None
+            if kind == ModelKind.SEARCH or prices_optional
+            # The console offers a price field on the row itself, so the
+            # reason must not send anyone round to the fill checkbox or
+            # the add-model form as if they were the only ways in — the
+            # figure the provider withholds can be typed here.
+            else (
+                "the provider publishes no price: enter one to import it"
+                if not fill_missing_prices
+                else (
+                    "neither the provider nor the community file publishes a "
+                    "price: enter one to import it"
+                )
+            )
+        )
         available.append(
             DiscoveredModel(
                 upstream_model=upstream_id,
@@ -1040,20 +1074,7 @@ async def discover_models(
                     known.get("input_modalities") or (), known.get("supported_features") or ()
                 ),
                 max_input_tokens=(extras.get(upstream_id) or {}).get("max_input_tokens"),
-                blocked_reason=None
-                if kind == ModelKind.SEARCH or prices_optional
-                # The console offers a price field on the row itself, so the
-                # reason must not send anyone round to the fill checkbox or
-                # the add-model form as if they were the only ways in — the
-                # figure the provider withholds can be typed here.
-                else (
-                    "the provider publishes no price: enter one to import it"
-                    if not fill_missing_prices
-                    else (
-                        "neither the provider nor the community file publishes a "
-                        "price: enter one to import it"
-                    )
-                ),
+                blocked_reason=blocked.get(upstream_id) or price_blocked_reason,
                 # "reported": no price is needed, the other gateway's charge is the
                 # cost (the console says so on the row).
                 price_source="reported" if prices_optional and kind != ModelKind.SEARCH else None,
@@ -1396,7 +1417,8 @@ async def probe_model(
 
 
 _NOT_PROBEABLE = (
-    "Only a self-hosted server (vLLM, SGLang, llama.cpp) or another Pystino gateway can be probed."
+    "Only a self-hosted server (vLLM, SGLang, llama.cpp, Ollama) or another Pystino gateway "
+    "can be probed."
 )
 
 
@@ -1779,7 +1801,16 @@ async def import_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _import_search_models(session, scope, http, provider, api_key, payload)
-    by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
+    (
+        by_upstream,
+        unpriced,
+        filled,
+        kinds,
+        limits,
+        facts,
+        extras,
+        raw_payload,
+    ) = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
@@ -1793,6 +1824,7 @@ async def import_models(
         ),
         currency=settings.billing_currency.upper(),
     )
+    blocked = blocked_reasons_by_id(raw_payload)
     # The ids a manual price may name: what the provider listed and nobody
     # priced, minus the anonymous placeholders discovery never lists. The same
     # terms on both sides of the dialog, so an id nobody was shown cannot be
@@ -1816,7 +1848,7 @@ async def import_models(
 
     # A self-hosted server is probed for the models being imported, so a model
     # arrives with the context window and tool support the server reported. Only
-    # chat models: the probe is a chat request.
+    # chat models: the other servers use a chat request; Ollama uses its metadata.
     probe = await _probe_listing(
         http,
         provider,
@@ -1825,8 +1857,10 @@ async def import_models(
             item.upstream_model
             for item in payload.models
             if kinds.get(item.upstream_model, ModelKind.CHAT) is ModelKind.CHAT
+            and item.upstream_model not in blocked
             and (provider.id, item.upstream_model) not in taken_upstream
         ],
+        models_payload=raw_payload,
     )
 
     results: list[ModelImportResult] = []
@@ -1835,6 +1869,17 @@ async def import_models(
         # models; the import is where it earns its keep.
         suggested = f"{provider.prefix}{_suggested_name(item.upstream_model)}"
         name = item.name or suggested
+        if blocked_reason := blocked.get(item.upstream_model):
+            results.append(
+                ModelImportResult(
+                    upstream_model=item.upstream_model,
+                    name=name,
+                    imported=False,
+                    priced=False,
+                    reason=blocked_reason,
+                )
+            )
+            continue
         # The kind the administrator chose in the dialog, over what discovery
         # inferred. A decision model needs a provider that can serve one; that
         # is refused for this item alone, as on the model form.
@@ -2088,6 +2133,7 @@ async def import_models(
         stated_max_output = next(
             (p.max_output_tokens for p in described if p.max_output_tokens), None
         )
+        effective_in = in_modalities or (found.input_modalities if found is not None else ())
         model = ModelDef(
             owner_kind="user" if scope.owner is not None else None,
             owner_id=scope.owner.id if scope.owner is not None else None,
@@ -2111,16 +2157,11 @@ async def import_models(
             # From the catalogue, so an imported embedding model lands on the
             # right route without anyone editing it afterwards (ADR 0028).
             kind=chosen_kind or price.kind,
-            input_modalities=list(
-                in_modalities or (found.input_modalities if found is not None else ())
-            ),
+            input_modalities=list(effective_in),
             output_modalities=list(out_modalities),
             supported_features=default_features(
-                in_modalities,
-                (
-                    *stated_features,
-                    *(found.supported_features if found else ()),
-                ),
+                effective_in,
+                sorted({*stated_features, *(found.supported_features if found else ())}),
             ),
         )
         model.id = uuid.uuid4()

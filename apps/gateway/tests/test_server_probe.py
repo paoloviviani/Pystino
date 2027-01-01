@@ -44,6 +44,43 @@ LLAMACPP_MODELS = {
         {"id": "qwen2.5-0.5b-instruct-q4_k_m.gguf", "object": "model", "owned_by": "llamacpp"}
     ],
 }
+OLLAMA_MODELS = {
+    "object": "list",
+    "data": [{"id": "llama3.2:latest", "object": "model", "owned_by": "library"}],
+}
+OLLAMA_SHOW_VISION_TOOLS = {
+    "model_info": {
+        "general.architecture": "qwen3",
+        "qwen3.context_length": 40960,
+        "clip.vision.context_length": 1024,
+    },
+    "capabilities": ["completion", "vision", "tools", "thinking"],
+}
+OLLAMA_SHOW_NUM_CTX = {
+    "parameters": (
+        "temperature                    0.6\n"
+        "num_ctx                        16384\n"
+        'stop                           "<|im_end|>"'
+    ),
+    "model_info": {
+        "general.architecture": "llama",
+        "llama.context_length": 131072,
+    },
+    "capabilities": ["completion", "tools"],
+}
+OLLAMA_SHOW_EMBED = {
+    "model_info": {
+        "general.architecture": "bert",
+        "bert.context_length": 8192,
+    },
+    "capabilities": ["embedding"],
+}
+OLLAMA_SHOW_LEGACY = {
+    "model_info": {
+        "general.architecture": "llama",
+        "llama.context_length": 8192,
+    },
+}
 LLAMACPP_PROPS = {
     "default_generation_settings": {"id": 0, "n_ctx": 2048, "temperature": 0.8},
     "total_slots": 2,
@@ -92,6 +129,12 @@ class TestIdentity:
         assert identity.slots == 2
         assert identity.label == "llama.cpp b6123-1a2b3c4"
 
+    def test_ollama(self) -> None:
+        identity = sp.parse_identity(sp.OLLAMA, {"version": "0.6.5"})
+        assert identity is not None
+        assert identity.label == "Ollama 0.6.5"
+        assert sp.parse_identity(sp.OLLAMA, {"version": "  "}) is None
+
     @pytest.mark.parametrize("flavour", sp.FLAVOURS)
     @pytest.mark.parametrize("body", [None, [], "text", {"unrelated": 1}])
     def test_an_unrecognised_answer_identifies_nothing(self, flavour: str, body: object) -> None:
@@ -103,6 +146,8 @@ class TestIdentity:
             (VLLM_MODELS, sp.VLLM),
             (SGLANG_MODELS, sp.SGLANG),
             (LLAMACPP_MODELS, sp.LLAMACPP),
+            (OLLAMA_MODELS, sp.OLLAMA),
+            ({"data": [{"id": "custom", "owned_by": "ollama"}]}, sp.OLLAMA),
             ({"data": [{"id": "x", "owned_by": "someone"}]}, None),
             (None, None),
         ],
@@ -207,6 +252,79 @@ class TestToolAnalysis:
         found = sp.analyse_tool_response(sp.VLLM, 200, answer("<think>hmm</think>Paris"))
         assert found.reasoning is True
         assert "--reasoning-parser" in found.warnings[0]
+
+    def test_ollama_warnings_do_not_suggest_other_servers_cli_flags(self) -> None:
+        refused = sp.analyse_tool_response(
+            sp.OLLAMA, 400, {"error": {"message": "tool choice not supported"}}
+        )
+        assert refused.tools is False
+        assert "--" not in refused.warnings[0]
+        markup = sp.analyse_tool_response(
+            sp.OLLAMA, 200, answer("<think>hi</think><tool_call>{}</tool_call>")
+        )
+        assert markup.tools is False
+        assert markup.reasoning is True
+        assert all("--" not in w for w in markup.warnings)
+
+
+class TestOllamaShow:
+    def test_extracts_capabilities_and_architecture_context(self) -> None:
+        info = sp.parse_ollama_show(OLLAMA_SHOW_VISION_TOOLS)
+        assert info.context_window == 40960
+        assert info.is_embedding is False
+        assert info.tools is True
+        assert info.reasoning is True
+        assert info.vision is True
+        assert info.input_modalities == ("text", "image")
+
+        probe = sp.analyse_ollama_show(OLLAMA_SHOW_VISION_TOOLS)
+        assert probe.context_window == 40960
+        assert probe.tools is True
+        assert probe.reasoning is True
+        assert probe.input_modalities == ("text", "image")
+        assert probe.supported_features == ("tools", "reasoning")
+        assert probe.warnings == ()
+
+    def test_num_ctx_parameter_overrides_architecture_context(self) -> None:
+        info = sp.parse_ollama_show(OLLAMA_SHOW_NUM_CTX)
+        assert info.context_window == 16384
+        assert info.tools is True
+        assert info.reasoning is None
+        assert info.input_modalities == ("text",)
+
+    def test_fallback_context_key_ignores_nested_vision_context(self) -> None:
+        info = sp.parse_ollama_show(
+            {
+                "model_info": {
+                    "clip.vision.context_length": 512,
+                    "gemma3.context_length": 131072,
+                },
+                "capabilities": ["completion"],
+            }
+        )
+        assert info.context_window == 131072
+        assert info.tools is None
+        assert info.vision is False
+        assert info.input_modalities == ("text",)
+
+    def test_embedding_only_model_is_identified(self) -> None:
+        info = sp.parse_ollama_show(OLLAMA_SHOW_EMBED)
+        assert info.is_embedding is True
+        assert info.context_window == 8192
+
+    def test_older_ollama_without_capabilities_keeps_context_and_warns(self) -> None:
+        probe = sp.analyse_ollama_show(OLLAMA_SHOW_LEGACY)
+        assert probe.context_window == 8192
+        assert probe.tools is None
+        assert probe.reasoning is None
+        assert probe.input_modalities == ("text",)
+        assert len(probe.warnings) == 1
+        assert "0.6.4" in probe.warnings[0]
+
+    def test_non_dict_yields_unknown_probe(self) -> None:
+        probe = sp.analyse_ollama_show(None)
+        assert probe.input_modalities == ()
+        assert probe.warnings
 
     def test_the_request_is_one_small_non_streaming_call(self) -> None:
         request = sp.tool_request("m")
@@ -362,6 +480,177 @@ class TestProbeServer:
         posts = [r for r in server.requests if r.method == "POST"]
         assert len(posts) == sp.MAX_PROBED_MODELS
         assert json.loads(posts[0].content)["max_tokens"] <= 128
+
+    async def test_ollama_probes_via_api_show_without_running_chat_completions(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            if request.url.path == "/api/version":
+                return httpx.Response(200, json={"version": "0.6.5"})
+            if request.url.path == "/api/show":
+                model = json.loads(request.content)["model"]
+                if model == "qwen3-vl:8b":
+                    return httpx.Response(200, json=OLLAMA_SHOW_VISION_TOOLS)
+                return httpx.Response(200, json=OLLAMA_SHOW_NUM_CTX)
+            raise AssertionError(f"unexpected request {request.method} {request.url.path}")
+
+        probe = await sp.probe_server(
+            httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.OLLAMA,
+            model_ids=["qwen3-vl:8b", "llama3.2:latest"],
+        )
+        assert probe.server == "Ollama 0.6.5"
+        assert probe.warnings == ()
+        qwen = probe.models["qwen3-vl:8b"]
+        assert qwen.context_window == 40960
+        assert qwen.tools is True
+        assert qwen.reasoning is True
+        assert qwen.input_modalities == ("text", "image")
+        assert qwen.supported_features == ("tools", "reasoning")
+        llama = probe.models["llama3.2:latest"]
+        assert llama.context_window == 16384
+        assert llama.tools is True
+        assert llama.input_modalities == ("text",)
+        # No chat completions ever sent: only version + /api/show.
+        assert not any(r.url.path.endswith("/chat/completions") for r in seen)
+
+    async def test_ollama_reuses_prefetched_show_without_extra_requests(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            if request.url.path == "/api/version":
+                return httpx.Response(200, json={"version": "0.6.5"})
+            raise AssertionError(f"unexpected request {request.method} {request.url.path}")
+
+        probe = await sp.probe_server(
+            httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.OLLAMA,
+            model_ids=["qwen3-vl:8b"],
+            models_payload={"_ollama_show": {"qwen3-vl:8b": OLLAMA_SHOW_VISION_TOOLS}},
+        )
+        assert probe.server == "Ollama 0.6.5"
+        assert probe.models["qwen3-vl:8b"].input_modalities == ("text", "image")
+        assert [r.url.path for r in seen] == ["/api/version"]
+
+    async def test_ollama_older_server_without_capabilities_warns_without_inference(self) -> None:
+        server = Server(
+            {
+                ("GET", "/api/version"): (200, {"version": "0.5.7"}),
+                ("POST", "/api/show"): (200, OLLAMA_SHOW_LEGACY),
+            }
+        )
+        probe = await sp.probe_server(
+            server.client(),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.OLLAMA,
+            model_ids=["llama3.2:latest"],
+        )
+        assert probe.server == "Ollama 0.5.7"
+        found = probe.models["llama3.2:latest"]
+        assert found.context_window == 8192
+        assert found.tools is None
+        assert "0.6.4" in found.warnings[0]
+        assert server.paths() == ["GET /api/version", "POST /api/show"]
+
+    async def test_ollama_show_probes_all_models_beyond_generation_cap(self) -> None:
+        server = Server(
+            {
+                ("GET", "/api/version"): (200, {"version": "0.6.5"}),
+                ("POST", "/api/show"): (200, OLLAMA_SHOW_NUM_CTX),
+            }
+        )
+        probe = await sp.probe_server(
+            server.client(),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.OLLAMA,
+            model_ids=[f"m{i}" for i in range(12)],
+        )
+        assert len(probe.models) == 12
+        assert not any(r.url.path.endswith("/chat/completions") for r in server.requests)
+
+    async def test_ollama_show_timeout_is_a_warning(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/show":
+                raise httpx.ReadTimeout("slow", request=request)
+            return httpx.Response(200, json={"version": "0.6.5"})
+
+        probe = await sp.probe_server(
+            httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.OLLAMA,
+            model_ids=["m"],
+        )
+        assert probe.models["m"].context_window is None
+        assert "timed out" in probe.models["m"].warnings[0]
+
+    async def test_ollama_before_thinking_capability_reports_it_as_unknown(self) -> None:
+        server = Server(
+            {
+                ("GET", "/api/version"): (200, {"version": "0.8.0"}),
+                ("POST", "/api/show"): (200, OLLAMA_SHOW_NUM_CTX),
+            }
+        )
+        probe = await sp.probe_server(
+            server.client(),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.OLLAMA,
+            model_ids=["llama3.2:latest"],
+        )
+        found = probe.models["llama3.2:latest"]
+        assert found.reasoning is None
+        assert any("0.9.0" in warning and "reasoning" in warning for warning in found.warnings)
+
+    async def test_failed_prefetched_ollama_show_is_retried_and_stays_unknown(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            if request.url.path == "/api/version":
+                return httpx.Response(200, json={"version": "0.9.0"})
+            if request.url.path == "/api/show":
+                return httpx.Response(500, json={"error": "unavailable"})
+            raise AssertionError(f"unexpected request {request.method} {request.url.path}")
+
+        probe = await sp.probe_server(
+            httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.OLLAMA,
+            model_ids=["m"],
+            models_payload={"_ollama_show": {"m": None}},
+        )
+        found = probe.models["m"]
+        assert found.input_modalities == ()
+        assert found.warnings
+        assert [request.url.path for request in seen] == ["/api/version", "/api/show"]
+
+    async def test_vllm_pointing_at_ollama_is_flagged_by_owned_by_library(self) -> None:
+        server = Server(
+            {
+                ("GET", "/v1/models"): (200, OLLAMA_MODELS),
+                ("POST", "/api/show"): (200, OLLAMA_SHOW_NUM_CTX),
+            }
+        )
+        probe = await sp.probe_server(
+            server.client(),
+            base_url="http://h:11434/v1",
+            api_key=None,
+            flavour=sp.VLLM,
+            model_ids=["llama3.2:latest"],
+        )
+        assert "Ollama, not vLLM" in probe.warnings[0]
+        # Detected as Ollama, so it probed /api/show rather than /v1/chat/completions.
+        assert not any(r.url.path.endswith("/chat/completions") for r in server.requests)
 
 
 class TestSglangDeepseekV4:

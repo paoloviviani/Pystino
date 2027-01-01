@@ -1,0 +1,31 @@
+providers:
+  - id: ollama-self-hosted
+    name: Ollama (self-hosted)
+    plugin: ollama-self-hosted
+    base_url_example: http://host:11434/v1
+    description: >-
+      An Ollama server you run yourself, through its OpenAI-compatible API.
+      Models are free to the gateway (no price); context length, task and
+      capabilities (tools, vision, thinking) are read from /api/show without
+      loading models into memory.
+    region: not-published
+    region_note: >-
+      Your own server: it runs wherever you host it, which the gateway cannot
+      know. Residency rules treat it as unknown unless you set a region in a
+      catalogue override.
+    retention:
+      status: not_published
+      note: >-
+        Self-hosted: what is kept is whatever your own server, its logs and its
+        host keep. Nothing leaves it unless you route it elsewhere.
+    notes:
+      - "Include /v1 in the base URL (for example http://host:11434/v1). If Ollama runs on the host outside Docker, set OLLAMA_HOST=0.0.0.0 so the gateway container can reach it."
+      - "Discovery and server checks read each model's capabilities (tools, vision, thinking, embedding) and context window from /api/show without loading the model; capability reporting requires Ollama 0.6.4 or newer."
+      - "The context window uses the model's num_ctx parameter if set in its Modelfile, otherwise its architecture's context_length."
+    sources:
+      - url: https://github.com/ollama/ollama/blob/main/docs/openai.md
+        retrieved: 2027-01-01
+        covers: OpenAI-compatible endpoint
+      - url: https://github.com/ollama/ollama/blob/main/docs/api.md
+        retrieved: 2027-01-01
+        covers: /api/version and /api/show metadata
