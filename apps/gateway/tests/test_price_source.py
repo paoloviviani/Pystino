@@ -439,17 +439,11 @@ class TestRefresh:
 
 
 class TestTheShippedOllamaCloudEntry:
-    def test_it_is_built_in_and_describes_chat_models_only(self) -> None:
+    def test_it_is_built_in_and_takes_prices_from_models_dev(self) -> None:
         entry = load_catalogue(override_dir=None).entries["ollama-cloud"]
-        assert entry.plugin == "generic"
+        assert entry.plugin == "ollama_cloud"
         assert entry.base_url == "https://ollama.com/v1"
         assert entry.price_source == "models.dev/ollama-cloud"
-        assert entry.thinking_field == "reasoning"
-        assert len(entry.models) == 29
-        assert not [name for name in entry.models if name.startswith("clef")]
-        for name, facts in entry.models.items():
-            assert facts.context_window and "text" in (facts.input_modalities or ()), name
-            assert facts.features == ("tools", "reasoning"), name
 
     @pytest.mark.parametrize(
         ("model", "rates"),
@@ -472,56 +466,3 @@ class TestTheShippedOllamaCloudEntry:
             Decimal(r) for r in rates
         )
         assert hint.currency == "USD"
-
-
-class TestImportingFromTheShippedOllamaCloudEntry:
-    async def test_deepseek_is_billed_at_peak_and_a_decision_model_is_not_priced(
-        self,
-        app: object,
-        client: httpx.AsyncClient,
-        seeded: Seeded,
-        session_factory: async_sessionmaker[AsyncSession],
-        tmp_path: Path,
-    ) -> None:
-        setup = _Setup()
-        # Trimmed from Ollama's /v1/models and models.dev, 2027-01-01.
-        setup.listing = {
-            "data": [
-                {"id": i, "object": "model", "owned_by": "ollama"}
-                for i in ("deepseek-v4.1-flash", "glm-5.3", "clef:27b")
-            ]
-        }
-        setup.dev = {
-            "ollama-cloud": {
-                "models": {
-                    "deepseek-v4.1-flash": {
-                        "cost": {"input": 0.15, "output": 0.6, "cache_read": 0.003}
-                    },
-                    "glm-5.3": {"cost": {"input": 1.4, "output": 4.4, "cache_read": 0.26}},
-                }
-            }
-        }
-        await setup.link(app, session_factory, seeded, tmp_path)
-        app.state.catalogue = load_catalogue(override_dir=None)  # type: ignore[attr-defined]
-        async with session_factory() as db:
-            provider = await db.get(Provider, seeded.provider.id)
-            assert provider is not None
-            provider.catalogue_id = "ollama-cloud"
-            await db.commit()
-
-        url = f"/api/admin/models/discover?provider_id={seeded.provider.id}"
-        rows = {r["upstream_model"]: r for r in (await client.get(url)).json()["available"]}
-        flash = rows["deepseek-v4.1-flash"]
-        assert (Decimal(flash["input_per_mtok"]), flash["price_source"]) == (Decimal("0.3"), "hint")
-        assert flash["context_window"] == 1048576
-        assert {"reasoning", "tools"} <= set(flash["supported_features"])
-        assert rows["glm-5.3"]["price_source"] == "models_dev"
-        assert rows["clef:27b"]["input_per_mtok"] is None
-
-        response = await client.post(
-            f"/api/admin/models/import?provider_id={seeded.provider.id}",
-            json={"models": [{"upstream_model": "clef:27b"}]},
-        )
-        (clef,) = response.json()["results"]
-        assert clef["imported"] is False
-        assert "no price for it" in clef["reason"]

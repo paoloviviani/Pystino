@@ -786,6 +786,7 @@ async def _catalogue_with_prices(
     use_hints: bool = True,
     currency: str = "EUR",
     warnings: list[str] | None = None,
+    listing_warnings: list[str] | None = None,
 ) -> tuple[
     dict[str, CataloguePrice],
     list[str],
@@ -814,7 +815,8 @@ async def _catalogue_with_prices(
     with ``price_source`` is different: its hints and then models.dev apply
     whatever those two say. When models.dev cannot be read, the reason is added
     to ``warnings`` and those models stay unpriced; without a list to add to,
-    it is an error.
+    it is an error. What a plugin could not read of the list itself (Ollama
+    Cloud's second list) goes to ``listing_warnings``.
 
     Both fetches are the operator's explicit request, so a failure of either is
     reported rather than absorbed: ticking the fill and silently getting the
@@ -829,11 +831,11 @@ async def _catalogue_with_prices(
     # never typed, for a provider that cannot fail in that way.
     plugin = plugin_registry.resolve(provider.plugin)
     payload = plugin.builtin_catalogue()
+    fetcher = getattr(plugin, "fetch_catalogue", None)
     if payload is None:
         # A plugin whose counterparty lists models its own way (Anthropic:
         # x-api-key, paginated) fetches for itself; every other uses the
         # generic bearer fetch.
-        fetcher = getattr(plugin, "fetch_catalogue", None)
         try:
             payload = (
                 await fetcher(http, catalogue_url, api_key)
@@ -842,6 +844,10 @@ async def _catalogue_with_prices(
             )
         except CatalogueUnavailable as exc:
             raise UpstreamUnavailableError(f"Could not read the provider catalogue: {exc}") from exc
+
+    # What a plugin's own fetch could not read (Ollama's second list).
+    if listing_warnings is not None and callable(fetcher) and isinstance(payload, dict):
+        listing_warnings.extend(payload.get("gateway_warnings") or [])
 
     listing = _rewritten(payload, provider, entry)
     payload = listing.payload
@@ -989,6 +995,7 @@ async def discover_models(
     if _offers_search_models(provider):
         return await _discover_search_models(session, http, provider, api_key)
     price_warnings: list[str] = []
+    listing_warnings: list[str] = []
     by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
@@ -1003,6 +1010,7 @@ async def discover_models(
         ),
         currency=settings.billing_currency.upper(),
         warnings=price_warnings,
+        listing_warnings=listing_warnings,
     )
 
     # Only this provider's models. A model served by another provider is not
@@ -1161,7 +1169,11 @@ async def discover_models(
         provider_model_count=len(offered),
         available=available,
         server=probe.server if probe is not None else None,
-        warnings=[*price_warnings, *(probe.warnings if probe is not None else ())],
+        warnings=[
+            *listing_warnings,
+            *price_warnings,
+            *(probe.warnings if probe is not None else ()),
+        ],
         catalogued=catalogued,
         missing_upstream=missing,
         # Only the entries with no id at all remain genuinely unparsable; the
@@ -1867,6 +1879,7 @@ async def import_models(
         else None
     )
     price_warnings: list[str] = []
+    listing_warnings: list[str] = []
     by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
@@ -1876,6 +1889,7 @@ async def import_models(
         entry=entry,
         currency=settings.billing_currency.upper(),
         warnings=price_warnings,
+        listing_warnings=listing_warnings,
     )
     # The ids a manual price may name: what the provider listed and nobody
     # priced, minus the anonymous placeholders discovery never lists. The same
@@ -2281,7 +2295,7 @@ async def import_models(
                     if reported_only
                     else (fill_source or ("manual" if manual_used else "provider"))
                 ),
-                warnings=list(found.warnings) if found is not None else [],
+                warnings=[*listing_warnings, *(found.warnings if found is not None else ())],
             )
         )
 

@@ -1,13 +1,12 @@
-# Ollama's hosted models through the OpenAI-compatible API, so the generic type
-# is enough. Only what Ollama's own pages state is recorded, and prices come from
-# models.dev except where that list is lower than Ollama's page. Re-verify before
-# relying on it. First contributed by Marco Edoardo Santimaria.
+# Ollama's hosted models. Only what Ollama's own pages state is recorded, and
+# prices come from models.dev except where that list is lower than Ollama's page
+# or has no price. What each model can do is read from Ollama's own lists.
+# Re-verify before relying on it. First contributed by Marco Edoardo Santimaria.
 providers:
   - id: ollama-cloud
     name: Ollama Cloud (OpenAI-compatible)
-    plugin: generic
+    plugin: ollama_cloud
     base_url: https://ollama.com/v1
-    thinking_field: reasoning
     price_source: models.dev/ollama-cloud
     description: >-
       Ollama's hosted models, through its OpenAI-compatible API. Needs an Ollama
@@ -35,7 +34,6 @@ providers:
       - "Ollama allows one account per person and offers its Team plan for organizations. To serve several users, use a key owned by a team; Ollama's terms do not say that a Pro or Max account may be shared."
       - "All users share the account's limit of requests at once: 3 on pay as you go and Pro, 10 on Max and Team. Ollama queues the rest and refuses them when its queue is full."
       - "DeepSeek is billed at Ollama's peak price at all hours. Ollama charges that weekdays 12:00-18:00 UTC and half of it at other times."
-      - "Do not import clef:27b or clef-2:35b-a3b. They are decision models that answer only on /v1/systemone, which this type does not call."
     sources:
       - url: https://docs.ollama.com/api/openai-compatibility
         retrieved: 2027-01-01
@@ -58,12 +56,18 @@ providers:
       - url: https://ollama.com/v1/models
         retrieved: 2027-01-01
         covers: model names, context windows, input types, reasoning levels
-      - url: https://docs.ollama.com/api-reference/show-model-details
+      - url: https://ollama.com/api/tags
         retrieved: 2027-01-01
-        covers: tools and thinking, per model (POST /api/show)
+        covers: tools, thinking and decision models
+      - url: https://docs.ollama.com/api/systemone
+        retrieved: 2027-01-01
+        covers: decision models, pictures as base64
+      - url: https://docs.ollama.com/api/balance
+        retrieved: 2027-01-01
+        covers: balance and its limit of requests
     # US dollars per million tokens, from https://ollama.com/pricing, for the
     # models where models.dev lists less than that page, or nothing. DeepSeek
-    # is the peak rate, so it is never billed too little.
+    # is the peak rate. Clef is billed on input only.
     prices:
       "beam":
         - effective_from: 2027-01-01
@@ -101,147 +105,13 @@ providers:
           cache_read_per_mtok: "0.07"
           output_per_mtok: "2.10"
           currency: USD
-    models:
-      "beam":
-        context_window: 1048576
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [low, medium, high, xhigh, max]
-      "deepseek-v4-pro:0813":
-        context_window: 1048576
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, high, max]
-      "deepseek-v4.1-flash":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, high, max]
-      "deepseek-v4.1-flash:1017":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, high, max]
-      "deepseek-v4.1-flash:1214":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, high, max]
-      "ergo":
-        context_window: 1048576
-        input_modalities: [text]
-        features: [tools, reasoning]
-      "gemma4:31b":
-        context_window: 262144
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "glm-5.2":
-        context_window: 1048576
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, high, max]
-      "glm-5.3":
-        context_window: 1048576
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [low, high, max]
-      "glm-5.3-flash":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [low, high, max]
-      "glm-5.4":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [low, high, max]
-      "gpt-oss:120b":
-        context_window: 131072
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [low, medium, high]
-      "gpt-oss:20b":
-        context_window: 131072
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [low, medium, high]
-      "hy4":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "inkling-2-small":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, medium, high, max]
-      "kimi-k2.6":
-        context_window: 262144
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "kimi-k2.7-code":
-        context_window: 262144
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "kimi-k3":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, high, max]
-      "kimi-k3.1-pro":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, medium, high, max]
-      "kimi-k3.2-flash":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, medium, high, max]
-      "mimo-v2.6-flash":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "mimo-v2.6-pro":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "minimax-m3":
-        context_window: 512000
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "minimax-m3.1-flash":
-        context_window: 1000000
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, medium, high, xhigh, max]
-      "mistral-large-4":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-      "muse-spark-open":
-        context_window: 1048576
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, low, medium, high, xhigh]
-      "nemotron-3-super":
-        context_window: 262144
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "nemotron-3-ultra":
-        context_window: 262144
-        input_modalities: [text]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
-      "nemotron-3.5-super":
-        context_window: 262144
-        input_modalities: [text, image]
-        features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
+      "clef-2:35b-a3b":
+        - effective_from: 2027-01-01
+          input_per_mtok: "0.24"
+          output_per_mtok: "0"
+          currency: USD
+      "clef:27b":
+        - effective_from: 2027-01-01
+          input_per_mtok: "0.24"
+          output_per_mtok: "0"
+          currency: USD

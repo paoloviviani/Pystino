@@ -6,7 +6,7 @@ For administrators. A **provider** is an endpoint with its credential (encrypted
 
 ## Providers and plugins
 
-Types cover OpenAI-compatible servers (generic), OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, OpenRouter, Cortecs, Tensorix, another Pystino, self-hosted vLLM, SGLang, llama.cpp and Kokoro (speech), the built-in document reader, and the search backends DuckDuckGo, Exa, Jina and Linkup. **Add provider** groups them as *Your own server (no price list)* and *Hosted services*.
+Types cover OpenAI-compatible servers (generic), OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, OpenRouter, Cortecs, Tensorix, Ollama Cloud, another Pystino, self-hosted vLLM, SGLang, llama.cpp and Kokoro (speech), the built-in document reader, and the search backends DuckDuckGo, Exa, Jina and Linkup. **Add provider** groups them as *Your own server (no price list)* and *Hosted services*.
 
 You can also add your own entries with a file, for a service or server that speaks OpenAI's or Anthropic's API: see [Add a provider with a file](add-provider-file.md). In **Add provider** they appear under *From your files*.
 
@@ -44,14 +44,25 @@ API: `GET /api/admin/providers/{id}/price-refresh` previews, `POST` applies (`mo
 
 ## Ollama Cloud
 
-Pick **Ollama Cloud (OpenAI-compatible)** in **Add provider** and paste a key from <https://ollama.com/settings/keys>.
+The hosted service at <https://ollama.com>, not an Ollama server of your own. Billed from your prices.
 
-- **Who counts what.** Ollama reports each request's token counts. Pystino computes the cost from them and the model's price.
-- **Where prices come from.** Ollama's model list has none. They come from [models.dev](https://models.dev), a third party's list ([how that works](add-provider-file.md#providers-without-prices-in-their-api)), and from the entry where models.dev is lower than [Ollama's price page](https://ollama.com/pricing) or has no price.
-- **DeepSeek is billed at the peak price at all hours.** Ollama charges that on weekdays 12:00-18:00 UTC and half of it at other times. Pystino has one price per model, so off-peak requests are billed more than Ollama charges you, never less.
-- **Clef is not supported** through this entry. `clef:27b` and `clef-2:35b-a3b` are decision models that answer only on `/v1/systemone`, which this type does not call. Do not import them.
-- **Refresh prices** uses the entry's prices first, then models.dev, so it does not replace the DeepSeek peak price with a lower one.
-- **Test does not check the key.** Ollama gives its model list without one. Import a model and send it a request.
+1. In **Add provider**, choose **Ollama Cloud (OpenAI-compatible)**, paste a key from <https://ollama.com/settings/keys> and choose **Add**.
+2. Choose **Test** on the provider's row. It asks Ollama for the account's balance, so it checks the key and shows the credit left. Ollama allows 10 such requests a minute; past that, Test says the key was not checked.
+3. On **Models**, choose **Discover from providers**. Context windows, pictures, tools, reasoning levels and decision models come from Ollama's own lists.
+4. Check a price, import the models, and grant them to a group.
+
+- **Who counts what.** Ollama reports each request's token counts, and no cost. Pystino computes tokens times price. Ollama charges the same, rounded up to the next $0.00001 for each request, so its bill is a little higher when you make many small requests.
+- **Where prices come from.** [models.dev](https://models.dev), a third party's list ([how that works](add-provider-file.md#providers-without-prices-in-their-api)), and the entry itself where that list is lower than [Ollama's price page](https://ollama.com/pricing) or has no price. **Refresh prices** uses the same order.
+- **DeepSeek is billed at the peak price at all hours.** Ollama charges that on weekdays 12:00-18:00 UTC and half of it at other times. Pystino has one price per model, so off-peak requests are recorded above what Ollama charges you.
+- **Decision models.** `clef:27b` and `clef-2:35b-a3b` import as [decision models](decision-models.md), billed on input tokens only.
+- **Changed on the way.** Ollama refuses an assistant message with no content and no tool calls, and `true` or `false` as a property's schema in a tool. Pystino sends empty text, and `{}` for `true`. A property whose schema is `false` is left out.
+
+Not supported by Ollama Cloud:
+
+- embeddings;
+- pictures given as a link, and GIFs (send PNG or JPEG as base64);
+- `tool_choice: "required"`, which is accepted and not obeyed;
+- yes/no judging by a chat model, because no `logprobs` are returned.
 
 ## Deleting
 

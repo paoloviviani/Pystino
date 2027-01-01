@@ -84,6 +84,13 @@ def _state_of(value: Any) -> Any:
     for message in value:
         content = message.get("content") if isinstance(message, dict) else message
         if isinstance(content, list):
+            # A part with no text (a picture) would be dropped, and the question
+            # answered without it.
+            if any(isinstance(part, dict) and "text" not in part for part in content):
+                raise _refuse(
+                    "'input' may hold only text for this provider, which speaks System One. "
+                    "Send pictures as base64 strings in 'images'."
+                )
             content = "\n".join(
                 str(part.get("text", "")) if isinstance(part, dict) else str(part)
                 for part in content

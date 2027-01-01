@@ -40,25 +40,22 @@ A path is field names joined by dots: `pricing.prompt` is `prompt` inside `prici
 
 ## Providers without prices in their API
 
-Some providers' model lists give no prices. [models.dev](https://models.dev) is a third party's public list of models and prices, kept by volunteers. It can be late or wrong. `price_source` names the provider's entry there:
+Some providers' model lists give no prices. [models.dev](https://models.dev) is a third party's public list of models and prices, kept by volunteers. It can be late or wrong. `price_source` names the provider's entry there. This example is Groq, whose model list has no prices:
 
 ```yaml
 providers:
-  - id: ollama-cloud
-    name: Ollama Cloud (OpenAI-compatible)
+  - id: groq
+    name: Groq
     plugin: generic
-    base_url: https://ollama.com/v1
-    thinking_field: reasoning
-    price_source: models.dev/ollama-cloud
+    base_url: https://api.groq.com/openai/v1
+    price_source: models.dev/groq
     models:
-      "gemma4:31b":
-        context_window: 262144
-        input_modalities: [text, image]
+      "openai/gpt-oss-20b":
         features: [tools, reasoning]
-        reasoning_efforts: [none, medium]
+        reasoning_efforts: [low, medium, high]
 ```
 
-Pystino already ships this entry (**Ollama Cloud (OpenAI-compatible)** in **Add provider**), so you do not need to write it. It is here as an example. For another provider, find its id in `https://models.dev/api.json`.
+For another provider, find its id in `https://models.dev/api.json`.
 
 Where a model's price comes from, first match wins:
 
@@ -102,11 +99,24 @@ providers:
           currency: USD
 ```
 
-`thinking_field: reasoning` sends a model's earlier thinking back in the field this provider reads, whatever name your client used for it.
-
 The names under `models` and `prices` are the provider's own. `models` describes models the provider lists; it does not add any.
 
 To use these prices, tick **Fill missing prices from LiteLLM** in the Discover window: it also applies the prices in your file, and those come first.
+
+## Earlier thinking, for an Ollama server of your own
+
+Some servers read a model's earlier thinking from one message field only. An Ollama server reads `reasoning`. `thinking_field` sends it there, whatever name your client used:
+
+```yaml
+providers:
+  - id: my-ollama
+    name: My Ollama server
+    plugin: generic
+    base_url: http://ollama:11434/v1
+    thinking_field: reasoning
+```
+
+The generic type asks for a price when you import a model. Type 0 if it costs you nothing. The hosted **Ollama Cloud** needs no file and no `thinking_field` ([Providers](providers.md#ollama-cloud)).
 
 ## A provider with Anthropic's API
 

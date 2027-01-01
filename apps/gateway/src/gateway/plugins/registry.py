@@ -39,6 +39,7 @@ from gateway.plugins.linkup import LinkupSearchPlugin
 from gateway.plugins.melious import MeliousPlugin
 from gateway.plugins.mistral import MistralPlugin
 from gateway.plugins.nebius import NebiusPlugin
+from gateway.plugins.ollama_cloud import OllamaCloudPlugin
 from gateway.plugins.openai import OpenAIPlugin
 from gateway.plugins.openrouter import OpenRouterPlugin
 from gateway.plugins.pystino import PystinoPlugin
@@ -65,6 +66,7 @@ _BUILTIN: dict[str, PluginFactory] = {
     "anthropic": AnthropicPlugin,
     "mistral": MistralPlugin,
     "nebius": NebiusPlugin,
+    "ollama_cloud": OllamaCloudPlugin,
     "melious": MeliousPlugin,
     "edenai": EdenAIPlugin,
     "tensorix": TensorixPlugin,
