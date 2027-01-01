@@ -492,3 +492,106 @@ class TestModels:
         listing = rewrite_listing(CEREBRAS, entry, model_list=False)
         assert read(listing)[0] == {}
         assert limits_by_id(listing.payload)["gpt-oss-120b"] == (7, None)
+
+
+class TestPerUnitRatesWithoutACurrencyOfTheList:
+    """Token rates of 0 beside a real image, page or audio rate: the file's
+    currency describes token prices only, so the model is unpriced, never free."""
+
+    ENTRY = "model_list: {currency: USD, price_per: million_tokens}"
+
+    @pytest.mark.parametrize(
+        "rate", ["output_cost_per_image", "ocr_cost", "audio_cost", "per_minute"]
+    )
+    @pytest.mark.parametrize("tokens", [{"input_token": 0, "output_token": 0}, {}])
+    def test_unpriced(self, tmp_path: Path, rate: str, tokens: dict[str, int]) -> None:
+        payload = {"data": [{"id": "a", "pricing": {**tokens, rate: 0.04}}]}
+        assert read(rewrite_listing(payload, entry_from(tmp_path, self.ENTRY))) == ({}, ["a"])
+
+    def test_a_unit_rate_beside_a_mapped_price_counts(self, tmp_path: Path) -> None:
+        entry = entry_from(
+            tmp_path,
+            "model_list: {currency: USD, price_per: million_tokens,"
+            " fields: {input_price: m.p.i, output_price: m.p.o}}",
+        )
+        payload = {"data": [{"id": "a", "m": {"p": {"i": 0, "o": 0, "ocr_cost": 4}}}]}
+        assert read(rewrite_listing(payload, entry)) == ({}, ["a"])
+
+    def test_real_token_rates_are_still_read(self, tmp_path: Path) -> None:
+        payload = {"data": [{"id": "a", "pricing": {"input": 1, "output": 2, "audio_cost": 0.1}}]}
+        prices, _ = read(rewrite_listing(payload, entry_from(tmp_path, self.ENTRY)))
+        assert prices["a"].input_per_mtok == Decimal(1)
+
+
+class TestMagnitude:
+    """A number no price or limit can be is unreadable, and costs nothing to refuse."""
+
+    ENTRY = """
+    model_list:
+      currency: USD
+      price_per: token
+      fields:
+        input_price: p.i
+        output_price: p.o
+        context_window: ctx
+    """
+
+    @pytest.mark.parametrize(
+        "huge", ["1e400000", "1e999998", "1e-999999", "0e999999999", "0e-999999999", 1e30]
+    )
+    def test_price_and_limit(self, tmp_path: Path, huge: Any) -> None:
+        entry = entry_from(tmp_path, self.ENTRY)
+        payload = {"data": [{"id": "a", "p": {"i": huge, "o": 1}, "ctx": huge}]}
+        listing = rewrite_listing(payload, entry)
+        prices, unpriced = read(listing)
+        if str(huge).startswith("0e"):
+            # Zero written oddly is still zero.
+            assert prices["a"].input_per_mtok == 0
+            assert len(listing.payload["data"][0]["pricing"]["input"]) < 10
+        else:
+            assert (prices, unpriced) == ({}, ["a"])
+        assert limits_by_id(listing.payload)["a"] == (None, None)
+
+    def test_a_rate_the_ledger_cannot_hold_after_scaling(self, tmp_path: Path) -> None:
+        payload = {"data": [{"id": "a", "p": {"i": "1e7", "o": 1}}]}
+        assert read(rewrite_listing(payload, entry_from(tmp_path, self.ENTRY)))[1] == ["a"]
+
+
+class TestCurrencyBesideTheMappedPrice:
+    ENTRY = """
+    model_list:
+      currency: USD
+      price_per: million_tokens
+      fields:
+        input_price: cost.in.amount
+        output_price: cost.out.amount
+    """
+
+    def _read(self, tmp_path: Path, into: dict[str, Any], out: dict[str, Any]) -> Any:
+        payload = {"data": [{"id": "a", "cost": {"in": into, "out": out}}]}
+        return read(rewrite_listing(payload, entry_from(tmp_path, self.ENTRY)))
+
+    @pytest.mark.parametrize(("into", "out"), [("cny", "CNY"), ("CNY", None), (None, "CNY")])
+    def test_it_wins_over_the_files(
+        self, tmp_path: Path, into: str | None, out: str | None
+    ) -> None:
+        prices, _ = self._read(
+            tmp_path,
+            {"amount": 1, **({"currency": into} if into else {})},
+            {"amount": 2, **({"currency": out} if out else {})},
+        )
+        assert prices["a"].currency == "CNY"
+
+    def test_two_that_disagree_leave_it_unpriced(self, tmp_path: Path) -> None:
+        assert self._read(
+            tmp_path, {"amount": 1, "currency": "CNY"}, {"amount": 2, "currency": "EUR"}
+        ) == ({}, ["a"])
+
+
+def test_no_efforts_written_by_hand_replaces_the_lists(tmp_path: Path) -> None:
+    entry = entry_from(
+        tmp_path,
+        "model_list: {fields: {reasoning_efforts: efforts}}\nmodels: {a: {reasoning_efforts: []}}",
+    )
+    payload = {"data": [{"id": "a", "efforts": ["low"]}, {"id": "b", "efforts": ["low"]}]}
+    assert rewrite_listing(payload, entry).reasoning_efforts == {"a": [], "b": ["low"]}

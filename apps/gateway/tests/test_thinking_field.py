@@ -319,3 +319,19 @@ class TestTheFile:
         screened = {name for name in redaction_http._MESSAGE if name.startswith("reasoning")}
         assert screened == set(REASONING_FIELDS)
         assert all(redaction_http._MESSAGE[n] is redaction_http._TEXT for n in REASONING_FIELDS)
+
+
+@pytest.mark.parametrize("catalogue_id", ["plain", "thinks"])
+async def test_a_linked_provider_whose_plugin_is_gone_still_chats(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    fake_upstream: FakeUpstream,
+    session_factory: Any,
+    tmp_path: Path,
+    catalogue_id: str,
+) -> None:
+    link_catalogue(app, tmp_path)
+    await link(session_factory, seeded.provider.id, catalogue_id, plugin="gone_plugin")
+    fake_upstream.set_json(completion_body("ok"))
+    await ask(client, seeded, history(reasoning_content="because"))

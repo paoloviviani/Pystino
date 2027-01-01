@@ -329,7 +329,9 @@ def _thinking_field_of(target: ModelDef, catalogue: Catalogue | None) -> str | N
     if catalogue is None or provider is None:
         return None
     entry = catalogue.get(provider.catalogue_id)
-    if entry is None or not takes_thinking_field(provider.plugin):
+    if entry is None or entry.thinking_field is None:
+        return None
+    if not takes_thinking_field(provider.plugin):
         return None
     return entry.thinking_field
 

@@ -36,7 +36,7 @@ providers:
         max_output_tokens: max_output_length
 ```
 
-A path is field names joined by dots: `pricing.prompt` is `prompt` inside `pricing`. Set `price_per` to `token` if the list prices a single token, and check that `currency` is the one the provider charges in. Both are needed for any price.
+A path is field names joined by dots: `pricing.prompt` is `prompt` inside `pricing`. Set `price_per` to `token` if the list prices a single token, and check that `currency` is the one the provider charges in. Both are needed for any price. Leave `cache_write_price` out when the list says 0 but the provider's price page does not. For a server that charges, use `generic` and not a self-hosted type, which takes no prices here.
 
 ## The list says little
 
@@ -104,5 +104,5 @@ Prices in a file are used when a model is imported. Changing them later does not
 - **The gateway does not start.** The log (`docker compose logs gateway`) names the file and the field. Fix it and restart.
 - **A model has no price.** It cannot be imported without one. Check the paths in `model_list`, or add it under `prices` and tick **Fill missing prices from LiteLLM**. You can also type the price on the model's row.
 - **Prices are a million times too high or too low.** `price_per` is wrong. Fix it, restart, and check again before you import. For models already imported, use **Refresh prices** on the provider's row.
-- **Test says the key was not checked.** The provider gives its model list without a key, so a wrong key would pass too. Import one model and send it a request.
+- **Test says the key was not checked.** The provider gives its model list without a key, so a wrong key may pass too. Import one model and send it a request.
 - **Test reports a 404, or says the server does not list its models.** The address usually lacks `/v1`.

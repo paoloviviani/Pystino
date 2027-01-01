@@ -733,7 +733,12 @@ def _rewritten(payload: Any, provider: Provider, entry: CatalogueEntry | None) -
     ``model_list`` is refused at load for a type with its own list, but a row's
     type can differ from its entry's, so it is judged again here.
     """
-    return rewrite_listing(payload, entry, model_list=reads_generic_list(provider.plugin))
+    return rewrite_listing(
+        payload,
+        entry,
+        model_list=reads_generic_list(provider.plugin),
+        prices=not plugin_registry.is_self_hosted(provider.plugin),
+    )
 
 
 async def _probe_listing(
@@ -899,7 +904,8 @@ async def _catalogue_with_prices(
         else {}
     )
     for model_id, efforts in listing.reasoning_efforts.items():
-        extras.setdefault(model_id, {})["reasoning_efforts"] = efforts
+        # None, not []: an empty list means "unknown" on a model.
+        extras.setdefault(model_id, {})["reasoning_efforts"] = efforts or None
 
     return (
         {price.model_id: price for price in prices},
@@ -1487,8 +1493,8 @@ async def _resync_from_pystino(
             f"The other gateway no longer lists {upstream_model!r} (or not to this key)."
         )
     extras = pystino_extras_by_id(listing).get(upstream_model) or {}
-    if efforts := rewritten.reasoning_efforts.get(upstream_model):
-        extras = {**extras, "reasoning_efforts": efforts}
+    if (efforts := rewritten.reasoning_efforts.get(upstream_model)) is not None:
+        extras = {**extras, "reasoning_efforts": efforts or None}
 
     def changed(new: Any, current: Any) -> Any:
         return new if new is not None and new != current else None

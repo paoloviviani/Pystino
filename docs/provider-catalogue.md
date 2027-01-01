@@ -90,10 +90,13 @@ providers:
 
 **`model_list`** says where each value is in the provider's model list.
 
-- Every part is optional. `currency` and `price_per` go together, and any price field needs both. There is no default unit. A currency the list states for a model itself wins over yours.
+- Every part is optional. `currency` and `price_per` go together, and any price field needs both. There is no default unit. A currency the list states for a model, or beside its mapped price, wins over yours. Two that disagree leave the model unpriced.
 - A path is names separated by dots. There are no expressions, defaults or templates.
 - In `inputs` and `features`, a value counts when it is `true`. Where the path reaches a list, the rest of the path is looked up in that list (`tags.vision`).
 - A field you do not name is read as usual. A price that is missing, negative or not a number leaves the model unpriced, and an unpriced model cannot be imported. It is never taken as free.
+- Image, page and audio rates are not converted. A model whose token prices are 0 and which has such a rate, in a list that states no currency, is left unpriced.
+- Leave `cache_write_price` out when the list says 0 but the provider's price page does not: cached writes are then billed at the input rate.
+- A self-hosted type (vLLM, SGLang, llama.cpp) takes no `currency`, `price_per` or price fields, because its models are free here: a wrong path would go unnoticed. The rest of `model_list` works. For a server that charges, use `plugin: generic`.
 - Only a type that reads its list the generic way accepts it. A type that fetches its own list (Anthropic, Mistral and others) refuses it, and the gateway does not start.
 - **Refresh prices** uses it too.
 
@@ -109,7 +112,7 @@ providers:
 
 ## Merging
 
-Entries merge by `id`, built-in first, later files winning. Each scalar is overridden on its own; `retention` per sub-field; `prices` per model, date and rate; an explicit `null` clears; a new `id` adds a provider. An override needs only `id` and what it changes:
+Entries merge by `id`, built-in first, later files winning. Each scalar is overridden on its own; `retention` per sub-field; `prices` per model, date and rate; `models` per model and field; `model_list` and `sources` are replaced whole. An explicit `null` clears a single value (a field, a `retention` sub-field, a price rate, a fact under `models`) or the whole `model_list`; `null` for `retention`, `sources`, `prices` or `models` as a whole changes nothing. A new `id` adds a provider. An override needs only `id` and what it changes:
 
 ```yaml
 providers:

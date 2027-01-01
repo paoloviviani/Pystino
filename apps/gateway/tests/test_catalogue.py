@@ -736,3 +736,52 @@ class TestModelListAndModels:
 
     def test_the_kinds_are_the_inference_providers(self) -> None:
         assert set(get_args(KindName)) == {k.value for k in ModelKind} - {"search"}
+
+
+class TestSelfHostedAndModelNames:
+    @pytest.mark.parametrize("plugin", ["vllm", "sglang", "llamacpp"])
+    @pytest.mark.parametrize(
+        "mapping",
+        [
+            "{currency: EUR, price_per: token}",
+            "{currency: EUR}",
+            "{price_per: token}",
+            "{fields: {input_price: a}}",
+            "{fields: {cache_write_price: a}}",
+        ],
+    )
+    def test_a_self_hosted_type_takes_no_prices(
+        self, builtin: Path, overrides: Path, plugin: str, mapping: str
+    ) -> None:
+        write(
+            overrides,
+            "o.yaml",
+            f"providers:\n  - id: acme\n    plugin: {plugin}\n    model_list: {mapping}\n",
+        )
+        with pytest.raises(CatalogueError, match="plugin: generic"):
+            load_catalogue(builtin_dir=builtin, override_dir=overrides)
+
+    def test_a_self_hosted_type_still_maps_the_rest(self, builtin: Path, overrides: Path) -> None:
+        write(
+            overrides,
+            "o.yaml",
+            "providers:\n  - id: acme\n    plugin: vllm\n"
+            "    model_list: {fields: {context_window: a}, features: {tools: b}}\n",
+        )
+        assert load_catalogue(builtin_dir=builtin, override_dir=overrides).get("acme")
+
+    @pytest.mark.parametrize("name", ["my-token-model", "secret-llm", "bearer-7b"])
+    def test_a_model_name_under_prices_is_not_a_secret(
+        self, builtin: Path, overrides: Path, name: str
+    ) -> None:
+        price = '{effective_from: 2027-01-01, input_per_mtok: "1", output_per_mtok: "1"}'
+        body = f"providers:\n  - id: acme\n    prices: {{{name}: [{price}]}}\n"
+        write(overrides, "o.yaml", body)
+        entry = load_catalogue(builtin_dir=builtin, override_dir=overrides).get("acme")
+        assert entry is not None and name in {h.model for h in entry.prices}
+
+    def test_a_value_under_prices_is_still_scanned(self, builtin: Path, overrides: Path) -> None:
+        body = "providers:\n  - id: acme\n    prices: {m: [{api_key: x}]}\n"
+        write(overrides, "o.yaml", body)
+        with pytest.raises(CatalogueError, match="named like a secret"):
+            load_catalogue(builtin_dir=builtin, override_dir=overrides)

@@ -26,6 +26,12 @@ from gateway.schemas import ReasoningEffortChoice
 
 _EFFORTS: Final = frozenset(get_args(ReasoningEffortChoice))
 _MILLION: Final = Decimal(1_000_000)
+#: A number outside these orders of magnitude is no price or limit, and turning
+#: ``1e999999`` into digits would stall the process.
+_MAGNITUDES: Final = range(-12, 13)
+#: What the ledger's price columns (20 digits, 8 decimals) and an integer limit hold.
+_RATE_CEILING: Final = Decimal(10) ** 12
+_LIMIT_CEILING: Final = 2**31 - 1
 
 #: ``(declared field, canonical key, names the reader already knows)``.
 _PRICES: Final = (
@@ -70,12 +76,17 @@ class RewrittenListing:
 
 
 def rewrite_listing(
-    payload: Any, entry: CatalogueEntry | None, *, model_list: bool = True
+    payload: Any,
+    entry: CatalogueEntry | None,
+    *,
+    model_list: bool = True,
+    prices: bool = True,
 ) -> RewrittenListing:
     """*payload* as *entry* says to read it; unchanged when it says nothing.
 
     ``model_list=False`` applies only ``models``, for a provider whose type
-    reads its own list.
+    reads its own list. ``prices=False`` leaves the list's prices as they are,
+    for a self-hosted server, where a mapping that fails would read as free.
     """
     mapping = entry.model_list if entry is not None and model_list else None
     facts = entry.models if entry is not None else {}
@@ -106,7 +117,7 @@ def rewrite_listing(
             _map_facts(new, item, mapping)
         if hand is not None:
             _write_facts(new, hand)
-        if mapping is not None and mapping.price_per is not None:
+        if prices and mapping is not None and mapping.price_per is not None:
             _map_prices(new, item, mapping, hand)
         rewritten.append(new)
 
@@ -120,7 +131,8 @@ def rewrite_listing(
             stated = None
         if isinstance(stated, list):
             known = [e for e in stated if isinstance(e, str) and e in _EFFORTS]
-            if known:
+            # Written by hand, an empty list says the model takes none.
+            if known or (hand is not None and hand.reasoning_efforts is not None):
                 efforts[model_id] = list(dict.fromkeys(known))
 
     result = rewritten if key is None else {**payload, key: rewritten}
@@ -184,7 +196,7 @@ def _map_facts(new: dict[str, Any], item: Mapping[str, Any], mapping: ModelList)
         path = mapping.fields.get(name)
         value = _value(item, path) if path is not None else None
         rate = _rate(value)
-        limits.append(int(rate) if rate is not None and rate >= 1 else None)
+        limits.append(int(rate) if rate is not None and 1 <= rate <= _LIMIT_CEILING else None)
     _set_limits(new, *limits)
 
     inputs = [name for name, path in mapping.inputs.items() if _holds(item, path)]
@@ -221,8 +233,13 @@ def _write_facts(new: dict[str, Any], hand: ModelFacts) -> None:
 
 
 def _rate(value: Any) -> Decimal | None:
-    """A finite, non-negative number, never through float."""
-    return pricing._as_decimal(value.strip() if isinstance(value, str) else value)
+    """A finite, non-negative number of a believable size, never through float."""
+    rate = pricing._as_decimal(value.strip() if isinstance(value, str) else value)
+    if rate is None:
+        return None
+    if not rate:
+        return Decimal(0)  # "0e-999999999" is zero too, and shorter written so
+    return rate if rate.adjusted() in _MAGNITUDES else None
 
 
 def _kind_is_stated(new: Mapping[str, Any], hand: ModelFacts | None) -> bool:
@@ -242,9 +259,19 @@ def _map_prices(
     source: Mapping[str, Any] = nested if isinstance(nested, dict) else item
     listed_currency = pricing._first(dict(source), ("currency",)) or item.get("currency")
     factor = _MILLION if mapping.price_per == "token" else Decimal(1)
+    # Where the token prices sit may say what they are in.
+    parents: list[Mapping[str, Any]] = []
+    for declared in ("input_price", "output_price"):
+        if (path := mapping.fields.get(declared)) is None:
+            continue
+        parent = _value(item, path.rpartition(".")[0]) if "." in path else item
+        if isinstance(parent, dict):
+            parents.append(parent)
+    beside = {str(p["currency"]).upper() for p in parents if p.get("currency")}
+    currency = next(iter(beside), None) or listed_currency or mapping.currency
 
     rates: dict[str, Any] = {}
-    failed = False
+    failed = len(beside) > 1
     output_absent = False
     for declared, key, known_keys in _PRICES:
         path = mapping.fields.get(declared)
@@ -252,6 +279,8 @@ def _map_prices(
         if key == "output":
             output_absent = raw is None
         rate = _rate(raw)
+        if rate is not None and rate * factor >= _RATE_CEILING:
+            rate = None
         if rate is not None:
             rates[key] = format(rate * factor, "f")
         elif path is not None and (raw is not None or key == "input"):
@@ -264,15 +293,28 @@ def _map_prices(
     if "output" not in rates and "output_price" in mapping.fields:
         failed = True
 
+    # Page, minute and image rates the list prices today keep being read. Without
+    # a currency of the list's own they stay unread: the file's currency describes
+    # the token prices it maps. A model whose real price is one of them, with
+    # token rates of 0, is then unpriced, not free.
+    keeps_units = bool(listed_currency) and str(listed_currency).upper() == str(currency).upper()
+    if (
+        not keeps_units
+        and not any(Decimal(rate) for rate in rates.values())
+        and any(
+            holder.get(key) is not None and _rate(holder[key]) != 0
+            for holder in (source, *parents)
+            for key in _OTHER_RATE_KEYS
+        )
+    ):
+        failed = True
+
     if failed:
         rates = {}
-    elif listed_currency:
-        # Page, minute and image rates the list prices today keep being read.
-        # Without a currency of the list's own they stay unread: the file's
-        # currency describes the token prices it maps.
+    elif keeps_units:
         rates.update({k: source[k] for k in _OTHER_RATE_KEYS if k in source})
     if rates:
-        rates["currency"] = listed_currency or mapping.currency
+        rates["currency"] = currency
     for other in pricing._PRICING_KEYS:
         new.pop(other, None)
     new["pricing"] = rates

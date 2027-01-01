@@ -95,9 +95,9 @@ class CatalogueError(Exception):
 #: The one key name that matches the pattern above and is a catalogue field:
 #: a model's output limit, counted in tokens.
 _NOT_SECRET_KEYS: Final = frozenset({"max_output_tokens"})
-#: ``models`` is keyed by the provider's own model names, which may well contain
+#: ``models`` and ``prices`` are keyed by the provider's own model names, which may well contain
 #: "token"; their values are still scanned.
-_MODEL_NAMES_PATH: Final = re.compile(r"providers\[\d+\]\.models")
+_MODEL_NAMES_PATH: Final = re.compile(r"providers\[\d+\]\.(models|prices)")
 
 
 class _Strict(BaseModel):
@@ -574,11 +574,20 @@ def _merge(patches: Iterable[tuple[Origin, EntryPatch]]) -> dict[str, _Draft]:
     return drafts
 
 
+def _plugin_or_generic(plugin_name: str | None) -> Any:
+    """The plugin, or the generic one for a row whose plugin is not installed,
+    which is how serving reads such a row."""
+    try:
+        return plugin_registry.resolve(plugin_name)
+    except plugin_registry.UnknownPluginError:
+        return plugin_registry.resolve(None)
+
+
 def reads_generic_list(plugin_name: str | None) -> bool:
     """Whether a type reads its model list the generic way, which is what
     ``model_list`` rewrites. One that fetches or answers its own list, or parses
     it its own way (OpenRouter), would silently ignore part of the mapping."""
-    plugin = plugin_registry.resolve(plugin_name)
+    plugin = _plugin_or_generic(plugin_name)
     own_fetch = callable(getattr(plugin, "fetch_catalogue", None))
     return not own_fetch and plugin.builtin_catalogue() is None and plugin_name != "openrouter"
 
@@ -586,7 +595,7 @@ def reads_generic_list(plugin_name: str | None) -> bool:
 def takes_thinking_field(plugin_name: str | None) -> bool:
     """Whether ``thinking_field`` means anything for a type. Anthropic's protocol
     has no such message field, and Mistral's plugin rewrites thinking itself."""
-    plugin = plugin_registry.resolve(plugin_name)
+    plugin = _plugin_or_generic(plugin_name)
     return getattr(plugin, "protocol", "openai") != "anthropic" and plugin_name != "mistral"
 
 
@@ -612,6 +621,11 @@ def _model_list(
     if plugin in plugin_registry.available() and not reads_generic_list(plugin):
         problems.append(
             f"model_list: the {plugin!r} type reads its own model list and takes no mapping"
+        )
+    elif plugin_registry.is_self_hosted(plugin) and (patch.currency or patch.price_per or priced):
+        problems.append(
+            f"model_list: a {plugin!r} server's models are free here, so currency, price_per "
+            "and price fields are refused; use `plugin: generic` for a server that charges"
         )
     return ModelList(
         currency=patch.currency,

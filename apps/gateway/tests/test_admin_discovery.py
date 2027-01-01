@@ -2146,3 +2146,98 @@ providers:
         assert Decimal(rows["half-priced"]["input_per_mtok"]) == Decimal("1")
         assert rows["clef:27b"]["input_per_mtok"] is None
         assert rows["clef:27b"]["price_source"] is None
+
+
+#: Token rates of 0 and the real price per image, page or second, no currency.
+PER_UNIT_LIST = [
+    {
+        "id": "img",
+        "output_modalities": ["image"],
+        "pricing": {"input_token": 0, "output_token": 0, "output_cost_per_image": 0.04},
+    },
+    {"id": "ocr", "tags": ["ocr"], "pricing": {"input_token": 0, "output_token": 0, "ocr_cost": 4}},
+    {
+        "id": "stt",
+        "tags": ["stt"],
+        "pricing": {"input_token": 0, "output_token": 0, "audio_cost": 0.0001},
+    },
+]
+
+
+class TestAMappedListNeverImportsAPerUnitModelAsFree:
+    async def _link(
+        self,
+        app: object,
+        session_factory: async_sessionmaker[AsyncSession],
+        seeded: Seeded,
+        tmp_path: Path,
+        models: list[dict[str, object]],
+        *,
+        entry_plugin: str = "generic",
+        row_plugin: str = "generic",
+        mapping: str = "{currency: USD, price_per: million_tokens}",
+    ) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"data": models})
+
+        app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
+            transport=httpx.MockTransport(handler)
+        )
+        (tmp_path / "p.yaml").write_text(
+            f"providers: [{{id: u, name: U, plugin: {entry_plugin}, model_list: {mapping}}}]"
+        )
+        app.state.catalogue = load_catalogue(builtin_dir=tmp_path)  # type: ignore[attr-defined]
+        async with session_factory() as db:
+            provider = await db.get(Provider, seeded.provider.id)
+            assert provider is not None
+            provider.catalogue_id, provider.plugin = "u", row_plugin
+            await db.commit()
+        as_user(app, await make_admin(session_factory, seeded))
+
+    async def test_import_refuses_them(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        await self._link(app, session_factory, seeded, tmp_path, PER_UNIT_LIST)
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={"models": [{"upstream_model": m["id"]} for m in PER_UNIT_LIST]},
+        )
+        assert [r["imported"] for r in response.json()["results"]] == [False, False, False]
+
+    async def test_a_self_hosted_row_ignores_the_entrys_price_part(
+        self,
+        app: object,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        # The entry is generic, the row vLLM: its own listing is read as ever,
+        # and the mapping's limits still apply.
+        model = {
+            "id": "m",
+            "ctx": 4096,
+            "c": "9",
+            "pricing": {"input": 3, "output": 4, "currency": "EUR"},
+        }
+        await self._link(
+            app,
+            session_factory,
+            seeded,
+            tmp_path,
+            [model],
+            row_plugin="vllm",
+            mapping="{currency: USD, price_per: token, fields:"
+            " {input_price: c, output_price: c, context_window: ctx}}",
+        )
+        body = (
+            await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        ).json()
+        (row,) = body["available"]
+        assert (Decimal(row["input_per_mtok"]), row["currency"]) == (Decimal(3), "EUR")
+        assert row["context_window"] == 4096
