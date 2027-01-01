@@ -94,7 +94,7 @@ providers:
 - A path is names separated by dots. There are no expressions, defaults or templates.
 - In `inputs` and `features`, a value counts when it is `true`. Where the path reaches a list, the rest of the path is looked up in that list (`tags.vision`).
 - A field you do not name is read as usual. A price that is missing, negative or not a number leaves the model unpriced, and an unpriced model cannot be imported. It is never taken as free.
-- A model whose input and output prices are both 0 in the list is left unpriced, unless the list states its currency and has an image, page or audio rate for it. Image, page and audio rates are not converted. To import a model that really is free, type 0 when you import it, or write 0 for it under `prices`.
+- A model whose input and output prices are both 0 in the list is left unpriced, unless the list states its currency and has the rate that bills that kind of model: per page for OCR, per minute or second for transcription, per image for images, per million characters for speech. Image, page and audio rates are not converted. To import a model that really is free, type 0 when you import it, or write 0 for it under `prices`.
 - Leave `cache_write_price` out when the list says 0 but the provider's price page does not: cached writes are then billed at the input rate.
 - A self-hosted type (vLLM, SGLang, llama.cpp) takes no `currency`, `price_per` or price fields, because its models are free here: a wrong path would go unnoticed. The rest of `model_list` works. For a server that charges, use `plugin: generic`.
 - Only a type that reads its list the generic way accepts it. A type that fetches its own list (Anthropic, Mistral and others) refuses it, and the gateway does not start.

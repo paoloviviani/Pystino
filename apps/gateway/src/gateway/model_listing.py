@@ -51,6 +51,13 @@ _OTHER_RATE_KEYS: Final = (
     *pricing._EXTRA_MEGAPIXEL_KEYS,
     *pricing._CHARACTER_KEYS,
 )
+#: The rate that bills a kind not metered in tokens; any other kind has none.
+_BILLING_UNITS: Final[Mapping[ModelKind, tuple[str, ...]]] = {
+    ModelKind.OCR: pricing._PAGE_KEYS,
+    ModelKind.TRANSCRIPTION: (*pricing._MINUTE_KEYS, *pricing._AUDIO_SECOND_KEYS),
+    ModelKind.IMAGE: pricing._IMAGE_KEYS,
+    ModelKind.SPEECH: pricing._CHARACTER_KEYS,
+}
 #: How each kind is said to the reader (``pricing._kind_of``): a ``task`` or a
 #: tag, plus the output modality that makes the statement count as the
 #: listing's own (``with_listing_facts``).
@@ -296,11 +303,13 @@ def _map_prices(
     # a currency of the list's own they stay unread: the file's currency describes
     # the token prices it maps.
     units = {k: source[k] for k in _OTHER_RATE_KEYS if k in source} if stated else {}
-    # Token rates of 0 are a price only beside a unit rate that is read. A list
-    # says 0 for models priced some other way far more often than it gives one
-    # away, and a person can type the 0.
+    # Token rates of 0 are a price only beside a rate in the unit that bills this
+    # kind: any other unit is read and then meters nothing. A list says 0 for
+    # models priced some other way far more often than it gives one away, and a
+    # person can type the 0.
     free = not any(Decimal(rates.get(key, 0)) for key in ("input", "output"))
-    if failed or (free and not any(_rate(value) for value in units.values())):
+    billing = _BILLING_UNITS.get(pricing._kind_of(new), ())
+    if failed or (free and not any(_rate(units.get(k)) for k in billing)):
         rates = {}
     else:
         rates.update(units)

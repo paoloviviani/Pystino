@@ -11,7 +11,7 @@ import copy
 import textwrap
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from gateway.catalogue import CatalogueEntry, load_catalogue
@@ -667,3 +667,54 @@ class TestEveryCurrencyStated:
     ) -> None:
         entry = entry_from(tmp_path, TestZeroTokenRates.PER_MTOK.format(fields))
         assert read(rewrite_listing({"data": [{"id": "a", **model}]}, entry)) == ({}, ["a"])
+
+
+class TestOnlyTheUnitThatBillsTheKind:
+    """A rate in a unit the model's route never meters bills nothing, so it must
+    not turn token rates of 0 into a price."""
+
+    ENTRY = "model_list: {currency: USD, price_per: million_tokens}"
+
+    def _read(self, tmp_path: Path, extra: dict[str, Any], rate: str) -> Any:
+        rates = {"currency": "EUR", "input_token": 0, "output_token": 0, rate: 4}
+        payload = {"data": [{"id": "a", **extra, "pricing": rates}]}
+        return read(rewrite_listing(payload, entry_from(tmp_path, self.ENTRY)))
+
+    OCR: ClassVar[dict[str, Any]] = {"tags": ["ocr"]}
+    STT: ClassVar[dict[str, Any]] = {"tags": ["stt"]}
+    TTS: ClassVar[dict[str, Any]] = {"tags": ["tts"]}
+    IMAGE: ClassVar[dict[str, Any]] = {"output_modalities": ["image"]}
+
+    @pytest.mark.parametrize(
+        ("extra", "rate"),
+        [
+            ({}, "output_cost_per_image"),
+            ({}, "audio_cost"),
+            ({}, "per_mchar"),
+            (OCR, "output_cost_per_image"),
+            (IMAGE, "output_cost_per_additional_megapixel"),
+            (IMAGE, "ocr_cost"),
+            (STT, "ocr_cost"),
+            (TTS, "per_minute"),
+        ],
+    )
+    def test_another_unit_leaves_it_unpriced(
+        self, tmp_path: Path, extra: dict[str, Any], rate: str
+    ) -> None:
+        assert self._read(tmp_path, extra, rate) == ({}, ["a"])
+
+    @pytest.mark.parametrize(
+        ("extra", "rate"),
+        [
+            (OCR, "ocr_cost"),
+            (STT, "per_minute"),
+            (STT, "audio_cost"),
+            (IMAGE, "output_cost_per_image"),
+            (TTS, "per_mchar"),
+        ],
+    )
+    def test_its_own_unit_is_the_price(
+        self, tmp_path: Path, extra: dict[str, Any], rate: str
+    ) -> None:
+        prices, unpriced = self._read(tmp_path, extra, rate)
+        assert unpriced == [] and list(prices) == ["a"]
