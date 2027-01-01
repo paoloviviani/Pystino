@@ -35,7 +35,7 @@ from gateway.byok import (
     enforce_ceiling,
     require_model_kind,
 )
-from gateway.catalogue import CatalogueEntry
+from gateway.catalogue import Catalogue, CatalogueEntry, reads_generic_list
 from gateway.config import (
     Settings,
 )
@@ -54,6 +54,7 @@ from gateway.errors import (
     UpstreamUnavailableError,
 )
 from gateway.fx import FXService
+from gateway.model_listing import RewrittenListing, rewrite_listing
 from gateway.model_status import ModelStatus, model_status, price_fits_kind
 from gateway.models import (
     BillingMode,
@@ -726,6 +727,15 @@ def _free_prices(
     ]
 
 
+def _rewritten(payload: Any, provider: Provider, entry: CatalogueEntry | None) -> RewrittenListing:
+    """The fetched list as the provider's catalogue entry says to read it.
+
+    ``model_list`` is refused at load for a type with its own list, but a row's
+    type can differ from its entry's, so it is judged again here.
+    """
+    return rewrite_listing(payload, entry, model_list=reads_generic_list(provider.plugin))
+
+
 async def _probe_listing(
     http: Any,
     provider: Provider,
@@ -766,6 +776,7 @@ async def _catalogue_with_prices(
     *,
     fill_missing: bool,
     entry: CatalogueEntry | None = None,
+    use_hints: bool = True,
     currency: str = "EUR",
 ) -> tuple[
     dict[str, CataloguePrice],
@@ -782,8 +793,13 @@ async def _catalogue_with_prices(
     "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
     says besides a price (modalities, features, kind, limits) and ``extras`` the
     Pystino-only metadata of a Pystino upstream, or the reasoning efforts a plugin
-    knows (``catalogue_carries_efforts``); empty for any other. A listing
-    with no prices — another Pystino's — would otherwise lose all of it.
+    (``catalogue_carries_efforts``) or the catalogue entry knows; empty for any
+    other. A listing with no prices — another Pystino's — would otherwise lose
+    all of it.
+
+    *entry* rewrites the list before it is read (``model_list``, ``models``) and
+    names the provider in the community file (``price_file_tag``). ``use_hints``
+    off leaves its ``prices`` out, which is what a price refresh wants.
 
     A catalogue price hint is tried before the community file, and only when
     ``fill_missing`` is set or the plugin says ``price_hints_always``.
@@ -815,6 +831,9 @@ async def _catalogue_with_prices(
         except CatalogueUnavailable as exc:
             raise UpstreamUnavailableError(f"Could not read the provider catalogue: {exc}") from exc
 
+    listing = _rewritten(payload, provider, entry)
+    payload = listing.payload
+
     published, unpriced = _catalogue_parser(provider)(payload)
 
     filled: dict[str, str] = {}
@@ -832,7 +851,7 @@ async def _catalogue_with_prices(
     # A counterparty with no price API (Anthropic, Mistral) has its dated hints applied
     # without the operator asking; the community file still needs the tick.
     hints_wanted = fill_missing or bool(getattr(plugin, "price_hints_always", False))
-    if hints_wanted and entry is not None and unpriced:
+    if use_hints and hints_wanted and entry is not None and unpriced:
         # The catalogue's dated hints come before the community file: they are
         # the operator's (or the release's) own statement about this provider,
         # and only for a model the provider listed and left unpriced, exactly
@@ -856,9 +875,13 @@ async def _catalogue_with_prices(
             ) from exc
         # The provider row's plugin is the LiteLLM tag, so an Anthropic provider
         # is filled from Anthropic's rows and not from all 3,500.
-        community, _ = parse_litellm_catalogue(
-            community_payload, providers=[provider.plugin] if provider.plugin else None
-        )
+        own_tag = entry.price_file_tag if entry is not None else None
+        tag = own_tag or provider.plugin
+        community, _ = parse_litellm_catalogue(community_payload, providers=[tag] if tag else None)
+        if own_tag:
+            # The file lists local models as free under the same name as a
+            # hosted service (`ollama`); a zero there is not this one's price.
+            community = [p for p in community if p.input_per_mtok or p.output_per_mtok]
         prices, unpriced, from_community = fill_prices_from_community(
             published,
             unpriced,
@@ -868,6 +891,16 @@ async def _catalogue_with_prices(
     else:
         prices = list(published)
 
+    extras = (
+        pystino_extras_by_id(payload)
+        if getattr(plugin, "carries_model_metadata", False)
+        or getattr(plugin, "catalogue_carries_efforts", False)
+        or is_pystino_listing(payload)
+        else {}
+    )
+    for model_id, efforts in listing.reasoning_efforts.items():
+        extras.setdefault(model_id, {})["reasoning_efforts"] = efforts
+
     return (
         {price.model_id: price for price in prices},
         unpriced,
@@ -875,11 +908,7 @@ async def _catalogue_with_prices(
         kinds_by_id(payload),
         limits_by_id(payload),
         facts_by_id(payload),
-        pystino_extras_by_id(payload)
-        if getattr(plugin, "carries_model_metadata", False)
-        or getattr(plugin, "catalogue_carries_efforts", False)
-        or is_pystino_listing(payload)
-        else {},
+        extras,
     )
 
 
@@ -1342,6 +1371,7 @@ async def probe_model(
     control_http: ControlHttpDep,
     byok_http: ByokHttpDep,
     providers: ProvidersDep,
+    catalogue: CatalogueDep,
 ) -> ModelProbeResponse:
     """Ask a self-hosted server what one of its models can do, and propose it.
 
@@ -1363,7 +1393,15 @@ async def probe_model(
         # Another Pystino, by plugin or (a provider seeded from the environment
         # names none) by what its listing says it is.
         return await _resync_from_pystino(
-            model, upstream_model, scope, session, secrets, control_http, byok_http, providers
+            model,
+            upstream_model,
+            scope,
+            session,
+            secrets,
+            control_http,
+            byok_http,
+            providers,
+            catalogue.get(model.provider.catalogue_id),
         )
     if model.kind is not ModelKind.CHAT:
         raise BadRequestError("Only chat models can be probed.")
@@ -1409,6 +1447,7 @@ async def _resync_from_pystino(
     control_http: Any,
     byok_http: Any,
     providers: Any,
+    entry: CatalogueEntry | None,
 ) -> ModelProbeResponse:
     """What another Pystino now says about a model, proposed against what we hold.
 
@@ -1440,12 +1479,16 @@ async def _resync_from_pystino(
         or is_pystino_listing(listing)
     ):
         raise BadRequestError(_NOT_PROBEABLE, code="not_self_hosted")
+    rewritten = _rewritten(listing, provider, entry)
+    listing = rewritten.payload
     facts = facts_by_id(listing).get(upstream_model)
     if facts is None:
         raise UpstreamUnavailableError(
             f"The other gateway no longer lists {upstream_model!r} (or not to this key)."
         )
     extras = pystino_extras_by_id(listing).get(upstream_model) or {}
+    if efforts := rewritten.reasoning_efforts.get(upstream_model):
+        extras = {**extras, "reasoning_efforts": efforts}
 
     def changed(new: Any, current: Any) -> Any:
         return new if new is not None and new != current else None
@@ -2409,11 +2452,13 @@ async def _price_refresh_plan(
     control_http: Any,
     byok_http: Any,
     providers: Any,
+    catalogue: Catalogue,
 ) -> list[tuple[ModelDef, ModelPrice | None, Any, str]]:
     """Compare each served model's price in force with what the provider publishes now.
 
     Reads only what the provider itself publishes: no community file, no
     catalogue hint, so a refreshed price is always the provider's own figure.
+    The entry's ``model_list`` still applies: it is how that figure is read.
     Aliases and search tiers are not part of it.
     """
     provider, catalogue_url, api_key = await _catalogue_source(
@@ -2426,6 +2471,8 @@ async def _price_refresh_plan(
         catalogue_url,
         api_key,
         fill_missing=False,
+        entry=catalogue.get(provider.catalogue_id),
+        use_hints=False,
         currency=settings.billing_currency.upper(),
     )
     models = (
@@ -2491,6 +2538,7 @@ async def preview_price_refresh(
     control_http: ControlHttpDep,
     byok_http: ByokHttpDep,
     providers: ProvidersDep,
+    catalogue: CatalogueDep,
 ) -> PriceRefreshResponse:
     """What refreshing this provider's prices would change. Writes nothing."""
     plan = await _price_refresh_plan(
@@ -2502,6 +2550,7 @@ async def preview_price_refresh(
         control_http=control_http,
         byok_http=byok_http,
         providers=providers,
+        catalogue=catalogue,
     )
     return PriceRefreshResponse(items=_refresh_items(plan))
 
@@ -2517,6 +2566,7 @@ async def apply_price_refresh(
     control_http: ControlHttpDep,
     byok_http: ByokHttpDep,
     providers: ProvidersDep,
+    catalogue: CatalogueDep,
 ) -> PriceRefreshResponse:
     """Append the provider's current price for the chosen models, effective now.
 
@@ -2534,6 +2584,7 @@ async def apply_price_refresh(
         control_http=control_http,
         byok_http=byok_http,
         providers=providers,
+        catalogue=catalogue,
     )
     wanted = set(payload.model_ids) if payload.model_ids is not None else None
     applied = 0

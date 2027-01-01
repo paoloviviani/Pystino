@@ -27,7 +27,9 @@ gets committed to a repository.
 **Merge semantics.** Files in a directory are read in name order and a later
 file overrides an earlier one. Within an entry, every scalar is overridden
 individually, ``retention`` is merged per sub-field, ``sources`` is replaced as
-a whole, and ``prices`` per model
+a whole, as is ``model_list``
+(a unit from one layer on a path from another is a wrong price), ``models`` per
+model and per field, and ``prices`` per model
 and ``effective_from`` date. An explicit ``null`` clears a value; omitting the
 key leaves the lower layer's value alone. The merged entry is validated again as
 a whole (a name and a plugin are required), and the origin of every field
@@ -52,6 +54,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from gateway.plugins import registry as plugin_registry
+from gateway.schemas import ReasoningEffortChoice
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +90,14 @@ class CatalogueError(Exception):
 
 
 # -- the schema ----------------------------------------------------------------
+
+
+#: The one key name that matches the pattern above and is a catalogue field:
+#: a model's output limit, counted in tokens.
+_NOT_SECRET_KEYS: Final = frozenset({"max_output_tokens"})
+#: ``models`` is keyed by the provider's own model names, which may well contain
+#: "token"; their values are still scanned.
+_MODEL_NAMES_PATH: Final = re.compile(r"providers\[\d+\]\.models")
 
 
 class _Strict(BaseModel):
@@ -151,6 +162,55 @@ class PricePatch(_Strict):
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] | None = None
 
 
+#: Where a value sits in one entry of a provider's model list: names and dots.
+ListPath = Annotated[str, Field(pattern=r"^[^.]+(\.[^.]+)*$", max_length=200)]
+PriceUnit = Literal["million_tokens", "token"]
+InputName = Literal["image", "audio", "file"]
+ModalityName = Literal["text", "image", "audio", "file"]
+FeatureName = Literal["tools", "reasoning", "json_mode"]
+#: ``gateway.models.ModelKind`` without ``search``, which no inference provider
+#: lists: a search backend's models are its plugin's.
+KindName = Literal[
+    "chat", "embedding", "image", "ocr", "transcription", "speech", "decision", "rerank"
+]
+PRICE_FIELDS: Final = ("input_price", "output_price", "cache_read_price", "cache_write_price")
+
+
+class ListFieldsPatch(_Strict):
+    """The paths of ``model_list.fields``."""
+
+    input_price: ListPath | None = None
+    output_price: ListPath | None = None
+    cache_read_price: ListPath | None = None
+    cache_write_price: ListPath | None = None
+    context_window: ListPath | None = None
+    max_output_tokens: ListPath | None = None
+    reasoning_efforts: ListPath | None = None
+
+
+class ModelListPatch(_Strict):
+    """How to read the provider's own model list (ADR 0182)."""
+
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] | None = None
+    #: No default: a price per token read as one per million is wrong by a
+    #: million, in the dangerous direction.
+    price_per: PriceUnit | None = None
+    fields: ListFieldsPatch | None = None
+    inputs: dict[InputName, ListPath] | None = None
+    features: dict[FeatureName, ListPath] | None = None
+
+
+class ModelFactsPatch(_Strict):
+    """Facts written by hand about one model the provider lists."""
+
+    kind: KindName | None = None
+    context_window: Annotated[int, Field(gt=0)] | None = None
+    max_output_tokens: Annotated[int, Field(gt=0)] | None = None
+    input_modalities: list[ModalityName] | None = None
+    features: list[FeatureName] | None = None
+    reasoning_efforts: list[ReasoningEffortChoice] | None = None
+
+
 class EntryPatch(_Strict):
     """One provider as one file states it. Only ``id`` is required: an override
     names what it changes and nothing else."""
@@ -179,6 +239,12 @@ class EntryPatch(_Strict):
     sources: list[SourcePatch] | None = None
     #: ``{model id as the provider names it: [dated hints]}``.
     prices: dict[str, list[PricePatch]] | None = None
+    #: How to read the provider's own model list (replaced as a whole).
+    model_list: ModelListPatch | None = None
+    #: ``{model id as the provider names it: facts}``; never adds a model.
+    models: dict[str, ModelFactsPatch] | None = None
+    #: The provider's name in LiteLLM's price file, where it is not the type's.
+    price_file_tag: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.-]{1,64}$")] | None = None
 
 
 class _FileDoc(_Strict):
@@ -222,6 +288,29 @@ class PriceHint:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelList:
+    """``model_list`` as merged: which unit, and which path holds what."""
+
+    currency: str | None = None
+    price_per: PriceUnit | None = None
+    fields: Mapping[str, str] = field(default_factory=dict)
+    inputs: Mapping[str, str] = field(default_factory=dict)
+    features: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class ModelFacts:
+    """What the files say about one model; ``None`` leaves the list's word."""
+
+    kind: str | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    input_modalities: tuple[str, ...] | None = None
+    features: tuple[str, ...] | None = None
+    reasoning_efforts: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Origin:
     """Where a field's value came from: the layer, and the file inside it."""
 
@@ -260,6 +349,9 @@ class CatalogueEntry:
     retention: Retention = field(default_factory=Retention)
     sources: tuple[Source, ...] = ()
     prices: tuple[PriceHint, ...] = ()
+    model_list: ModelList | None = None
+    models: Mapping[str, ModelFacts] = field(default_factory=dict)
+    price_file_tag: str | None = None
     #: Field path (``name``, ``retention.note``, ``prices.<model>@<date>``) to
     #: where its current value came from.
     origins: Mapping[str, Origin] = field(default_factory=dict)
@@ -326,7 +418,11 @@ def _scan_secrets(node: Any, path: str, label: str, errors: list[str]) -> None:
             here = f"{path}.{key}" if path else str(key)
             # Price fields end in `_per_mtok`, never `token`; the one legitimate
             # near-miss would be a key spelled out in words, which is refused.
-            if _SECRET_KEY.search(str(key)):
+            if (
+                _SECRET_KEY.search(str(key))
+                and str(key) not in _NOT_SECRET_KEYS
+                and not _MODEL_NAMES_PATH.fullmatch(path)
+            ):
                 errors.append(
                     f"{label}: {here}: a field named like a secret is refused. "
                     "Credentials live encrypted in the database, never in the catalogue"
@@ -419,6 +515,7 @@ _SCALARS = (
     "prefix",
     "region",
     "region_note",
+    "price_file_tag",
 )
 
 
@@ -429,6 +526,8 @@ class _Draft:
     sources: tuple[Source, ...] = ()
     prices: dict[tuple[str, date], dict[str, Any]] = field(default_factory=dict)
     origins: dict[str, Origin] = field(default_factory=dict)
+    model_list: ModelListPatch | None = None
+    models: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: file names that touched this entry, first definition first.
     files: list[str] = field(default_factory=list)
 
@@ -450,6 +549,14 @@ def _merge(patches: Iterable[tuple[Origin, EntryPatch]]) -> dict[str, _Draft]:
         if patch.sources is not None:
             draft.sources = tuple(Source(x.url, x.retrieved, x.covers) for x in patch.sources)
             draft.origins["sources"] = origin
+        if "model_list" in given:
+            draft.model_list = patch.model_list
+            draft.origins["model_list"] = origin
+        for model, facts in (patch.models or {}).items():
+            merged = draft.models.setdefault(model, {})
+            for name in facts.model_fields_set:
+                merged[name] = getattr(facts, name)
+                draft.origins[f"models.{model}.{name}"] = origin
         for model, hints in (patch.prices or {}).items():
             for hint in hints:
                 key = (model, hint.effective_from)
@@ -458,6 +565,52 @@ def _merge(patches: Iterable[tuple[Origin, EntryPatch]]) -> dict[str, _Draft]:
                     slot[name] = getattr(hint, name)
                 draft.origins[f"prices.{model}@{hint.effective_from.isoformat()}"] = origin
     return drafts
+
+
+def reads_generic_list(plugin_name: str | None) -> bool:
+    """Whether a type reads its model list the generic way, which is what
+    ``model_list`` rewrites. One that fetches or answers its own list, or parses
+    it its own way (OpenRouter), would silently ignore part of the mapping."""
+    plugin = plugin_registry.resolve(plugin_name)
+    own_fetch = callable(getattr(plugin, "fetch_catalogue", None))
+    return not own_fetch and plugin.builtin_catalogue() is None and plugin_name != "openrouter"
+
+
+def _model_list(
+    patch: ModelListPatch | None, plugin: str | None, problems: list[str]
+) -> ModelList | None:
+    if patch is None:
+        return None
+    fields = (
+        {k: v for k, v in patch.fields.model_dump().items() if v is not None}
+        if patch.fields is not None
+        else {}
+    )
+    if (patch.currency is None) != (patch.price_per is None):
+        problems.append("model_list: currency and price_per come together; give both or neither")
+    priced = [name for name in PRICE_FIELDS if name in fields]
+    if priced and (patch.currency is None or patch.price_per is None):
+        problems.extend(
+            f"model_list.fields.{name}: a price field needs model_list.currency and "
+            "model_list.price_per"
+            for name in priced
+        )
+    if plugin in plugin_registry.available() and not reads_generic_list(plugin):
+        problems.append(
+            f"model_list: the {plugin!r} type reads its own model list and takes no mapping"
+        )
+    return ModelList(
+        currency=patch.currency,
+        price_per=patch.price_per,
+        fields=fields,
+        inputs={str(k): v for k, v in (patch.inputs or {}).items()},
+        features={str(k): v for k, v in (patch.features or {}).items()},
+    )
+
+
+def _model_facts(values: Mapping[str, Any]) -> ModelFacts:
+    frozen: dict[str, Any] = {k: tuple(v) if isinstance(v, list) else v for k, v in values.items()}
+    return ModelFacts(**frozen)
 
 
 def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry | None:
@@ -496,6 +649,7 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
                 **{k: v for k, v in values.items() if k != "currency"},
             )
         )
+    model_list = _model_list(draft.model_list, plugin, problems)
     if problems or not name or not plugin:
         errors.extend(f"{where}: {p}" for p in problems)
         return None
@@ -514,6 +668,9 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
         retention=Retention(**draft.retention),
         sources=draft.sources,
         prices=tuple(hints),
+        model_list=model_list,
+        models={model: _model_facts(values) for model, values in draft.models.items()},
+        price_file_tag=draft.scalars.get("price_file_tag"),
         origins=dict(draft.origins),
     )
 

@@ -226,7 +226,8 @@ def _as_decimal(value: Any) -> Decimal | None:
         parsed = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError):
         return None
-    return parsed if parsed >= 0 else None
+    # Finite first: comparing a NaN raises, and an infinite rate is no rate.
+    return parsed if parsed.is_finite() and parsed >= 0 else None
 
 
 def parse_openrouter_catalogue(payload: Any) -> tuple[list[CataloguePrice], list[str]]:

@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
 from conftest import Seeded
+from gateway.catalogue import load_catalogue
 from gateway.fx import FXService
 from gateway.model_status import price_fits_kind
 from gateway.models import (
@@ -1996,3 +1998,151 @@ def test_whether_a_catalogue_price_fits_a_kind(
     assert price_fits_kind(chosen, price, self_hosted=False) is fits
     # A server the administrator runs has no price to get wrong: zero is true.
     assert price_fits_kind(chosen, price, self_hosted=True) is True
+
+
+#: Cerebras' shape (2027-01-01): USD per token, limits and features under names
+#: of its own. `clef:27b` is Ollama's: an id and nothing else.
+MAPPED_LIST = {
+    "object": "list",
+    "data": [
+        {
+            "id": "gpt-oss-120b",
+            "pricing": {"prompt": "0.00000035", "completion": "0.00000075"},
+            "capabilities": {"function_calling": True, "reasoning": True, "vision": False},
+            "limits": {"max_context_length": 131072, "max_completion_tokens": 40960},
+            "efforts": ["low", "high"],
+            "description": "not ours to copy",
+            "display_name": "nor this",
+            "max_input_tokens": 5,
+        },
+        {
+            "id": "half-priced",
+            "pricing": {"prompt": "0.0000001"},
+        },
+        {"id": "clef:27b", "object": "model", "owned_by": "ollama"},
+    ],
+}
+
+#: LiteLLM lists local `ollama` models as free under the same name as the host.
+ZERO_AND_PRICED = {
+    "ollama/clef:27b": {
+        "litellm_provider": "ollama",
+        "input_cost_per_token": 0.0,
+        "output_cost_per_token": 0.0,
+        "mode": "chat",
+    },
+    "ollama/half-priced": {
+        "litellm_provider": "ollama",
+        "input_cost_per_token": 0.000001,
+        "output_cost_per_token": 0.000002,
+        "mode": "chat",
+    },
+}
+
+
+class TestAProviderDescribedByAFile:
+    @pytest.fixture
+    async def described(
+        self,
+        app: object,
+        seeded: Seeded,
+        session_factory: async_sessionmaker[AsyncSession],
+        tmp_path: Path,
+    ) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "raw.githubusercontent.com":
+                return httpx.Response(200, json=ZERO_AND_PRICED)
+            return httpx.Response(200, json=MAPPED_LIST)
+
+        app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
+            transport=httpx.MockTransport(handler)
+        )
+        (tmp_path / "p.yaml").write_text(
+            """
+providers:
+  - id: mapped
+    name: Mapped
+    plugin: openai
+    price_file_tag: ollama
+    model_list:
+      currency: USD
+      price_per: token
+      fields:
+        context_window: limits.max_context_length
+        max_output_tokens: limits.max_completion_tokens
+        reasoning_efforts: efforts
+      features:
+        tools: capabilities.function_calling
+        reasoning: capabilities.reasoning
+    models:
+      "clef:27b": {context_window: 262144, reasoning_efforts: [medium]}
+      "absent": {context_window: 1}
+"""
+        )
+        app.state.catalogue = load_catalogue(builtin_dir=tmp_path)  # type: ignore[attr-defined]
+        async with session_factory() as db:
+            provider = await db.get(Provider, seeded.provider.id)
+            assert provider is not None
+            provider.catalogue_id, provider.plugin = "mapped", "openai"
+            await db.commit()
+        as_user(app, await make_admin(session_factory, seeded))
+
+    async def test_discovery_reads_the_mapped_list(
+        self, client: httpx.AsyncClient, seeded: Seeded, described: None
+    ) -> None:
+        body = (
+            await client.get(f"/api/admin/models/discover?provider_id={seeded.provider.id}")
+        ).json()
+        rows = {row["upstream_model"]: row for row in body["available"]}
+        assert set(rows) == {"gpt-oss-120b", "half-priced", "clef:27b"}
+        gpt = rows["gpt-oss-120b"]
+        assert Decimal(gpt["input_per_mtok"]) == Decimal("0.35")
+        assert gpt["currency"] == "USD"
+        assert (gpt["context_window"], gpt["max_output_tokens"]) == (131072, 40960)
+        assert gpt["supported_features"] == ["reasoning", "tools"]
+        assert gpt["max_input_tokens"] is None
+        assert rows["half-priced"]["input_per_mtok"] is None
+        assert rows["clef:27b"]["context_window"] == 262144
+
+    async def test_import_refuses_what_has_no_price_and_keeps_efforts(
+        self,
+        client: httpx.AsyncClient,
+        seeded: Seeded,
+        described: None,
+        session: AsyncSession,
+    ) -> None:
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={
+                "models": [
+                    {"upstream_model": "gpt-oss-120b"},
+                    {"upstream_model": "half-priced"},
+                ]
+            },
+        )
+        results = {r["upstream_model"]: r for r in response.json()["results"]}
+        assert results["half-priced"]["imported"] is False
+        assert results["gpt-oss-120b"]["imported"] is True
+        model = (
+            await session.execute(select(ModelDef).where(ModelDef.upstream_model == "gpt-oss-120b"))
+        ).scalar_one()
+        assert model.reasoning_efforts == ["low", "high"]
+        # An ordinary provider's list never names or describes our model.
+        assert model.display_name is None
+        assert model.description is None
+        assert model.max_input_tokens is None
+
+    async def test_the_community_file_is_read_under_the_tag_and_its_zeros_are_not(
+        self, client: httpx.AsyncClient, seeded: Seeded, described: None
+    ) -> None:
+        body = (
+            await client.get(
+                f"/api/admin/models/discover?provider_id={seeded.provider.id}"
+                "&fill_missing_prices=true"
+            )
+        ).json()
+        rows = {row["upstream_model"]: row for row in body["available"]}
+        assert rows["half-priced"]["price_source"] == "community"
+        assert Decimal(rows["half-priced"]["input_per_mtok"]) == Decimal("1")
+        assert rows["clef:27b"]["input_per_mtok"] is None
+        assert rows["clef:27b"]["price_source"] is None
