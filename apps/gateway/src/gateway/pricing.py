@@ -522,9 +522,9 @@ def parse_models_dev_catalogue(
     needs no output rate. ``facts`` (``facts_by_id`` of the provider's own
     listing) says which those are, and which models are billed by another unit
     and take no token rate at all; where the listing states no kind, models.dev's
-    ``type`` says it. Audio dearer than text on a model models.dev says handles
-    audio, where the listing says nothing of its modalities, gives no price:
-    only text rates are read, so the audio would be billed too little.
+    ``type`` says it. Audio dearer than text gives no price where the listing
+    says the model has audio, or where it states no modalities and models.dev
+    says so: only text rates are read, so the audio would be billed too little.
 
     ``rejected`` receives the ids models.dev says must not be priced from token
     rates like these (another unit, dearer audio, an unreadable cost), so that

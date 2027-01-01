@@ -56,7 +56,7 @@ The hosted service at <https://ollama.com>, not an Ollama server of your own. Bi
 - **Where prices come from.** LiteLLM's file and models.dev ([in which order](prices.md#where-a-price-comes-from)). A model in only one list takes that list's price.
 - **DeepSeek costs double on weekdays 12:00-18:00 UTC**, and models.dev lists the lower rate, so keep **Both**. Pystino has one price per model: with the higher one, off-peak requests are recorded above what Ollama charges you. A model only models.dev lists is recorded at the lower rate at all hours, so check it.
 - **Decision models.** `clef:27b` and `clef-2:35b-a3b` import as [decision models](decision-models.md), billed on input tokens only.
-- **Changed on the way.** Ollama refuses an assistant message with no content and no tool calls, and, in a tool's schema, `true` or `false` directly under `properties` or inside `anyOf`. Pystino sends empty text, and `{}` for `true`. A property whose schema is `false` is left out, and so is a `false` branch of `anyOf` unless it is the only one. Booleans elsewhere are sent as they are.
+- **Changed on the way.** Ollama refuses an assistant message with no content and no tool calls, and, in a tool's schema, `true` or `false` directly under `properties` or inside `anyOf`. Pystino sends empty text, and `{}` for `true`. A property whose schema is `false` is left out, and so is a `false` branch of `anyOf` unless it is the only one. Booleans elsewhere are sent as they are, as is everything under `not` (where a change could reverse the meaning) and `properties` under `if` or `then`.
 
 Not supported by Ollama Cloud:
 

@@ -288,6 +288,22 @@ class TestTheRequest:
         assert (sent[outer] if outer else sent)[key] == self.CLEAN
         assert tools == before
 
+    def test_nothing_under_not_is_rewritten(self) -> None:
+        """Under ``not``, leaving a property out would reverse what is allowed."""
+        schema = {
+            "not": {
+                "properties": {"a": False, "b": True},
+                "anyOf": [False, True],
+                "items": {"properties": {"c": False}},
+                "required": ["a"],
+            }
+        }
+        tools = [{"type": "function", "function": {"name": "f", "parameters": schema}}]
+        sent = self._prepare(
+            {"model": "m", "tools": copy.deepcopy(tools)}, ApiSurface.CHAT_COMPLETIONS
+        )
+        assert sent["tools"] == tools
+
     def test_nothing_else_is_changed(self) -> None:
         payload = {
             "model": "m",

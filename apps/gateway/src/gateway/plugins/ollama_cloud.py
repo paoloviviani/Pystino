@@ -111,7 +111,6 @@ def _entry(
 _ONE_SCHEMA = (
     "items",
     "additionalProperties",
-    "not",
     "if",
     "then",
     "else",
@@ -126,9 +125,14 @@ def _clean_schema(schema: Any, *, conditional: bool = False) -> Any:
     """*schema* without the boolean schemas Ollama refuses, as a copy.
 
     Measured: ``true`` and ``false`` are refused directly under ``properties``
-    and inside ``anyOf``, at any depth, and accepted elsewhere, including
-    ``properties`` under ``if`` or ``then`` (*conditional*). Only the refused
-    ones are changed. ``true`` means "anything", which ``{}`` says too. A
+    and inside ``anyOf``, at any depth. They are accepted under ``oneOf``,
+    ``allOf``, ``items``, ``additionalProperties``, ``contains``, ``$defs``,
+    ``definitions``, ``patternProperties``, and in ``properties`` under ``if``
+    or ``then`` (*conditional*). The other places were not measured.
+
+    Only the refused ones are changed, and nothing under ``not``, where a
+    rewrite could reverse the meaning. ``true`` means "anything", which ``{}``
+    says too. A
     ``false`` property may not be present, which no schema Ollama reads can say:
     it is left out, and out of ``required``. A ``false`` branch of ``anyOf``
     matches nothing and is left out, unless that would leave no branch.
