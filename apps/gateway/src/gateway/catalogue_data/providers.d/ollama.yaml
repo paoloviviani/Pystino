@@ -1,0 +1,30 @@
+# Ollama's hosted cloud inference. The OpenAI-compatible endpoint and bearer
+# authentication are documented by Ollama; no local server is involved.
+providers:
+  - id: ollama
+    name: Ollama Cloud
+    plugin: ollama
+    base_url: https://ollama.com/v1
+    description: >-
+      Ollama Cloud inference for Pro and Max accounts, through the official
+      OpenAI-compatible API. An Ollama API key is required; model prices are
+      configured by the administrator.
+    region: not-published
+    region_note: >-
+      Ollama does not publish a processing region for this endpoint here, so
+      residency rules treat it as unknown unless an override says otherwise.
+    retention:
+      status: not_published
+      note: >-
+        Ollama does not state a retention policy in the referenced API documentation;
+        unknown does not mean that prompts or responses are not retained.
+    notes:
+      - "Create an Ollama API key at https://ollama.com/settings/keys and use it as the provider API key."
+      - "Cloud models require a paid plan or purchased usage credits; Pro and Max include different usage allowances."
+    sources:
+      - url: https://docs.ollama.com/api/openai-compatibility
+        retrieved: 2027-01-01
+        covers: hosted base URL, bearer authentication, model listing and chat completions
+      - url: https://docs.ollama.com/cloud/api
+        retrieved: 2027-01-01
+        covers: Ollama API keys and cloud requests

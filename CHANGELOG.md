@@ -4,6 +4,8 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **Ollama Cloud provider (gateway, console).** Add Ollama's online Pro/Max serving through the official OpenAI-compatible endpoint at `https://ollama.com/v1`, using an Ollama API key. Model listing and chat completions use the hosted API; no local Ollama server or self-hosted pricing is involved.
+
 ## v0.53.0 — 2026-12-31
 
 Paired with Cerea 0.107.0.

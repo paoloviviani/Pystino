@@ -39,6 +39,7 @@ from gateway.plugins.linkup import LinkupSearchPlugin
 from gateway.plugins.melious import MeliousPlugin
 from gateway.plugins.mistral import MistralPlugin
 from gateway.plugins.nebius import NebiusPlugin
+from gateway.plugins.ollama import OllamaPlugin
 from gateway.plugins.openai import OpenAIPlugin
 from gateway.plugins.openrouter import OpenRouterPlugin
 from gateway.plugins.pystino import PystinoPlugin
@@ -62,6 +63,7 @@ PluginFactory = Callable[[], ProviderPlugin]
 _BUILTIN: dict[str, PluginFactory] = {
     "generic": GenericOpenAIPlugin,
     "openai": OpenAIPlugin,
+    "ollama": OllamaPlugin,
     "anthropic": AnthropicPlugin,
     "mistral": MistralPlugin,
     "nebius": NebiusPlugin,

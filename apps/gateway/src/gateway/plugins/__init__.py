@@ -19,6 +19,7 @@ from gateway.plugins.cortecs import CortecsRouterPlugin
 from gateway.plugins.exa import ExaSearchPlugin
 from gateway.plugins.generic import GenericOpenAIPlugin
 from gateway.plugins.linkup import LinkupSearchPlugin
+from gateway.plugins.ollama import OllamaPlugin
 from gateway.plugins.registry import (
     DEFAULT_PLUGIN,
     ENTRY_POINT_GROUP,
@@ -39,6 +40,7 @@ __all__ = [
     "ExaSearchPlugin",
     "GenericOpenAIPlugin",
     "LinkupSearchPlugin",
+    "OllamaPlugin",
     "ProviderKind",
     "ProviderPlugin",
     "ReportedCost",
