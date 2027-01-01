@@ -296,7 +296,13 @@ export type DiscoveredModel = Narrow<
   {
     kind: ModelKind;
     price_source:
-      "provider" | "community" | "hint" | "self_hosted_default" | "reported" | null;
+      | "provider"
+      | "models_dev"
+      | "community"
+      | "hint"
+      | "self_hosted_default"
+      | "reported"
+      | null;
   }
 >;
 
@@ -347,6 +353,7 @@ export type ModelImportResult = Narrow<
   {
     price_source:
       | "provider"
+      | "models_dev"
       | "community"
       | "hint"
       | "manual"

@@ -25,6 +25,8 @@ and reports anything it cannot read rather than guessing.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -48,6 +50,10 @@ DEFAULT_CATALOGUE_URL = "https://api.cortecs.ai/v1/models"
 LITELLM_CATALOGUE_URL = (
     "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 )
+
+#: models.dev's list of models and prices (MIT), kept by volunteers. Read for a
+#: catalogue entry with ``price_source``.
+MODELS_DEV_URL = "https://models.dev/api.json"
 
 # Keys the catalogue might plausibly use, in order of preference.
 _LIST_KEYS = ("data", "models", "items")
@@ -118,6 +124,27 @@ async def fetch_catalogue(client: httpx.AsyncClient, url: str, api_key: str | No
         return response.json()
     except (httpx.HTTPError, ValueError) as exc:
         raise CatalogueUnavailable(f"could not fetch {url}: {exc}") from exc
+
+
+async def fetch_models_dev(client: httpx.AsyncClient) -> Any:
+    """Fetch models.dev's file. Nothing about the deployment or the user is sent.
+
+    The file is about 7.6 MB, so it is decoded in a thread. The C decoder keeps
+    the interpreter lock for a whole document; the two hooks are Python calls,
+    which let the event loop run in between, and ``parse_float`` keeps every
+    rate as the digits the file writes.
+    """
+    try:
+        response = await client.get(MODELS_DEV_URL, headers={"accept": "application/json"})
+        response.raise_for_status()
+        return await asyncio.to_thread(
+            json.loads,
+            response.content,
+            object_hook=lambda entry: entry,
+            parse_float=lambda digits: digits,
+        )
+    except (httpx.HTTPError, ValueError, RecursionError) as exc:
+        raise CatalogueUnavailable(f"could not fetch {MODELS_DEV_URL}: {exc}") from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,6 +433,88 @@ def parse_litellm_catalogue(
         )
 
     return prices, unparsable
+
+
+#: Per million tokens. A rate outside is a broken figure, not a price: a tiny
+#: one would round to nothing in the ledger.
+_MIN_RATE = Decimal("0.000001")
+_MAX_RATE = Decimal(1_000_000)
+_MODELS_DEV_RATES = ("input", "output", "cache_read", "cache_write", "reasoning")
+
+
+def _highest_rates(cost: Any) -> dict[str, Decimal] | None:
+    """The highest figure per rate over a models.dev ``cost`` and its long-prompt
+    rates (``tiers``, ``context_over_200k``), so no prompt is billed too little.
+
+    ``None`` when the base input is not there or any figure cannot be read: what
+    the dearest rate is would then be unknown.
+    """
+    if not isinstance(cost, dict) or "input" not in cost:
+        return None
+    tiers = cost.get("tiers", [])
+    if not isinstance(tiers, list):
+        return None
+    blocks = [cost, *tiers]
+    if "context_over_200k" in cost:
+        blocks.append(cost["context_over_200k"])
+    highest: dict[str, Decimal] = {}
+    for block in blocks:
+        if not isinstance(block, dict):
+            return None
+        for name in _MODELS_DEV_RATES:
+            if name not in block:
+                continue
+            rate = _as_decimal(block[name])
+            if rate is None or (rate and not _MIN_RATE <= rate <= _MAX_RATE):
+                return None
+            highest[name] = max(rate, highest.get(name, rate))
+    return highest
+
+
+def parse_models_dev_catalogue(
+    payload: Any, provider: str, facts: Mapping[str, Mapping[str, Any]]
+) -> list[CataloguePrice]:
+    """One provider's prices in models.dev's file, USD per million tokens.
+
+    ``{provider: {models: {id: {cost: {...}}}}}``. A model with no input and
+    output rate, or 0 for both, gets no price; an embedding or rerank model
+    needs no output rate. ``facts`` (``facts_by_id`` of the provider's own
+    listing) says which those are, and which models are billed by another unit
+    and take no token rate at all.
+    """
+    entry = payload.get(provider) if isinstance(payload, dict) else None
+    models = entry.get("models") if isinstance(entry, dict) else None
+    if not isinstance(models, dict) or not models:
+        raise CatalogueUnavailable(f"{MODELS_DEV_URL} has no models for {provider!r}")
+
+    prices: list[CataloguePrice] = []
+    for model_id, model in models.items():
+        kind = (facts.get(model_id) or {}).get("kind") or ModelKind.CHAT
+        if kind not in (ModelKind.CHAT, ModelKind.EMBEDDING, ModelKind.RERANK):
+            continue
+        rates = _highest_rates(model.get("cost") if isinstance(model, dict) else None)
+        if rates is None:
+            continue
+        if kind is not ModelKind.CHAT:
+            rates.setdefault("output", Decimal(0))
+        if "output" not in rates:
+            continue
+        # One output rate is billed here, so dearer reasoning tokens set it.
+        output = max(rates["output"], rates.get("reasoning", Decimal(0)))
+        if not rates["input"] and not output:
+            continue
+        prices.append(
+            CataloguePrice(
+                model_id=model_id,
+                input_per_mtok=rates["input"],
+                output_per_mtok=output,
+                currency="USD",
+                cache_read_per_mtok=rates.get("cache_read"),
+                cache_write_per_mtok=rates.get("cache_write"),
+                kind=kind,
+            )
+        )
+    return prices
 
 
 #: Labels `parse_catalogue` uses for an entry it could not identify at all, as

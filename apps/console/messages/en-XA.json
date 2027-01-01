@@ -2604,6 +2604,16 @@
     }
   ],
   "admin_models.discover.apply_to_all": "[Áþþľý ťȟíś þŕíćé ťó áľľ ťíćķéď]",
+  "admin_models.discover.result_imported_models_dev": [
+    {
+      "declarations": [
+        "input name"
+      ],
+      "match": {
+        "*": "[{name} íḿþóŕťéď ŵíťȟ á þŕíćé ƒŕóḿ ḿóďéľś.ďéǚ]"
+      }
+    }
+  ],
   "admin_models.discover.result_imported_manual": [
     {
       "declarations": [
@@ -3747,6 +3757,7 @@
   "privacy.rule.overrides_count_one": "[1 óǚéŕŕíďé]",
   "admin_providers.field.notes_title": "[Śťáŕťíńǧ ťȟé {name} śéŕǚéŕ]",
   "admin_models.discover.badge.server_warning": "[Śéŕǚéŕ]",
+  "admin_models.discover.warnings_title": "[Ćȟéćķ ƀéƒóŕé íḿþóŕťíńǧ]",
   "admin_models.discover.server_title": "[Śéŕǚéŕ: {server}]",
   "admin_models.discover.server_ok": "[Ńóťȟíńǧ ńééďś ƒíẋíńǧ. Íḿþóŕťíńǧ ćóńƒíŕḿś ťȟé ćóńťéẋť ŵíńďóŵś áńď ťóóľ śúþþóŕť ťȟé śéŕǚéŕ ŕéþóŕťéď.]",
   "model_detail.probe.button": "[Ćȟéćķ ťȟé śéŕǚéŕ]",
@@ -4164,7 +4175,7 @@
   "overview.key_action.limits": "[Ǫúóťáś]",
   "price_refresh.title": "[Ŕéƒŕéśȟ þŕíćéś ƒŕóḿ {provider}]",
   "price_refresh.title_model": "[Ŕéƒŕéśȟ ťȟé þŕíćé óƒ {model}]",
-  "price_refresh.intro": "[Ŕéáďś ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś ńóŵ. Ćóńƒíŕḿíńǧ áďďś á ńéŵ þŕíćé ƒŕóḿ ťȟíś ḿóḿéńť; ŕéǫúéśťś áľŕéáďý ŕéćóŕďéď ķééþ ťȟé ŕáťé ťȟéý ŵéŕé ćȟáŕǧéď áť.]",
+  "price_refresh.intro": "[Ŕéáďś ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś ńóŵ, óŕ íťś þŕíćé śóúŕćé ŵȟéŕé íť þúƀľíśȟéś ńóńé. Ćóńƒíŕḿíńǧ áďďś á ńéŵ þŕíćé ƒŕóḿ ťȟíś ḿóḿéńť; ŕéǫúéśťś áľŕéáďý ŕéćóŕďéď ķééþ ťȟé ŕáťé ťȟéý ŵéŕé ćȟáŕǧéď áť.]",
   "price_refresh.caption": "[Þŕíćéś ťȟáť ďíƒƒéŕ ƒŕóḿ ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś]",
   "price_refresh.column.model": "[Ḿóďéľ]",
   "price_refresh.column.current": "[Ńóŵ]",

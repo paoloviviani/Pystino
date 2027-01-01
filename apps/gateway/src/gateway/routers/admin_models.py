@@ -82,11 +82,13 @@ from gateway.pricing import (
     default_features,
     facts_by_id,
     fetch_catalogue,
+    fetch_models_dev,
     is_pystino_listing,
     kinds_by_id,
     limits_by_id,
     parse_catalogue,
     parse_litellm_catalogue,
+    parse_models_dev_catalogue,
     parse_openrouter_catalogue,
     pystino_extras_by_id,
     with_listing_facts,
@@ -783,6 +785,7 @@ async def _catalogue_with_prices(
     entry: CatalogueEntry | None = None,
     use_hints: bool = True,
     currency: str = "EUR",
+    warnings: list[str] | None = None,
 ) -> tuple[
     dict[str, CataloguePrice],
     list[str],
@@ -794,8 +797,8 @@ async def _catalogue_with_prices(
 ]:
     """The provider's catalogue, optionally with community prices in the gaps.
 
-    Returns ``(prices by upstream id, unpriced ids, {id filled: "hint" or
-    "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
+    Returns ``(prices by upstream id, unpriced ids, {id filled: "hint",
+    "models_dev" or "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
     says besides a price (modalities, features, kind, limits) and ``extras`` the
     Pystino-only metadata of a Pystino upstream, or the reasoning efforts a plugin
     (``catalogue_carries_efforts``) or the catalogue entry knows; empty for any
@@ -807,7 +810,11 @@ async def _catalogue_with_prices(
     off leaves its ``prices`` out, which is what a price refresh wants.
 
     A catalogue price hint is tried before the community file, and only when
-    ``fill_missing`` is set or the plugin says ``price_hints_always``.
+    ``fill_missing`` is set or the plugin says ``price_hints_always``. An entry
+    with ``price_source`` is different: its hints and then models.dev apply
+    whatever those two say. When models.dev cannot be read, the reason is added
+    to ``warnings`` and those models stay unpriced; without a list to add to,
+    it is an error.
 
     Both fetches are the operator's explicit request, so a failure of either is
     reported rather than absorbed: ticking the fill and silently getting the
@@ -856,7 +863,8 @@ async def _catalogue_with_prices(
     # A counterparty with no price API (Anthropic, Mistral) has its dated hints applied
     # without the operator asking; the community file still needs the tick.
     hints_wanted = fill_missing or bool(getattr(plugin, "price_hints_always", False))
-    if use_hints and hints_wanted and entry is not None and unpriced:
+    price_source = entry.price_source if entry is not None else None
+    if entry is not None and unpriced and (price_source or (use_hints and hints_wanted)):
         # The catalogue's dated hints come before the community file: they are
         # the operator's (or the release's) own statement about this provider,
         # and only for a model the provider listed and left unpriced, exactly
@@ -871,6 +879,29 @@ async def _catalogue_with_prices(
         published = [*published, *hinted]
         filled.update({h.model_id: "hint" for h in hinted})
         unpriced = [u for u in unpriced if u not in filled]
+    if price_source and set(unpriced) - ANONYMOUS_UNPARSABLE:
+        try:
+            listed = parse_models_dev_catalogue(
+                await fetch_models_dev(http),
+                price_source.removeprefix("models.dev/"),
+                facts_by_id(payload),
+            )
+        except CatalogueUnavailable as exc:
+            reason = (
+                f"Prices from models.dev could not be read ({exc}); "
+                "models that need them have no price from it."
+            )
+            if warnings is None:
+                raise UpstreamUnavailableError(reason) from exc
+            warnings.append(reason)
+        else:
+            priced, unpriced, from_models_dev = fill_prices_from_community(
+                published,
+                unpriced,
+                with_token_factor(with_listing_facts(listed, facts_by_id(payload)), token_factor),
+            )
+            published = priced
+            filled.update(dict.fromkeys(from_models_dev, PriceSource.MODELS_DEV.value))
     if fill_missing and unpriced:
         try:
             community_payload = await fetch_catalogue(http, LITELLM_CATALOGUE_URL, None)
@@ -957,6 +988,7 @@ async def discover_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _discover_search_models(session, http, provider, api_key)
+    price_warnings: list[str] = []
     by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
@@ -970,6 +1002,7 @@ async def discover_models(
             else None
         ),
         currency=settings.billing_currency.upper(),
+        warnings=price_warnings,
     )
 
     # Only this provider's models. A model served by another provider is not
@@ -1128,7 +1161,7 @@ async def discover_models(
         provider_model_count=len(offered),
         available=available,
         server=probe.server if probe is not None else None,
-        warnings=list(probe.warnings) if probe is not None else [],
+        warnings=[*price_warnings, *(probe.warnings if probe is not None else ())],
         catalogued=catalogued,
         missing_upstream=missing,
         # Only the entries with no id at all remain genuinely unparsable; the
@@ -1828,19 +1861,21 @@ async def import_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _import_search_models(session, scope, http, provider, api_key, payload)
+    entry = catalogue.get(provider.catalogue_id) or (
+        catalogue.get(provider.plugin)
+        if getattr(plugin_registry.resolve(provider.plugin), "price_hints_always", False)
+        else None
+    )
+    price_warnings: list[str] = []
     by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
         api_key,
         fill_missing=fill_missing_prices,
-        entry=catalogue.get(provider.catalogue_id)
-        or (
-            catalogue.get(provider.plugin)
-            if getattr(plugin_registry.resolve(provider.plugin), "price_hints_always", False)
-            else None
-        ),
+        entry=entry,
         currency=settings.billing_currency.upper(),
+        warnings=price_warnings,
     )
     # The ids a manual price may name: what the provider listed and nobody
     # priced, minus the anonymous placeholders discovery never lists. The same
@@ -1975,6 +2010,8 @@ async def import_models(
                 if fill_source == "hint"
                 else "this self-hosted server's models are free, which is the price recorded"
                 if fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
+                else "models.dev supplies one"
+                if fill_source == PriceSource.MODELS_DEV.value
                 else "the community file supplies one"
                 if from_community
                 else "the provider publishes one"
@@ -2036,6 +2073,14 @@ async def import_models(
                             "the provider lists it without a price: enter "
                             f"{_rates_to_enter(chosen_kind)} to import it as "
                             f"{_named_kind(chosen_kind)} model"
+                        )
+                    elif entry is not None and entry.price_source and unpriced_here:
+                        # Listed, so "not offered" would be wrong: say why there
+                        # is no price.
+                        reason = next(
+                            iter(price_warnings),
+                            "no price for it in the provider's list, the provider file "
+                            "or models.dev; type one to import it",
                         )
                     results.append(
                         ModelImportResult(
@@ -2187,6 +2232,8 @@ async def import_models(
             if fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
             else PriceSource.HINT
             if fill_source == "hint"
+            else PriceSource.MODELS_DEV
+            if fill_source == PriceSource.MODELS_DEV.value
             else PriceSource.COMMUNITY
             if from_community
             else PriceSource.MANUAL
@@ -2459,19 +2506,25 @@ async def _price_refresh_plan(
     byok_http: Any,
     providers: Any,
     catalogue: Catalogue,
-) -> list[tuple[ModelDef, ModelPrice | None, Any, str]]:
+) -> tuple[list[tuple[ModelDef, ModelPrice | None, Any, str]], dict[str, str]]:
     """Compare each served model's price in force with what the provider publishes now.
 
     Reads only what the provider itself publishes: no community file, no
     catalogue hint, so a refreshed price is always the provider's own figure.
     The entry's ``model_list`` still applies: it is how that figure is read.
+
+    An entry with ``price_source`` is the exception: for what the provider
+    leaves unpriced its ``prices`` and then models.dev are used, in that order,
+    so a typed price is never replaced by the list's. models.dev being
+    unreadable fails the whole refresh. Also returns who supplied each figure
+    that was filled in, by upstream id.
     Aliases and search tiers are not part of it.
     """
     provider, catalogue_url, api_key = await _catalogue_source(
         session, secrets, provider_id, None, scope
     )
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
-    by_upstream, unpriced_ids, _filled, *_ = await _catalogue_with_prices(
+    by_upstream, unpriced_ids, filled, *_ = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
@@ -2515,7 +2568,7 @@ async def _price_refresh_plan(
     return [
         (m, c, p, "unpriced" if st == "not_listed" and m.upstream_model in unpriced else st)
         for m, c, p, st in plan
-    ]
+    ], filled
 
 
 def _refresh_items(
@@ -2547,7 +2600,7 @@ async def preview_price_refresh(
     catalogue: CatalogueDep,
 ) -> PriceRefreshResponse:
     """What refreshing this provider's prices would change. Writes nothing."""
-    plan = await _price_refresh_plan(
+    plan, _ = await _price_refresh_plan(
         session,
         provider_id=provider_id,
         scope=scope,
@@ -2581,7 +2634,7 @@ async def apply_price_refresh(
     no longer lists, or that it lists without a price is left alone. Without
     ``model_ids`` every changed model is refreshed.
     """
-    plan = await _price_refresh_plan(
+    plan, filled = await _price_refresh_plan(
         session,
         provider_id=provider_id,
         scope=scope,
@@ -2603,7 +2656,10 @@ async def apply_price_refresh(
             **{field: getattr(published, field) for field in _RATE_FIELDS},
             currency=published.currency,
             effective_from=utcnow(),
-            source=PriceSource.CATALOGUE,
+            source={
+                "hint": PriceSource.HINT,
+                PriceSource.MODELS_DEV.value: PriceSource.MODELS_DEV,
+            }.get(filled.get(model.upstream_model or "", ""), PriceSource.CATALOGUE),
         )
         session.add(new_price)
         scope.audit(

@@ -1117,12 +1117,17 @@ function DiscoveryPrice({
           {pricePartLabel(part, row.currency ?? "", exact)}
         </span>
       ))}
-      {/* Only the community figures are marked. A badge on every row would be
-          noise; the question is which of these prices a third party supplied,
-          and that is the answer to it. */}
+      {/* Only a third party's figures are marked. A badge on every row would
+          be noise; the question is which of these prices a third party
+          supplied, and that is the answer to it. */}
       {row.price_source === "community" && (
         <span>
           <Badge>community</Badge> {/* i18n: server text — the API's enum value. */}
+        </span>
+      )}
+      {row.price_source === "models_dev" && (
+        <span>
+          <Badge>models.dev</Badge> {/* i18n: literal — the third party's own name. */}
         </span>
       )}
     </div>
@@ -1563,6 +1568,10 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                               // would have interpolated is what the message gets.
                               name: String(result.name),
                             })
+                          : result.price_source === "models_dev"
+                            ? m["admin_models.discover.result_imported_models_dev"]({
+                                name: String(result.name),
+                              })
                           : result.price_source === "manual"
                             ? m["admin_models.discover.result_imported_manual"]({
                                 name: String(result.name),
@@ -1600,6 +1609,16 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
               <Notice tone="info" title={m["admin_models.discover.own_server.title"]()}>
                 {m["admin_models.discover.own_server.body"]()}{" "}
                 <Link className="underline" to="/admin/providers">{m["admin_models.discover.own_server.link"]()}</Link>
+              </Notice>
+            )}
+            {/* Why some prices are missing, for a provider that is not a
+                server of one's own (those are reported below). */}
+            {!discovery.data.server && (discovery.data.warnings ?? []).length > 0 && (
+              <Notice tone="warn" title={m["admin_models.discover.warnings_title"]()}>
+                {/* i18n: server text — what could not be read. */}
+                {discovery.data.warnings.map((warning) => (
+                  <div key={warning}>{warning}</div>
+                ))}
               </Notice>
             )}
             {/* A self-hosted server's own identity, and what is wrong with it as a whole. */}

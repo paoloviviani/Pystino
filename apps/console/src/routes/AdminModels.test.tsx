@@ -686,6 +686,50 @@ describe("AdminModels", () => {
     expect(ours.parentElement).toHaveTextContent("→");
   });
 
+  it("shows why prices are missing, and marks a models.dev price", async () => {
+    const user = userEvent.setup();
+    const [first, ...rest] = DISCOVERY.available;
+    const discovery: CatalogueDiscovery = {
+      ...DISCOVERY,
+      warnings: ["Prices from models.dev could not be read."],
+      available: [{ ...first!, price_source: "models_dev" }, ...rest],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/admin/providers"))
+          return jsonResponse([
+            {
+              id: "pr1",
+              name: "cloud",
+              description: null,
+              base_url: "https://cloud.example/v1",
+              api_key_hint: "",
+              has_api_key: true,
+              extra_headers: {},
+              is_active: true,
+              model_count: 1,
+              created_at: "2026-08-01T10:00:00Z",
+              updated_at: "2026-08-01T10:00:00Z",
+            },
+          ]);
+        if (url.includes("/models/discover")) return jsonResponse(discovery);
+        if (url.includes("/api/admin/models")) return jsonResponse([model()]);
+        return jsonResponse([]);
+      }),
+    );
+    renderScreen(<AdminModels />);
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+    await openCatalogue(user);
+
+    expect(
+      await screen.findByText("Prices from models.dev could not be read."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Check before importing")).toBeInTheDocument();
+    expect(screen.getByText("models.dev")).toBeInTheDocument();
+  });
+
   it("shows the server probe's warning on a discovered model and the server itself", async () => {
     const user = userEvent.setup();
     const [first, ...rest] = DISCOVERY.available;

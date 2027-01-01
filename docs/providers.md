@@ -38,9 +38,20 @@ While marked:
 
 ## Refreshing prices from the provider
 
-Imported prices are a snapshot. **Refresh prices** (provider row) or **Refresh price from provider** (model page) lists the models whose published price differs; confirming adds a new price from that moment. Past requests keep their rate. Only the provider's own figures are used. Unchanged, dropped and unpriced models are left alone.
+Imported prices are a snapshot. **Refresh prices** (provider row) or **Refresh price from provider** (model page) lists the models whose published price differs; confirming adds a new price from that moment. Past requests keep their rate. Only the provider's own figures are used, except for a catalogue entry with [`price_source`](provider-catalogue.md), such as Ollama Cloud. Unchanged, dropped and unpriced models are left alone.
 
 API: `GET /api/admin/providers/{id}/price-refresh` previews, `POST` applies (`model_ids` to limit).
+
+## Ollama Cloud
+
+Pick **Ollama Cloud (OpenAI-compatible)** in **Add provider** and paste a key from <https://ollama.com/settings/keys>.
+
+- **Who counts what.** Ollama reports each request's token counts. Pystino computes the cost from them and the model's price.
+- **Where prices come from.** Ollama's model list has none. They come from [models.dev](https://models.dev), a third party's list ([how that works](add-provider-file.md#providers-without-prices-in-their-api)), and from the entry where models.dev is lower than [Ollama's price page](https://ollama.com/pricing) or has no price.
+- **DeepSeek is billed at the peak price at all hours.** Ollama charges that on weekdays 12:00-18:00 UTC and half of it at other times. Pystino has one price per model, so off-peak requests are billed more than Ollama charges you, never less.
+- **Clef is not supported** through this entry. `clef:27b` and `clef-2:35b-a3b` are decision models that answer only on `/v1/systemone`, which this type does not call. Do not import them.
+- **Refresh prices** uses the entry's prices first, then models.dev, so it does not replace the DeepSeek peak price with a lower one.
+- **Test does not check the key.** Ollama gives its model list without one. Import a model and send it a request.
 
 ## Deleting
 

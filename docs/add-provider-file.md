@@ -38,9 +38,9 @@ providers:
 
 A path is field names joined by dots: `pricing.prompt` is `prompt` inside `pricing`. Set `price_per` to `token` if the list prices a single token, and check that `currency` is the one the provider charges in. Both are needed for any price. Leave `cache_write_price` out when the list says 0 but the provider's price page does not. A model the list prices at 0 is left unpriced: if it really is free, type 0 when you import it. For a server that charges, use `generic` and not a self-hosted type, which takes no prices here.
 
-## The list says little
+## Providers without prices in their API
 
-Some lists give only the model names. Write the facts and prices yourself. The prices below are placeholders: replace them with the ones on the provider's price page, and check the facts there too.
+Some providers' model lists give no prices. [models.dev](https://models.dev) is a third party's public list of models and prices, kept by volunteers. It can be late or wrong. `price_source` names the provider's entry there:
 
 ```yaml
 providers:
@@ -49,15 +49,53 @@ providers:
     plugin: generic
     base_url: https://ollama.com/v1
     thinking_field: reasoning
+    price_source: models.dev/ollama-cloud
     models:
       "gemma4:31b":
+        context_window: 262144
+        input_modalities: [text, image]
+        features: [tools, reasoning]
+        reasoning_efforts: [none, medium]
+```
+
+Pystino already ships this entry (**Ollama Cloud (OpenAI-compatible)** in **Add provider**), so you do not need to write it. It is here as an example. For another provider, find its id in `https://models.dev/api.json`.
+
+Where a model's price comes from, first match wins:
+
+1. the provider's own model list;
+2. `prices` in your file;
+3. models.dev;
+4. LiteLLM's price file, only if you tick **Fill missing prices from LiteLLM**.
+
+With `price_source`, 2 and 3 apply without ticking anything.
+
+- **Check a price** against the provider's price page before you import. Where it is wrong, write the right one under `prices`: yours wins.
+- **A model models.dev does not have** stays unpriced. Add it under `prices`, or type its price when you import it. A model is never taken as free.
+- **Long prompts.** Where models.dev lists a higher price for long prompts, that price is used for all prompts.
+- **models.dev cannot be read** (it is down, or has no entry with that id): the Discover window says so. Models with a price from the list or your file can still be imported; the others have no price.
+- **Refresh prices** on the provider's row uses the list, then your `prices`, then models.dev. It never reads LiteLLM's file. A model that models.dev drops keeps its stored price. If models.dev cannot be read, the refresh fails and changes nothing.
+
+The gateway downloads `https://models.dev/api.json` (about 8 MB) when you discover, import or refresh for such a provider. It sends no key and nothing about your users or your deployment. Allow that address if outgoing traffic is filtered.
+
+## A service that is on no price list
+
+If neither the provider nor models.dev has prices, write the facts and prices yourself. The name and address here are made up, and the prices are placeholders: replace them with the ones on the provider's price page.
+
+```yaml
+providers:
+  - id: example-hosted
+    name: Example hosted service
+    plugin: generic
+    base_url: https://api.example.com/v1
+    models:
+      "example-small":
         kind: chat
         context_window: 262144
         input_modalities: [text, image]
         features: [tools, reasoning]
         reasoning_efforts: [none, medium]
     prices:
-      "gemma4:31b":
+      "example-small":
         - effective_from: 2027-01-01
           input_per_mtok: "999.00"    # placeholder
           output_per_mtok: "999.00"   # placeholder
@@ -101,7 +139,7 @@ Prices in a file are used when a model is imported. Changing them later does not
 ## If something is wrong
 
 - **The gateway does not start.** The log (`docker compose logs gateway`) names the file and the field. Fix it and restart.
-- **A model has no price.** It cannot be imported without one. Check the paths in `model_list`, or add it under `prices` and tick **Fill missing prices from LiteLLM**. You can also type the price on the model's row.
+- **A model has no price.** It cannot be imported without one. Check the paths in `model_list`, or add it under `prices` and tick **Fill missing prices from LiteLLM** (no tick needed with `price_source`). You can also type the price on the model's row.
 - **Prices are a million times too high or too low.** `price_per` is wrong. Fix it, restart, and check again before you import. For models already imported, use **Refresh prices** on the provider's row.
 - **Test says the key was not checked.** The provider gives its model list without a key, so a wrong key may pass too. Import one model and send it a request.
 - **Test reports a 404, or says the server does not list its models.** The address usually lacks `/v1`.

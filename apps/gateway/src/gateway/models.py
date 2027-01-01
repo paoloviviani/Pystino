@@ -332,6 +332,9 @@ class PriceSource(enum.StrEnum):
     #: is the operator's or the release's own statement about this provider, not a
     #: third party's file. Still not the provider's published price.
     HINT = "catalogue_hint"
+    #: A figure from models.dev, the third party's list a catalogue entry names
+    #: with ``price_source``, for a provider that publishes no prices.
+    MODELS_DEV = "models_dev"
     #: A zero the gateway wrote because the provider is a server the administrator
     #: runs (vLLM, SGLang, llama.cpp, ...): the hardware is theirs, so zero is the
     #: true price, not a missing one. Written on import and discovery, and on a
