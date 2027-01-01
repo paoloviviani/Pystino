@@ -20,7 +20,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import httpx
+import pytest
 from gateway.config import UpstreamSettings
+from gateway.plugins.anthropic import AnthropicPlugin
 from gateway.plugins.duckduckgo import DuckDuckGoSearchPlugin
 from gateway.plugins.extractor import LocalExtractorPlugin
 from gateway.plugins.generic import GenericOpenAIPlugin
@@ -212,3 +214,93 @@ class TestSearchProbe:
         assert result.ok is False
         assert result.status_code == 429
         assert "rate-limited" in result.detail
+
+
+# --------------------------------------------------------------------------
+# a public model list says nothing about the key (ADR 0182)
+# --------------------------------------------------------------------------
+
+
+NOT_CHECKED = "the key was not checked"
+MODELS = {"data": [{"id": "a"}]}
+
+
+def _keyed(handler: Handler, **settings: object) -> OpenAICompatibleUpstream:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return OpenAICompatibleUpstream(
+        UpstreamSettings(base_url="http://counterparty.test", **settings),  # type: ignore[arg-type]
+        client,
+        plugin=GenericOpenAIPlugin(),
+    )
+
+
+class TestPublicModelList:
+    async def test_a_public_list_passes_and_says_the_key_was_not_checked(self) -> None:
+        seen: list[httpx.Headers] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request.headers)
+            return httpx.Response(200, json=MODELS, headers={"set-cookie": "s=1"})
+
+        upstream = _keyed(
+            handler, api_key="sk-secret", extra_headers={"x-team": "a", "x-api-key": "other"}
+        )
+        result = await upstream.default_probe()
+        assert result.ok is True and NOT_CHECKED in result.detail
+        first, second = seen
+        assert first["authorization"] == "Bearer sk-secret"
+        assert "authorization" not in second and "x-api-key" not in second
+        assert "cookie" not in second
+        assert second["x-team"] == "a"
+        assert "sk-secret" not in "".join(second.values())
+
+    async def test_anthropics_own_header_is_left_out(self) -> None:
+        seen: list[httpx.Headers] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request.headers)
+            return httpx.Response(200, json=MODELS)
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        upstream = OpenAICompatibleUpstream(
+            UpstreamSettings(base_url="http://counterparty.test", api_key="sk-secret"),
+            client,
+            plugin=AnthropicPlugin(),
+        )
+        assert NOT_CHECKED in (await upstream.default_probe()).detail
+        assert "x-api-key" in seen[0] and "x-api-key" not in seen[1]
+        assert "anthropic-version" in seen[1]
+
+    @pytest.mark.parametrize(
+        "anonymous",
+        [
+            httpx.Response(401),
+            httpx.Response(200, text="<html>sign in</html>"),
+            httpx.Response(200, json={"data": []}),
+            httpx.ConnectError("gone"),
+        ],
+    )
+    async def test_anything_else_changes_nothing(
+        self, anonymous: httpx.Response | Exception
+    ) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if "authorization" in request.headers:
+                return httpx.Response(200, json=MODELS)
+            if isinstance(anonymous, Exception):
+                raise anonymous
+            return anonymous
+
+        result = await _keyed(handler, api_key="sk-secret").default_probe()
+        assert result.ok is True
+        assert result.detail == "reachable; the provider offers 1 model(s)"
+
+    async def test_without_a_key_there_is_no_second_request(self) -> None:
+        calls: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request)
+            return httpx.Response(200, json=MODELS)
+
+        result = await _keyed(handler).default_probe()
+        assert result.ok is True and NOT_CHECKED not in result.detail
+        assert len(calls) == 1

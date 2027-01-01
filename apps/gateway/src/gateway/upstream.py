@@ -516,6 +516,36 @@ class OpenAICompatibleUpstream:
                 return True
         return False
 
+    async def _lists_without_the_key(self) -> bool:
+        """Whether ``/models`` answers with models to a request carrying no key.
+
+        Many hosted services publish their list, and then a successful test says
+        nothing about the stored key. Asked only when there is a key; any
+        failure means "not shown to be public" and changes nothing.
+        """
+        key = self._settings.api_key.get_secret_value()
+        if not key:
+            return False
+        headers = {
+            name: value
+            for name, value in self._headers().items()
+            if name.lower() not in ("authorization", "x-api-key", "api-key", "cookie")
+            and key not in value
+        }
+        try:
+            request = self._client.build_request(
+                "GET", f"{self._settings.base_url}/models", headers=headers
+            )
+            # A cookie set by the keyed answer would authenticate this one.
+            request.headers.pop("cookie", None)
+            response = await self._client.send(request)
+            if response.status_code >= 400:
+                return False
+            body = orjson.loads(response.content)
+        except Exception:
+            return False
+        return isinstance(body, dict) and isinstance(body.get("data"), list) and bool(body["data"])
+
     async def default_probe(self) -> ProbeResult:
         """The original connection test: does ``GET /models`` answer.
 
@@ -555,10 +585,13 @@ class OpenAICompatibleUpstream:
             for entry in (result.payload or {}).get("data", [])
             if isinstance(entry, dict) and isinstance(entry.get("id"), str)
         ]
+        detail = f"reachable; the provider offers {len(ids)} model(s)"
+        if await self._lists_without_the_key():
+            detail += ". The list is public, so the key was not checked"
         return ProbeResult(
             ok=True,
             status_code=result.status_code,
-            detail=f"reachable; the provider offers {len(ids)} model(s)",
+            detail=detail,
             model_count=len(ids),
             sample=tuple(entry for entry in ids[:5] if entry),
         )
