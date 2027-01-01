@@ -12,6 +12,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import httpx
@@ -433,6 +434,7 @@ class TestAutoReconcile:
         session: AsyncSession,
         session_factory: async_sessionmaker[AsyncSession],
         new_cache: Callable[[], Any],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         from gateway.models import IdentityEvent, IdentityEventAction
         from gateway.quota.auto_reconcile import run_auto_reconcile
@@ -440,6 +442,12 @@ class TestAutoReconcile:
 
         quota, user, _, _ = await self._setup(session, session_factory, new_cache)
         await self._drift(quota, session, user, "6.5")
+
+        # The pass reads the real clock. The fixtures live in the month of NOW, so
+        # without this the window it looks at is empty from the next month on.
+        monkeypatch.setattr(
+            quota, "auto_reconcile", partial(quota.auto_reconcile, now=NOW.timestamp())
+        )
 
         checked, corrected = await run_auto_reconcile(quota, session_factory)
 
