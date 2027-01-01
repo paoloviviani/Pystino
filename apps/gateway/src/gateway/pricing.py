@@ -490,22 +490,30 @@ def _highest_rates(cost: Any) -> dict[str, Decimal] | None:
 def _audio_would_be_underbilled(
     model: Mapping[str, Any], rates: Mapping[str, Decimal], known: Mapping[str, Any]
 ) -> bool:
+    """Whether audio dearer than text would be billed as text. Not where the
+    provider's listing states its modalities and leaves audio out."""
     modalities = model.get("modalities")
     stated = modalities if isinstance(modalities, dict) else {}
     for side in ("input", "output"):
         audio = rates.get(f"{side}_audio")
-        if (
-            audio is not None
-            and audio > rates.get(side, Decimal(0))
-            and "audio" in (stated.get(side) or ())
-            and not known.get(f"{side}_modalities")
-        ):
+        takes = known.get(f"{side}_modalities") or stated.get(side) or ()
+        if audio is not None and audio > rates.get(side, Decimal(0)) and "audio" in takes:
             return True
     return False
 
 
+def _is_unreadable_cost(cost: Any) -> bool:
+    """A cost that is there and cannot be read, as opposed to one not stated."""
+    if cost is None or (isinstance(cost, dict) and "input" not in cost):
+        return False
+    return _highest_rates(cost) is None
+
+
 def parse_models_dev_catalogue(
-    payload: Any, provider: str, facts: Mapping[str, Mapping[str, Any]]
+    payload: Any,
+    provider: str,
+    facts: Mapping[str, Mapping[str, Any]],
+    rejected: set[str] | None = None,
 ) -> list[CataloguePrice]:
     """One provider's prices in models.dev's file, USD per million tokens.
 
@@ -517,6 +525,10 @@ def parse_models_dev_catalogue(
     ``type`` says it. Audio dearer than text on a model models.dev says handles
     audio, where the listing says nothing of its modalities, gives no price:
     only text rates are read, so the audio would be billed too little.
+
+    ``rejected`` receives the ids models.dev says must not be priced from token
+    rates like these (another unit, dearer audio, an unreadable cost), so that
+    another list does not price them either.
     """
     entry = payload.get(provider) if isinstance(payload, dict) else None
     models = entry.get("models") if isinstance(entry, dict) else None
@@ -524,8 +536,10 @@ def parse_models_dev_catalogue(
         raise CatalogueUnavailable(f"{MODELS_DEV_URL} has no models for {provider!r}")
 
     prices: list[CataloguePrice] = []
+    refused: set[str] = set() if rejected is None else rejected
     for model_id, model in models.items():
         if not isinstance(model, dict) or model.get("type") in _MODELS_DEV_OTHER_UNITS:
+            refused.add(model_id)
             continue
         known = facts.get(model_id) or {}
         kind = known.get("kind") or ModelKind.CHAT
@@ -535,8 +549,11 @@ def parse_models_dev_catalogue(
             continue
         rates = _highest_rates(model.get("cost"))
         if rates is None:
+            if _is_unreadable_cost(model.get("cost")):
+                refused.add(model_id)
             continue
         if kind is ModelKind.CHAT and _audio_would_be_underbilled(model, rates, known):
+            refused.add(model_id)
             continue
         if kind is not ModelKind.CHAT:
             rates.setdefault("output", Decimal(0))

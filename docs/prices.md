@@ -34,7 +34,7 @@ Beside the tick, choose which list:
 
 Both lists are kept by volunteers. They can be late or wrong, so check a price against the provider's price page. Where models.dev lists a higher price for long prompts, that price is used for all prompts.
 
-If a list cannot be read, the models that need it stay unpriced and you are told; this includes **Both** when only one of its two lists fails, because the other one alone could be lower. Try again, choose the list that works, or type the price. Audio is charged as text: where models.dev lists a dearer audio price for a model and the provider's own list does not say what the model takes, models.dev gives no price. **Refresh prices** reads only the provider's own prices.
+If a list cannot be read, the models that need it stay unpriced and you are told; this includes **Both** when only one of its two lists fails, because the other one alone could be lower. Try again, choose the list that works, or type the price. Audio is charged as text, so where models.dev lists a dearer audio price for a model, it gives no price unless the provider's own list says the model has no audio. Under **Both**, a model models.dev will not price per token (an image, video, speech or transcription model, such dearer audio, or a cost it cannot read) is not priced from LiteLLM alone either. **Refresh prices** reads only the provider's own prices.
 
 Each list is read under the provider type's name, or the catalogue entry's [`price_file_tag` and `models_dev_tag`](provider-catalogue.md). models.dev is not read for a generic provider without `models_dev_tag`. For Ollama Cloud, a dated model name such as `deepseek-v4.1-flash:1017` is also looked up without the date, and the higher price counts.
 

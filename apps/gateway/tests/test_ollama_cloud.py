@@ -218,6 +218,19 @@ class TestTheRequest:
         # The caller's messages are reused by failover.
         assert messages == before
 
+    #: Measured on Ollama: a boolean is refused directly under ``properties``
+    #: and inside ``anyOf``, at any depth, and accepted everywhere else.
+    ACCEPTED: ClassVar[dict[str, Any]] = {
+        "items": {"type": "array", "items": True},
+        "closed": {"type": "object", "additionalProperties": False},
+        "one": {"oneOf": [True, False]},
+        "all": {"allOf": [True, False]},
+        "has": {"type": "array", "contains": True},
+        "cond": {
+            "if": {"properties": {"a": False, "b": True}},
+            "then": {"properties": {"c": False}},
+        },
+    }
     SCHEMA: ClassVar[dict[str, Any]] = {
         "type": "object",
         "additionalProperties": False,
@@ -225,22 +238,15 @@ class TestTheRequest:
             "any": True,
             "never": False,
             "deep": {"type": "array", "items": {"type": "object", "properties": {"x": True}}},
-            "either": {"anyOf": [{"properties": {"y": True}}]},
+            "either": {"anyOf": [{"properties": {"y": True}}, True, False]},
+            "only": {"anyOf": [False]},
             # A property that is called "properties", and data that looks like
             # a schema: neither is one.
             "properties": {"type": "object", "default": {"properties": {"z": True}}},
-            "list": {"type": "array", "items": True},
-            "u": {"anyOf": [True, False]},
-            "branch": {
-                "if": {"properties": {"a": False, "b": True}},
-                "then": {"properties": {"c": False}},
-                "else": {"properties": {"d": False}},
-                "contains": {"properties": {"e": False}},
-                "propertyNames": {"properties": {"f": False}},
-                "dependentSchemas": {"g": {"properties": {"h": False}}, "i": False, "j": True},
-            },
+            "under": {"oneOf": [{"anyOf": [False, {"type": "string"}]}]},
+            **ACCEPTED,
         },
-        "$defs": {"no": False, "yes": True},
+        "$defs": {"no": False, "yes": True, "d": {"properties": {"n": False}}},
         "definitions": {"no": False},
         "patternProperties": {"^x": False, "^y": True},
         "required": ["any", "never"],
@@ -251,22 +257,15 @@ class TestTheRequest:
         "properties": {
             "any": {},
             "deep": {"type": "array", "items": {"type": "object", "properties": {"x": {}}}},
-            "either": {"anyOf": [{"properties": {"y": {}}}]},
+            "either": {"anyOf": [{"properties": {"y": {}}}, {}]},
+            "only": {"anyOf": [False]},
             "properties": {"type": "object", "default": {"properties": {"z": True}}},
-            "list": {"type": "array", "items": {}},
-            "u": {"anyOf": [{}, False]},
-            "branch": {
-                "if": {"properties": {"b": {}}},
-                "then": {"properties": {}},
-                "else": {"properties": {}},
-                "contains": {"properties": {}},
-                "propertyNames": {"properties": {}},
-                "dependentSchemas": {"g": {"properties": {}}, "i": False, "j": {}},
-            },
+            "under": {"oneOf": [{"anyOf": [{"type": "string"}]}]},
+            **ACCEPTED,
         },
-        "$defs": {"no": False, "yes": {}},
+        "$defs": {"no": False, "yes": True, "d": {"properties": {}}},
         "definitions": {"no": False},
-        "patternProperties": {"^x": False, "^y": {}},
+        "patternProperties": {"^x": False, "^y": True},
         "required": ["any"],
     }
 
@@ -424,7 +423,7 @@ class TestTheProbe:
         result, seen = await self._probe(httpx.Response(200, json=body))
         assert result.ok is True
         assert result.model_count == 4
-        assert "the key works" in result.detail
+        assert ". The key works" in result.detail
         assert "not checked" not in result.detail
         assert "$" not in result.detail
         assert "%" not in result.detail

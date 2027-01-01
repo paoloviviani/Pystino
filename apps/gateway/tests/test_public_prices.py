@@ -198,6 +198,14 @@ class TestTheParser:
     ) -> None:
         assert "m" in _typed(None, cost, modalities=modalities)
 
+    @pytest.mark.parametrize("side", ["input", "output"])
+    def test_dearer_audio_the_listing_states_is_not_billed_at_the_text_rate(
+        self, side: str
+    ) -> None:
+        cost = {"input": 1, "output": 2, f"{side}_audio": 9}
+        said = {"m": {f"{side}_modalities": ("text", "audio"), "kind": ModelKind.CHAT}}
+        assert _typed(None, cost, said) == {}
+
     def test_token_rates_are_not_given_to_a_model_billed_by_another_unit(self) -> None:
         facts = {"t": {"kind": ModelKind.TRANSCRIPTION}}
         assert _parse({"t": {"input": 1, "output": 1}}, facts) == {}
@@ -580,6 +588,45 @@ class TestOneSourceDown:
         assert set(await _stored(session)) == {SEEDED}
 
 
+class TestWhatModelsDevRejects:
+    """A model models.dev knows better than to price per token is not priced from
+    LiteLLM alone under "both"."""
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            {"type": "image", "cost": {"input": 1, "output": 2}},
+            {"cost": {"input": "?", "output": 2}},
+            {"cost": "free"},
+            {
+                "cost": {"input": 1, "output": 2, "input_audio": 9},
+                "modalities": {"input": ["text", "audio"]},
+            },
+        ],
+    )
+    async def test_both_gives_it_no_price(
+        self, client: httpx.AsyncClient, seeded: Seeded, setup: _Setup, model: dict[str, Any]
+    ) -> None:
+        setup.dev = {"acme": {"models": {"mixed": model}}}
+        rows, body = await _discover(client, seeded)
+        assert _rates(rows["mixed"]) == (None, None)
+        assert _rates(rows["only-lite"]) == (3, 4)
+        assert body["warnings"] == []
+        results = await _import(client, seeded, "mixed")
+        assert results["mixed"]["imported"] is False
+        # Chosen alone, LiteLLM's word is taken.
+        rows, _ = await _discover(client, seeded, TICK + "&public_source=litellm")
+        assert _rates(rows["mixed"]) == (3, 4)
+
+    @pytest.mark.parametrize("cost", [None, {}, {"output": 1}, {"input": 0, "output": 0}])
+    async def test_a_model_it_merely_has_no_price_for_takes_litellms(
+        self, client: httpx.AsyncClient, seeded: Seeded, setup: _Setup, cost: Any
+    ) -> None:
+        setup.dev = {"acme": {"models": {"mixed": {"cost": cost} if cost is not None else {}}}}
+        rows, _ = await _discover(client, seeded)
+        assert _rates(rows["mixed"]) == (3, 4)
+
+
 class TestTheNames:
     """Which entry of each list a provider type reads."""
 
@@ -633,6 +680,8 @@ class TestTheNames:
         _, body = await _discover(client, seeded)
         (warning,) = body["warnings"]
         assert "acme" in warning
+        assert "models_dev_tag" in warning
+        assert "try again" not in warning.lower()
 
 
 class TestRefresh:

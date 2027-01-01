@@ -779,8 +779,16 @@ PublicSource = Literal["both", "litellm", "models_dev"]
 _PUBLIC_LISTS = {"litellm": "LiteLLM", "models_dev": "models.dev"}
 
 
+class _UnknownTagError(CatalogueUnavailable):
+    """models.dev was read and has no provider of the name this one is given."""
+
+
 def _models_dev_rows(
-    payload: Any, tag: str, named: bool, facts: Mapping[str, Mapping[str, Any]]
+    payload: Any,
+    tag: str,
+    named: bool,
+    facts: Mapping[str, Mapping[str, Any]],
+    rejected: set[str],
 ) -> list[CataloguePrice]:
     """models.dev's prices for *tag*. A type's own name it has no entry for is
     not an error; an entry the file names, or a file that is not a list, is."""
@@ -788,9 +796,11 @@ def _models_dev_rows(
         isinstance(other, dict) and isinstance(other.get("models"), dict)
         for other in payload.values()
     )
-    if is_list and not named and tag not in payload:
-        return []
-    return parse_models_dev_catalogue(payload, tag, facts)
+    if is_list and tag not in payload:
+        if not named:
+            return []
+        raise _UnknownTagError(f"models.dev has no provider {tag!r}")
+    return parse_models_dev_catalogue(payload, tag, facts, rejected)
 
 
 def _litellm_rows(payload: Any, tag: str | None) -> list[CataloguePrice]:
@@ -838,6 +848,7 @@ async def _public_prices(
 
     lists: dict[str, list[CataloguePrice]] = {}
     failed: dict[str, CatalogueUnavailable] = {}
+    rejected: set[str] = set()
     for name in _PUBLIC_LISTS:
         if source not in ("both", name) or (name == "models_dev" and not (own_tag or type_tag)):
             continue
@@ -855,6 +866,7 @@ async def _public_prices(
                     own_tag or type_tag or "",
                     own_tag is not None,
                     facts,
+                    rejected,
                 )
         except CatalogueUnavailable as exc:
             failed[name] = exc
@@ -874,8 +886,14 @@ async def _public_prices(
         label = _PUBLIC_LISTS[name]
         if warnings is None:
             continue
-        if source == "both" and lists:
-            other = next(n for key, n in _PUBLIC_LISTS.items() if key != name)
+        other = next(n for key, n in _PUBLIC_LISTS.items() if key != name)
+        if isinstance(error, _UnknownTagError):
+            alone = f", or choose {other} alone" if source == "both" else ""
+            warnings.append(
+                f"{error}: check models_dev_tag in the provider's catalogue entry{alone}, or "
+                "type the price."
+            )
+        elif source == "both" and lists:
             warnings.append(
                 f"{label} could not be read ({error}), so the higher of the two prices cannot "
                 f"be checked and no price is filled. Try again, choose {other} alone, or type "
@@ -887,8 +905,14 @@ async def _public_prices(
                 "source, or type the price."
             )
     # One list alone could be lower than the two together, and what was
-    # previewed: with "both", it is both or nothing.
-    return highest_public_prices({} if failed else lists)
+    # previewed: with "both", it is both or nothing. What models.dev rejects is
+    # not priced from LiteLLM alone either.
+    if failed:
+        return [], {}
+    refused = {m for m, others in wanted.items() if rejected.intersection(others)}
+    return highest_public_prices(
+        {name: [r for r in rows if r.model_id not in refused] for name, rows in lists.items()}
+    )
 
 
 async def _catalogue_with_prices(

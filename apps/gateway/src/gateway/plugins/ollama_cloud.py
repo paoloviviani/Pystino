@@ -10,8 +10,8 @@ What the hosted service does differently (measured with a key, 2027-01-01):
   levels, beside the ids; ``/api/tags`` says which models call tools, think or
   are decision models. ``fetch_catalogue`` merges them.
 * **Requests it refuses.** An assistant message with neither content nor tool
-  calls, and ``true`` or ``false`` as a property's schema in a tool's
-  parameters (``prepare_payload``).
+  calls, and ``true`` or ``false`` as a schema directly under ``properties``
+  or inside ``anyOf`` in a tool's parameters (``prepare_payload``).
 * **The model list is public**, so Test asks ``/api/balance``, which needs the
   key (``probe``).
 * **Decision models** answer only on ``/v1/systemone``. Chat returns no
@@ -122,39 +122,50 @@ _SCHEMA_LISTS = ("items", "prefixItems", "anyOf", "oneOf", "allOf")
 _NAMED_SCHEMAS = ("properties", "patternProperties", "$defs", "definitions", "dependentSchemas")
 
 
-def _clean_schema(schema: Any) -> Any:
+def _clean_schema(schema: Any, *, conditional: bool = False) -> Any:
     """*schema* without the boolean schemas Ollama refuses, as a copy.
 
-    ``true`` means "anything", which ``{}`` says too, wherever it stands. A
-    property whose schema is ``false`` may not be present, which no schema
-    Ollama reads can say: it is left out, and out of ``required``, so the model
-    is not told of it at all. ``false`` elsewhere is sent as it is.
+    Measured: ``true`` and ``false`` are refused directly under ``properties``
+    and inside ``anyOf``, at any depth, and accepted elsewhere, including
+    ``properties`` under ``if`` or ``then`` (*conditional*). Only the refused
+    ones are changed. ``true`` means "anything", which ``{}`` says too. A
+    ``false`` property may not be present, which no schema Ollama reads can say:
+    it is left out, and out of ``required``. A ``false`` branch of ``anyOf``
+    matches nothing and is left out, unless that would leave no branch.
     """
-    if schema is True:
-        return {}
     if not isinstance(schema, dict):
         return schema
     out = dict(schema)
+
+    def clean(item: Any, key: str = "") -> Any:
+        return _clean_schema(item, conditional=conditional or key in ("if", "then"))
+
     for key in _NAMED_SCHEMAS:
         named = schema.get(key)
         if not isinstance(named, dict):
             continue
+        if key != "properties" or conditional:
+            out[key] = {name: clean(value) for name, value in named.items()}
+            continue
         out[key] = {
-            name: _clean_schema(value)
+            name: {} if value is True else clean(value)
             for name, value in named.items()
-            if not (key == "properties" and value is False)
+            if value is not False
         }
         required = schema.get("required")
-        if key == "properties" and isinstance(required, list):
-            gone = {name for name, value in named.items() if value is False}
-            if gone:
-                out["required"] = [name for name in required if name not in gone]
+        gone = {name for name, value in named.items() if value is False}
+        if gone and isinstance(required, list):
+            out["required"] = [name for name in required if name not in gone]
     for key in _SCHEMA_LISTS:
-        if isinstance(items := schema.get(key), list):
-            out[key] = [_clean_schema(item) for item in items]
+        if not isinstance(items := schema.get(key), list):
+            continue
+        if key == "anyOf":
+            kept = [{} if item is True else item for item in items if item is not False]
+            items = kept or items
+        out[key] = [clean(item) for item in items]
     for key in _ONE_SCHEMA:
-        if isinstance(item := schema.get(key), (bool, dict)):
-            out[key] = _clean_schema(item)
+        if isinstance(item := schema.get(key), dict):
+            out[key] = clean(item, key)
     return out
 
 
@@ -346,4 +357,4 @@ class OllamaCloudPlugin(GenericOpenAIPlugin):
                 f"Ollama's balance answered {answer.status_code} with nothing readable, "
                 "so the key was not checked"
             )
-        return found("the key works")
+        return found("The key works")
