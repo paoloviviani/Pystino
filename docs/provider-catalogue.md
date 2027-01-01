@@ -82,10 +82,9 @@ providers:
       "example-model":
         kind: chat
         context_window: 262144
-        max_output_tokens: 65536
         input_modalities: [text, image]
         features: [tools, reasoning]
-        reasoning_efforts: [low, medium, high]
+        reasoning_efforts: [none, medium]
 ```
 
 **`model_list`** says where each value is in the provider's model list.

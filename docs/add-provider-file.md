@@ -50,15 +50,14 @@ providers:
     base_url: https://ollama.com/v1
     thinking_field: reasoning
     models:
-      "clef:27b":
+      "gemma4:31b":
         kind: chat
         context_window: 262144
-        max_output_tokens: 65536
         input_modalities: [text, image]
         features: [tools, reasoning]
-        reasoning_efforts: [low, medium, high]
+        reasoning_efforts: [none, medium]
     prices:
-      "clef:27b":
+      "gemma4:31b":
         - effective_from: 2027-01-01
           input_per_mtok: "999.00"    # placeholder
           output_per_mtok: "999.00"   # placeholder
