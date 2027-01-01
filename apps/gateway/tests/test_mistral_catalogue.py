@@ -131,6 +131,8 @@ async def mistral(
     """The seeded provider as a Mistral one; returns its discovery query."""
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "models.dev":
+            return httpx.Response(200, json={"other": {"models": {}}})
         return httpx.Response(200, json=COMMUNITY if "litellm" in str(request.url) else LISTING)
 
     app.state.control_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))

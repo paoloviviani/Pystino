@@ -24,6 +24,7 @@ providers:
 
     # The message field the provider reads a model's earlier thinking from:
     # reasoning_content, reasoning or reasoning_text. Not for anthropic.
+    # An Ollama server of your own reads reasoning.
     # thinking_field: reasoning
 
     # Facts by hand, for a model the list describes poorly.

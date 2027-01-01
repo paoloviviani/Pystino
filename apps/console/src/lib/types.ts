@@ -291,12 +291,20 @@ export type UserQuotaUsage = Narrow<
   { entries: UserQuotaEntry[] }
 >;
 
+/** Which public price list fills a missing price; "both" takes the higher. */
+export type PublicSource = "both" | "litellm" | "models_dev";
+
 export type DiscoveredModel = Narrow<
   Schemas["DiscoveredModel"],
   {
     kind: ModelKind;
     price_source:
-      "provider" | "community" | "hint" | "self_hosted_default" | "reported" | null;
+      | "provider"
+      | "community"
+      | "hint"
+      | "self_hosted_default"
+      | "reported"
+      | null;
   }
 >;
 

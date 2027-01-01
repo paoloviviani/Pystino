@@ -38,38 +38,72 @@ providers:
 
 A path is field names joined by dots: `pricing.prompt` is `prompt` inside `pricing`. Set `price_per` to `token` if the list prices a single token, and check that `currency` is the one the provider charges in. Both are needed for any price. Leave `cache_write_price` out when the list says 0 but the provider's price page does not. A model the list prices at 0 is left unpriced: if it really is free, type 0 when you import it. For a server that charges, use `generic` and not a self-hosted type, which takes no prices here.
 
-## The list says little
+## Providers without prices in their API
 
-Some lists give only the model names. Write the facts and prices yourself. The prices below are placeholders: replace them with the ones on the provider's price page, and check the facts there too.
+Some providers' model lists give no prices. Tick **Fill missing prices from public sources** in the Discover window: prices come from LiteLLM's file and [models.dev](https://models.dev), both kept by volunteers ([where a price comes from](prices.md#where-a-price-comes-from)). Each list knows a provider under a name of its own. `models_dev_tag` is the provider's id on models.dev, and `price_file_tag` its name in LiteLLM's file; without them the type's name is used. A `generic` provider needs `models_dev_tag` for models.dev. This example is Groq, whose model list has no prices:
 
 ```yaml
 providers:
-  - id: ollama-cloud
-    name: Ollama Cloud (OpenAI-compatible)
+  - id: groq
+    name: Groq
     plugin: generic
-    base_url: https://ollama.com/v1
-    thinking_field: reasoning
+    base_url: https://api.groq.com/openai/v1
+    models_dev_tag: groq
+    price_file_tag: groq
     models:
-      "clef:27b":
-        kind: chat
-        context_window: 262144
-        max_output_tokens: 65536
-        input_modalities: [text, image]
+      "openai/gpt-oss-20b":
         features: [tools, reasoning]
         reasoning_efforts: [low, medium, high]
+```
+
+For another provider, find its id in `https://models.dev/api.json`.
+
+- **Check a price** against the provider's price page before you import. Where it is wrong, write the right one under `prices`: yours comes before the public lists.
+- **A model no list has** stays unpriced. Add it under `prices`, or type its price when you import it. A model is never taken as free.
+
+## A service that is on no price list
+
+If neither the provider nor a public list has prices, write the facts and prices yourself. The name and address here are made up, and the prices are placeholders: replace them with the ones on the provider's price page.
+
+```yaml
+providers:
+  - id: example-hosted
+    name: Example hosted service
+    plugin: generic
+    base_url: https://api.example.com/v1
+    models:
+      "example-small":
+        kind: chat
+        context_window: 262144
+        input_modalities: [text, image]
+        features: [tools, reasoning]
+        reasoning_efforts: [none, medium]
     prices:
-      "clef:27b":
+      "example-small":
         - effective_from: 2027-01-01
           input_per_mtok: "999.00"    # placeholder
           output_per_mtok: "999.00"   # placeholder
           currency: USD
 ```
 
-`thinking_field: reasoning` sends a model's earlier thinking back in the field this provider reads, whatever name your client used for it.
-
 The names under `models` and `prices` are the provider's own. `models` describes models the provider lists; it does not add any.
 
-To use these prices, tick **Fill missing prices from LiteLLM** in the Discover window: it also applies the prices in your file, and those come first.
+To use these prices, tick **Fill missing prices from public sources** in the Discover window: it also applies the prices in your file, and those come first.
+
+## Earlier thinking, for an Ollama server of your own
+
+Some servers read a model's earlier thinking from one message field only. An Ollama server reads `reasoning`. `thinking_field` sends it there, whatever name your client used:
+
+```yaml
+providers:
+  - id: my-ollama
+    name: My Ollama server
+    plugin: generic
+    base_url: http://ollama:11434/v1
+    thinking_field: reasoning
+```
+
+The generic type asks for a price when you import a model. Type 0 if it costs you nothing. The hosted **Ollama Cloud** needs no file and no `thinking_field` ([Providers](providers.md#ollama-cloud)).
 
 ## A provider with Anthropic's API
 
@@ -102,7 +136,7 @@ Prices in a file are used when a model is imported. Changing them later does not
 ## If something is wrong
 
 - **The gateway does not start.** The log (`docker compose logs gateway`) names the file and the field. Fix it and restart.
-- **A model has no price.** It cannot be imported without one. Check the paths in `model_list`, or add it under `prices` and tick **Fill missing prices from LiteLLM**. You can also type the price on the model's row.
+- **A model has no price.** It cannot be imported without one. Check the paths in `model_list`, or add it under `prices` and tick **Fill missing prices from public sources**. You can also type the price on the model's row.
 - **Prices are a million times too high or too low.** `price_per` is wrong. Fix it, restart, and check again before you import. For models already imported, use **Refresh prices** on the provider's row.
 - **Test says the key was not checked.** The provider gives its model list without a key, so a wrong key may pass too. Import one model and send it a request.
 - **Test reports a 404, or says the server does not list its models.** The address usually lacks `/v1`.

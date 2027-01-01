@@ -2086,7 +2086,9 @@
   "admin_models.discover.price.request": "Per request {amount}",
   "admin_models.discover.provider": "Provider",
   "admin_models.discover.choose_provider": "Choose an endpoint…",
-  "admin_models.discover.fill_missing": "Fill missing prices from LiteLLM",
+  "admin_models.discover.fill_missing": "Fill missing prices from public sources",
+  "admin_models.discover.source": "Public source",
+  "admin_models.discover.source_both": "Both, the higher price",
   "admin_models.discover.community_gloss": "(community)",
   "admin_models.discover.asking": "Asking the provider",
   "admin_models.discover.load_error.title": "Could not read the provider catalogue",
@@ -2097,7 +2099,7 @@
         "input name"
       ],
       "match": {
-        "*": "{name} imported with a community price"
+        "*": "{name} imported with a public list price"
       }
     }
   ],
@@ -3747,6 +3749,7 @@
   "privacy.rule.overrides_count_one": "1 override",
   "admin_providers.field.notes_title": "Starting the {name} server",
   "admin_models.discover.badge.server_warning": "Server",
+  "admin_models.discover.warnings_title": "Check before importing",
   "admin_models.discover.server_title": "Server: {server}",
   "admin_models.discover.server_ok": "Nothing needs fixing. Importing confirms the context windows and tool support the server reported.",
   "model_detail.probe.button": "Check the server",

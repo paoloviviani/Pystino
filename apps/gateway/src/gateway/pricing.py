@@ -25,6 +25,8 @@ and reports anything it cannot read rather than guessing.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -48,6 +50,10 @@ DEFAULT_CATALOGUE_URL = "https://api.cortecs.ai/v1/models"
 LITELLM_CATALOGUE_URL = (
     "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 )
+
+#: models.dev's list of models and prices (MIT), kept by volunteers. Read, as
+#: LiteLLM's file is, when the administrator asks for missing prices.
+MODELS_DEV_URL = "https://models.dev/api.json"
 
 # Keys the catalogue might plausibly use, in order of preference.
 _LIST_KEYS = ("data", "models", "items")
@@ -117,7 +123,33 @@ async def fetch_catalogue(client: httpx.AsyncClient, url: str, api_key: str | No
         response.raise_for_status()
         return response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise CatalogueUnavailable(f"could not fetch {url}: {exc}") from exc
+        raise CatalogueUnavailable(f"could not fetch {url}: {_why(exc)}") from exc
+
+
+def _why(exc: Exception) -> str:
+    """The failure for an administrator, without httpx's pointer to its docs."""
+    return str(exc).split("\nFor more information", 1)[0]
+
+
+async def fetch_models_dev(client: httpx.AsyncClient) -> Any:
+    """Fetch models.dev's file. Nothing about the deployment or the user is sent.
+
+    The file is about 7.6 MB, so it is decoded in a thread. The C decoder keeps
+    the interpreter lock for a whole document; the two hooks are Python calls,
+    which let the event loop run in between, and ``parse_float`` keeps every
+    rate as the digits the file writes.
+    """
+    try:
+        response = await client.get(MODELS_DEV_URL, headers={"accept": "application/json"})
+        response.raise_for_status()
+        return await asyncio.to_thread(
+            json.loads,
+            response.content,
+            object_hook=lambda entry: entry,
+            parse_float=lambda digits: digits,
+        )
+    except (httpx.HTTPError, ValueError, RecursionError) as exc:
+        raise CatalogueUnavailable(f"could not fetch {MODELS_DEV_URL}: {_why(exc)}") from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,6 +440,143 @@ def parse_litellm_catalogue(
     return prices, unparsable
 
 
+#: Per million tokens. A rate outside is a broken figure, not a price: a tiny
+#: one would round to nothing in the ledger.
+_MIN_RATE = Decimal("0.000001")
+_MAX_RATE = Decimal(1_000_000)
+_MODELS_DEV_RATES = (
+    "input",
+    "output",
+    "cache_read",
+    "cache_write",
+    "reasoning",
+    "input_audio",
+    "output_audio",
+)
+#: models.dev ``type`` values billed by another unit than text tokens.
+_MODELS_DEV_OTHER_UNITS = frozenset({"image", "video", "speech", "transcription", "realtime"})
+_MODELS_DEV_KINDS = {"embedding": ModelKind.EMBEDDING, "reranking": ModelKind.RERANK}
+
+
+def _highest_rates(cost: Any) -> dict[str, Decimal] | None:
+    """The highest figure per rate over a models.dev ``cost`` and its long-prompt
+    rates (``tiers``, ``context_over_200k``), so no prompt is billed too little.
+
+    ``None`` when the base input is not there or any figure cannot be read: what
+    the dearest rate is would then be unknown.
+    """
+    if not isinstance(cost, dict) or "input" not in cost:
+        return None
+    tiers = cost.get("tiers", [])
+    if not isinstance(tiers, list):
+        return None
+    blocks = [cost, *tiers]
+    if "context_over_200k" in cost:
+        blocks.append(cost["context_over_200k"])
+    highest: dict[str, Decimal] = {}
+    for block in blocks:
+        if not isinstance(block, dict):
+            return None
+        for name in _MODELS_DEV_RATES:
+            if name not in block:
+                continue
+            rate = _as_decimal(block[name])
+            if rate is None or (rate and not _MIN_RATE <= rate <= _MAX_RATE):
+                return None
+            highest[name] = max(rate, highest.get(name, rate))
+    return highest
+
+
+def _audio_would_be_underbilled(
+    model: Mapping[str, Any], rates: Mapping[str, Decimal], known: Mapping[str, Any]
+) -> bool:
+    """Whether audio dearer than text would be billed as text. Not where the
+    provider's listing states its modalities and leaves audio out."""
+    modalities = model.get("modalities")
+    stated = modalities if isinstance(modalities, dict) else {}
+    for side in ("input", "output"):
+        audio = rates.get(f"{side}_audio")
+        takes = known.get(f"{side}_modalities") or stated.get(side) or ()
+        if audio is not None and audio > rates.get(side, Decimal(0)) and "audio" in takes:
+            return True
+    return False
+
+
+def _is_unreadable_cost(cost: Any) -> bool:
+    """A cost that is there and cannot be read, as opposed to one not stated."""
+    if cost is None or (isinstance(cost, dict) and "input" not in cost):
+        return False
+    return _highest_rates(cost) is None
+
+
+def parse_models_dev_catalogue(
+    payload: Any,
+    provider: str,
+    facts: Mapping[str, Mapping[str, Any]],
+    rejected: set[str] | None = None,
+) -> list[CataloguePrice]:
+    """One provider's prices in models.dev's file, USD per million tokens.
+
+    ``{provider: {models: {id: {cost: {...}}}}}``. A model with no input and
+    output rate, or 0 for both, gets no price; an embedding or rerank model
+    needs no output rate. ``facts`` (``facts_by_id`` of the provider's own
+    listing) says which those are, and which models are billed by another unit
+    and take no token rate at all; where the listing states no kind, models.dev's
+    ``type`` says it. Audio dearer than text gives no price where the listing
+    says the model has audio, or where it states no modalities and models.dev
+    says so: only text rates are read, so the audio would be billed too little.
+
+    ``rejected`` receives the ids models.dev says must not be priced from token
+    rates like these (another unit, dearer audio, an unreadable cost), so that
+    another list does not price them either.
+    """
+    entry = payload.get(provider) if isinstance(payload, dict) else None
+    models = entry.get("models") if isinstance(entry, dict) else None
+    if not isinstance(models, dict) or not models:
+        raise CatalogueUnavailable(f"{MODELS_DEV_URL} has no models for {provider!r}")
+
+    prices: list[CataloguePrice] = []
+    refused: set[str] = set() if rejected is None else rejected
+    for model_id, model in models.items():
+        if not isinstance(model, dict) or model.get("type") in _MODELS_DEV_OTHER_UNITS:
+            refused.add(model_id)
+            continue
+        known = facts.get(model_id) or {}
+        kind = known.get("kind") or ModelKind.CHAT
+        if kind is ModelKind.CHAT and not known.get("output_modalities"):
+            kind = _MODELS_DEV_KINDS.get(str(model.get("type")), kind)
+        if kind not in (ModelKind.CHAT, ModelKind.EMBEDDING, ModelKind.RERANK):
+            continue
+        rates = _highest_rates(model.get("cost"))
+        if rates is None:
+            if _is_unreadable_cost(model.get("cost")):
+                refused.add(model_id)
+            continue
+        if kind is ModelKind.CHAT and _audio_would_be_underbilled(model, rates, known):
+            refused.add(model_id)
+            continue
+        if kind is not ModelKind.CHAT:
+            rates.setdefault("output", Decimal(0))
+        if "output" not in rates:
+            continue
+        # One output rate is billed here, so dearer reasoning tokens set it.
+        output = max(rates["output"], rates.get("reasoning", Decimal(0)))
+        if not rates["input"] and not output:
+            continue
+        prices.append(
+            CataloguePrice(
+                model_id=model_id,
+                input_per_mtok=rates["input"],
+                output_per_mtok=output,
+                currency="USD",
+                cache_read_per_mtok=rates.get("cache_read"),
+                cache_write_per_mtok=rates.get("cache_write"),
+                kind=kind,
+            )
+        )
+    return prices
+
+
 #: Labels `parse_catalogue` uses for an entry it could not identify at all, as
 #: opposed to one it identified and found no price for. Only the latter can be
 #: filled from anywhere, because filling needs an id to match on.
@@ -519,6 +688,38 @@ def fill_missing_prices(
         prices.append(found)
         filled.add(model_id)
     return prices, still_unpriced, filled
+
+
+def highest_public_prices(
+    lists: Mapping[str, Sequence[CataloguePrice]],
+) -> tuple[list[CataloguePrice], dict[str, list[str]]]:
+    """One price per model from the public lists: per rate, the highest stated.
+
+    A list may hold several rows for one model (a dated release and the undated
+    name). A rate only one row states is used as it is. Also returns, per model,
+    the names of the lists that supplied a figure that was used.
+    """
+    rows: dict[str, list[tuple[str, CataloguePrice]]] = {}
+    for name, prices in lists.items():
+        for price in prices:
+            rows.setdefault(price.model_id, []).append((name, price))
+
+    merged: list[CataloguePrice] = []
+    supplied: dict[str, list[str]] = {}
+    for model_id, found in rows.items():
+        rates: dict[str, Decimal] = {}
+        used: set[str] = set()
+        for rate in ("input_per_mtok", "output_per_mtok", "cache_read_per_mtok",
+                     "cache_write_per_mtok"):  # fmt: skip
+            stated = [
+                (name, value) for name, row in found if (value := getattr(row, rate)) is not None
+            ]
+            if stated:
+                rates[rate] = max(value for _, value in stated)
+                used.update(name for name, value in stated if value == rates[rate])
+        merged.append(replace(found[0][1], **rates))  # type: ignore[arg-type]
+        supplied[model_id] = [name for name in lists if name in used]
+    return merged, supplied
 
 
 #: `context_size` is what the reference provider actually sends, and its absence

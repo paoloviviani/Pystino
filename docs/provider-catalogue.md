@@ -82,10 +82,9 @@ providers:
       "example-model":
         kind: chat
         context_window: 262144
-        max_output_tokens: 65536
         input_modalities: [text, image]
         features: [tools, reasoning]
-        reasoning_efforts: [low, medium, high]
+        reasoning_efforts: [none, medium]
 ```
 
 **`model_list`** says where each value is in the provider's model list.
@@ -102,13 +101,13 @@ providers:
 
 **`models`** states facts by hand, under the provider's own model names. A fact written here replaces what the list says. It describes a model the provider lists and never adds one. Prices go in `prices`, which are dated.
 
-**`price_file_tag`** is the provider's name in LiteLLM's price file, when it differs from the type's. **Fill missing prices from LiteLLM** then looks there under this name. An entry there whose input and output prices are both 0 is ignored, because the file lists local models as free under the same name as a hosted service.
+**`price_file_tag`** is the provider's name in LiteLLM's price file, and **`models_dev_tag`** its id on [models.dev](https://models.dev), when either differs from the type's name. **Fill missing prices from public sources** looks there ([where a price comes from](prices.md#where-a-price-comes-from)). Neither field applies a price without that tick. `models_dev_tag` uses lower-case letters, digits, `.`, `_` and `-`, and self-hosted types refuse it.
 
-**`thinking_field`** is the message field in which the provider reads a model's earlier thinking: `reasoning_content`, `reasoning` or `reasoning_text`. On Chat Completions requests, thinking that a client sent back under another of these names is moved to this one, after redaction. A message that already has text in this field is sent as it is. Without `thinking_field`, requests are not changed. The Anthropic and Mistral types refuse it.
+**`thinking_field`** is the message field in which the provider reads a model's earlier thinking: `reasoning_content`, `reasoning` or `reasoning_text`. An Ollama server of your own, for example, reads only `reasoning`. On Chat Completions requests, thinking that a client sent back under another of these names is moved to this one, after redaction. A message that already has text in this field is sent as it is. Without `thinking_field`, requests are not changed. The Anthropic and Mistral types refuse it.
 
 ## Price hints
 
-**Price hints** are used at import when you tick *fill missing prices*: they apply to a model the provider lists without a price, ahead of the community file. A published price is never replaced. Anthropic publishes no prices, so its built-in table applies without the tick; Haiku 5.5 is listed at its higher tier so that short prompts may be overbilled rather than long ones underbilled. Update or override it when Anthropic changes prices. Mistral works the same way, with its list prices in USD; on its EU and US endpoints discovery multiplies token rates by 1.1, so write list prices in an override too. A model without a hint of its own takes the one of an alias the provider's list gives it.
+**Price hints** are used at import when you tick *fill missing prices*: they apply to a model the provider lists without a price, ahead of the public price lists. A published price is never replaced. Anthropic publishes no prices, so its built-in table applies without the tick; Haiku 5.5 is listed at its higher tier so that short prompts may be overbilled rather than long ones underbilled. Update or override it when Anthropic changes prices. Mistral works the same way, with its list prices in USD; on its EU and US endpoints discovery multiplies token rates by 1.1, so write list prices in an override too. A model without a hint of its own takes the one of an alias the provider's list gives it.
 
 ## Merging
 
@@ -134,7 +133,7 @@ A bad file **stops the gateway**, naming the file and every problem. Unknown key
 
 ## The built-in entries
 
-OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, Tensorix, Cortecs, OpenRouter, Pystino, vLLM, SGLang, llama.cpp and Kokoro.
+OpenAI, Anthropic, Mistral, Nebius, Melious, Eden AI, Tensorix, Cortecs, OpenRouter, Ollama Cloud, Pystino, vLLM, SGLang, llama.cpp and Kokoro.
 
 ## Built-in facts: what they claim
 
@@ -144,7 +143,7 @@ Region and retention record only what each provider states on its own pages, wit
 |---|---|---|
 | Mistral, Tensorix | `eu` | published |
 | OpenAI | `us` | published |
-| Anthropic, Nebius | `global` | published |
+| Anthropic, Nebius, Ollama Cloud | `global` | published |
 | Melious | none (router) | published |
 | Cortecs, OpenRouter, Eden AI | none (routers) | `various`: the upstream decides |
 | vLLM, SGLang, llama.cpp, Kokoro, Pystino | `not-published` | `not_published` |

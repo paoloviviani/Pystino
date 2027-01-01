@@ -465,6 +465,13 @@ class OpenAICompatibleUpstream:
         """
         return await self.post_json(path, payload, request_id=request_id)
 
+    async def get(self, url: str) -> httpx.Response:
+        """``GET`` an address of this counterparty's outside its base URL, with
+        the row's credential and headers. The caller derives it from
+        ``base_url``; the key must not be sent anywhere else.
+        """
+        return await self._client.get(url, headers=self._headers())
+
     async def list_models(self) -> UpstreamResponse:
         """Ask the provider what it offers.
 

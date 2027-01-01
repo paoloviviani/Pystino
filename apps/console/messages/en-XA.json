@@ -2086,7 +2086,9 @@
   "admin_models.discover.price.request": "[Þéŕ ŕéǫúéśť {amount}]",
   "admin_models.discover.provider": "[Þŕóǚíďéŕ]",
   "admin_models.discover.choose_provider": "[Ćȟóóśé áń éńďþóíńť…]",
-  "admin_models.discover.fill_missing": "[Ƒíľľ ḿíśśíńǧ þŕíćéś ƒŕóḿ ĹíťéĹĹḾ]",
+  "admin_models.discover.fill_missing": "[Ƒíľľ ḿíśśíńǧ þŕíćéś ƒŕóḿ þúƀľíć śóúŕćéś]",
+  "admin_models.discover.source": "[Þúƀľíć śóúŕćé]",
+  "admin_models.discover.source_both": "[Ɓóťȟ, ťȟé ȟíǧȟéŕ þŕíćé]",
   "admin_models.discover.community_gloss": "[(ćóḿḿúńíťý)]",
   "admin_models.discover.asking": "[Áśķíńǧ ťȟé þŕóǚíďéŕ]",
   "admin_models.discover.load_error.title": "[Ćóúľď ńóť ŕéáď ťȟé þŕóǚíďéŕ ćáťáľóǧúé]",
@@ -2097,7 +2099,7 @@
         "input name"
       ],
       "match": {
-        "*": "[{name} íḿþóŕťéď ŵíťȟ á ćóḿḿúńíťý þŕíćé]"
+        "*": "[{name} íḿþóŕťéď ŵíťȟ á þúƀľíć ľíśť þŕíćé]"
       }
     }
   ],
@@ -3747,6 +3749,7 @@
   "privacy.rule.overrides_count_one": "[1 óǚéŕŕíďé]",
   "admin_providers.field.notes_title": "[Śťáŕťíńǧ ťȟé {name} śéŕǚéŕ]",
   "admin_models.discover.badge.server_warning": "[Śéŕǚéŕ]",
+  "admin_models.discover.warnings_title": "[Ćȟéćķ ƀéƒóŕé íḿþóŕťíńǧ]",
   "admin_models.discover.server_title": "[Śéŕǚéŕ: {server}]",
   "admin_models.discover.server_ok": "[Ńóťȟíńǧ ńééďś ƒíẋíńǧ. Íḿþóŕťíńǧ ćóńƒíŕḿś ťȟé ćóńťéẋť ŵíńďóŵś áńď ťóóľ śúþþóŕť ťȟé śéŕǚéŕ ŕéþóŕťéď.]",
   "model_detail.probe.button": "[Ćȟéćķ ťȟé śéŕǚéŕ]",

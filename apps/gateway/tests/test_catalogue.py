@@ -102,10 +102,11 @@ class TestShippedCatalogue:
             if type(plugin_registry.resolve(name)).__module__.startswith("gateway.")
             and plugin_registry.resolve(name).kind in (ProviderKind.PROVIDER, ProviderKind.ROUTER)
         } - listed
-        # `generic` is the form's own "OpenAI-compatible" option. The extractor
-        # is created by the gateway, and search backends have their own screen,
-        # which lists types: neither is of these two kinds.
-        assert unlisted == {"generic"}
+        # `generic` is the form's own "OpenAI-compatible" option, with or without
+        # an entry of that type. The extractor is created by the gateway, and
+        # search backends have their own screen, which lists types: neither is of
+        # these two kinds.
+        assert unlisted <= {"generic"}
 
 
 #: Router entries: their location and retention are the routed upstream's.

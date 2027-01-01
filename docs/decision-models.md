@@ -2,11 +2,11 @@
 
 For administrators who add these models and developers who call them. A **decision model** takes a text and typed questions about it and answers with probabilities instead of prose. That makes routing, triage, moderation and classification cheaper and faster than parsing a chat model's verdict. Cloudflare's Clef and Convai's Laya are examples.
 
-Pystino serves them on two routes with the same keys, groups, quotas and reports as everything else. Providers with a Decisions API are Cortecs, Melious, Eden AI (alpha) and another Pystino. A [yes/no model you run](#a-yesno-model-you-run-yourself) can serve them too.
+Pystino serves them on two routes with the same keys, groups, quotas and reports as everything else. Providers with a Decisions API are Cortecs, Melious, Eden AI (alpha), Ollama Cloud and another Pystino. A [yes/no model you run](#a-yesno-model-you-run-yourself) can serve them too.
 
 ## Setting one up
 
-1. Have a provider whose type supports decisions. Cortecs, Melious, Eden AI and Pystino have a Decisions API; every OpenAI-compatible type (generic, vLLM, SGLang, llama.cpp, OpenAI and others) can serve a yes/no judge. Anthropic and search types cannot.
+1. Have a provider whose type supports decisions. Cortecs, Melious, Eden AI, Ollama Cloud and Pystino have a Decisions API; every other OpenAI-compatible type (generic, vLLM, SGLang, llama.cpp, OpenAI and others) can serve a yes/no judge. Anthropic and search types cannot, and Ollama Cloud's chat models cannot judge.
 2. Add the model on **Models**, by import or by hand with kind **Decision**, the provider's model id as the upstream name and input and output prices per million tokens.
 3. Grant it to a group or make it public. An [alias](model-aliases.md) and routing work too.
 
@@ -38,7 +38,9 @@ curl https://gateway.example/v1/decisions \
 
 ## Dialects and the translation
 
-Cortecs speaks both forms; Melious and Eden AI only System One.
+Cortecs speaks both forms; Melious, Eden AI and Ollama Cloud only System One. For those, `input` may hold only text.
+
+Ollama Cloud's Clef models take pictures as base64 strings in `images` (no links, no data URLs), and are billed on input tokens only.
 
 | `decisions` | `systemone` |
 |---|---|
@@ -69,7 +71,7 @@ Fields that choose providers, regions or fallbacks (for Cortecs: `allowed_provid
 
 ## Redaction
 
-`input` and every string inside `state` are redacted under the [policy](redaction.md); a blocking rule returns 403. Object keys and your questions are **not** redacted, so keep personal data out of `instructions`.
+`input` and every string inside `state` are redacted under the [policy](redaction.md); a blocking rule returns 403. Object keys, your questions and pictures in `images` are **not** redacted, so keep personal data out of `instructions`.
 
 ## Metering
 

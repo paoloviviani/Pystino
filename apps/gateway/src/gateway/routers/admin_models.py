@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request, status
@@ -82,11 +82,14 @@ from gateway.pricing import (
     default_features,
     facts_by_id,
     fetch_catalogue,
+    fetch_models_dev,
+    highest_public_prices,
     is_pystino_listing,
     kinds_by_id,
     limits_by_id,
     parse_catalogue,
     parse_litellm_catalogue,
+    parse_models_dev_catalogue,
     parse_openrouter_catalogue,
     pystino_extras_by_id,
     with_listing_facts,
@@ -771,6 +774,147 @@ async def _probe_listing(
         return None
 
 
+#: Which public price list fills the gaps; ``both`` takes the higher price.
+PublicSource = Literal["both", "litellm", "models_dev"]
+_PUBLIC_LISTS = {"litellm": "LiteLLM", "models_dev": "models.dev"}
+
+
+class _UnknownTagError(CatalogueUnavailable):
+    """models.dev was read and has no provider of the name this one is given."""
+
+
+def _models_dev_rows(
+    payload: Any,
+    tag: str,
+    named: bool,
+    facts: Mapping[str, Mapping[str, Any]],
+    rejected: set[str],
+) -> list[CataloguePrice]:
+    """models.dev's prices for *tag*. A type's own name it has no entry for is
+    not an error; an entry the file names, or a file that is not a list, is."""
+    is_list = isinstance(payload, dict) and any(
+        isinstance(other, dict) and isinstance(other.get("models"), dict)
+        for other in payload.values()
+    )
+    if is_list and tag not in payload:
+        if not named:
+            return []
+        raise _UnknownTagError(f"models.dev has no provider {tag!r}")
+    return parse_models_dev_catalogue(payload, tag, facts, rejected)
+
+
+def _litellm_rows(payload: Any, tag: str | None) -> list[CataloguePrice]:
+    """LiteLLM's prices under *tag*. An answer that is not its file is an error,
+    not a list with no price for anything."""
+    entries = payload.values() if isinstance(payload, dict) else ()
+    if not any(isinstance(e, dict) and "litellm_provider" in e for e in entries):
+        raise CatalogueUnavailable(f"{LITELLM_CATALOGUE_URL} is not LiteLLM's price file")
+    return parse_litellm_catalogue(payload, providers=[tag] if tag else None)[0]
+
+
+async def _public_prices(
+    http: Any,
+    provider: Provider,
+    entry: CatalogueEntry | None,
+    unpriced: Sequence[str],
+    facts: Mapping[str, Mapping[str, Any]],
+    source: PublicSource,
+    warnings: list[str] | None,
+) -> tuple[list[CataloguePrice], dict[str, list[str]]]:
+    """What the public price lists say about the models left unpriced.
+
+    Each list is read under the entry's name for the provider, else the type's;
+    models.dev is not read under the type's name for ``generic`` or a server of
+    one's own. A row that is free (0 and 0) is no price: the lists file local
+    models as free under the names of hosted services. A list that cannot be
+    read is named in *warnings* and nothing is filled: with "both", the other
+    alone could be lower than what was previewed.
+    """
+    plugin = plugin_registry.resolve(provider.plugin)
+    names_of = getattr(plugin, "public_price_names", None)
+    wanted = {
+        model_id: names_of(model_id) if callable(names_of) else (model_id,)
+        for model_id in unpriced
+        if model_id not in ANONYMOUS_UNPARSABLE
+    }
+    own_tag = (entry.models_dev_tag if entry is not None else None) or getattr(
+        plugin, "models_dev_tag", None
+    )
+    type_tag = (
+        None
+        if provider.plugin in (None, "generic") or plugin_registry.is_self_hosted(provider.plugin)
+        else provider.plugin
+    )
+
+    lists: dict[str, list[CataloguePrice]] = {}
+    failed: dict[str, CatalogueUnavailable] = {}
+    rejected: set[str] = set()
+    for name in _PUBLIC_LISTS:
+        if source not in ("both", name) or (name == "models_dev" and not (own_tag or type_tag)):
+            continue
+        try:
+            if name == "litellm":
+                tag = (
+                    (entry.price_file_tag if entry is not None else None)
+                    or getattr(plugin, "price_file_tag", None)
+                    or provider.plugin
+                )
+                rows = _litellm_rows(await fetch_catalogue(http, LITELLM_CATALOGUE_URL, None), tag)
+            else:
+                rows = _models_dev_rows(
+                    await fetch_models_dev(http),
+                    own_tag or type_tag or "",
+                    own_tag is not None,
+                    facts,
+                    rejected,
+                )
+        except CatalogueUnavailable as exc:
+            failed[name] = exc
+            continue
+        priced = {r.model_id: r for r in rows if r.input_per_mtok or r.output_per_mtok}
+        lists[name] = with_listing_facts(
+            [
+                replace(priced[other], model_id=model_id)
+                for model_id, others in wanted.items()
+                for other in others
+                if other in priced
+            ],
+            facts,
+        )
+
+    for name, error in failed.items():
+        label = _PUBLIC_LISTS[name]
+        if warnings is None:
+            continue
+        other = next(n for key, n in _PUBLIC_LISTS.items() if key != name)
+        if isinstance(error, _UnknownTagError):
+            alone = f", or choose {other} alone" if source == "both" else ""
+            warnings.append(
+                f"{error}: check models_dev_tag in the provider's catalogue entry{alone}, or "
+                "type the price."
+            )
+        elif source == "both" and lists:
+            warnings.append(
+                f"{label} could not be read ({error}), so the higher of the two prices cannot "
+                f"be checked and no price is filled. Try again, choose {other} alone, or type "
+                "the price."
+            )
+        else:
+            warnings.append(
+                f"Prices from {label} could not be read ({error}). Try again, choose another "
+                "source, or type the price."
+            )
+    # One list alone could be lower than the two together, and what was
+    # previewed: with "both", it is both or nothing. What models.dev rejects is
+    # not priced from LiteLLM alone either.
+    if failed:
+        return [], {}
+    refused = {m for m, others in wanted.items() if rejected.intersection(others)}
+    return highest_public_prices(
+        {name: [r for r in rows if r.model_id not in refused] for name, rows in lists.items()}
+    )
+
+
 async def _catalogue_with_prices(
     # `Any`, as `ControlHttpDep` itself is: the control-plane client is passed
     # through rather than constructed here.
@@ -783,6 +927,10 @@ async def _catalogue_with_prices(
     entry: CatalogueEntry | None = None,
     use_hints: bool = True,
     currency: str = "EUR",
+    public_source: PublicSource = "both",
+    price_lists: dict[str, list[str]] | None = None,
+    warnings: list[str] | None = None,
+    listing_warnings: list[str] | None = None,
 ) -> tuple[
     dict[str, CataloguePrice],
     list[str],
@@ -792,7 +940,7 @@ async def _catalogue_with_prices(
     dict[str, dict[str, Any]],
     dict[str, dict[str, Any]],
 ]:
-    """The provider's catalogue, optionally with community prices in the gaps.
+    """The provider's catalogue, optionally with public prices in the gaps.
 
     Returns ``(prices by upstream id, unpriced ids, {id filled: "hint" or
     "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
@@ -803,17 +951,19 @@ async def _catalogue_with_prices(
     all of it.
 
     *entry* rewrites the list before it is read (``model_list``, ``models``) and
-    names the provider in the community file (``price_file_tag``). ``use_hints``
-    off leaves its ``prices`` out, which is what a price refresh wants.
+    names the provider in the public price lists. ``use_hints`` off leaves its
+    ``prices`` out, which is what a price refresh wants.
 
-    A catalogue price hint is tried before the community file, and only when
+    A catalogue price hint is tried before the public lists, and only when
     ``fill_missing`` is set or the plugin says ``price_hints_always``.
+    ``public_source`` chooses the lists; ``price_lists`` is filled with which of
+    them priced each model. What a plugin could not read of the list itself
+    (Ollama Cloud's second list) goes to ``listing_warnings``.
 
-    Both fetches are the operator's explicit request, so a failure of either is
-    reported rather than absorbed: ticking the fill and silently getting the
-    unpriced rows back would look identical to a provider that publishes
-    prices for nothing, and the operator would draw the wrong conclusion about
-    their provider. Failing says which source could not be read.
+    The provider's list is read because the operator asked, so its failure is an
+    error. A public list that cannot be read is named in ``warnings``: ticking
+    the fill and silently getting the unpriced rows back would look identical to
+    a list that has no price.
     """
     # A plugin that *is* the thing being served knows what it offers, and
     # asking the network would mean asking a service with no such endpoint.
@@ -822,11 +972,11 @@ async def _catalogue_with_prices(
     # never typed, for a provider that cannot fail in that way.
     plugin = plugin_registry.resolve(provider.plugin)
     payload = plugin.builtin_catalogue()
+    fetcher = getattr(plugin, "fetch_catalogue", None)
     if payload is None:
         # A plugin whose counterparty lists models its own way (Anthropic:
         # x-api-key, paginated) fetches for itself; every other uses the
         # generic bearer fetch.
-        fetcher = getattr(plugin, "fetch_catalogue", None)
         try:
             payload = (
                 await fetcher(http, catalogue_url, api_key)
@@ -835,6 +985,10 @@ async def _catalogue_with_prices(
             )
         except CatalogueUnavailable as exc:
             raise UpstreamUnavailableError(f"Could not read the provider catalogue: {exc}") from exc
+
+    # What a plugin's own fetch could not read (Ollama's second list).
+    if listing_warnings is not None and callable(fetcher) and isinstance(payload, dict):
+        listing_warnings.extend(payload.get("gateway_warnings") or [])
 
     listing = _rewritten(payload, provider, entry)
     payload = listing.payload
@@ -857,10 +1011,10 @@ async def _catalogue_with_prices(
     # without the operator asking; the community file still needs the tick.
     hints_wanted = fill_missing or bool(getattr(plugin, "price_hints_always", False))
     if use_hints and hints_wanted and entry is not None and unpriced:
-        # The catalogue's dated hints come before the community file: they are
+        # The catalogue's dated hints come before the public lists: they are
         # the operator's (or the release's) own statement about this provider,
         # and only for a model the provider listed and left unpriced, exactly
-        # like the community fill. They count as filled, so the console and the
+        # as with those lists. They count as filled, so the console and the
         # price row say the figure did not come from the provider.
         hinted = with_token_factor(
             _fill_from_hints(
@@ -872,27 +1026,15 @@ async def _catalogue_with_prices(
         filled.update({h.model_id: "hint" for h in hinted})
         unpriced = [u for u in unpriced if u not in filled]
     if fill_missing and unpriced:
-        try:
-            community_payload = await fetch_catalogue(http, LITELLM_CATALOGUE_URL, None)
-        except CatalogueUnavailable as exc:
-            raise UpstreamUnavailableError(
-                f"Could not read the community price catalogue: {exc}"
-            ) from exc
-        # The provider row's plugin is the LiteLLM tag, so an Anthropic provider
-        # is filled from Anthropic's rows and not from all 3,500.
-        own_tag = entry.price_file_tag if entry is not None else None
-        tag = own_tag or provider.plugin
-        community, _ = parse_litellm_catalogue(community_payload, providers=[tag] if tag else None)
-        if own_tag:
-            # The file lists local models as free under the same name as a
-            # hosted service (`ollama`); a zero there is not this one's price.
-            community = [p for p in community if p.input_per_mtok or p.output_per_mtok]
-        prices, unpriced, from_community = fill_prices_from_community(
-            published,
-            unpriced,
-            with_token_factor(with_listing_facts(community, facts_by_id(payload)), token_factor),
+        public, supplied = await _public_prices(
+            http, provider, entry, unpriced, facts_by_id(payload), public_source, warnings
         )
-        filled.update(dict.fromkeys(from_community, "community"))
+        prices, unpriced, from_public = fill_prices_from_community(
+            published, unpriced, with_token_factor(public, token_factor)
+        )
+        filled.update(dict.fromkeys(from_public, "community"))
+        if price_lists is not None:
+            price_lists.update({model_id: supplied[model_id] for model_id in from_public})
     else:
         prices = list(published)
 
@@ -932,6 +1074,7 @@ async def discover_models(
     provider_id: uuid.UUID,
     url: str | None = None,
     fill_missing_prices: bool = False,
+    public_source: PublicSource = "both",
 ) -> CatalogueDiscoveryResponse:
     """Compare the provider's catalogue with ours.
 
@@ -944,10 +1087,10 @@ async def discover_models(
     offers are the more dangerous half: they keep appearing in ``/v1/models`` and
     fail only when someone calls them.
 
-    ``fill_missing_prices`` consults the community file for models the provider
-    listed and left unpriced (ADR 0053). Every row says which of the two
-    supplied its figures, because an operator adopting them is entitled to know
-    that before clicking Import, not afterwards.
+    ``fill_missing_prices`` consults the public price lists (LiteLLM's,
+    models.dev or both, by ``public_source``) for models the provider listed and
+    left unpriced (ADR 0053). Every row says who supplied its figures, because an
+    operator adopting them is entitled to know that before clicking Import, not afterwards.
     """
     provider, catalogue_url, api_key = await _catalogue_source(
         session, secrets, provider_id, url, scope
@@ -957,6 +1100,9 @@ async def discover_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _discover_search_models(session, http, provider, api_key)
+    price_lists: dict[str, list[str]] = {}
+    price_warnings: list[str] = []
+    listing_warnings: list[str] = []
     by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
@@ -970,6 +1116,10 @@ async def discover_models(
             else None
         ),
         currency=settings.billing_currency.upper(),
+        public_source=public_source,
+        price_lists=price_lists,
+        warnings=price_warnings,
+        listing_warnings=listing_warnings,
     )
 
     # Only this provider's models. A model served by another provider is not
@@ -1022,6 +1172,7 @@ async def discover_models(
                 ),
                 blocked_reason=None,
                 price_source=filled.get(upstream_id, "provider"),
+                price_lists=price_lists.get(upstream_id, []),
             )
         )
 
@@ -1084,8 +1235,11 @@ async def discover_models(
                 else (
                     "the provider publishes no price: enter one to import it"
                     if not fill_missing_prices
+                    else "the public price lists could not be checked: try again, or enter "
+                    "a price to import it"
+                    if price_warnings
                     else (
-                        "neither the provider nor the community file publishes a "
+                        "neither the provider nor the public price lists give a "
                         "price: enter one to import it"
                     )
                 ),
@@ -1128,7 +1282,11 @@ async def discover_models(
         provider_model_count=len(offered),
         available=available,
         server=probe.server if probe is not None else None,
-        warnings=list(probe.warnings) if probe is not None else [],
+        warnings=[
+            *listing_warnings,
+            *price_warnings,
+            *(probe.warnings if probe is not None else ()),
+        ],
         catalogued=catalogued,
         missing_upstream=missing,
         # Only the entries with no id at all remain genuinely unparsable; the
@@ -1790,6 +1948,7 @@ async def import_models(
     provider_id: uuid.UUID,
     url: str | None = None,
     fill_missing_prices: bool = False,
+    public_source: PublicSource = "both",
 ) -> ModelImportResponse:
     """Adopt selected upstream models, with their published prices.
 
@@ -1817,7 +1976,8 @@ async def import_models(
     silently differed from the one reviewed is the failure this screen exists to
     prevent.
 
-    ``fill_missing_prices`` must match what the operator was shown: the price
+    ``fill_missing_prices`` and ``public_source`` must match what the operator
+    was shown: the price
     written here is stamped with who supplied it (`catalogue` or `community`),
     so the append-only history answers "where did this figure come from"
     without needing to remember which checkbox was ticked (ADR 0053).
@@ -1828,19 +1988,24 @@ async def import_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _import_search_models(session, scope, http, provider, api_key, payload)
+    entry = catalogue.get(provider.catalogue_id) or (
+        catalogue.get(provider.plugin)
+        if getattr(plugin_registry.resolve(provider.plugin), "price_hints_always", False)
+        else None
+    )
+    price_warnings: list[str] = []
+    listing_warnings: list[str] = []
     by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
         api_key,
         fill_missing=fill_missing_prices,
-        entry=catalogue.get(provider.catalogue_id)
-        or (
-            catalogue.get(provider.plugin)
-            if getattr(plugin_registry.resolve(provider.plugin), "price_hints_always", False)
-            else None
-        ),
+        entry=entry,
         currency=settings.billing_currency.upper(),
+        public_source=public_source,
+        warnings=price_warnings,
+        listing_warnings=listing_warnings,
     )
     # The ids a manual price may name: what the provider listed and nobody
     # priced, minus the anonymous placeholders discovery never lists. The same
@@ -1975,7 +2140,7 @@ async def import_models(
                 if fill_source == "hint"
                 else "this self-hosted server's models are free, which is the price recorded"
                 if fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
-                else "the community file supplies one"
+                else "a public price list supplies one"
                 if from_community
                 else "the provider publishes one"
             )
@@ -2036,6 +2201,14 @@ async def import_models(
                             "the provider lists it without a price: enter "
                             f"{_rates_to_enter(chosen_kind)} to import it as "
                             f"{_named_kind(chosen_kind)} model"
+                        )
+                    elif fill_missing_prices and unpriced_here:
+                        # Listed, so "not offered" would be wrong: say why there
+                        # is no price.
+                        reason = next(
+                            iter(price_warnings),
+                            "no price for it in the provider's list, the provider file "
+                            "or the public price lists; type one to import it",
                         )
                     results.append(
                         ModelImportResult(
@@ -2234,7 +2407,7 @@ async def import_models(
                     if reported_only
                     else (fill_source or ("manual" if manual_used else "provider"))
                 ),
-                warnings=list(found.warnings) if found is not None else [],
+                warnings=[*listing_warnings, *(found.warnings if found is not None else ())],
             )
         )
 
