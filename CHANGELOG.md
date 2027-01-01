@@ -4,6 +4,10 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 
 ## Unreleased
 
+- **A provider file can say how to read the provider's model list, and state facts and a price-file name (gateway).** Three new fields in `providers.d`: `model_list` (where prices, limits and features are in the list, with the currency and whether prices are per token or per million), `models` (facts per model, written by hand) and `price_file_tag` (the provider's name in LiteLLM's price file). [Add a provider with a file](https://paoloviviani.github.io/Pystino/add-provider-file/) has the steps and examples.
+- **Your own entries are grouped in Add provider (console).** Entries that come only from your files are under **From your files**, and the two generic types link to the how-to page.
+- **Test says when the key was not checked (gateway).** If a provider gives its model list without a key too, **Test** still passes and says that the key was not checked.
+
 ## v0.53.0 — 2026-12-31
 
 Paired with Cerea 0.107.0.

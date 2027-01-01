@@ -49,7 +49,8 @@ deploy kit (`kit/` in the Cerea repository); `deploy/` here runs Pystino alone.
 - **One API for many providers.** OpenAI-compatible surfaces in front of any
   number of upstreams (OpenAI, Anthropic, Mistral, OpenRouter, Cortecs and
   any OpenAI-compatible endpoint), with per-group model access, aliases and
-  failover.
+  failover. A provider that is not listed can be
+  [added with a file](docs/add-provider-file.md).
 - **Accounting you can bill from.** Every request lands in a PostgreSQL
   ledger: caller, billing group, tokens, and cost computed from your prices
   and recorded beside the provider's own figure. Usage is never silently

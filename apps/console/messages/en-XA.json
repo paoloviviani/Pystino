@@ -900,6 +900,8 @@
   "admin_providers.type.anthropic": "[Áńťȟŕóþíć]",
   "admin_providers.type.customisations": "[{protocol}, ŵíťȟ {plugin} ćúśťóḿíśáťíóńś]",
   "admin_providers.type.generic_openai": "[ÓþéńÁÍ-ćóḿþáťíƀľé (ǧéńéŕíć)]",
+  "admin_providers.group.from_files": "[Ƒŕóḿ ýóúŕ ƒíľéś]",
+  "admin_providers.field.file_hint": "[Ńóť íń ťȟé ľíśť? {#link}Áďď íť ŵíťȟ á ƒíľé{/link}.]",
   "admin_providers.group.own_server": "[Ýóúŕ óŵń śéŕǚéŕ (ńó þŕíćé ľíśť)]",
   "admin_providers.group.hosted": "[Ȟóśťéď śéŕǚíćéś]",
   "admin_providers.field.generic_hint": "[Ƒóŕ á śéŕǚéŕ ýóú ŕúń ýóúŕśéľƒ, ćȟóóśé ǚĹĹḾ, ŚǦĹáńǧ, ľľáḿá.ćþþ óŕ Ķóķóŕó áƀóǚé: íťś ḿóďéľś íḿþóŕť ƒŕéé.]",

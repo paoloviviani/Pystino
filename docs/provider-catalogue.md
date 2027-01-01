@@ -1,8 +1,10 @@
 # Provider catalogue
 
+To add a provider the console does not list, start with [Add a provider with a file](add-provider-file.md); this page is the reference.
+
 For operators who want to add provider entries, or correct the region, retention or price facts the gateway ships with. The catalogue describes **known providers** in YAML: address, type, region, data retention and dated price hints. The built-in entries can be overridden by files you mount. It holds **no credential and creates no provider**, and is read **once at startup**.
 
-When you add a provider you may pick an entry: type, address and name prefix are pre-filled. Region and retention are then read from the entry, so correcting a file and restarting updates every linked provider. Existing providers can be linked or unlinked in **Edit**; rows made before the catalogue are not linked. If an entry disappears, the provider keeps working and its region and retention become unknown. The **Providers** page shows each value's source; so does `GET /api/admin/provider-catalogue`.
+When you add a provider you may pick an entry: type, address and name prefix are pre-filled. Region and retention are then read from the entry, so correcting a file and restarting updates every linked provider. Existing providers can be linked or unlinked in **Edit**; rows made before the catalogue are not linked. If an entry disappears, the provider keeps working and its region and retention become unknown. `GET /api/admin/provider-catalogue` shows which file each value came from.
 
 ## The operator directory
 
@@ -49,6 +51,57 @@ providers:
 | `zero_data_retention` / `_available` | on by default / obtainable |
 | `sources` | replaced as a whole by an override |
 | `prices` | `input_per_mtok` and `output_per_mtok`, or `per_image`, `per_page`, `per_minute`, `per_mchar`; `cache_read_per_mtok`, `cache_write_per_mtok` optional |
+
+## Reading a provider's list, and facts by hand
+
+```yaml
+providers:
+  - id: example
+    name: Example
+    plugin: generic
+    base_url: https://api.example.com/v1
+    price_file_tag: example_ai
+    model_list:
+      currency: USD
+      price_per: million_tokens        # or: token
+      fields:
+        input_price: pricing.prompt
+        output_price: pricing.completion
+        cache_read_price: pricing.input_cache_read
+        cache_write_price: pricing.input_cache_write
+        context_window: limits.max_context_length
+        max_output_tokens: limits.max_completion_tokens
+        reasoning_efforts: reasoning.supported_efforts
+      inputs:
+        image: capabilities.vision
+      features:
+        tools: capabilities.function_calling
+        reasoning: capabilities.reasoning
+        json_mode: capabilities.json_mode
+    models:
+      "example-model":
+        kind: chat
+        context_window: 262144
+        max_output_tokens: 65536
+        input_modalities: [text, image]
+        features: [tools, reasoning]
+        reasoning_efforts: [low, medium, high]
+```
+
+**`model_list`** says where each value is in the provider's model list.
+
+- Every part is optional. `currency` and `price_per` go together, and any price field needs both. There is no default unit. A currency the list states for a model itself wins over yours.
+- A path is names separated by dots. There are no expressions, defaults or templates.
+- In `inputs` and `features`, a value counts when it is `true`. Where the path reaches a list, the rest of the path is looked up in that list (`tags.vision`).
+- A field you do not name is read as usual. A price that is missing, negative or not a number leaves the model unpriced, and an unpriced model cannot be imported. It is never taken as free.
+- Only a type that reads its list the generic way accepts it. A type that fetches its own list (Anthropic, Mistral and others) refuses it, and the gateway does not start.
+- **Refresh prices** uses it too.
+
+**`models`** states facts by hand, under the provider's own model names. A fact written here replaces what the list says. It describes a model the provider lists and never adds one. Prices go in `prices`, which are dated.
+
+**`price_file_tag`** is the provider's name in LiteLLM's price file, when it differs from the type's. **Fill missing prices from LiteLLM** then looks there under this name. An entry there whose input and output prices are both 0 is ignored, because the file lists local models as free under the same name as a hosted service.
+
+## Price hints
 
 **Price hints** are used at import when you tick *fill missing prices*: they apply to a model the provider lists without a price, ahead of the community file. A published price is never replaced. Anthropic publishes no prices, so its built-in table applies without the tick; Haiku 5.5 is listed at its higher tier so that short prompts may be overbilled rather than long ones underbilled. Update or override it when Anthropic changes prices. Mistral works the same way, with its list prices in USD; on its EU and US endpoints discovery multiplies token rates by 1.1, so write list prices in an override too. A model without a hint of its own takes the one of an alias the provider's list gives it.
 

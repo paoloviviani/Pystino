@@ -1,0 +1,105 @@
+# Add a provider with a file
+
+For administrators. Use a file when a hosted service, or a server, speaks OpenAI's or Anthropic's API and **Add provider** does not list it. A service with another API cannot be added this way.
+
+The file gives the provider's name, address and type, and how to get its prices. It holds no key. The [provider catalogue](provider-catalogue.md) page describes every field.
+
+## Steps
+
+1. Write the file and put it in `providers.d`, next to `compose.yaml` (or in the folder named by `PYSTINO_PROVIDERS_DIR`). The name ends in `.yaml` or `.yml`.
+2. Restart the gateway: `docker compose restart gateway`.
+3. On **Providers**, choose **Add provider** and pick your entry under **From your files**.
+4. Paste the API key and choose **Add**.
+5. Choose **Test** on the provider's row.
+6. On **Models**, choose **Discover from providers** and pick the provider.
+7. Check one price against the provider's price page.
+8. Tick the models you want and import them. Then give a group access, or make them public ([Models](models.md)).
+
+## The provider's list has prices
+
+The generic type understands only some ways of writing a model list. `model_list` says where to find each value in this provider's list. To see the list, ask for `<base_url>/models` with your key. This example reads Chutes:
+
+```yaml
+providers:
+  - id: chutes
+    name: Chutes
+    plugin: generic
+    base_url: https://llm.chutes.ai/v1
+    model_list:
+      currency: USD
+      price_per: million_tokens
+      fields:
+        input_price: pricing.prompt
+        output_price: pricing.completion
+        cache_read_price: pricing.input_cache_read
+        context_window: context_length
+        max_output_tokens: max_output_length
+```
+
+A path is field names joined by dots: `pricing.prompt` is `prompt` inside `pricing`. Set `price_per` to `token` if the list prices a single token, and check that `currency` is the one the provider charges in. Both are needed for any price.
+
+## The list says little
+
+Some lists give only the model names. Write the facts and prices yourself. The prices below are placeholders: replace them with the ones on the provider's price page, and check the facts there too.
+
+```yaml
+providers:
+  - id: ollama-cloud
+    name: Ollama Cloud (OpenAI-compatible)
+    plugin: generic
+    base_url: https://ollama.com/v1
+    models:
+      "clef:27b":
+        kind: chat
+        context_window: 262144
+        max_output_tokens: 65536
+        input_modalities: [text, image]
+        features: [tools, reasoning]
+        reasoning_efforts: [low, medium, high]
+    prices:
+      "clef:27b":
+        - effective_from: 2027-01-01
+          input_per_mtok: "999.00"    # placeholder
+          output_per_mtok: "999.00"   # placeholder
+          currency: USD
+```
+
+The names under `models` and `prices` are the provider's own. `models` describes models the provider lists; it does not add any.
+
+To use these prices, tick **Fill missing prices from LiteLLM** in the Discover window: it also applies the prices in your file, and those come first.
+
+## A provider with Anthropic's API
+
+Use `plugin: anthropic`. This type reads the model list its own way and refuses `model_list`, so write models and prices by hand. The name and address here are made up.
+
+```yaml
+providers:
+  - id: example-anthropic
+    name: Example (Anthropic API)
+    plugin: anthropic
+    base_url: https://api.example.com/v1
+    models:
+      "example-large":
+        kind: chat
+        context_window: 200000
+        max_output_tokens: 32000
+        features: [tools]
+    prices:
+      "example-large":
+        - effective_from: 2027-01-01
+          input_per_mtok: "999.00"    # placeholder
+          output_per_mtok: "999.00"   # placeholder
+          currency: USD
+```
+
+For this type, the prices in your file apply without ticking anything.
+
+Prices in a file are used when a model is imported. Changing them later does not change imported models: add the new price on the model's page.
+
+## If something is wrong
+
+- **The gateway does not start.** The log (`docker compose logs gateway`) names the file and the field. Fix it and restart.
+- **A model has no price.** It cannot be imported without one. Check the paths in `model_list`, or add it under `prices` and tick **Fill missing prices from LiteLLM**. You can also type the price on the model's row.
+- **Prices are a million times too high or too low.** `price_per` is wrong. Fix it, restart, and check again before you import. For models already imported, use **Refresh prices** on the provider's row.
+- **Test says the key was not checked.** The provider gives its model list without a key, so a wrong key would pass too. Import one model and send it a request.
+- **Test reports a 404, or says the server does not list its models.** The address usually lacks `/v1`.

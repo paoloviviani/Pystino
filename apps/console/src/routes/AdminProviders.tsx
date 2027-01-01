@@ -29,6 +29,7 @@ import type {
   ProviderPlugin,
   ProviderTestResult,
 } from "../lib/types";
+import { Message } from "../components/Message";
 import { PageHeader } from "../components/PageHeader";
 import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import {
@@ -477,6 +478,10 @@ function endpointDiffers(provider: AdminProvider): boolean {
   return wanted.replace(/\/+$/, "") !== provider.base_url.replace(/\/+$/, "");
 }
 
+/** The how-to for adding a provider the list does not have. */
+const PROVIDER_FILE_DOCS_URL =
+  "https://paoloviviani.github.io/Pystino/add-provider-file/";
+
 /** An upstream id typed into the prefix preview: any real one would do. */
 const PREFIX_SAMPLE = "faster-whisper-small";
 
@@ -599,6 +604,8 @@ export function ProviderDialog({
   const create = useCreateProvider();
   const update = useUpdateProvider();
   const toast = useOptionalToast();
+  // A user's own providers (lib/scope.ts): they cannot add files to the server.
+  const mine = useScopeName() === "me";
   const editing = provider !== null;
 
   const [name, setName] = useState("");
@@ -714,8 +721,38 @@ export function ProviderDialog({
   const isOwnServer = (entry: { plugin: string }) =>
     (allPlugins.data ?? []).find((p) => p.name === entry.plugin)?.self_hosted ===
     true;
-  const ownServer = offered.filter(isOwnServer);
-  const hosted = offered.filter((entry) => !isOwnServer(entry));
+  // Entries that exist only in the operator's files, so what they just added is
+  // easy to find. A file that overrides a built-in entry has mixed origins and
+  // leaves it where it was. Not for users, whose files these are not.
+  const isFromFiles = (entry: (typeof offered)[number]) =>
+    !mine &&
+    entry.origins.length > 0 &&
+    entry.origins.every((origin) => origin.layer === "override");
+  const fromFiles = offered.filter(isFromFiles);
+  const listed = offered.filter((entry) => !isFromFiles(entry));
+  const ownServer = listed.filter(isOwnServer);
+  const hosted = listed.filter((entry) => !isOwnServer(entry));
+  // Shown under the two generic types, where somebody whose service is not in
+  // the list ends up.
+  const fileDocs = mine ? null : (
+    <span className="block">
+      <Message
+        message={m["admin_providers.field.file_hint"]}
+        markup={{
+          link: (children) => (
+            <a
+              href={PROVIDER_FILE_DOCS_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="underline"
+            >
+              {children}
+            </a>
+          ),
+        }}
+      />
+    </span>
+  );
   const providerHint = (() => {
     if (selectedEntry) {
       const type = (allPlugins.data ?? []).find(
@@ -740,7 +777,21 @@ export function ProviderDialog({
     // choice is made rather than after an import asks for prices.
     if (selection === "g:openai" && chosen) {
       // i18n: server text — the plugin's own description, then ours.
-      return `${chosen.description} ${m["admin_providers.field.generic_hint"]()}`;
+      return (
+        <>
+          {chosen.description} {m["admin_providers.field.generic_hint"]()}
+          {fileDocs}
+        </>
+      );
+    }
+    if (selection === "g:anthropic" && chosen) {
+      // i18n: server text — the plugin's own description.
+      return (
+        <>
+          {chosen.description}
+          {fileDocs}
+        </>
+      );
     }
     // i18n: server text — the plugin's own description.
     return chosen ? chosen.description : m["admin_providers.field.type_hint"]();
@@ -917,7 +968,17 @@ export function ProviderDialog({
           onChange={(event) => chooseProvider(event.target.value)}
           hint={providerHint}
         >
-          {/* Servers the administrator runs come first and are named for what
+          {fromFiles.length > 0 && (
+            <optgroup label={m["admin_providers.group.from_files"]()}>
+              {fromFiles.map((entry) => (
+                // i18n: server text — the catalogue entry's own name.
+                <option key={entry.id} value={`c:${entry.id}`}>
+                  {entry.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {/* Servers the administrator runs come next and are named for what
               matters at import: they have no price list, so their models come
               in free. Under one flat list they sat among the vendors, and the
               generic type that every hosted-service form defaults to asked for
