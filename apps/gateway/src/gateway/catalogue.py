@@ -250,11 +250,8 @@ class EntryPatch(_Strict):
     price_file_tag: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.-]{1,64}$")] | None = None
     #: The message field the provider reads a model's earlier thinking from.
     thinking_field: ThinkingField | None = None
-    #: ``models.dev/<entry id>``: where prices come from when the provider's
-    #: list has none.
-    price_source: (
-        Annotated[str, Field(max_length=100, pattern=r"^models\.dev/[a-z0-9._-]+$")] | None
-    ) = None
+    #: The provider's id on models.dev, where it is not the type's name.
+    models_dev_tag: Annotated[str, Field(pattern=r"^[a-z0-9._-]{1,64}$")] | None = None
 
 
 class _FileDoc(_Strict):
@@ -363,7 +360,7 @@ class CatalogueEntry:
     models: Mapping[str, ModelFacts] = field(default_factory=dict)
     price_file_tag: str | None = None
     thinking_field: ThinkingField | None = None
-    price_source: str | None = None
+    models_dev_tag: str | None = None
     #: Field path (``name``, ``retention.note``, ``prices.<model>@<date>``) to
     #: where its current value came from.
     origins: Mapping[str, Origin] = field(default_factory=dict)
@@ -529,7 +526,7 @@ _SCALARS = (
     "region_note",
     "price_file_tag",
     "thinking_field",
-    "price_source",
+    "models_dev_tag",
 )
 
 
@@ -692,12 +689,12 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
     ):
         problems.append(f"thinking_field: the {plugin!r} type writes earlier thinking itself")
     if (
-        draft.scalars.get("price_source")
+        draft.scalars.get("models_dev_tag")
         and plugin in plugin_registry.available()
         and plugin_registry.is_self_hosted(plugin)
     ):
         problems.append(
-            f"price_source: a {plugin!r} server's models are free here, so no prices are fetched"
+            f"models_dev_tag: a {plugin!r} server's models are free here, so no prices are fetched"
         )
     if problems or not name or not plugin:
         errors.extend(f"{where}: {p}" for p in problems)
@@ -721,7 +718,7 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
         models={model: _model_facts(values) for model, values in draft.models.items()},
         price_file_tag=draft.scalars.get("price_file_tag"),
         thinking_field=draft.scalars.get("thinking_field"),
-        price_source=draft.scalars.get("price_source"),
+        models_dev_tag=draft.scalars.get("models_dev_tag"),
         origins=dict(draft.origins),
     )
 

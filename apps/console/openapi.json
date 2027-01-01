@@ -3379,6 +3379,17 @@
             ],
             "title": "Per Search"
           },
+          "price_lists": {
+            "items": {
+              "enum": [
+                "litellm",
+                "models_dev"
+              ],
+              "type": "string"
+            },
+            "title": "Price Lists",
+            "type": "array"
+          },
           "price_source": {
             "anyOf": [
               {
@@ -3436,7 +3447,8 @@
           "supported_features",
           "blocked_reason",
           "warnings",
-          "price_source"
+          "price_source",
+          "price_lists"
         ],
         "title": "DiscoveredModel",
         "type": "object"
@@ -18796,7 +18808,7 @@
     },
     "/api/admin/models/discover": {
       "get": {
-        "description": "Compare the provider's catalogue with ours.\n\nNothing is created. The catalogue stays an allowlist an administrator curates\n— auto-adopting whatever a provider publishes would let their release notes\nsilently change what users can spend money on. What this removes is the\ntedium of finding out *what* is on offer.\n\nReports drift in both directions. Models we serve that the provider no longer\noffers are the more dangerous half: they keep appearing in ``/v1/models`` and\nfail only when someone calls them.\n\n``fill_missing_prices`` consults the community file for models the provider\nlisted and left unpriced (ADR 0053). Every row says which of the two\nsupplied its figures, because an operator adopting them is entitled to know\nthat before clicking Import, not afterwards.",
+        "description": "Compare the provider's catalogue with ours.\n\nNothing is created. The catalogue stays an allowlist an administrator curates\n— auto-adopting whatever a provider publishes would let their release notes\nsilently change what users can spend money on. What this removes is the\ntedium of finding out *what* is on offer.\n\nReports drift in both directions. Models we serve that the provider no longer\noffers are the more dangerous half: they keep appearing in ``/v1/models`` and\nfail only when someone calls them.\n\n``fill_missing_prices`` consults the public price lists (LiteLLM's,\nmodels.dev or both, by ``public_source``) for models the provider listed and\nleft unpriced (ADR 0053). Every row says who supplied its figures, because an\noperator adopting them is entitled to know that before clicking Import, not afterwards.",
         "operationId": "discover_models_api_admin_models_discover_get",
         "parameters": [
           {
@@ -18834,6 +18846,21 @@
               "title": "Fill Missing Prices",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "public_source",
+            "required": false,
+            "schema": {
+              "default": "both",
+              "enum": [
+                "both",
+                "litellm",
+                "models_dev"
+              ],
+              "title": "Public Source",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -18866,7 +18893,7 @@
     },
     "/api/admin/models/import": {
       "post": {
-        "description": "Adopt selected upstream models, with their published prices.\n\nExplicitly enumerated, never \"import everything\": the allowlist decision stays\nwith a person, and this only removes the retyping.\n\n**Access is not granted.** A newly imported model is invisible until a group is\ngranted it, because absence of a ``group_model_access`` row means no access and\nthat invariant is worth more than one saved click.\n\nA model priced in another currency is **skipped entirely** rather than created\nwithout a price. An unpriced model serves happily and records a cost of zero,\nwhich is a quiet way to give away money — with one exception the meter, not\nthe catalogue, decides: a **search tier** imports without a price, because\nits meter counts requests and no rate multiplies it. What bounds it is the\nrequest ceiling, granted per group like any other access.\n\nA model the provider listed **unpriced** can still be imported when the\nrequest carries a price for it (`manual_price`): the operator supplies the\nfigure the catalogue withholds, validated against the kind the same way the\nmodel page's price form is, and recorded in the same append-only history\nwith the source that says a person typed it. The catalogue's own figure —\nthe provider's, or a community fill — always outranks a hand-typed one, and\nthe result says so when a manual price is set aside, because a price that\nsilently differed from the one reviewed is the failure this screen exists to\nprevent.\n\n``fill_missing_prices`` must match what the operator was shown: the price\nwritten here is stamped with who supplied it (`catalogue` or `community`),\nso the append-only history answers \"where did this figure come from\"\nwithout needing to remember which checkbox was ticked (ADR 0053).",
+        "description": "Adopt selected upstream models, with their published prices.\n\nExplicitly enumerated, never \"import everything\": the allowlist decision stays\nwith a person, and this only removes the retyping.\n\n**Access is not granted.** A newly imported model is invisible until a group is\ngranted it, because absence of a ``group_model_access`` row means no access and\nthat invariant is worth more than one saved click.\n\nA model priced in another currency is **skipped entirely** rather than created\nwithout a price. An unpriced model serves happily and records a cost of zero,\nwhich is a quiet way to give away money — with one exception the meter, not\nthe catalogue, decides: a **search tier** imports without a price, because\nits meter counts requests and no rate multiplies it. What bounds it is the\nrequest ceiling, granted per group like any other access.\n\nA model the provider listed **unpriced** can still be imported when the\nrequest carries a price for it (`manual_price`): the operator supplies the\nfigure the catalogue withholds, validated against the kind the same way the\nmodel page's price form is, and recorded in the same append-only history\nwith the source that says a person typed it. The catalogue's own figure —\nthe provider's, or a community fill — always outranks a hand-typed one, and\nthe result says so when a manual price is set aside, because a price that\nsilently differed from the one reviewed is the failure this screen exists to\nprevent.\n\n``fill_missing_prices`` and ``public_source`` must match what the operator\nwas shown: the price\nwritten here is stamped with who supplied it (`catalogue` or `community`),\nso the append-only history answers \"where did this figure come from\"\nwithout needing to remember which checkbox was ticked (ADR 0053).",
         "operationId": "import_models_api_admin_models_import_post",
         "parameters": [
           {
@@ -18903,6 +18930,21 @@
               "default": false,
               "title": "Fill Missing Prices",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "public_source",
+            "required": false,
+            "schema": {
+              "default": "both",
+              "enum": [
+                "both",
+                "litellm",
+                "models_dev"
+              ],
+              "title": "Public Source",
+              "type": "string"
             }
           }
         ],
@@ -23605,7 +23647,7 @@
     },
     "/api/me/models/discover": {
       "get": {
-        "description": "Compare the provider's catalogue with ours.\n\nNothing is created. The catalogue stays an allowlist an administrator curates\n— auto-adopting whatever a provider publishes would let their release notes\nsilently change what users can spend money on. What this removes is the\ntedium of finding out *what* is on offer.\n\nReports drift in both directions. Models we serve that the provider no longer\noffers are the more dangerous half: they keep appearing in ``/v1/models`` and\nfail only when someone calls them.\n\n``fill_missing_prices`` consults the community file for models the provider\nlisted and left unpriced (ADR 0053). Every row says which of the two\nsupplied its figures, because an operator adopting them is entitled to know\nthat before clicking Import, not afterwards.",
+        "description": "Compare the provider's catalogue with ours.\n\nNothing is created. The catalogue stays an allowlist an administrator curates\n— auto-adopting whatever a provider publishes would let their release notes\nsilently change what users can spend money on. What this removes is the\ntedium of finding out *what* is on offer.\n\nReports drift in both directions. Models we serve that the provider no longer\noffers are the more dangerous half: they keep appearing in ``/v1/models`` and\nfail only when someone calls them.\n\n``fill_missing_prices`` consults the public price lists (LiteLLM's,\nmodels.dev or both, by ``public_source``) for models the provider listed and\nleft unpriced (ADR 0053). Every row says who supplied its figures, because an\noperator adopting them is entitled to know that before clicking Import, not afterwards.",
         "operationId": "discover_models_api_me_models_discover_get",
         "parameters": [
           {
@@ -23643,6 +23685,21 @@
               "title": "Fill Missing Prices",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "public_source",
+            "required": false,
+            "schema": {
+              "default": "both",
+              "enum": [
+                "both",
+                "litellm",
+                "models_dev"
+              ],
+              "title": "Public Source",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23675,7 +23732,7 @@
     },
     "/api/me/models/import": {
       "post": {
-        "description": "Adopt selected upstream models, with their published prices.\n\nExplicitly enumerated, never \"import everything\": the allowlist decision stays\nwith a person, and this only removes the retyping.\n\n**Access is not granted.** A newly imported model is invisible until a group is\ngranted it, because absence of a ``group_model_access`` row means no access and\nthat invariant is worth more than one saved click.\n\nA model priced in another currency is **skipped entirely** rather than created\nwithout a price. An unpriced model serves happily and records a cost of zero,\nwhich is a quiet way to give away money — with one exception the meter, not\nthe catalogue, decides: a **search tier** imports without a price, because\nits meter counts requests and no rate multiplies it. What bounds it is the\nrequest ceiling, granted per group like any other access.\n\nA model the provider listed **unpriced** can still be imported when the\nrequest carries a price for it (`manual_price`): the operator supplies the\nfigure the catalogue withholds, validated against the kind the same way the\nmodel page's price form is, and recorded in the same append-only history\nwith the source that says a person typed it. The catalogue's own figure —\nthe provider's, or a community fill — always outranks a hand-typed one, and\nthe result says so when a manual price is set aside, because a price that\nsilently differed from the one reviewed is the failure this screen exists to\nprevent.\n\n``fill_missing_prices`` must match what the operator was shown: the price\nwritten here is stamped with who supplied it (`catalogue` or `community`),\nso the append-only history answers \"where did this figure come from\"\nwithout needing to remember which checkbox was ticked (ADR 0053).",
+        "description": "Adopt selected upstream models, with their published prices.\n\nExplicitly enumerated, never \"import everything\": the allowlist decision stays\nwith a person, and this only removes the retyping.\n\n**Access is not granted.** A newly imported model is invisible until a group is\ngranted it, because absence of a ``group_model_access`` row means no access and\nthat invariant is worth more than one saved click.\n\nA model priced in another currency is **skipped entirely** rather than created\nwithout a price. An unpriced model serves happily and records a cost of zero,\nwhich is a quiet way to give away money — with one exception the meter, not\nthe catalogue, decides: a **search tier** imports without a price, because\nits meter counts requests and no rate multiplies it. What bounds it is the\nrequest ceiling, granted per group like any other access.\n\nA model the provider listed **unpriced** can still be imported when the\nrequest carries a price for it (`manual_price`): the operator supplies the\nfigure the catalogue withholds, validated against the kind the same way the\nmodel page's price form is, and recorded in the same append-only history\nwith the source that says a person typed it. The catalogue's own figure —\nthe provider's, or a community fill — always outranks a hand-typed one, and\nthe result says so when a manual price is set aside, because a price that\nsilently differed from the one reviewed is the failure this screen exists to\nprevent.\n\n``fill_missing_prices`` and ``public_source`` must match what the operator\nwas shown: the price\nwritten here is stamped with who supplied it (`catalogue` or `community`),\nso the append-only history answers \"where did this figure come from\"\nwithout needing to remember which checkbox was ticked (ADR 0053).",
         "operationId": "import_models_api_me_models_import_post",
         "parameters": [
           {
@@ -23712,6 +23769,21 @@
               "default": false,
               "title": "Fill Missing Prices",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "public_source",
+            "required": false,
+            "schema": {
+              "default": "both",
+              "enum": [
+                "both",
+                "litellm",
+                "models_dev"
+              ],
+              "title": "Public Source",
+              "type": "string"
             }
           }
         ],

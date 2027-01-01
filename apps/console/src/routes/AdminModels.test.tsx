@@ -93,6 +93,7 @@ const DISCOVERY: CatalogueDiscovery = {
       supported_features: ["tools"],
       blocked_reason: null,
       price_source: "provider",
+      price_lists: [],
       max_input_tokens: null,
       max_output_tokens: null,
     },
@@ -120,6 +121,7 @@ const DISCOVERY: CatalogueDiscovery = {
       // conversion happens at admission.
       blocked_reason: null,
       price_source: "provider",
+      price_lists: [],
       max_input_tokens: null,
       max_output_tokens: null,
     },
@@ -163,6 +165,7 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
       supported_features: [],
       blocked_reason: null,
       price_source: "community",
+      price_lists: [],
       max_input_tokens: null,
       max_output_tokens: null,
     },
@@ -188,6 +191,7 @@ const DISCOVERY_FILLED: CatalogueDiscovery = {
       supported_features: [],
       blocked_reason: "the provider publishes no price for this model",
       price_source: null,
+      price_lists: [],
       max_input_tokens: null,
       max_output_tokens: null,
     },
@@ -661,7 +665,30 @@ describe("AdminModels", () => {
 
     await waitFor(() => expect(calls.imported).toEqual(["provider/unpriced-1"]));
     expect(calls.importUrls?.[0]).toContain("fill_missing_prices=true");
-    expect(await screen.findByText(/with a community price/i)).toBeInTheDocument();
+    expect(await screen.findByText(/with a public list price/i)).toBeInTheDocument();
+  });
+
+  it("sends the chosen public source to the preview and to the import", async () => {
+    const user = userEvent.setup();
+    const calls: { discoverUrls?: string[]; importUrls?: string[] } = {};
+    vi.stubGlobal("fetch", routes([model()], calls));
+    renderScreen(<AdminModels />);
+
+    await user.click(screen.getByRole("button", { name: "Discover from providers" }));
+    await openCatalogue(user);
+    const source = await screen.findByRole("combobox", { name: "Public source" });
+    expect(source).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /from public sources/i }));
+    await waitFor(() => expect(screen.getByText("unpriced-1")).toBeInTheDocument());
+    expect(calls.discoverUrls?.at(-1)).toContain("public_source=both");
+
+    await user.selectOptions(source, "models.dev");
+    await waitFor(() => expect(calls.discoverUrls?.at(-1)).toContain("public_source=models_dev"));
+    await waitFor(() => expect(screen.getByText("unpriced-1")).toBeInTheDocument());
+    await user.click(screen.getByRole("checkbox", { name: "Import unpriced-1" }));
+    await user.click(screen.getByRole("button", { name: /^Import/ }));
+
+    await waitFor(() => expect(calls.importUrls?.[0]).toContain("public_source=models_dev"));
   });
 
   it("surfaces models we still serve that the provider has dropped", async () => {
@@ -686,13 +713,16 @@ describe("AdminModels", () => {
     expect(ours.parentElement).toHaveTextContent("→");
   });
 
-  it("shows why prices are missing, and marks a models.dev price", async () => {
+  it("shows why prices are missing, and which lists priced a row", async () => {
     const user = userEvent.setup();
     const [first, ...rest] = DISCOVERY.available;
     const discovery: CatalogueDiscovery = {
       ...DISCOVERY,
       warnings: ["Prices from models.dev could not be read."],
-      available: [{ ...first!, price_source: "models_dev" }, ...rest],
+      available: [
+        { ...first!, price_source: "community", price_lists: ["litellm", "models_dev"] },
+        ...rest,
+      ],
     };
     vi.stubGlobal(
       "fetch",
@@ -727,7 +757,7 @@ describe("AdminModels", () => {
       await screen.findByText("Prices from models.dev could not be read."),
     ).toBeInTheDocument();
     expect(screen.getByText("Check before importing")).toBeInTheDocument();
-    expect(screen.getByText("models.dev")).toBeInTheDocument();
+    expect(screen.getByText("LiteLLM · models.dev")).toBeInTheDocument();
   });
 
   it("shows the server probe's warning on a discovered model and the server itself", async () => {
@@ -2132,6 +2162,7 @@ describe("AdminModels: the catalogue view (P45)", () => {
       supported_features: [],
       blocked_reason: null,
       price_source: "provider",
+      price_lists: [],
       max_input_tokens: null,
       max_output_tokens: null,
       ...over,
@@ -2370,6 +2401,7 @@ describe("AdminModels: the catalogue view (P45)", () => {
       supported_features: [],
       blocked_reason: null,
       price_source: "provider",
+      price_lists: [],
       max_input_tokens: null,
       max_output_tokens: null,
       ...over,
@@ -2517,6 +2549,7 @@ describe("AdminModels: the catalogue view (P45)", () => {
       supported_features: [],
       blocked_reason: null,
       price_source: perSearch === null ? null : "provider",
+      price_lists: [],
       max_input_tokens: null,
       max_output_tokens: null,
       ...over,

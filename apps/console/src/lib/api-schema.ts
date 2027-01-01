@@ -1055,10 +1055,10 @@ export interface paths {
          *     offers are the more dangerous half: they keep appearing in ``/v1/models`` and
          *     fail only when someone calls them.
          *
-         *     ``fill_missing_prices`` consults the community file for models the provider
-         *     listed and left unpriced (ADR 0053). Every row says which of the two
-         *     supplied its figures, because an operator adopting them is entitled to know
-         *     that before clicking Import, not afterwards.
+         *     ``fill_missing_prices`` consults the public price lists (LiteLLM's,
+         *     models.dev or both, by ``public_source``) for models the provider listed and
+         *     left unpriced (ADR 0053). Every row says who supplied its figures, because an
+         *     operator adopting them is entitled to know that before clicking Import, not afterwards.
          */
         get: operations["discover_models_api_admin_models_discover_get"];
         put?: never;
@@ -1106,7 +1106,8 @@ export interface paths {
          *     silently differed from the one reviewed is the failure this screen exists to
          *     prevent.
          *
-         *     ``fill_missing_prices`` must match what the operator was shown: the price
+         *     ``fill_missing_prices`` and ``public_source`` must match what the operator
+         *     was shown: the price
          *     written here is stamped with who supplied it (`catalogue` or `community`),
          *     so the append-only history answers "where did this figure come from"
          *     without needing to remember which checkbox was ticked (ADR 0053).
@@ -2915,10 +2916,10 @@ export interface paths {
          *     offers are the more dangerous half: they keep appearing in ``/v1/models`` and
          *     fail only when someone calls them.
          *
-         *     ``fill_missing_prices`` consults the community file for models the provider
-         *     listed and left unpriced (ADR 0053). Every row says which of the two
-         *     supplied its figures, because an operator adopting them is entitled to know
-         *     that before clicking Import, not afterwards.
+         *     ``fill_missing_prices`` consults the public price lists (LiteLLM's,
+         *     models.dev or both, by ``public_source``) for models the provider listed and
+         *     left unpriced (ADR 0053). Every row says who supplied its figures, because an
+         *     operator adopting them is entitled to know that before clicking Import, not afterwards.
          */
         get: operations["discover_models_api_me_models_discover_get"];
         put?: never;
@@ -2966,7 +2967,8 @@ export interface paths {
          *     silently differed from the one reviewed is the failure this screen exists to
          *     prevent.
          *
-         *     ``fill_missing_prices`` must match what the operator was shown: the price
+         *     ``fill_missing_prices`` and ``public_source`` must match what the operator
+         *     was shown: the price
          *     written here is stamped with who supplied it (`catalogue` or `community`),
          *     so the append-only history answers "where did this figure come from"
          *     without needing to remember which checkbox was ticked (ADR 0053).
@@ -5597,6 +5599,8 @@ export interface components {
             per_page: string | null;
             /** Per Search */
             per_search: string | null;
+            /** Price Lists */
+            price_lists: ("litellm" | "models_dev")[];
             /** Price Source */
             price_source: string | null;
             /** Suggested Name */
@@ -11970,6 +11974,7 @@ export interface operations {
                 provider_id: string;
                 url?: string | null;
                 fill_missing_prices?: boolean;
+                public_source?: "both" | "litellm" | "models_dev";
             };
             header?: never;
             path?: never;
@@ -12003,6 +12008,7 @@ export interface operations {
                 provider_id: string;
                 url?: string | null;
                 fill_missing_prices?: boolean;
+                public_source?: "both" | "litellm" | "models_dev";
             };
             header?: never;
             path?: never;
@@ -14822,6 +14828,7 @@ export interface operations {
                 provider_id: string;
                 url?: string | null;
                 fill_missing_prices?: boolean;
+                public_source?: "both" | "litellm" | "models_dev";
             };
             header?: never;
             path?: never;
@@ -14855,6 +14862,7 @@ export interface operations {
                 provider_id: string;
                 url?: string | null;
                 fill_missing_prices?: boolean;
+                public_source?: "both" | "litellm" | "models_dev";
             };
             header?: never;
             path?: never;

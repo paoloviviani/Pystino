@@ -51,8 +51,8 @@ LITELLM_CATALOGUE_URL = (
     "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 )
 
-#: models.dev's list of models and prices (MIT), kept by volunteers. Read for a
-#: catalogue entry with ``price_source``.
+#: models.dev's list of models and prices (MIT), kept by volunteers. Read, as
+#: LiteLLM's file is, when the administrator asks for missing prices.
 MODELS_DEV_URL = "https://models.dev/api.json"
 
 # Keys the catalogue might plausibly use, in order of preference.
@@ -628,6 +628,38 @@ def fill_missing_prices(
         prices.append(found)
         filled.add(model_id)
     return prices, still_unpriced, filled
+
+
+def highest_public_prices(
+    lists: Mapping[str, Sequence[CataloguePrice]],
+) -> tuple[list[CataloguePrice], dict[str, list[str]]]:
+    """One price per model from the public lists: per rate, the highest stated.
+
+    A list may hold several rows for one model (a dated release and the undated
+    name). A rate only one row states is used as it is. Also returns, per model,
+    the names of the lists that supplied a figure that was used.
+    """
+    rows: dict[str, list[tuple[str, CataloguePrice]]] = {}
+    for name, prices in lists.items():
+        for price in prices:
+            rows.setdefault(price.model_id, []).append((name, price))
+
+    merged: list[CataloguePrice] = []
+    supplied: dict[str, list[str]] = {}
+    for model_id, found in rows.items():
+        rates: dict[str, Decimal] = {}
+        used: set[str] = set()
+        for rate in ("input_per_mtok", "output_per_mtok", "cache_read_per_mtok",
+                     "cache_write_per_mtok"):  # fmt: skip
+            stated = [
+                (name, value) for name, row in found if (value := getattr(row, rate)) is not None
+            ]
+            if stated:
+                rates[rate] = max(value for _, value in stated)
+                used.update(name for name, value in stated if value == rates[rate])
+        merged.append(replace(found[0][1], **rates))  # type: ignore[arg-type]
+        supplied[model_id] = [name for name in lists if name in used]
+    return merged, supplied
 
 
 #: `context_size` is what the reference provider actually sends, and its absence

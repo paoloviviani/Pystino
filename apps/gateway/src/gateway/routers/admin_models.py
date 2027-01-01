@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request, status
@@ -83,6 +83,7 @@ from gateway.pricing import (
     facts_by_id,
     fetch_catalogue,
     fetch_models_dev,
+    highest_public_prices,
     is_pystino_listing,
     kinds_by_id,
     limits_by_id,
@@ -773,6 +774,107 @@ async def _probe_listing(
         return None
 
 
+#: Which public price list fills the gaps; ``both`` takes the higher price.
+PublicSource = Literal["both", "litellm", "models_dev"]
+_PUBLIC_LISTS = {"litellm": "LiteLLM", "models_dev": "models.dev"}
+
+
+def _models_dev_rows(
+    payload: Any, tag: str, named: bool, facts: Mapping[str, Mapping[str, Any]]
+) -> list[CataloguePrice]:
+    """models.dev's prices for *tag*. A type's own name it has no entry for is
+    not an error; an entry the file names, or a file that is not a list, is."""
+    is_list = isinstance(payload, dict) and any(
+        isinstance(other, dict) and isinstance(other.get("models"), dict)
+        for other in payload.values()
+    )
+    if is_list and not named and tag not in payload:
+        return []
+    return parse_models_dev_catalogue(payload, tag, facts)
+
+
+async def _public_prices(
+    http: Any,
+    provider: Provider,
+    entry: CatalogueEntry | None,
+    unpriced: Sequence[str],
+    facts: Mapping[str, Mapping[str, Any]],
+    source: PublicSource,
+    warnings: list[str] | None,
+) -> tuple[list[CataloguePrice], dict[str, list[str]]]:
+    """What the public price lists say about the models left unpriced.
+
+    Each list is read under the entry's name for the provider, else the type's;
+    models.dev is not read under the type's name for ``generic`` or a server of
+    one's own. A row that is free (0 and 0) is no price: the lists file local
+    models as free under the names of hosted services. A list that cannot be
+    read is named in *warnings*, and the other one still counts.
+    """
+    plugin = plugin_registry.resolve(provider.plugin)
+    names_of = getattr(plugin, "public_price_names", None)
+    wanted = {
+        model_id: names_of(model_id) if callable(names_of) else (model_id,)
+        for model_id in unpriced
+        if model_id not in ANONYMOUS_UNPARSABLE
+    }
+    own_tag = entry.models_dev_tag if entry is not None else None
+    type_tag = (
+        None
+        if provider.plugin in (None, "generic") or plugin_registry.is_self_hosted(provider.plugin)
+        else provider.plugin
+    )
+
+    lists: dict[str, list[CataloguePrice]] = {}
+    failed: dict[str, CatalogueUnavailable] = {}
+    for name in _PUBLIC_LISTS:
+        if source not in ("both", name) or (name == "models_dev" and not (own_tag or type_tag)):
+            continue
+        try:
+            if name == "litellm":
+                tag = (entry.price_file_tag if entry is not None else None) or provider.plugin
+                rows, _ = parse_litellm_catalogue(
+                    await fetch_catalogue(http, LITELLM_CATALOGUE_URL, None),
+                    providers=[tag] if tag else None,
+                )
+            else:
+                rows = _models_dev_rows(
+                    await fetch_models_dev(http),
+                    own_tag or type_tag or "",
+                    own_tag is not None,
+                    facts,
+                )
+        except CatalogueUnavailable as exc:
+            failed[name] = exc
+            continue
+        priced = {r.model_id: r for r in rows if r.input_per_mtok or r.output_per_mtok}
+        lists[name] = with_listing_facts(
+            [
+                replace(priced[other], model_id=model_id)
+                for model_id, others in wanted.items()
+                for other in others
+                if other in priced
+            ],
+            facts,
+        )
+
+    for name, error in failed.items():
+        label = _PUBLIC_LISTS[name]
+        if warnings is None:
+            continue
+        if lists:
+            other = _PUBLIC_LISTS[next(iter(lists))]
+            warnings.append(
+                f"{label} could not be read ({error}), so the higher of the two prices could not "
+                f"be checked: a price filled here is {other}'s alone."
+            )
+        else:
+            warnings.append(
+                f"Prices from {label} could not be read ({error}); "
+                "models that need them have no price from it."
+            )
+    return highest_public_prices(lists)
+
+
 async def _catalogue_with_prices(
     # `Any`, as `ControlHttpDep` itself is: the control-plane client is passed
     # through rather than constructed here.
@@ -785,6 +887,8 @@ async def _catalogue_with_prices(
     entry: CatalogueEntry | None = None,
     use_hints: bool = True,
     currency: str = "EUR",
+    public_source: PublicSource = "both",
+    price_lists: dict[str, list[str]] | None = None,
     warnings: list[str] | None = None,
     listing_warnings: list[str] | None = None,
 ) -> tuple[
@@ -796,10 +900,10 @@ async def _catalogue_with_prices(
     dict[str, dict[str, Any]],
     dict[str, dict[str, Any]],
 ]:
-    """The provider's catalogue, optionally with community prices in the gaps.
+    """The provider's catalogue, optionally with public prices in the gaps.
 
-    Returns ``(prices by upstream id, unpriced ids, {id filled: "hint",
-    "models_dev" or "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
+    Returns ``(prices by upstream id, unpriced ids, {id filled: "hint" or
+    "community"}, kinds, limits, facts, extras)``. ``facts`` is what each entry
     says besides a price (modalities, features, kind, limits) and ``extras`` the
     Pystino-only metadata of a Pystino upstream, or the reasoning efforts a plugin
     (``catalogue_carries_efforts``) or the catalogue entry knows; empty for any
@@ -807,22 +911,19 @@ async def _catalogue_with_prices(
     all of it.
 
     *entry* rewrites the list before it is read (``model_list``, ``models``) and
-    names the provider in the community file (``price_file_tag``). ``use_hints``
-    off leaves its ``prices`` out, which is what a price refresh wants.
+    names the provider in the public price lists. ``use_hints`` off leaves its
+    ``prices`` out, which is what a price refresh wants.
 
-    A catalogue price hint is tried before the community file, and only when
-    ``fill_missing`` is set or the plugin says ``price_hints_always``. An entry
-    with ``price_source`` is different: its hints and then models.dev apply
-    whatever those two say. When models.dev cannot be read, the reason is added
-    to ``warnings`` and those models stay unpriced; without a list to add to,
-    it is an error. What a plugin could not read of the list itself (Ollama
-    Cloud's second list) goes to ``listing_warnings``.
+    A catalogue price hint is tried before the public lists, and only when
+    ``fill_missing`` is set or the plugin says ``price_hints_always``.
+    ``public_source`` chooses the lists; ``price_lists`` is filled with which of
+    them priced each model. What a plugin could not read of the list itself
+    (Ollama Cloud's second list) goes to ``listing_warnings``.
 
-    Both fetches are the operator's explicit request, so a failure of either is
-    reported rather than absorbed: ticking the fill and silently getting the
-    unpriced rows back would look identical to a provider that publishes
-    prices for nothing, and the operator would draw the wrong conclusion about
-    their provider. Failing says which source could not be read.
+    The provider's list is read because the operator asked, so its failure is an
+    error. A public list that cannot be read is named in ``warnings``: ticking
+    the fill and silently getting the unpriced rows back would look identical to
+    a list that has no price.
     """
     # A plugin that *is* the thing being served knows what it offers, and
     # asking the network would mean asking a service with no such endpoint.
@@ -869,12 +970,11 @@ async def _catalogue_with_prices(
     # A counterparty with no price API (Anthropic, Mistral) has its dated hints applied
     # without the operator asking; the community file still needs the tick.
     hints_wanted = fill_missing or bool(getattr(plugin, "price_hints_always", False))
-    price_source = entry.price_source if entry is not None else None
-    if entry is not None and unpriced and (price_source or (use_hints and hints_wanted)):
-        # The catalogue's dated hints come before the community file: they are
+    if use_hints and hints_wanted and entry is not None and unpriced:
+        # The catalogue's dated hints come before the public lists: they are
         # the operator's (or the release's) own statement about this provider,
         # and only for a model the provider listed and left unpriced, exactly
-        # like the community fill. They count as filled, so the console and the
+        # as with those lists. They count as filled, so the console and the
         # price row say the figure did not come from the provider.
         hinted = with_token_factor(
             _fill_from_hints(
@@ -885,51 +985,16 @@ async def _catalogue_with_prices(
         published = [*published, *hinted]
         filled.update({h.model_id: "hint" for h in hinted})
         unpriced = [u for u in unpriced if u not in filled]
-    if price_source and set(unpriced) - ANONYMOUS_UNPARSABLE:
-        try:
-            listed = parse_models_dev_catalogue(
-                await fetch_models_dev(http),
-                price_source.removeprefix("models.dev/"),
-                facts_by_id(payload),
-            )
-        except CatalogueUnavailable as exc:
-            reason = (
-                f"Prices from models.dev could not be read ({exc}); "
-                "models that need them have no price from it."
-            )
-            if warnings is None:
-                raise UpstreamUnavailableError(reason) from exc
-            warnings.append(reason)
-        else:
-            priced, unpriced, from_models_dev = fill_prices_from_community(
-                published,
-                unpriced,
-                with_token_factor(with_listing_facts(listed, facts_by_id(payload)), token_factor),
-            )
-            published = priced
-            filled.update(dict.fromkeys(from_models_dev, PriceSource.MODELS_DEV.value))
     if fill_missing and unpriced:
-        try:
-            community_payload = await fetch_catalogue(http, LITELLM_CATALOGUE_URL, None)
-        except CatalogueUnavailable as exc:
-            raise UpstreamUnavailableError(
-                f"Could not read the community price catalogue: {exc}"
-            ) from exc
-        # The provider row's plugin is the LiteLLM tag, so an Anthropic provider
-        # is filled from Anthropic's rows and not from all 3,500.
-        own_tag = entry.price_file_tag if entry is not None else None
-        tag = own_tag or provider.plugin
-        community, _ = parse_litellm_catalogue(community_payload, providers=[tag] if tag else None)
-        if own_tag:
-            # The file lists local models as free under the same name as a
-            # hosted service (`ollama`); a zero there is not this one's price.
-            community = [p for p in community if p.input_per_mtok or p.output_per_mtok]
-        prices, unpriced, from_community = fill_prices_from_community(
-            published,
-            unpriced,
-            with_token_factor(with_listing_facts(community, facts_by_id(payload)), token_factor),
+        public, supplied = await _public_prices(
+            http, provider, entry, unpriced, facts_by_id(payload), public_source, warnings
         )
-        filled.update(dict.fromkeys(from_community, "community"))
+        prices, unpriced, from_public = fill_prices_from_community(
+            published, unpriced, with_token_factor(public, token_factor)
+        )
+        filled.update(dict.fromkeys(from_public, "community"))
+        if price_lists is not None:
+            price_lists.update({model_id: supplied[model_id] for model_id in from_public})
     else:
         prices = list(published)
 
@@ -969,6 +1034,7 @@ async def discover_models(
     provider_id: uuid.UUID,
     url: str | None = None,
     fill_missing_prices: bool = False,
+    public_source: PublicSource = "both",
 ) -> CatalogueDiscoveryResponse:
     """Compare the provider's catalogue with ours.
 
@@ -981,10 +1047,10 @@ async def discover_models(
     offers are the more dangerous half: they keep appearing in ``/v1/models`` and
     fail only when someone calls them.
 
-    ``fill_missing_prices`` consults the community file for models the provider
-    listed and left unpriced (ADR 0053). Every row says which of the two
-    supplied its figures, because an operator adopting them is entitled to know
-    that before clicking Import, not afterwards.
+    ``fill_missing_prices`` consults the public price lists (LiteLLM's,
+    models.dev or both, by ``public_source``) for models the provider listed and
+    left unpriced (ADR 0053). Every row says who supplied its figures, because an
+    operator adopting them is entitled to know that before clicking Import, not afterwards.
     """
     provider, catalogue_url, api_key = await _catalogue_source(
         session, secrets, provider_id, url, scope
@@ -994,6 +1060,7 @@ async def discover_models(
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
     if _offers_search_models(provider):
         return await _discover_search_models(session, http, provider, api_key)
+    price_lists: dict[str, list[str]] = {}
     price_warnings: list[str] = []
     listing_warnings: list[str] = []
     by_upstream, unpriced, filled, kinds, limits, facts, extras = await _catalogue_with_prices(
@@ -1009,6 +1076,8 @@ async def discover_models(
             else None
         ),
         currency=settings.billing_currency.upper(),
+        public_source=public_source,
+        price_lists=price_lists,
         warnings=price_warnings,
         listing_warnings=listing_warnings,
     )
@@ -1063,6 +1132,7 @@ async def discover_models(
                 ),
                 blocked_reason=None,
                 price_source=filled.get(upstream_id, "provider"),
+                price_lists=price_lists.get(upstream_id, []),
             )
         )
 
@@ -1126,7 +1196,7 @@ async def discover_models(
                     "the provider publishes no price: enter one to import it"
                     if not fill_missing_prices
                     else (
-                        "neither the provider nor the community file publishes a "
+                        "neither the provider nor the public price lists give a "
                         "price: enter one to import it"
                     )
                 ),
@@ -1835,6 +1905,7 @@ async def import_models(
     provider_id: uuid.UUID,
     url: str | None = None,
     fill_missing_prices: bool = False,
+    public_source: PublicSource = "both",
 ) -> ModelImportResponse:
     """Adopt selected upstream models, with their published prices.
 
@@ -1862,7 +1933,8 @@ async def import_models(
     silently differed from the one reviewed is the failure this screen exists to
     prevent.
 
-    ``fill_missing_prices`` must match what the operator was shown: the price
+    ``fill_missing_prices`` and ``public_source`` must match what the operator
+    was shown: the price
     written here is stamped with who supplied it (`catalogue` or `community`),
     so the append-only history answers "where did this figure come from"
     without needing to remember which checkbox was ticked (ADR 0053).
@@ -1888,6 +1960,7 @@ async def import_models(
         fill_missing=fill_missing_prices,
         entry=entry,
         currency=settings.billing_currency.upper(),
+        public_source=public_source,
         warnings=price_warnings,
         listing_warnings=listing_warnings,
     )
@@ -2024,9 +2097,7 @@ async def import_models(
                 if fill_source == "hint"
                 else "this self-hosted server's models are free, which is the price recorded"
                 if fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
-                else "models.dev supplies one"
-                if fill_source == PriceSource.MODELS_DEV.value
-                else "the community file supplies one"
+                else "a public price list supplies one"
                 if from_community
                 else "the provider publishes one"
             )
@@ -2088,13 +2159,13 @@ async def import_models(
                             f"{_rates_to_enter(chosen_kind)} to import it as "
                             f"{_named_kind(chosen_kind)} model"
                         )
-                    elif entry is not None and entry.price_source and unpriced_here:
+                    elif fill_missing_prices and unpriced_here:
                         # Listed, so "not offered" would be wrong: say why there
                         # is no price.
                         reason = next(
                             iter(price_warnings),
                             "no price for it in the provider's list, the provider file "
-                            "or models.dev; type one to import it",
+                            "or the public price lists; type one to import it",
                         )
                     results.append(
                         ModelImportResult(
@@ -2246,8 +2317,6 @@ async def import_models(
             if fill_source == PriceSource.SELF_HOSTED_DEFAULT.value
             else PriceSource.HINT
             if fill_source == "hint"
-            else PriceSource.MODELS_DEV
-            if fill_source == PriceSource.MODELS_DEV.value
             else PriceSource.COMMUNITY
             if from_community
             else PriceSource.MANUAL
@@ -2295,7 +2364,11 @@ async def import_models(
                     if reported_only
                     else (fill_source or ("manual" if manual_used else "provider"))
                 ),
-                warnings=[*listing_warnings, *(found.warnings if found is not None else ())],
+                warnings=[
+                    *listing_warnings,
+                    *price_warnings,
+                    *(found.warnings if found is not None else ()),
+                ],
             )
         )
 
@@ -2520,25 +2593,19 @@ async def _price_refresh_plan(
     byok_http: Any,
     providers: Any,
     catalogue: Catalogue,
-) -> tuple[list[tuple[ModelDef, ModelPrice | None, Any, str]], dict[str, str]]:
+) -> list[tuple[ModelDef, ModelPrice | None, Any, str]]:
     """Compare each served model's price in force with what the provider publishes now.
 
     Reads only what the provider itself publishes: no community file, no
     catalogue hint, so a refreshed price is always the provider's own figure.
     The entry's ``model_list`` still applies: it is how that figure is read.
-
-    An entry with ``price_source`` is the exception: for what the provider
-    leaves unpriced its ``prices`` and then models.dev are used, in that order,
-    so a typed price is never replaced by the list's. models.dev being
-    unreadable fails the whole refresh. Also returns who supplied each figure
-    that was filled in, by upstream id.
     Aliases and search tiers are not part of it.
     """
     provider, catalogue_url, api_key = await _catalogue_source(
         session, secrets, provider_id, None, scope
     )
     http = await _catalogue_http(scope, provider, providers, control_http, byok_http)
-    by_upstream, unpriced_ids, filled, *_ = await _catalogue_with_prices(
+    by_upstream, unpriced_ids, _filled, *_ = await _catalogue_with_prices(
         http,
         provider,
         catalogue_url,
@@ -2582,7 +2649,7 @@ async def _price_refresh_plan(
     return [
         (m, c, p, "unpriced" if st == "not_listed" and m.upstream_model in unpriced else st)
         for m, c, p, st in plan
-    ], filled
+    ]
 
 
 def _refresh_items(
@@ -2614,7 +2681,7 @@ async def preview_price_refresh(
     catalogue: CatalogueDep,
 ) -> PriceRefreshResponse:
     """What refreshing this provider's prices would change. Writes nothing."""
-    plan, _ = await _price_refresh_plan(
+    plan = await _price_refresh_plan(
         session,
         provider_id=provider_id,
         scope=scope,
@@ -2648,7 +2715,7 @@ async def apply_price_refresh(
     no longer lists, or that it lists without a price is left alone. Without
     ``model_ids`` every changed model is refreshed.
     """
-    plan, filled = await _price_refresh_plan(
+    plan = await _price_refresh_plan(
         session,
         provider_id=provider_id,
         scope=scope,
@@ -2670,10 +2737,7 @@ async def apply_price_refresh(
             **{field: getattr(published, field) for field in _RATE_FIELDS},
             currency=published.currency,
             effective_from=utcnow(),
-            source={
-                "hint": PriceSource.HINT,
-                PriceSource.MODELS_DEV.value: PriceSource.MODELS_DEV,
-            }.get(filled.get(model.upstream_model or "", ""), PriceSource.CATALOGUE),
+            source=PriceSource.CATALOGUE,
         )
         session.add(new_price)
         scope.audit(

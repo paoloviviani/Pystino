@@ -51,6 +51,8 @@ def _model(slug: str, window: int, inputs: list[str], efforts: list[str], api: b
 
 
 IDS = ("gpt-oss:20b", "deepseek-v4.1-flash", "ergo", "clef:27b")
+#: Listed by Ollama with a date; LiteLLM has it only without one.
+DATED = "deepseek-v4.1-flash:1017"
 LISTING = {
     "object": "list",
     "data": [{"id": i, "object": "model", "owned_by": "ollama"} for i in IDS],
@@ -165,6 +167,23 @@ class TestTheLists:
         client = _client(lambda _: httpx.Response(200, json={"error": "x"}))
         with pytest.raises(CatalogueUnavailable):
             await _plugin().fetch_catalogue(client, f"{BASE}/models", "k")
+
+
+class TestDatedNames:
+    """A dated release is priced as the undated model too, and the higher counts."""
+
+    def test_four_digits_after_the_colon_are_a_date(self) -> None:
+        names = _plugin().public_price_names
+        assert names("deepseek-v4.1-flash:1017") == (
+            "deepseek-v4.1-flash:1017",
+            "deepseek-v4.1-flash",
+        )
+
+    @pytest.mark.parametrize(
+        "model", ["gpt-oss:120b", "gemma4:31b", "m:675b", "m:10170", "m:101", "m", "m:1017b"]
+    )
+    def test_a_size_is_never_stripped(self, model: str) -> None:
+        assert _plugin().public_price_names(model) == (model,)
 
 
 class TestTheRequest:
@@ -302,34 +321,29 @@ class TestTheProbe:
         )
         return await upstream.probe(client), seen
 
-    async def test_a_working_key_says_the_credit_left(self) -> None:
-        result, seen = await self._probe(httpx.Response(200, json=self.BALANCE))
+    @pytest.mark.parametrize(
+        "body",
+        [
+            BALANCE,
+            {
+                "included": {"session": {"remaining_percent": 75}},
+                "purchased": {"balance_usd": 25},
+            },
+        ],
+    )
+    async def test_a_working_key_passes_without_showing_the_credit(
+        self, body: dict[str, Any]
+    ) -> None:
+        result, seen = await self._probe(httpx.Response(200, json=body))
         assert result.ok is True
         assert result.model_count == 4
         assert "the key works" in result.detail
-        assert "$4.99" in result.detail
         assert "not checked" not in result.detail
+        assert "$" not in result.detail
+        assert "%" not in result.detail
+        assert "credit" not in result.detail
         assert [str(r.url) for r in seen] == [f"{BASE}/models", "https://ollama.com/api/balance"]
         assert seen[-1].headers["authorization"] == "Bearer k"
-
-    async def test_an_older_plan_says_the_percentages(self) -> None:
-        body = {
-            "included": {
-                "session": {"remaining_percent": 75},
-                "weekly": {"remaining_percent": 40},
-            },
-            "purchased": {"balance_usd": 25},
-        }
-        result, _ = await self._probe(httpx.Response(200, json=body))
-        assert result.ok is True
-        assert "75%" in result.detail
-        assert "40%" in result.detail
-        assert "$25.00" in result.detail
-
-    async def test_included_and_purchased_credit_are_added(self) -> None:
-        body = {"included": {"balance_usd": 72.5}, "purchased": {"balance_usd": 25}}
-        result, _ = await self._probe(httpx.Response(200, json=body))
-        assert "$97.50" in result.detail
 
     @pytest.mark.parametrize(("status", "says"), [(401, "refused the API key"), (403, "suspended")])
     async def test_a_refused_key_fails(self, status: int, says: str) -> None:
@@ -382,15 +396,36 @@ async def linked(
 ) -> None:
     """The seeded provider as the shipped Ollama Cloud entry."""
 
+    listing = {**LISTING, "data": [*LISTING["data"], {"id": DATED}]}
+    tags = {"models": [*TAGS["models"], {"name": DATED, "capabilities": ["completion"]}]}
+    cheap = {"input": 0.15, "output": 0.6, "cache_read": 0.003}
+    dev = {
+        "gpt-oss:20b": {"cost": {"input": 0.07, "output": 0.3, "cache_read": 0.035}},
+        DATED: {"cost": cheap},
+    }
+    lite = {
+        "ollama/deepseek-v4.1-flash": {
+            "litellm_provider": "ollama",
+            "mode": "chat",
+            "input_cost_per_token": 0.0000003,
+            "output_cost_per_token": 0.0000012,
+        },
+        "ollama/gpt-oss:20b": {
+            "litellm_provider": "ollama",
+            "mode": "chat",
+            "input_cost_per_token": 0.0,
+            "output_cost_per_token": 0.0,
+        },
+    }
+
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "models.dev":
-            cost = {"input": 0.07, "output": 0.3, "cache_read": 0.035}
-            return httpx.Response(
-                200, json={"ollama-cloud": {"models": {"gpt-oss:20b": {"cost": cost}}}}
-            )
+            return httpx.Response(200, json={"ollama-cloud": {"models": dev}})
+        if request.url.host == "raw.githubusercontent.com":
+            return httpx.Response(200, json=lite)
         if request.url.path == "/api/tags":
-            return httpx.Response(200, json=TAGS)
-        return httpx.Response(200, json=LISTING)
+            return httpx.Response(200, json=tags)
+        return httpx.Response(200, json=listing)
 
     app.state.control_http = httpx.AsyncClient(  # type: ignore[attr-defined]
         transport=httpx.MockTransport(handler)
@@ -406,12 +441,15 @@ async def linked(
     as_user(app, await make_admin(session_factory, seeded))
 
 
+TYPED = {"input_per_mtok": "0.24", "output_per_mtok": "0", "currency": "USD"}
+
+
 class TestThroughTheGateway:
     async def _import(
         self, client: httpx.AsyncClient, seeded: Seeded, *models: str
     ) -> dict[str, Any]:
         response = await client.post(
-            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            f"/api/admin/models/import?provider_id={seeded.provider.id}&fill_missing_prices=true",
             json={"models": [{"upstream_model": m} for m in models]},
         )
         assert response.status_code == 201, response.text
@@ -420,14 +458,22 @@ class TestThroughTheGateway:
     async def test_discovery_offers_what_the_lists_say(
         self, client: httpx.AsyncClient, seeded: Seeded, linked: None
     ) -> None:
-        url = f"/api/admin/models/discover?provider_id={seeded.provider.id}"
+        url = (
+            f"/api/admin/models/discover?provider_id={seeded.provider.id}&fill_missing_prices=true"
+        )
         body = (await client.get(url)).json()
         rows = {row["upstream_model"]: row for row in body["available"]}
         assert rows["clef:27b"]["kind"] == "decision"
-        assert Decimal(rows["clef:27b"]["input_per_mtok"]) == Decimal("0.24")
-        assert Decimal(rows["clef:27b"]["output_per_mtok"]) == 0
+        # No list has it: it is typed by hand.
+        assert rows["clef:27b"]["input_per_mtok"] is None
         assert {"tools", "reasoning"} <= set(rows["gpt-oss:20b"]["supported_features"])
-        assert rows["gpt-oss:20b"]["price_source"] == "models_dev"
+        # LiteLLM's row is 0 and 0: a local model's, not this one's.
+        assert Decimal(rows["gpt-oss:20b"]["input_per_mtok"]) == Decimal("0.07")
+        assert rows["gpt-oss:20b"]["price_lists"] == ["models_dev"]
+        # LiteLLM has only the undated name, at the higher rate.
+        assert Decimal(rows[DATED]["input_per_mtok"]) == Decimal("0.3")
+        assert Decimal(rows[DATED]["output_per_mtok"]) == Decimal("1.2")
+        assert Decimal(rows[DATED]["cache_read_per_mtok"]) == Decimal("0.003")
         assert rows["ergo"]["input_per_mtok"] is None
         assert body["warnings"] == []
 
@@ -439,8 +485,17 @@ class TestThroughTheGateway:
         session: AsyncSession,
         fake_upstream: FakeUpstream,
     ) -> None:
-        results = await self._import(client, seeded, "clef:27b", "gpt-oss:20b")
-        assert results["clef:27b"]["imported"] is True, results
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}&fill_missing_prices=true",
+            json={
+                "models": [
+                    {"upstream_model": "clef:27b", "manual_price": TYPED},
+                    {"upstream_model": "gpt-oss:20b"},
+                ]
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert all(r["imported"] for r in response.json()["results"]), response.text
         model = (
             await session.execute(select(ModelDef).where(ModelDef.upstream_model == "clef:27b"))
         ).scalar_one()
@@ -449,7 +504,7 @@ class TestThroughTheGateway:
             await session.execute(select(ModelPrice).where(ModelPrice.model_id == model.id))
         ).scalar_one()
         assert (price.input_per_mtok, price.output_per_mtok) == (Decimal("0.24"), Decimal(0))
-        assert (price.currency, price.source) == ("USD", PriceSource.HINT)
+        assert (price.currency, price.source) == ("USD", PriceSource.MANUAL)
         gpt = (
             await session.execute(select(ModelDef).where(ModelDef.upstream_model == "gpt-oss:20b"))
         ).scalar_one()
@@ -490,10 +545,15 @@ class TestThroughTheGateway:
             transport=httpx.MockTransport(handler)
         )
         url = f"/api/admin/models/discover?provider_id={seeded.provider.id}"
-        (warning, _) = (await client.get(url)).json()["warnings"]
+        (warning,) = (await client.get(url)).json()["warnings"]
         assert "/api/tags" in warning
-        results = await self._import(client, seeded, "clef:27b")
-        assert results["clef:27b"]["warnings"] == [warning]
+        response = await client.post(
+            f"/api/admin/models/import?provider_id={seeded.provider.id}",
+            json={"models": [{"upstream_model": "gpt-oss:20b", "manual_price": TYPED}]},
+        )
+        (result,) = response.json()["results"]
+        assert result["imported"] is True
+        assert result["warnings"] == [warning]
 
     async def test_out_of_credit_reaches_the_caller_and_marks_the_provider(
         self,
@@ -518,10 +578,7 @@ class TestThroughTheGateway:
             assert provider.out_of_credit_at is not None
 
 
-def test_the_entry_has_no_hand_written_models_and_prices_clef() -> None:
+def test_the_entry_has_no_hand_written_models() -> None:
     entry = load_catalogue(override_dir=None).entries["ollama-cloud"]
-    for name in ("clef:27b", "clef-2:35b-a3b"):
-        hint = entry.price_hint_for(name, utcnow().date())
-        assert hint is not None
-        assert (hint.input_per_mtok, hint.output_per_mtok) == (Decimal("0.24"), Decimal(0))
+    assert entry.models == {}
     assert not any("Do not import" in note for note in entry.notes)

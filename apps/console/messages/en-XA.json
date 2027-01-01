@@ -2086,7 +2086,9 @@
   "admin_models.discover.price.request": "[Þéŕ ŕéǫúéśť {amount}]",
   "admin_models.discover.provider": "[Þŕóǚíďéŕ]",
   "admin_models.discover.choose_provider": "[Ćȟóóśé áń éńďþóíńť…]",
-  "admin_models.discover.fill_missing": "[Ƒíľľ ḿíśśíńǧ þŕíćéś ƒŕóḿ ĹíťéĹĹḾ]",
+  "admin_models.discover.fill_missing": "[Ƒíľľ ḿíśśíńǧ þŕíćéś ƒŕóḿ þúƀľíć śóúŕćéś]",
+  "admin_models.discover.source": "[Þúƀľíć śóúŕćé]",
+  "admin_models.discover.source_both": "[Ɓóťȟ, ťȟé ȟíǧȟéŕ þŕíćé]",
   "admin_models.discover.community_gloss": "[(ćóḿḿúńíťý)]",
   "admin_models.discover.asking": "[Áśķíńǧ ťȟé þŕóǚíďéŕ]",
   "admin_models.discover.load_error.title": "[Ćóúľď ńóť ŕéáď ťȟé þŕóǚíďéŕ ćáťáľóǧúé]",
@@ -2097,7 +2099,7 @@
         "input name"
       ],
       "match": {
-        "*": "[{name} íḿþóŕťéď ŵíťȟ á ćóḿḿúńíťý þŕíćé]"
+        "*": "[{name} íḿþóŕťéď ŵíťȟ á þúƀľíć ľíśť þŕíćé]"
       }
     }
   ],
@@ -2604,16 +2606,6 @@
     }
   ],
   "admin_models.discover.apply_to_all": "[Áþþľý ťȟíś þŕíćé ťó áľľ ťíćķéď]",
-  "admin_models.discover.result_imported_models_dev": [
-    {
-      "declarations": [
-        "input name"
-      ],
-      "match": {
-        "*": "[{name} íḿþóŕťéď ŵíťȟ á þŕíćé ƒŕóḿ ḿóďéľś.ďéǚ]"
-      }
-    }
-  ],
   "admin_models.discover.result_imported_manual": [
     {
       "declarations": [
@@ -4175,7 +4167,7 @@
   "overview.key_action.limits": "[Ǫúóťáś]",
   "price_refresh.title": "[Ŕéƒŕéśȟ þŕíćéś ƒŕóḿ {provider}]",
   "price_refresh.title_model": "[Ŕéƒŕéśȟ ťȟé þŕíćé óƒ {model}]",
-  "price_refresh.intro": "[Ŕéáďś ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś ńóŵ, óŕ íťś þŕíćé śóúŕćé ŵȟéŕé íť þúƀľíśȟéś ńóńé. Ćóńƒíŕḿíńǧ áďďś á ńéŵ þŕíćé ƒŕóḿ ťȟíś ḿóḿéńť; ŕéǫúéśťś áľŕéáďý ŕéćóŕďéď ķééþ ťȟé ŕáťé ťȟéý ŵéŕé ćȟáŕǧéď áť.]",
+  "price_refresh.intro": "[Ŕéáďś ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś ńóŵ. Ćóńƒíŕḿíńǧ áďďś á ńéŵ þŕíćé ƒŕóḿ ťȟíś ḿóḿéńť; ŕéǫúéśťś áľŕéáďý ŕéćóŕďéď ķééþ ťȟé ŕáťé ťȟéý ŵéŕé ćȟáŕǧéď áť.]",
   "price_refresh.caption": "[Þŕíćéś ťȟáť ďíƒƒéŕ ƒŕóḿ ŵȟáť ťȟé þŕóǚíďéŕ þúƀľíśȟéś]",
   "price_refresh.column.model": "[Ḿóďéľ]",
   "price_refresh.column.current": "[Ńóŵ]",

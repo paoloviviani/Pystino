@@ -65,6 +65,7 @@ import type {
   SyncAdapter,
   SyncRun,
   UsageReport,
+  PublicSource,
 } from "./types";
 
 /**
@@ -568,17 +569,18 @@ export function useGroups(query: PageQuery = { limit: MAX_LIMIT }) {
 export function useDiscovery(
   providerId: string | null,
   fillMissingPrices = false,
+  publicSource: PublicSource = "both",
 ) {
   const { base, keys } = useScope();
   return useQuery({
     // The fill is part of the key: the same provider answers differently with
     // it on, and a cached answer shown under changed controls is a screen that
     // contradicts itself.
-    queryKey: [...keys.discovery, providerId, fillMissingPrices],
+    queryKey: [...keys.discovery, providerId, fillMissingPrices, publicSource],
     queryFn: () =>
       request<CatalogueDiscovery>(
         `${base}/models/discover?provider_id=${encodeURIComponent(providerId ?? "")}` +
-          `&fill_missing_prices=${fillMissingPrices}`,
+          `&fill_missing_prices=${fillMissingPrices}&public_source=${publicSource}`,
       ),
     enabled: providerId !== null,
     retry: false,
@@ -664,6 +666,7 @@ export function useImportModels() {
       providerId,
       models,
       fillMissingPrices = false,
+      publicSource = "both",
     }: {
       providerId: string;
       // One entry per ticked row: the upstream id, and — for a row the
@@ -672,10 +675,11 @@ export function useImportModels() {
       // Must match what discovery was shown with, or the prices written
       // would not be the prices reviewed.
       fillMissingPrices?: boolean;
+      publicSource?: PublicSource;
     }) =>
       request<ModelImportResponse>(
         `${base}/models/import?provider_id=${encodeURIComponent(providerId)}` +
-          `&fill_missing_prices=${fillMissingPrices}`,
+          `&fill_missing_prices=${fillMissingPrices}&public_source=${publicSource}`,
         {
           method: "POST",
           body: {

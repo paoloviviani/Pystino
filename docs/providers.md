@@ -38,22 +38,23 @@ While marked:
 
 ## Refreshing prices from the provider
 
-Imported prices are a snapshot. **Refresh prices** (provider row) or **Refresh price from provider** (model page) lists the models whose published price differs; confirming adds a new price from that moment. Past requests keep their rate. Only the provider's own figures are used, except for a catalogue entry with [`price_source`](provider-catalogue.md), such as Ollama Cloud. Unchanged, dropped and unpriced models are left alone.
+Imported prices are a snapshot. **Refresh prices** (provider row) or **Refresh price from provider** (model page) lists the models whose published price differs; confirming adds a new price from that moment. Past requests keep their rate. Only the provider's own figures are used. For prices it does not publish, see [where a price comes from](prices.md#where-a-price-comes-from). Unchanged, dropped and unpriced models are left alone.
 
 API: `GET /api/admin/providers/{id}/price-refresh` previews, `POST` applies (`model_ids` to limit).
 
 ## Ollama Cloud
 
-The hosted service at <https://ollama.com>, not an Ollama server of your own. Billed from your prices.
+The hosted service at <https://ollama.com>, not an Ollama server of your own. Billed from your prices. Ollama reports no cost, so the recorded cost is an estimate from token counts and static token prices.
 
 1. In **Add provider**, choose **Ollama Cloud (OpenAI-compatible)**, paste a key from <https://ollama.com/settings/keys> and choose **Add**.
-2. Choose **Test** on the provider's row. It asks Ollama for the account's balance, so it checks the key and shows the credit left. Ollama allows 10 such requests a minute; past that, Test says the key was not checked.
+2. Choose **Test** on the provider's row. It asks Ollama for the account's balance, so it checks the key. Ollama allows 10 such requests a minute; past that, Test says the key was not checked.
 3. On **Models**, choose **Discover from providers**. Context windows, pictures, tools, reasoning levels and decision models come from Ollama's own lists.
-4. Check a price, import the models, and grant them to a group.
+4. Tick **Fill missing prices from public sources** and keep **Both, the higher price**.
+5. Check a price, import the models, and grant them to a group. `beam`, `clef:27b` and `clef-2:35b-a3b` are on neither public list: type their price on the row.
 
 - **Who counts what.** Ollama reports each request's token counts, and no cost. Pystino computes tokens times price. Ollama charges the same, rounded up to the next $0.00001 for each request, so its bill is a little higher when you make many small requests.
-- **Where prices come from.** [models.dev](https://models.dev), a third party's list ([how that works](add-provider-file.md#providers-without-prices-in-their-api)), and the entry itself where that list is lower than [Ollama's price page](https://ollama.com/pricing) or has no price. **Refresh prices** uses the same order.
-- **DeepSeek is billed at the peak price at all hours.** Ollama charges that on weekdays 12:00-18:00 UTC and half of it at other times. Pystino has one price per model, so off-peak requests are recorded above what Ollama charges you.
+- **Where prices come from.** LiteLLM's file and models.dev ([in which order](prices.md#where-a-price-comes-from)). A model in only one list takes that list's price.
+- **DeepSeek costs double on weekdays 12:00-18:00 UTC**, and models.dev lists the lower rate, so keep **Both**. Pystino has one price per model: with the higher one, off-peak requests are recorded above what Ollama charges you. A model only models.dev lists is recorded at the lower rate at all hours, so check it.
 - **Decision models.** `clef:27b` and `clef-2:35b-a3b` import as [decision models](decision-models.md), billed on input tokens only.
 - **Changed on the way.** Ollama refuses an assistant message with no content and no tool calls, and `true` or `false` as a property's schema in a tool. Pystino sends empty text, and `{}` for `true`. A property whose schema is `false` is left out.
 

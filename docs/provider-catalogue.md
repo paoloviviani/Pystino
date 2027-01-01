@@ -101,22 +101,13 @@ providers:
 
 **`models`** states facts by hand, under the provider's own model names. A fact written here replaces what the list says. It describes a model the provider lists and never adds one. Prices go in `prices`, which are dated.
 
-**`price_file_tag`** is the provider's name in LiteLLM's price file, when it differs from the type's. **Fill missing prices from LiteLLM** then looks there under this name. An entry there whose input and output prices are both 0 is ignored, because the file lists local models as free under the same name as a hosted service.
+**`price_file_tag`** is the provider's name in LiteLLM's price file, and **`models_dev_tag`** its id on [models.dev](https://models.dev), when either differs from the type's name. **Fill missing prices from public sources** looks there ([where a price comes from](prices.md#where-a-price-comes-from)). Neither field applies a price without that tick. `models_dev_tag` uses lower-case letters, digits, `.`, `_` and `-`, and self-hosted types refuse it.
 
 **`thinking_field`** is the message field in which the provider reads a model's earlier thinking: `reasoning_content`, `reasoning` or `reasoning_text`. An Ollama server of your own, for example, reads only `reasoning`. On Chat Completions requests, thinking that a client sent back under another of these names is moved to this one, after redaction. A message that already has text in this field is sent as it is. Without `thinking_field`, requests are not changed. The Anthropic and Mistral types refuse it.
 
-**`price_source`** is `models.dev/<entry id>`, for a provider that publishes no prices; the id uses lower-case letters, digits, `.`, `_` and `-`. [models.dev](https://models.dev) is a third party's list kept by volunteers. Self-hosted types refuse the field. A price comes from the first of: the provider's list, `prices`, models.dev, and LiteLLM's file when **Fill missing prices from LiteLLM** is ticked. With `price_source`, `prices` and models.dev apply without the tick, in **Refresh prices** too.
-
-- Only models the provider lists, matched by exact id.
-- The highest rate per kind of token across the base price and the long-prompt prices (`tiers`, `context_over_200k`). Dearer reasoning tokens set the output rate. Audio rates are not read.
-- No input or output rate, or 0 for both, is no price. An embedding or rerank model needs no output price.
-- If models.dev cannot be read or lacks the entry, discovery and import tell you and leave those models unpriced. A refresh then fails and writes nothing.
-
-The gateway requests `https://models.dev/api.json` at discovery, import and refresh of a provider whose entry has the field, and only when some listed model has no price yet. It sends no key and nothing about the deployment or its users.
-
 ## Price hints
 
-**Price hints** are used at import when you tick *fill missing prices* (or always, with `price_source`): they apply to a model the provider lists without a price, ahead of the community file. A published price is never replaced. Anthropic publishes no prices, so its built-in table applies without the tick; Haiku 5.5 is listed at its higher tier so that short prompts may be overbilled rather than long ones underbilled. Update or override it when Anthropic changes prices. Mistral works the same way, with its list prices in USD; on its EU and US endpoints discovery multiplies token rates by 1.1, so write list prices in an override too. A model without a hint of its own takes the one of an alias the provider's list gives it.
+**Price hints** are used at import when you tick *fill missing prices*: they apply to a model the provider lists without a price, ahead of the public price lists. A published price is never replaced. Anthropic publishes no prices, so its built-in table applies without the tick; Haiku 5.5 is listed at its higher tier so that short prompts may be overbilled rather than long ones underbilled. Update or override it when Anthropic changes prices. Mistral works the same way, with its list prices in USD; on its EU and US endpoints discovery multiplies token rates by 1.1, so write list prices in an override too. A model without a hint of its own takes the one of an alias the provider's list gives it.
 
 ## Merging
 

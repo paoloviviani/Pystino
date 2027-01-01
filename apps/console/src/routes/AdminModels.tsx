@@ -58,6 +58,7 @@ import type {
   DiscoveredModel,
   ManualImportPrice,
   ModelKind,
+  PublicSource,
 } from "../lib/types";
 import { byokErrorText } from "../lib/byokErrors";
 import { useScopeName } from "../lib/scope";
@@ -1122,17 +1123,18 @@ function DiscoveryPrice({
           supplied, and that is the answer to it. */}
       {row.price_source === "community" && (
         <span>
-          <Badge>community</Badge> {/* i18n: server text — the API's enum value. */}
-        </span>
-      )}
-      {row.price_source === "models_dev" && (
-        <span>
-          <Badge>models.dev</Badge> {/* i18n: literal — the third party's own name. */}
+          <Badge>
+            {(row.price_lists ?? []).map((list) => PUBLIC_LIST_NAMES[list]).join(" · ") ||
+              "community"}
+          </Badge>
         </span>
       )}
     </div>
   );
 }
+
+/** The public price lists by their own names, which are not translated. */
+const PUBLIC_LIST_NAMES = { litellm: "LiteLLM", models_dev: "models.dev" } as const;
 
 /** The kinds an imported model can be set to. Search tiers are not here: a tier
  * is created with its backend and has no kind to choose. */
@@ -1179,12 +1181,17 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
   // Filling missing prices from the community catalogue (ADR 0053) is a
   // *refinement* of that answer, not a fork in the road: the model list always
   // comes from the provider, and this decides only whether a price the provider
-  // left out is taken from LiteLLM's MIT file. Asking it first, as a modal
+  // left out is taken from the public price lists. Asking it first, as a modal
   // before the provider was even known, made an operator choose between two
   // sources for a provider they had not named yet — and the wrong choice
   // returned an empty screen rather than an explanation.
   const [fillMissing, setFillMissing] = useState(false);
-  const discovery = useDiscovery(open && providerId ? providerId : null, fillMissing);
+  const [publicSource, setPublicSource] = useState<PublicSource>("both");
+  const discovery = useDiscovery(
+    open && providerId ? providerId : null,
+    fillMissing,
+    publicSource,
+  );
   const importModels = useImportModels();
   const toast = useOptionalToast();
   const [selected, setSelected] = useState<string[]>([]);
@@ -1470,6 +1477,7 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                     };
                   }),
                   fillMissingPrices: fillMissing,
+                  publicSource,
                 },
                 {
                   onSuccess: () => {
@@ -1516,24 +1524,40 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
         {/* Off by default: a provider's own catalogue is the authority where one
             exists, and this is only needed for the APIs that publish nothing.
             Ticking it never overwrites a price the provider published, and each
-            filled row is badged `community` — both facts the screen shows by
+            filled row is badged with its list — both facts the screen shows by
             doing rather than by explaining. The first version said all of that in
             three lines of prose above the list, on a dialog that has to fit a
             phone: the rationale belongs here, in the comment. */}
-        <Checkbox
-          checked={fillMissing}
-          onChange={(event) => {
-            setFillMissing(event.target.checked);
-            setSelected([]);
-            forgetManualPrices();
-          }}
-          label={
-            <>
-              {m["admin_models.discover.fill_missing"]()}
-              <span className={`${MUTED} ml-1`}>{m["admin_models.discover.community_gloss"]()}</span>
-            </>
-          }
-        />
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <Checkbox
+            checked={fillMissing}
+            onChange={(event) => {
+              setFillMissing(event.target.checked);
+              setSelected([]);
+              forgetManualPrices();
+            }}
+            label={
+              <>
+                {m["admin_models.discover.fill_missing"]()}
+                <span className={`${MUTED} ml-1`}>{m["admin_models.discover.community_gloss"]()}</span>
+              </>
+            }
+          />
+          <Select
+            label={m["admin_models.discover.source"]()}
+            value={publicSource}
+            disabled={!fillMissing}
+            onChange={(event) => {
+              setPublicSource(event.target.value as PublicSource);
+              setSelected([]);
+              forgetManualPrices();
+            }}
+          >
+            <option value="both">{m["admin_models.discover.source_both"]()}</option>
+            <option value="litellm">{PUBLIC_LIST_NAMES.litellm}</option>
+            <option value="models_dev">{PUBLIC_LIST_NAMES.models_dev}</option>
+          </Select>
+        </div>
 
         {providerId && discovery.isPending && (
           <Spinner label={m["admin_models.discover.asking"]()} />
@@ -1568,10 +1592,6 @@ function DiscoveryDialog({ open, onClose }: { open: boolean; onClose: () => void
                               // would have interpolated is what the message gets.
                               name: String(result.name),
                             })
-                          : result.price_source === "models_dev"
-                            ? m["admin_models.discover.result_imported_models_dev"]({
-                                name: String(result.name),
-                              })
                           : result.price_source === "manual"
                             ? m["admin_models.discover.result_imported_manual"]({
                                 name: String(result.name),

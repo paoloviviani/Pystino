@@ -24,7 +24,7 @@ request to 0.00001 USD, and this gateway computes tokens times price.
 from __future__ import annotations
 
 import logging
-from decimal import Decimal, InvalidOperation
+import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -175,39 +175,11 @@ def _with_content(message: Any) -> Any:
 # -- the Test button -------------------------------------------------------------
 
 
-def _usd(value: Any) -> Decimal | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        amount = Decimal(str(value))
-    except InvalidOperation:
-        return None
-    return amount if amount.is_finite() else None
-
-
-def _credit(body: Any) -> str | None:
-    """What ``/api/balance`` says is left, in words, or ``None`` if unreadable."""
-    if not isinstance(body, dict):
-        return None
-    included, purchased = body.get("included"), body.get("purchased")
-    if not isinstance(included, dict) or not isinstance(purchased, dict):
-        return None
-    bought = _usd(purchased.get("balance_usd"))
-    plan = _usd(included.get("balance_usd"))
-    if bought is not None and plan is not None:
-        return (
-            f"${plan + bought:.2f} of credit left (${plan:.2f} included, ${bought:.2f} purchased)"
-        )
-    # Older plans meter the included use by session and week, as percentages.
-    parts = []
-    for name, label in (("session", "session"), ("weekly", "weekly")):
-        window = included.get(name)
-        left = _usd(window.get("remaining_percent")) if isinstance(window, dict) else None
-        if left is not None:
-            parts.append(f"{left:.0f}% of the {label} limit left")
-    if bought is not None:
-        parts.append(f"${bought:.2f} of purchased credit")
-    return ", ".join(parts) or None
+def _is_balance(body: Any) -> bool:
+    """Whether ``/api/balance`` answered with a balance, which needs the key."""
+    return isinstance(body, dict) and all(
+        isinstance(body.get(part), dict) for part in ("included", "purchased")
+    )
 
 
 class OllamaCloudPlugin(GenericOpenAIPlugin):
@@ -271,6 +243,16 @@ class OllamaCloudPlugin(GenericOpenAIPlugin):
             result["gateway_warnings"] = warnings
         return result
 
+    def public_price_names(self, model_id: str) -> tuple[str, ...]:
+        """The names to look a model up under in the public price lists.
+
+        Ollama lists dated releases (``deepseek-v4.1-flash:1017``) that a list
+        may only have without the date. Four digits are a date; a size
+        (``:120b``) is another model and stays.
+        """
+        undated = re.fullmatch(r"(.+):[0-9]{4}", model_id)
+        return (model_id, undated[1]) if undated else (model_id,)
+
     def prepare_payload(self, payload: dict[str, Any], *, surface: ApiSurface) -> dict[str, Any]:
         """Usage on streams, and the two things the hosted service refuses."""
         payload = super().prepare_payload(payload, surface=surface)
@@ -333,12 +315,12 @@ class OllamaCloudPlugin(GenericOpenAIPlugin):
             )
             return ProbeResult(ok=False, status_code=answer.status_code, detail=reason)
         try:
-            credit = _credit(answer.json()) if answer.status_code == 200 else None
+            checked = answer.status_code == 200 and _is_balance(answer.json())
         except ValueError:
-            credit = None
-        if credit is None:
+            checked = False
+        if not checked:
             return found(
                 f"Ollama's balance answered {answer.status_code} with nothing readable, "
                 "so the key was not checked"
             )
-        return found(f"the key works: {credit}")
+        return found("the key works")

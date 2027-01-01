@@ -14,6 +14,34 @@ The [billing mode](providers.md#billing-mode) picks whether `cost` follows our p
 
 **A model with no price costs nothing in the records, so no cost limit applies to it**, unless its provider is billed at the cost it reports: that counts when each request ends. You still pay the provider. The provider list counts unpriced models: treat that count as something to fix.
 
+## Where a price comes from
+
+At discovery and import, for each model the first that has one wins:
+
+1. the provider's own model list;
+2. `prices` in the [catalogue](provider-catalogue.md#price-hints) or in your [file](add-provider-file.md), if you tick **Fill missing prices from public sources** (Anthropic and Mistral apply theirs without the tick);
+3. the public price lists, only with that tick: [LiteLLM's price file](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) and [models.dev](https://models.dev).
+
+Otherwise you type the price on the model's row. Nothing is taken as free: a list that says 0 for both input and output, or lacks one of them, has no price for that model (an embedding or rerank model needs no output price).
+
+Beside the tick, choose which list:
+
+| Choice | What is taken |
+|---|---|
+| **Both, the higher price** (default) | for each rate, the higher of the two; a model or a cache rate that only one list has is taken from it |
+| **LiteLLM** | LiteLLM's file only |
+| **models.dev** | models.dev only |
+
+Both lists are kept by volunteers. They can be late or wrong, so check a price against the provider's price page. Where models.dev lists a higher price for long prompts, that price is used for all prompts.
+
+If one list cannot be read, **Both** uses the other and warns you that the higher price could not be checked. With a single list, the models stay unpriced and you are told. **Refresh prices** reads only the provider's own prices.
+
+Each list is read under the provider type's name, or the catalogue entry's [`price_file_tag` and `models_dev_tag`](provider-catalogue.md). models.dev is not read for a generic provider without `models_dev_tag`. For Ollama Cloud, a dated model name such as `deepseek-v4.1-flash:1017` is also looked up without the date, and the higher price counts.
+
+The gateway downloads `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json` and `https://models.dev/api.json` (about 8 MB) only when you tick and some model has no price yet. It sends no key and nothing about your users or your deployment. Allow both addresses if outgoing traffic is filtered.
+
+**Where a provider reports no cost, the recorded cost is an estimate** from token counts and static token prices. This is so for Ollama Cloud and any other such provider: the provider's bill can differ, for example where its price changes with the time of day.
+
 ## What is billed
 
 | Kind | Unit |

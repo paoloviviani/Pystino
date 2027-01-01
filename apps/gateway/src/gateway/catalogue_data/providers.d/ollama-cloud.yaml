@@ -1,18 +1,20 @@
-# Ollama's hosted models. Only what Ollama's own pages state is recorded, and
-# prices come from models.dev except where that list is lower than Ollama's page
-# or has no price. What each model can do is read from Ollama's own lists.
-# Re-verify before relying on it. First contributed by Marco Edoardo Santimaria.
+# Ollama's hosted models. Only what Ollama's own pages state is recorded. No
+# price is typed here: Ollama's list has none, and they are filled from public
+# price lists when asked. What each model can do is read from Ollama's own
+# lists. Re-verify before relying on it. First contributed by Marco Edoardo
+# Santimaria.
 providers:
   - id: ollama-cloud
     name: Ollama Cloud (OpenAI-compatible)
     plugin: ollama_cloud
     base_url: https://ollama.com/v1
-    price_source: models.dev/ollama-cloud
+    price_file_tag: ollama
+    models_dev_tag: ollama-cloud
     description: >-
       Ollama's hosted models, through its OpenAI-compatible API. Needs an Ollama
-      API key from a paid plan or an account with usage credits. Ollama charges
-      per token and its model list has no prices, so they come from this file and
-      from models.dev.
+      API key from a paid plan or an account with usage credits. Ollama reports no
+      cost, so the cost recorded here is an estimate from token counts and static
+      token prices.
     region: global
     region_note: >-
       Models are hosted primarily in the United States, and requests may be
@@ -33,14 +35,15 @@ providers:
       - "Create an API key at https://ollama.com/settings/keys."
       - "Ollama allows one account per person and offers its Team plan for organizations. To serve several users, use a key owned by a team; Ollama's terms do not say that a Pro or Max account may be shared."
       - "All users share the account's limit of requests at once: 3 on pay as you go and Pro, 10 on Max and Team. Ollama queues the rest and refuses them when its queue is full."
-      - "DeepSeek is billed at Ollama's peak price at all hours. Ollama charges that weekdays 12:00-18:00 UTC and half of it at other times."
+      - "Ollama reports no cost: the cost recorded is an estimate from token counts and static token prices."
+      - "DeepSeek costs double on weekdays 12:00-18:00 UTC and models.dev lists the lower rate, so keep \"Both, the higher price\" when filling prices. A model in only one list takes that list's price."
     sources:
       - url: https://docs.ollama.com/api/openai-compatibility
         retrieved: 2027-01-01
         covers: endpoint, sign-in, supported request fields
       - url: https://ollama.com/pricing
         retrieved: 2027-01-01
-        covers: plans, prices, requests at once, location, accounts, hosting partners
+        covers: plans, requests at once, location, accounts, hosting partners
       - url: https://docs.ollama.com/cloud/faq
         retrieved: 2027-01-01
         covers: zero data retention, training
@@ -65,53 +68,3 @@ providers:
       - url: https://docs.ollama.com/api/balance
         retrieved: 2027-01-01
         covers: balance and its limit of requests
-    # US dollars per million tokens, from https://ollama.com/pricing, for the
-    # models where models.dev lists less than that page, or nothing. DeepSeek
-    # is the peak rate. Clef is billed on input only.
-    prices:
-      "beam":
-        - effective_from: 2027-01-01
-          input_per_mtok: "0.125"
-          cache_read_per_mtok: "0.015"
-          output_per_mtok: "0.40"
-          currency: USD
-      "deepseek-v4-pro:0813":
-        - effective_from: 2027-01-01
-          input_per_mtok: "1.32"
-          cache_read_per_mtok: "0.044"
-          output_per_mtok: "3.96"
-          currency: USD
-      "deepseek-v4.1-flash":
-        - effective_from: 2027-01-01
-          input_per_mtok: "0.30"
-          cache_read_per_mtok: "0.006"
-          output_per_mtok: "1.20"
-          currency: USD
-      "deepseek-v4.1-flash:1017":
-        - effective_from: 2027-01-01
-          input_per_mtok: "0.30"
-          cache_read_per_mtok: "0.006"
-          output_per_mtok: "1.20"
-          currency: USD
-      "deepseek-v4.1-flash:1214":
-        - effective_from: 2027-01-01
-          input_per_mtok: "0.30"
-          cache_read_per_mtok: "0.006"
-          output_per_mtok: "1.20"
-          currency: USD
-      "mistral-large-4":
-        - effective_from: 2027-01-01
-          input_per_mtok: "0.70"
-          cache_read_per_mtok: "0.07"
-          output_per_mtok: "2.10"
-          currency: USD
-      "clef-2:35b-a3b":
-        - effective_from: 2027-01-01
-          input_per_mtok: "0.24"
-          output_per_mtok: "0"
-          currency: USD
-      "clef:27b":
-        - effective_from: 2027-01-01
-          input_per_mtok: "0.24"
-          output_per_mtok: "0"
-          currency: USD

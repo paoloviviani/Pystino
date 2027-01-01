@@ -3471,13 +3471,16 @@ class DiscoveredModel(ResponseModel):
     #: provider (a missing tool-call parser, thinking left inline). Server text.
     warnings: list[str] = Field(default_factory=list)
     # Where the figures above came from: "provider" for the counterparty's own
-    # catalogue, "community" for a gap the LiteLLM file filled, "hint" for a gap
+    # catalogue, "community" for a gap a public price list filled, "hint" for a gap
     # the provider catalogue's own dated price hint filled, None for a model
     # the provider listed and nobody has priced. Shown per row rather than once
     # per import, because a single import can mix all three and "which of these
     # prices did a third party supply" is the question an operator asks before
     # adopting them (ADR 0053).
     price_source: str | None = None
+    #: For a "community" price, the public lists ("litellm", "models_dev") that
+    #: supplied a figure in it; the higher one counts, so it can be both.
+    price_lists: list[Literal["litellm", "models_dev"]] = Field(default_factory=list)
 
 
 class CatalogueDriftRow(ResponseModel):
