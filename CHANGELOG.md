@@ -5,6 +5,11 @@ Notable changes to Pystino for operators of the gateway, newest first. Each rele
 ## Unreleased
 
 - **Prices for providers that publish none (gateway, console).** A provider file can name the provider's entry on [models.dev](https://models.dev), a third party's price list: `price_source: models.dev/<id>`. The gateway then downloads `https://models.dev/api.json` at discovery, import and **Refresh prices**; allow that address if outgoing traffic is filtered. The provider's own prices and `prices` in the file come first. If models.dev cannot be read, those models stay unpriced and you are told. Such prices are recorded with the source `models_dev`.
+- **Going back to 0.53.0 after importing a models.dev price takes a step first.** That version cannot read the source `models_dev`, and fails on the models that have it. Run this before you change the version; the prices stay, marked as community prices. It uses the default database user and name:
+
+  ```bash
+  docker compose exec -T postgres psql -U gateway gateway -c "UPDATE model_prices SET source = 'community' WHERE source = 'models_dev'"
+  ```
 - **Ollama Cloud is in Add provider (gateway).** The entry **Ollama Cloud (OpenAI-compatible)** describes its chat models and takes prices from models.dev, with Ollama's own prices where that list is lower. DeepSeek is billed at Ollama's peak price at all hours. First contributed by Marco Edoardo Santimaria.
 - **A provider file can say how to read the provider's model list, and state model facts, a price-file name and the field for earlier thinking (gateway).** Four new fields in `providers.d`: `model_list` (where prices, limits and features are in the list, with the currency and whether prices are per token or per million), `models` (facts per model, written by hand), `price_file_tag` (the provider's name in LiteLLM's price file) and `thinking_field` (the message field in which the provider reads a model's earlier thinking; Chat Completions requests are adjusted to it). [Add a provider with a file](https://paoloviviani.github.io/Pystino/add-provider-file/) has the steps and examples.
 - **Your own entries are grouped in Add provider (console).** Entries that come only from your files are under **From your files**, and the two generic types link to the how-to page.
