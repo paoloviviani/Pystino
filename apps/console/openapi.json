@@ -2951,6 +2951,14 @@
             ],
             "title": "Normalized Yaml"
           },
+          "patches": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Patches",
+            "type": "array"
+          },
           "valid": {
             "title": "Valid",
             "type": "boolean"
@@ -2960,7 +2968,8 @@
           "valid",
           "errors",
           "entries",
-          "normalized_yaml"
+          "normalized_yaml",
+          "patches"
         ],
         "title": "CatalogueValidateResponse",
         "type": "object"

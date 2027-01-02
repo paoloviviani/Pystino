@@ -186,6 +186,7 @@ async def validate_catalogue(
         errors=[],
         entries=entries,
         normalized_yaml=normalized_yaml,
+        patches=[{k: v for k, v in d.items() if k != "id"} for d in normalized_docs],
     )
 
 

@@ -82,13 +82,13 @@ const RETENTION_MANAGED_KEYS = new Set([
 ]);
 
 const TEMPLATES: {
-  label: string;
+  label: () => string;
   form: Partial<FormState>;
   extra?: Record<string, unknown>;
   yaml: string;
 }[] = [
   {
-    label: "Blank",
+    label: () => m["admin_catalogue.editor.tpl_blank"](),
     form: {
       id: "my-provider",
       name: "My Provider",
@@ -98,7 +98,7 @@ const TEMPLATES: {
     yaml: "id: my-provider\nname: My Provider\nplugin: generic\nbase_url: https://api.example.com/v1\n",
   },
   {
-    label: "API lists prices",
+    label: () => m["admin_catalogue.editor.tpl_priced"](),
     form: {
       id: "my-priced-api",
       name: "My Priced API",
@@ -135,7 +135,7 @@ const TEMPLATES: {
     ].join("\n"),
   },
   {
-    label: "Public price lists",
+    label: () => m["admin_catalogue.editor.tpl_public_prices"](),
     form: {
       id: "my-public-prices",
       name: "My Public Prices Provider",
@@ -152,7 +152,7 @@ const TEMPLATES: {
     ].join("\n"),
   },
   {
-    label: "Self-hosted / thinking",
+    label: () => m["admin_catalogue.editor.tpl_self_hosted"](),
     form: {
       id: "my-self-hosted",
       name: "My Self-Hosted Server",
@@ -169,7 +169,7 @@ const TEMPLATES: {
     ].join("\n"),
   },
   {
-    label: "Anthropic-compatible",
+    label: () => m["admin_catalogue.editor.tpl_anthropic"](),
     form: {
       id: "my-anthropic-api",
       name: "My Anthropic-Compatible API",
@@ -354,6 +354,9 @@ export function AdminProviderCatalogueEditor({
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [initialForm, setInitialForm] = useState<FormState>(EMPTY_FORM);
   const [hiddenPatch, setHiddenPatch] = useState<Record<string, unknown>>({});
+  const [yamlBasePatch, setYamlBasePatch] = useState<
+    Record<string, unknown> | null | undefined
+  >(undefined);
   const [yamlText, setYamlText] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [validationState, setValidationState] = useState<{
@@ -377,7 +380,10 @@ export function AdminProviderCatalogueEditor({
   const chosenPlugin = inferencePlugins.find((p) => p.name === form.plugin);
   const pending = create.isPending || save.isPending;
   const hasBaseLayer = detail.data?.entry.has_base_layer ?? false;
-  const existingConsolePatch = detail.data?.console_patch ?? null;
+  const existingConsolePatch =
+    yamlBasePatch !== undefined
+      ? yamlBasePatch
+      : (detail.data?.console_patch ?? null);
 
   const currentPayload = () =>
     buildPayload(form, initialForm, hiddenPatch, existingConsolePatch, {
@@ -419,8 +425,10 @@ export function AdminProviderCatalogueEditor({
             setValidationState({ valid: false, errors: res.errors });
             return;
           }
-          const hydratedForm = entryToForm(first);
-          setForm(hydratedForm);
+          const rawPatch = res.patches?.[0] ?? null;
+          setForm(entryToForm(first));
+          setHiddenPatch(extractHiddenFields(rawPatch));
+          setYamlBasePatch(rawPatch);
           setEditorMode("form");
         },
         onError: (err) => {
@@ -512,20 +520,21 @@ export function AdminProviderCatalogueEditor({
 
       {isCreate && (
         <div className="flex flex-wrap gap-2">
-          {TEMPLATES.map((tpl) => (
+          {TEMPLATES.map((tpl, idx) => (
             <Button
-              key={tpl.label}
+              key={idx}
               variant="secondary"
               size="sm"
               onClick={() => {
                 setForm({ ...EMPTY_FORM, ...tpl.form });
                 setHiddenPatch(tpl.extra ?? {});
+                setYamlBasePatch(undefined);
                 setYamlText(tpl.yaml);
                 setEditorMode("form");
                 setValidationState(null);
               }}
             >
-              {tpl.label}
+              {tpl.label()}
             </Button>
           ))}
         </div>

@@ -1374,6 +1374,8 @@ class CatalogueValidateResponse(ResponseModel):
     errors: list[str] = Field(default_factory=list)
     entries: list[CatalogueEntryResponse] = Field(default_factory=list)
     normalized_yaml: str | None = None
+    #: Raw validated patch dicts (excluding ``id``) in the same order as ``entries``.
+    patches: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CatalogueYamlImportRequest(BaseModel):

@@ -5487,6 +5487,10 @@ export interface components {
             errors: string[];
             /** Normalized Yaml */
             normalized_yaml: string | null;
+            /** Patches */
+            patches: {
+                [key: string]: unknown;
+            }[];
             /** Valid */
             valid: boolean;
         };

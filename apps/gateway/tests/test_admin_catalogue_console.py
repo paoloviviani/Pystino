@@ -159,6 +159,30 @@ async def test_catalogue_state_override_reload_fails_safely(tmp_path: Path) -> N
     assert state.catalogue.get("file-two") is not None
 
 
+async def test_catalogue_state_override_dir_disappearing_keeps_files(tmp_path: Path) -> None:
+    builtin = tmp_path / "builtin"
+    override = tmp_path / "override"
+    builtin.mkdir()
+    override.mkdir()
+    (builtin / "base.yaml").write_text(
+        "providers:\n  - id: base-one\n    name: Base One\n    plugin: generic\n"
+    )
+    override_file = override / "extra.yaml"
+    override_file.write_text(
+        "providers:\n  - id: file-one\n    name: File One\n    plugin: generic\n"
+    )
+
+    state = CatalogueState(builtin_dir=builtin, override_dir=override)
+    state.load_files_initial()
+    assert state.catalogue.get("file-one") is not None
+
+    override_file.unlink()
+    override.rmdir()
+    await state.refresh(force=True)
+    assert state.file_reload_error is not None
+    assert state.catalogue.get("file-one") is not None
+
+
 # -- admin API routes ----------------------------------------------------------
 
 

@@ -13,7 +13,7 @@ import {
   RowActions,
 } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   useCreateProvider,
@@ -861,6 +861,20 @@ export function ProviderDialog({
       setPlugin(next);
     }
   };
+  const [prefilledCatalogueId, setPrefilledCatalogueId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || editing || !initialCatalogueId) {
+      if (prefilledCatalogueId !== null) setPrefilledCatalogueId(null);
+      return;
+    }
+    if (prefilledCatalogueId === initialCatalogueId) return;
+    if (!catalogue.data || !plugins.data) return;
+    const entry = entryById(initialCatalogueId);
+    if (!entry) return;
+    chooseProvider(`c:${entry.id}`);
+    setPrefilledCatalogueId(initialCatalogueId);
+  });
+
   const pending = create.isPending || update.isPending;
   const error = create.error ?? update.error;
 
