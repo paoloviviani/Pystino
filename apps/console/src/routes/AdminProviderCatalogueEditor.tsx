@@ -60,13 +60,25 @@ const EMPTY_FORM: FormState = {
   retentionNote: "",
 };
 
-const TEMPLATES: { label: string; yaml: string }[] = [
+const TEMPLATES: { label: string; form: Partial<FormState>; yaml: string }[] = [
   {
     label: "Blank",
+    form: {
+      id: "my-provider",
+      name: "My Provider",
+      plugin: "generic",
+      baseUrl: "https://api.example.com/v1",
+    },
     yaml: "id: my-provider\nname: My Provider\nplugin: generic\nbase_url: https://api.example.com/v1\n",
   },
   {
     label: "API lists prices",
+    form: {
+      id: "my-priced-api",
+      name: "My Priced API",
+      plugin: "generic",
+      baseUrl: "https://api.example.com/v1",
+    },
     yaml: [
       "id: my-priced-api",
       "name: My Priced API",
@@ -85,6 +97,12 @@ const TEMPLATES: { label: string; yaml: string }[] = [
   },
   {
     label: "Public price lists",
+    form: {
+      id: "my-public-prices",
+      name: "My Public Prices Provider",
+      plugin: "generic",
+      baseUrl: "https://api.example.com/v1",
+    },
     yaml: [
       "id: my-public-prices",
       "name: My Public Prices Provider",
@@ -96,6 +114,13 @@ const TEMPLATES: { label: string; yaml: string }[] = [
   },
   {
     label: "Self-hosted / thinking",
+    form: {
+      id: "my-self-hosted",
+      name: "My Self-Hosted Server",
+      plugin: "generic",
+      baseUrl: "http://localhost:11434/v1",
+      thinkingField: "reasoning",
+    },
     yaml: [
       "id: my-self-hosted",
       "name: My Self-Hosted Server",
@@ -106,6 +131,12 @@ const TEMPLATES: { label: string; yaml: string }[] = [
   },
   {
     label: "Anthropic-compatible",
+    form: {
+      id: "my-anthropic-api",
+      name: "My Anthropic-Compatible API",
+      plugin: "anthropic",
+      baseUrl: "https://api.example.com",
+    },
     yaml: [
       "id: my-anthropic-api",
       "name: My Anthropic-Compatible API",
@@ -318,8 +349,9 @@ export function AdminProviderCatalogueEditor({
               variant="secondary"
               size="sm"
               onClick={() => {
+                setForm({ ...EMPTY_FORM, ...tpl.form });
                 setYamlText(tpl.yaml);
-                setEditorMode("yaml");
+                setEditorMode("form");
                 setValidationState(null);
               }}
             >

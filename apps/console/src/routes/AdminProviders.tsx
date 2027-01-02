@@ -14,6 +14,7 @@ import {
 } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
 import { useState } from "react";
+import { Link } from "react-router";
 import {
   useCreateProvider,
   useDeleteProvider,
@@ -739,6 +740,13 @@ export function ProviderDialog({
   // the list ends up.
   const fileDocs = mine ? null : (
     <span className="block">
+      <Link
+        to="/admin/providers/catalogue/new"
+        className="underline font-medium"
+      >
+        Define a custom provider in the catalogue
+      </Link>
+      {" · "}
       <Message
         message={m["admin_providers.field.file_hint"]}
         markup={{
