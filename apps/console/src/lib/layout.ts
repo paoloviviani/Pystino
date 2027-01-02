@@ -247,6 +247,7 @@ const WIDE_ROUTES = new Set([
   "/admin/models",
   "/admin/routing",
   "/admin/providers",
+  "/admin/providers/catalogue",
   "/admin/search",
   "/admin/groups",
   "/admin/quotas",

@@ -31,6 +31,7 @@ import type {
 } from "../lib/types";
 import { Message } from "../components/Message";
 import { PageHeader } from "../components/PageHeader";
+import { ProvidersTabs } from "../components/ProvidersTabs";
 import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import {
   CHIPS,
@@ -394,6 +395,8 @@ export function AdminProviders() {
         }
       />
 
+      {!mine && <ProvidersTabs tab="providers" />}
+
       {remove.error ? (
         <Notice tone="danger" title={m["admin_providers.delete_error.title"]()}>
           {/* i18n: server text — the API's own error message. */}
@@ -727,7 +730,7 @@ export function ProviderDialog({
   const isFromFiles = (entry: (typeof offered)[number]) =>
     !mine &&
     entry.origins.length > 0 &&
-    entry.origins.every((origin) => origin.layer === "override");
+    entry.origins.every((origin) => origin.layer === "override" || origin.layer === "console");
   const fromFiles = offered.filter(isFromFiles);
   const listed = offered.filter((entry) => !isFromFiles(entry));
   const ownServer = listed.filter(isOwnServer);
