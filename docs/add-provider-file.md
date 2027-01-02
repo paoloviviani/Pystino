@@ -1,14 +1,13 @@
 # Add a provider with a file
 
-For administrators. Use a file when a hosted service, or a server, speaks OpenAI's or Anthropic's API and **Add provider** does not list it. A service with another API cannot be added this way.
+For administrators. Use **Providers → Provider catalogue** in the console (no restart required), or a file in `providers.d`, when a hosted service or server speaks OpenAI's or Anthropic's API and **Add provider** does not list it. A service with another API cannot be added this way.
 
-The file gives the provider's name, address and type, and how to get its prices. It holds no key. The [provider catalogue](provider-catalogue.md) page describes every field.
+The entry gives the provider's name, address and type, and how to get its prices. It holds no key. The [provider catalogue](provider-catalogue.md) page describes every field.
 
 ## Steps
 
-1. Write the file and put it in `providers.d`, next to `compose.yaml` (or in the folder named by `PYSTINO_PROVIDERS_DIR`). The name ends in `.yaml` or `.yml`.
-2. Restart the gateway: `docker compose restart gateway`.
-3. On **Providers**, choose **Add provider** and pick your entry under **From your files**.
+1. Either add the entry under **Providers → Provider catalogue** (Form or YAML import, active immediately), or write a `.yaml` / `.yml` file in `providers.d` next to `compose.yaml` (or in `PYSTINO_PROVIDERS_DIR`). File changes reload automatically within 10 seconds, or immediately via **Reload files**.
+2. On **Providers**, choose **Add provider** and pick your entry under **From your files** (or click **Add provider with this** from the catalogue row).
 4. Paste the API key and choose **Add**.
 5. Choose **Test** on the provider's row.
 6. On **Models**, choose **Discover from providers** and pick the provider.

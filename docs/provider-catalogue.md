@@ -2,13 +2,19 @@
 
 To add a provider the console does not list, start with [Add a provider with a file](add-provider-file.md); this page is the reference.
 
-For operators who want to add provider entries, or correct the region, retention or price facts the gateway ships with. The catalogue describes **known providers** in YAML: address, type, region, data retention and dated price hints. The built-in entries can be overridden by files you mount. It holds **no credential and creates no provider**, and is read **once at startup**.
+For operators who want to add provider entries, or correct the region, retention or price facts the gateway ships with. The catalogue describes **known providers** in YAML: address, type, region, data retention and dated price hints. There are three layers, merged field by field by `id`:
 
-When you add a provider you may pick an entry: type, address and name prefix are pre-filled. Region and retention are then read from the entry, so correcting a file and restarting updates every linked provider. Existing providers can be linked or unlinked in **Edit**; rows made before the catalogue are not linked. If an entry disappears, the provider keeps working and its region and retention become unknown. `GET /api/admin/provider-catalogue` shows which file each value came from.
+1. Built-in entries shipped in the image (`builtin`).
+2. Files mounted in `GATEWAY_PROVIDERS_DIR` (`override`).
+3. Entries and overrides managed in the admin console under **Providers → Provider catalogue** (`console`, stored in `provider_catalogue_entries`).
+
+It holds **no credential and creates no provider**. Changes saved in the console apply immediately on the serving worker and propagate to other workers within 10 seconds without restarting (`CatalogueState`). Changes to files in `GATEWAY_PROVIDERS_DIR` are also hot-reloaded on the 10-second poll (or immediately via **Reload files** / `POST /api/admin/provider-catalogue/reload`); if an edit is invalid or the directory disappears at runtime, the previous good file layer stays active and `file_reload_error` reports the problem. Startup remains fail-fast.
+
+When you add a provider you may pick an entry: type, address and name prefix are pre-filled. Region and retention are then read from the entry, so correcting an entry updates every linked provider. Existing providers can be linked or unlinked in **Edit**; rows made before the catalogue are not linked. If an entry disappears, the provider keeps working and its region and retention become unknown. `GET /api/admin/provider-catalogue` shows which layer and file each value came from.
 
 ## The operator directory
 
-`GATEWAY_PROVIDERS_DIR`: default `/etc/pystino/providers.d` if it exists; if you set it, it must exist. Files `*.yaml` and `*.yml` are read in name order. In `deploy/compose.yaml`, `./providers.d` (or the folder in `PYSTINO_PROVIDERS_DIR`) is mounted there, read-only. After an edit: `docker compose restart gateway`.
+`GATEWAY_PROVIDERS_DIR`: default `/etc/pystino/providers.d` if it exists; if you set it, it must exist. Files `*.yaml` and `*.yml` are read in name order. In `deploy/compose.yaml`, `./providers.d` (or the folder in `PYSTINO_PROVIDERS_DIR`) is mounted there, read-only. Changes are picked up automatically within 10 seconds, or immediately with **Reload files** on **Providers → Provider catalogue** (no restart required).
 
 ## File format
 

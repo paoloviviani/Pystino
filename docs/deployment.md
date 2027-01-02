@@ -125,7 +125,7 @@ The first release with generated files keeps your `.env` and volumes. What you w
 ## Adding a component
 
 - A Caddy snippet goes in `deploy/proxy.d/` (git-ignored). Reload with `docker compose exec proxy caddy reload --config /etc/caddy/Caddyfile`.
-- A provider catalogue override goes in `deploy/providers.d/` (YAML, git-ignored); see [Provider catalogue](provider-catalogue.md). Restart the gateway after a change.
+- A provider catalogue override goes in `deploy/providers.d/` (YAML, git-ignored), or can be managed live under **Providers → Provider catalogue** in the console; see [Provider catalogue](provider-catalogue.md). Changes apply within 10 seconds without restarting (or immediately via **Reload files**).
 
 ## Backups
 
