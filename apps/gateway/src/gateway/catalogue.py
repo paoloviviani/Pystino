@@ -55,7 +55,12 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from gateway.plugins import registry as plugin_registry
-from gateway.plugins.registry import reads_generic_list, takes_thinking_field
+from gateway.plugins.registry import (
+    reads_generic_list as reads_generic_list,
+)
+from gateway.plugins.registry import (
+    takes_thinking_field as takes_thinking_field,
+)
 from gateway.schemas import ReasoningEffortChoice
 
 logger = logging.getLogger(__name__)

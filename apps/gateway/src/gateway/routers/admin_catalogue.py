@@ -24,7 +24,6 @@ from gateway.catalogue_state import CatalogueState
 from gateway.deps import AdminUserDep, CatalogueStateDep, SessionDep
 from gateway.errors import BadRequestError
 from gateway.models import Provider, ProviderCatalogueEntry
-from gateway.types import utcnow
 from gateway.routers.admin_common import (
     ConflictError,
     NotFoundError,
@@ -42,6 +41,7 @@ from gateway.schemas import (
     CatalogueYamlImportRequest,
     LinkedProviderSummary,
 )
+from gateway.types import utcnow
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 

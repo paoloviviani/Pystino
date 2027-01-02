@@ -263,7 +263,9 @@ def reads_generic_list(plugin_name: str | None) -> bool:
     except UnknownPluginError:
         plugin = resolve(None)
     own_fetch = callable(getattr(plugin, "fetch_catalogue", None))
-    return not own_fetch and plugin.builtin_catalogue() is None and plugin_name != "openrouter"
+    builtin_cat = getattr(plugin, "builtin_catalogue", None)
+    has_builtin = callable(builtin_cat) and builtin_cat() is not None
+    return not own_fetch and not has_builtin and plugin_name != "openrouter"
 
 
 def takes_thinking_field(plugin_name: str | None) -> bool:

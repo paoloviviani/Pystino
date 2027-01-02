@@ -21,6 +21,7 @@ import {
   useValidateCatalogueEntry,
 } from "../lib/admin";
 import { FORM, FORM_ROW, PAGE, ROW_ACTIONS } from "../lib/layout";
+import type { CatalogueEntry } from "../lib/types";
 import { m } from "../paraglide/messages.js";
 
 type Mode = "form" | "yaml";
@@ -60,7 +61,32 @@ const EMPTY_FORM: FormState = {
   retentionNote: "",
 };
 
-const TEMPLATES: { label: string; form: Partial<FormState>; yaml: string }[] = [
+const FORM_MANAGED_KEYS = new Set([
+  "id",
+  "name",
+  "plugin",
+  "base_url",
+  "prefix",
+  "description",
+  "region",
+  "region_note",
+  "models_dev_tag",
+  "price_file_tag",
+  "thinking_field",
+]);
+
+const RETENTION_MANAGED_KEYS = new Set([
+  "zero_data_retention",
+  "trains_on_customer_data",
+  "note",
+]);
+
+const TEMPLATES: {
+  label: string;
+  form: Partial<FormState>;
+  extra?: Record<string, unknown>;
+  yaml: string;
+}[] = [
   {
     label: "Blank",
     form: {
@@ -78,6 +104,19 @@ const TEMPLATES: { label: string; form: Partial<FormState>; yaml: string }[] = [
       name: "My Priced API",
       plugin: "generic",
       baseUrl: "https://api.example.com/v1",
+    },
+    extra: {
+      model_list: {
+        currency: "USD",
+        price_per: "million_tokens",
+        fields: {
+          input_price: "pricing.prompt",
+          output_price: "pricing.completion",
+          cache_read_price: "pricing.input_cache_read",
+          context_window: "context_length",
+          max_output_tokens: "max_output_length",
+        },
+      },
     },
     yaml: [
       "id: my-priced-api",
@@ -146,28 +185,151 @@ const TEMPLATES: { label: string; form: Partial<FormState>; yaml: string }[] = [
   },
 ];
 
-function formToPayload(form: FormState, isCreate: boolean): Record<string, unknown> {
+function entryToForm(e: CatalogueEntry): FormState {
+  return {
+    id: e.id,
+    name: e.name,
+    plugin: e.plugin,
+    baseUrl: e.base_url ?? "",
+    prefix: e.prefix ?? "",
+    description: e.description ?? "",
+    region: e.region ?? "",
+    regionNote: e.region_note ?? "",
+    modelsDevTag: e.models_dev_tag ?? "",
+    priceFileTag: e.price_file_tag ?? "",
+    thinkingField: e.thinking_field ?? "",
+    zdr:
+      e.retention.zero_data_retention === null ||
+      e.retention.zero_data_retention === undefined
+        ? ""
+        : e.retention.zero_data_retention
+          ? "true"
+          : "false",
+    trainsOnCustomerData:
+      e.retention.trains_on_customer_data === null ||
+      e.retention.trains_on_customer_data === undefined
+        ? ""
+        : e.retention.trains_on_customer_data
+          ? "true"
+          : "false",
+    retentionNote: e.retention.note ?? "",
+  };
+}
+
+function extractHiddenFields(
+  patch: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  if (!patch) return {};
+  const hidden: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === "retention" && v && typeof v === "object" && !Array.isArray(v)) {
+      const hiddenRet: Record<string, unknown> = {};
+      for (const [rk, rv] of Object.entries(v as Record<string, unknown>)) {
+        if (!RETENTION_MANAGED_KEYS.has(rk)) {
+          hiddenRet[rk] = rv;
+        }
+      }
+      if (Object.keys(hiddenRet).length > 0) hidden.retention = hiddenRet;
+    } else if (!FORM_MANAGED_KEYS.has(k)) {
+      hidden[k] = v;
+    }
+  }
+  return hidden;
+}
+
+function buildPayload(
+  form: FormState,
+  initialForm: FormState,
+  hiddenPatch: Record<string, unknown>,
+  existingConsolePatch: Record<string, unknown> | null,
+  options: { isCreate: boolean; hasBaseLayer: boolean },
+): Record<string, unknown> {
   const payload: Record<string, unknown> = {
+    ...hiddenPatch,
     id: form.id.trim(),
   };
-  if (isCreate || form.name.trim()) payload.name = form.name.trim();
-  if (isCreate || form.plugin) payload.plugin = form.plugin;
-  if (form.baseUrl.trim()) payload.base_url = form.baseUrl.trim();
-  if (form.prefix.trim()) payload.prefix = form.prefix.trim();
-  if (form.description.trim()) payload.description = form.description.trim();
-  if (form.region.trim()) payload.region = form.region.trim();
-  if (form.regionNote.trim()) payload.region_note = form.regionNote.trim();
-  if (form.modelsDevTag.trim()) payload.models_dev_tag = form.modelsDevTag.trim();
-  if (form.priceFileTag.trim()) payload.price_file_tag = form.priceFileTag.trim();
-  if (form.thinkingField) payload.thinking_field = form.thinkingField;
 
-  const retention: Record<string, unknown> = {};
-  if (form.zdr !== "") retention.zero_data_retention = form.zdr === "true";
-  if (form.trainsOnCustomerData !== "") {
-    retention.trains_on_customer_data = form.trainsOnCustomerData === "true";
+  const isOverride = !options.isCreate && options.hasBaseLayer;
+
+  const setStr = (key: string, nextVal: string, prevVal: string) => {
+    const trimmed = nextVal.trim();
+    const prevTrimmed = prevVal.trim();
+    if (isOverride) {
+      // Only include changed fields, or fields already in the console patch.
+      const inExisting = existingConsolePatch !== null && key in existingConsolePatch;
+      if (trimmed === prevTrimmed && !inExisting) return;
+      payload[key] = trimmed === "" ? null : trimmed;
+    } else {
+      if (trimmed !== "") {
+        payload[key] = trimmed;
+      } else if (prevTrimmed !== "") {
+        payload[key] = null;
+      }
+    }
+  };
+
+  if (options.isCreate) {
+    payload.name = form.name.trim();
+    payload.plugin = form.plugin;
+  } else {
+    setStr("name", form.name, initialForm.name);
+    setStr("plugin", form.plugin, initialForm.plugin);
   }
-  if (form.retentionNote.trim()) retention.note = form.retentionNote.trim();
-  if (Object.keys(retention).length > 0) payload.retention = retention;
+  setStr("base_url", form.baseUrl, initialForm.baseUrl);
+  setStr("prefix", form.prefix, initialForm.prefix);
+  setStr("description", form.description, initialForm.description);
+  setStr("region", form.region, initialForm.region);
+  setStr("region_note", form.regionNote, initialForm.regionNote);
+  setStr("models_dev_tag", form.modelsDevTag, initialForm.modelsDevTag);
+  setStr("price_file_tag", form.priceFileTag, initialForm.priceFileTag);
+  setStr("thinking_field", form.thinkingField, initialForm.thinkingField);
+
+  const hiddenRet =
+    hiddenPatch.retention && typeof hiddenPatch.retention === "object"
+      ? ({ ...(hiddenPatch.retention as Record<string, unknown>) })
+      : {};
+  const existingRet =
+    existingConsolePatch?.retention &&
+    typeof existingConsolePatch.retention === "object"
+      ? (existingConsolePatch.retention as Record<string, unknown>)
+      : null;
+
+  const retention: Record<string, unknown> = { ...hiddenRet };
+  const setTri = (key: string, nextVal: TriBool, prevVal: TriBool) => {
+    if (isOverride) {
+      const inExisting = existingRet !== null && key in existingRet;
+      if (nextVal === prevVal && !inExisting) return;
+      retention[key] = nextVal === "" ? null : nextVal === "true";
+    } else if (nextVal !== "") {
+      retention[key] = nextVal === "true";
+    } else if (prevVal !== "") {
+      retention[key] = null;
+    }
+  };
+
+  setTri("zero_data_retention", form.zdr, initialForm.zdr);
+  setTri(
+    "trains_on_customer_data",
+    form.trainsOnCustomerData,
+    initialForm.trainsOnCustomerData,
+  );
+
+  const noteTrimmed = form.retentionNote.trim();
+  const prevNoteTrimmed = initialForm.retentionNote.trim();
+  if (isOverride) {
+    const inExisting = existingRet !== null && "note" in existingRet;
+    if (noteTrimmed !== prevNoteTrimmed || inExisting) {
+      retention.note = noteTrimmed === "" ? null : noteTrimmed;
+    }
+  } else if (noteTrimmed !== "") {
+    retention.note = noteTrimmed;
+  } else if (prevNoteTrimmed !== "") {
+    retention.note = null;
+  }
+
+  if (Object.keys(retention).length > 0) {
+    payload.retention = retention;
+  }
 
   return payload;
 }
@@ -190,6 +352,8 @@ export function AdminProviderCatalogueEditor({
 
   const [editorMode, setEditorMode] = useState<Mode>("form");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [initialForm, setInitialForm] = useState<FormState>(EMPTY_FORM);
+  const [hiddenPatch, setHiddenPatch] = useState<Record<string, unknown>>({});
   const [yamlText, setYamlText] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [validationState, setValidationState] = useState<{
@@ -199,35 +363,10 @@ export function AdminProviderCatalogueEditor({
 
   useEffect(() => {
     if (isCreate || hydrated || !detail.data) return;
-    const e = detail.data.entry;
-    setForm({
-      id: e.id,
-      name: e.name,
-      plugin: e.plugin,
-      baseUrl: e.base_url ?? "",
-      prefix: e.prefix ?? "",
-      description: e.description ?? "",
-      region: e.region ?? "",
-      regionNote: e.region_note ?? "",
-      modelsDevTag: e.models_dev_tag ?? "",
-      priceFileTag: e.price_file_tag ?? "",
-      thinkingField: e.thinking_field ?? "",
-      zdr:
-        e.retention.zero_data_retention === null ||
-        e.retention.zero_data_retention === undefined
-          ? ""
-          : e.retention.zero_data_retention
-            ? "true"
-            : "false",
-      trainsOnCustomerData:
-        e.retention.trains_on_customer_data === null ||
-        e.retention.trains_on_customer_data === undefined
-          ? ""
-          : e.retention.trains_on_customer_data
-            ? "true"
-            : "false",
-      retentionNote: e.retention.note ?? "",
-    });
+    const nextForm = entryToForm(detail.data.entry);
+    setForm(nextForm);
+    setInitialForm(nextForm);
+    setHiddenPatch(extractHiddenFields(detail.data.console_patch));
     setYamlText(detail.data.yaml);
     setHydrated(true);
   }, [detail.data, hydrated, isCreate]);
@@ -237,10 +376,18 @@ export function AdminProviderCatalogueEditor({
   );
   const chosenPlugin = inferencePlugins.find((p) => p.name === form.plugin);
   const pending = create.isPending || save.isPending;
+  const hasBaseLayer = detail.data?.entry.has_base_layer ?? false;
+  const existingConsolePatch = detail.data?.console_patch ?? null;
+
+  const currentPayload = () =>
+    buildPayload(form, initialForm, hiddenPatch, existingConsolePatch, {
+      isCreate,
+      hasBaseLayer,
+    });
 
   const switchToYaml = () => {
     setValidationState(null);
-    const payload = formToPayload(form, isCreate);
+    const payload = currentPayload();
     if (!payload.id) {
       setEditorMode("yaml");
       return;
@@ -257,12 +404,36 @@ export function AdminProviderCatalogueEditor({
     );
   };
 
+  const switchToForm = () => {
+    setValidationState(null);
+    if (!yamlText.trim()) {
+      setEditorMode("form");
+      return;
+    }
+    validate.mutate(
+      { yaml: yamlText },
+      {
+        onSuccess: (res) => {
+          const first = res.entries[0];
+          if (!res.valid || !first) {
+            setValidationState({ valid: false, errors: res.errors });
+            return;
+          }
+          const hydratedForm = entryToForm(first);
+          setForm(hydratedForm);
+          setEditorMode("form");
+        },
+        onError: (err) => {
+          setValidationState({ valid: false, errors: [err.message] });
+        },
+      },
+    );
+  };
+
   const handleValidate = () => {
     setValidationState(null);
     const body =
-      editorMode === "yaml"
-        ? { yaml: yamlText }
-        : { entry: formToPayload(form, isCreate) };
+      editorMode === "yaml" ? { yaml: yamlText } : { entry: currentPayload() };
     validate.mutate(body, {
       onSuccess: (res) => {
         setValidationState({ valid: res.valid, errors: res.errors });
@@ -278,9 +449,7 @@ export function AdminProviderCatalogueEditor({
   const handleSave = () => {
     setValidationState(null);
     const body =
-      editorMode === "yaml"
-        ? { yaml: yamlText }
-        : { entry: formToPayload(form, isCreate) };
+      editorMode === "yaml" ? { yaml: yamlText } : { entry: currentPayload() };
 
     const onSuccess = () => {
       toast.add({
@@ -350,6 +519,7 @@ export function AdminProviderCatalogueEditor({
               size="sm"
               onClick={() => {
                 setForm({ ...EMPTY_FORM, ...tpl.form });
+                setHiddenPatch(tpl.extra ?? {});
                 setYamlText(tpl.yaml);
                 setEditorMode("form");
                 setValidationState(null);
@@ -373,14 +543,14 @@ export function AdminProviderCatalogueEditor({
         <Button
           variant={editorMode === "form" ? "primary" : "secondary"}
           size="sm"
-          onClick={() => setEditorMode("form")}
+          onClick={editorMode === "yaml" ? switchToForm : undefined}
         >
           {m["admin_catalogue.editor.mode_form"]()}
         </Button>
         <Button
           variant={editorMode === "yaml" ? "primary" : "secondary"}
           size="sm"
-          onClick={switchToYaml}
+          onClick={editorMode === "form" ? switchToYaml : undefined}
         >
           {m["admin_catalogue.editor.mode_yaml"]()}
         </Button>
@@ -406,6 +576,12 @@ export function AdminProviderCatalogueEditor({
         </Card>
       ) : (
         <div className={FORM}>
+          {Object.keys(hiddenPatch).length > 0 && (
+            <Notice tone="info">
+              Preserving additional fields not shown in this form:{" "}
+              {Object.keys(hiddenPatch).join(", ")}. Switch to YAML to edit them.
+            </Notice>
+          )}
           <Card title={m["admin_catalogue.editor.identity_card"]()}>
             <div className={FORM}>
               <div className={FORM_ROW}>

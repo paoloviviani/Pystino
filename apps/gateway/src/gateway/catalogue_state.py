@@ -160,10 +160,18 @@ class CatalogueState(PeriodicService):
     def _reload_override_dir(self) -> bool:
         """Re-read ``override_dir`` safely at runtime. Returns True if patches changed."""
         if not self._override_path.is_dir():
-            changed = bool(self._override_patches)
-            self._override_patches = ()
+            if self._override_patches:
+                self.file_reload_error = (
+                    f"override directory {self._override_path} is no longer available; "
+                    "keeping previous files"
+                )
+                logger.warning(
+                    "provider catalogue override directory %s disappeared; keeping previous files",
+                    self._override_path,
+                )
+                return False
             self.file_reload_error = None
-            return changed
+            return False
         try:
             new_override = tuple(
                 (Origin(OVERRIDE, f), p) for f, p in _read_dir(self._override_path, OVERRIDE)
