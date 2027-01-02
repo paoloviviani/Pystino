@@ -192,6 +192,8 @@ def describe() -> list[dict[str, object]]:
                 # imports one by one (Eden AI): the only search type Discover
                 # can read a model list from.
                 "offers_search_models": callable(getattr(plugin, "parse_search_models", None)),
+                "reads_generic_list": reads_generic_list(plugin.name),
+                "takes_thinking_field": takes_thinking_field(plugin.name),
                 "is_default": plugin.name == DEFAULT_PLUGIN,
             }
         )
@@ -252,3 +254,22 @@ def is_self_hosted(name: str | None) -> bool:
         return bool(getattr(resolve(name), "self_hosted", False))
     except UnknownPluginError:
         return False
+
+
+def reads_generic_list(plugin_name: str | None) -> bool:
+    """Whether a type reads its model list the generic way (accepts ``model_list``)."""
+    try:
+        plugin = resolve(plugin_name)
+    except UnknownPluginError:
+        plugin = resolve(None)
+    own_fetch = callable(getattr(plugin, "fetch_catalogue", None))
+    return not own_fetch and plugin.builtin_catalogue() is None and plugin_name != "openrouter"
+
+
+def takes_thinking_field(plugin_name: str | None) -> bool:
+    """Whether ``thinking_field`` applies to this provider type."""
+    try:
+        plugin = resolve(plugin_name)
+    except UnknownPluginError:
+        plugin = resolve(None)
+    return protocol_of(plugin) != "anthropic" and plugin_name != "mistral"

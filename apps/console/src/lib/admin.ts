@@ -43,7 +43,12 @@ import type {
   ModelKind,
   Price,
   SearchPrice,
+  CatalogueDeleteResult,
   CatalogueEntry,
+  CatalogueEntryDetail,
+  CatalogueImportResult,
+  CatalogueStatus,
+  CatalogueValidateResult,
   ProviderPlugin,
   ProviderTestResult,
   QuotaReset,
@@ -116,6 +121,9 @@ function makeKeys(root: string) {
     redaction: [root, "redaction"] as const,
     providerPlugins: [root, "provider-plugins"] as const,
     providerCatalogue: [root, "provider-catalogue"] as const,
+    providerCatalogueStatus: [root, "provider-catalogue", "status"] as const,
+    providerCatalogueEntry: (entryId: string) =>
+      [root, "provider-catalogue", entryId] as const,
     byokProviders: [root, "byok", "providers"] as const,
     byokModels: [root, "byok", "models"] as const,
     report: (query: string) => [root, "report", query] as const,
@@ -234,14 +242,120 @@ export function useCreateProvider() {
  * Long stale time: this changes when a package is installed, not while somebody
  * is filling in a form.
  */
-/** The YAML provider catalogue as read at startup, each field with its origin. */
+/** The provider catalogue (built-in, file overrides, and console entries). */
 export function useProviderCatalogue() {
   const { base, keys } = useScope();
   return useQuery({
     queryKey: keys.providerCatalogue,
     queryFn: () => request<CatalogueEntry[]>(`${base}/provider-catalogue`),
-    // Files read once at startup: it cannot change under a running gateway.
-    staleTime: 10 * 60_000,
+    // Changes apply live via CatalogueState without restarting the gateway.
+    staleTime: 30_000,
+  });
+}
+
+export function useCatalogueStatus() {
+  return useQuery({
+    queryKey: adminKeys.providerCatalogueStatus,
+    queryFn: () =>
+      request<CatalogueStatus>("/api/admin/provider-catalogue/status"),
+    staleTime: 10_000,
+  });
+}
+
+export function useCatalogueEntry(entryId: string | undefined) {
+  return useQuery({
+    queryKey: adminKeys.providerCatalogueEntry(entryId ?? ""),
+    queryFn: () =>
+      request<CatalogueEntryDetail>(
+        `/api/admin/provider-catalogue/${encodeURIComponent(entryId!)}`,
+      ),
+    enabled: Boolean(entryId),
+  });
+}
+
+function invalidateCatalogue(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: adminKeys.providerCatalogue });
+  void qc.invalidateQueries({ queryKey: adminKeys.providerCatalogueStatus });
+  void qc.invalidateQueries({ queryKey: adminKeys.providers });
+}
+
+export function useCreateCatalogueEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { entry?: Record<string, unknown>; yaml?: string }) =>
+      request<CatalogueEntryDetail>("/api/admin/provider-catalogue", {
+        method: "POST",
+        body,
+      }),
+    onSuccess: () => invalidateCatalogue(qc),
+  });
+}
+
+export function useSaveCatalogueEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      entryId,
+      body,
+    }: {
+      entryId: string;
+      body: { entry?: Record<string, unknown>; yaml?: string };
+    }) =>
+      request<CatalogueEntryDetail>(
+        `/api/admin/provider-catalogue/${encodeURIComponent(entryId)}`,
+        { method: "PUT", body },
+      ),
+    onSuccess: (_data, { entryId }) => {
+      invalidateCatalogue(qc);
+      void qc.invalidateQueries({
+        queryKey: adminKeys.providerCatalogueEntry(entryId),
+      });
+    },
+  });
+}
+
+export function useDeleteCatalogueEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (entryId: string) =>
+      request<CatalogueDeleteResult>(
+        `/api/admin/provider-catalogue/${encodeURIComponent(entryId)}`,
+        { method: "DELETE" },
+      ),
+    onSuccess: () => invalidateCatalogue(qc),
+  });
+}
+
+export function useValidateCatalogueEntry() {
+  return useMutation({
+    mutationFn: (body: { entry?: Record<string, unknown>; yaml?: string }) =>
+      request<CatalogueValidateResult>("/api/admin/provider-catalogue/validate", {
+        method: "POST",
+        body,
+      }),
+  });
+}
+
+export function useImportCatalogueYaml() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { yaml: string; overwrite: boolean }) =>
+      request<CatalogueImportResult>(
+        "/api/admin/provider-catalogue/import-yaml",
+        { method: "POST", body },
+      ),
+    onSuccess: () => invalidateCatalogue(qc),
+  });
+}
+
+export function useReloadCatalogue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      request<CatalogueStatus>("/api/admin/provider-catalogue/reload", {
+        method: "POST",
+      }),
+    onSuccess: () => invalidateCatalogue(qc),
   });
 }
 

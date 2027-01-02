@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -50,10 +50,12 @@ from pathlib import Path
 from typing import Annotated, Any, Final, Literal
 from urllib.parse import urlsplit
 
+import orjson
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from gateway.plugins import registry as plugin_registry
+from gateway.plugins.registry import reads_generic_list, takes_thinking_field
 from gateway.schemas import ReasoningEffortChoice
 
 logger = logging.getLogger(__name__)
@@ -70,6 +72,9 @@ _SUFFIXES = (".yaml", ".yml")
 
 BUILTIN: Final = "builtin"
 OVERRIDE: Final = "override"
+CONSOLE: Final = "console"
+LayerName = Literal["builtin", "override", "console"]
+MAX_YAML_BYTES: Final = 256 * 1024
 
 #: Key names refused anywhere in a file. Deliberately broad: a false positive
 #: costs a renamed key, a false negative costs a leaked credential.
@@ -86,7 +91,15 @@ _SECRET_VALUE = re.compile(
 
 
 class CatalogueError(Exception):
-    """One or more catalogue files are invalid. The message names each file and field."""
+    """One or more catalogue files or entries are invalid. The message names each problem."""
+
+    def __init__(self, message: str, *, errors: Sequence[str] | None = None) -> None:
+        super().__init__(message)
+        self.errors: tuple[str, ...] = (
+            tuple(errors)
+            if errors is not None
+            else tuple(line for line in message.splitlines() if line)
+        )
 
 
 # -- the schema ----------------------------------------------------------------
@@ -321,7 +334,7 @@ class ModelFacts:
 class Origin:
     """Where a field's value came from: the layer, and the file inside it."""
 
-    layer: Literal["builtin", "override"]
+    layer: LayerName
     file: str
 
 
@@ -587,22 +600,6 @@ def _plugin_or_generic(plugin_name: str | None) -> Any:
         return plugin_registry.resolve(None)
 
 
-def reads_generic_list(plugin_name: str | None) -> bool:
-    """Whether a type reads its model list the generic way, which is what
-    ``model_list`` rewrites. One that fetches or answers its own list, or parses
-    it its own way (OpenRouter), would silently ignore part of the mapping."""
-    plugin = _plugin_or_generic(plugin_name)
-    own_fetch = callable(getattr(plugin, "fetch_catalogue", None))
-    return not own_fetch and plugin.builtin_catalogue() is None and plugin_name != "openrouter"
-
-
-def takes_thinking_field(plugin_name: str | None) -> bool:
-    """Whether ``thinking_field`` means anything for a type. Anthropic's protocol
-    has no such message field, and Mistral's plugin rewrites thinking itself."""
-    plugin = _plugin_or_generic(plugin_name)
-    return getattr(plugin, "protocol", "openai") != "anthropic" and plugin_name != "mistral"
-
-
 def _model_list(
     patch: ModelListPatch | None, plugin: str | None, problems: list[str]
 ) -> ModelList | None:
@@ -723,6 +720,285 @@ def _finish(entry_id: str, draft: _Draft, errors: list[str]) -> CatalogueEntry |
     )
 
 
+def _validate_patch_urls(patch: EntryPatch, prefix: str, errors: list[str]) -> None:
+    _check_url(patch.base_url, f"{prefix}.base_url", errors)
+    for n, src in enumerate(patch.sources or []):
+        _check_url(src.url, f"{prefix}.sources[{n}].url", errors)
+    if patch.retention is not None:
+        _check_url(patch.retention.source_url, f"{prefix}.retention.source_url", errors)
+
+
+def parse_entry_patch_dict(raw: Mapping[str, Any], *, label: str = "console") -> EntryPatch:
+    """Validate one JSON-shaped entry patch dict with the exact strictness of YAML files.
+
+    Uses ``model_validate_json`` so ISO date strings (``"2027-01-01"``) are accepted
+    while strict typing (e.g. refusing ``"30"`` for ``int`` or ``"true"`` for ``bool``)
+    and ``extra="forbid"`` stay enforced.
+    """
+    if not isinstance(raw, Mapping):
+        raise CatalogueError(f"{label}: entry must be a JSON object")
+    errors: list[str] = []
+    # Wrap in {"providers": [raw]} so _MODEL_NAMES_PATH matches model names
+    # containing "token" under `models` and `prices` identically to YAML files.
+    _scan_secrets({"providers": [dict(raw)]}, "", label, errors)
+    if errors:
+        raise CatalogueError("\n".join(errors), errors=errors)
+    try:
+        patch = EntryPatch.model_validate_json(orjson.dumps(dict(raw)))
+    except ValidationError as exc:
+        errors = [
+            f"{label}: {_location(e['loc'])}: {e['msg']}"
+            + (" (unknown key)" if e["type"] == "extra_forbidden" else "")
+            for e in exc.errors()
+        ]
+        raise CatalogueError("\n".join(errors), errors=errors) from exc
+    _validate_patch_urls(patch, f"{label}: {patch.id}", errors)
+    if errors:
+        raise CatalogueError("\n".join(errors), errors=errors)
+    return patch
+
+
+def patch_to_stored_payload(patch: EntryPatch) -> dict[str, Any]:
+    """Serialize a validated ``EntryPatch`` for DB storage (excluding ``id``).
+
+    Preserves explicit ``null`` values for fields in ``model_fields_set`` while
+    omitting fields the patch did not mention, so lower layers are left untouched.
+    """
+    dumped = patch.model_dump(mode="json", exclude_unset=True)
+    dumped.pop("id", None)
+    return dumped
+
+
+def parse_yaml_entries(yaml_text: str, *, label: str = "yaml") -> list[EntryPatch]:
+    """Parse YAML pasted/uploaded in the UI into validated ``EntryPatch`` objects.
+
+    Accepts either a full ``providers.d`` file (``providers: [...]``) or a single
+    provider mapping (``id: ...``). Runs the exact same secret scan, strict schema
+    validation, duplicate-id check, and URL checks as ``_read_dir``.
+    """
+    if len(yaml_text.encode("utf-8")) > MAX_YAML_BYTES:
+        raise CatalogueError(f"{label}: YAML exceeds maximum size of {MAX_YAML_BYTES // 1024} KiB")
+    try:
+        raw = yaml.safe_load(yaml_text)
+    except yaml.YAMLError as exc:
+        msg = f"{label}: cannot be read as YAML: {str(exc).splitlines()[0]}"
+        raise CatalogueError(msg, errors=[msg]) from exc
+    if raw is None:
+        msg = f"{label}: YAML is empty"
+        raise CatalogueError(msg, errors=[msg])
+    if not isinstance(raw, dict):
+        msg = (
+            f"{label}: (file): must be a mapping with a 'providers' list "
+            "(or a single provider entry)"
+        )
+        raise CatalogueError(msg, errors=[msg])
+
+    # Allow pasting either a full `providers: [...]` document or a single entry mapping.
+    doc_raw: dict[str, Any] = raw if "providers" in raw else {"providers": [raw]}
+
+    errors: list[str] = []
+    _scan_secrets(doc_raw, "", label, errors)
+    if errors:
+        raise CatalogueError("\n".join(errors), errors=errors)
+    try:
+        doc = _FileDoc.model_validate(doc_raw)
+    except ValidationError as exc:
+        errors = [
+            f"{label}: {_location(e['loc'])}: {e['msg']}"
+            + (" (unknown key)" if e["type"] == "extra_forbidden" else "")
+            for e in exc.errors()
+        ]
+        raise CatalogueError("\n".join(errors), errors=errors) from exc
+    if not doc.providers:
+        msg = f"{label}: providers: must contain at least one provider entry"
+        raise CatalogueError(msg, errors=[msg])
+
+    seen: set[str] = set()
+    patches: list[EntryPatch] = []
+    for index, patch in enumerate(doc.providers):
+        if patch.id in seen:
+            errors.append(
+                f"{label}: providers[{index}].id: {patch.id!r} appears twice in this document"
+            )
+        seen.add(patch.id)
+        _validate_patch_urls(patch, f"{label}: providers[{index}]", errors)
+        patches.append(patch)
+    if errors:
+        raise CatalogueError("\n".join(errors), errors=errors)
+    return patches
+
+
+def entry_patch_to_yaml(entry_id: str, payload: Mapping[str, Any]) -> str:
+    """Render one entry patch as a clean ``providers.d``-compatible YAML snippet."""
+    doc = {"providers": [{"id": entry_id, **dict(payload)}]}
+    return str(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
+
+
+def entry_to_patch_dict(entry: CatalogueEntry) -> dict[str, Any]:
+    """Turn a merged ``CatalogueEntry`` into a full ``EntryPatch``-shaped dict (for YAML export)."""
+    out: dict[str, Any] = {"name": entry.name, "plugin": entry.plugin}
+    if entry.description is not None:
+        out["description"] = entry.description
+    if entry.base_url is not None:
+        out["base_url"] = entry.base_url
+    if entry.prefix:
+        out["prefix"] = entry.prefix
+    if entry.base_url_example is not None:
+        out["base_url_example"] = entry.base_url_example
+    if entry.notes:
+        out["notes"] = list(entry.notes)
+    if entry.region is not None:
+        out["region"] = entry.region
+    if entry.region_note is not None:
+        out["region_note"] = entry.region_note
+    ret = {
+        k: getattr(entry.retention, k)
+        for k in (
+            "status",
+            "zero_data_retention",
+            "zero_data_retention_available",
+            "retention_days",
+            "trains_on_customer_data",
+            "note",
+            "source_url",
+        )
+        if getattr(entry.retention, k) is not None
+    }
+    if ret:
+        out["retention"] = ret
+    if entry.sources:
+        out["sources"] = [
+            {
+                "url": s.url,
+                "retrieved": s.retrieved.isoformat(),
+                **({"covers": s.covers} if s.covers is not None else {}),
+            }
+            for s in entry.sources
+        ]
+    if entry.model_list is not None:
+        ml: dict[str, Any] = {}
+        if entry.model_list.currency is not None:
+            ml["currency"] = entry.model_list.currency
+        if entry.model_list.price_per is not None:
+            ml["price_per"] = entry.model_list.price_per
+        if entry.model_list.fields:
+            ml["fields"] = dict(entry.model_list.fields)
+        if entry.model_list.inputs:
+            ml["inputs"] = dict(entry.model_list.inputs)
+        if entry.model_list.features:
+            ml["features"] = dict(entry.model_list.features)
+        out["model_list"] = ml
+    if entry.models:
+        models_dict: dict[str, dict[str, Any]] = {}
+        for model_id, mf in sorted(entry.models.items()):
+            item: dict[str, Any] = {}
+            if mf.kind is not None:
+                item["kind"] = mf.kind
+            if mf.context_window is not None:
+                item["context_window"] = mf.context_window
+            if mf.max_output_tokens is not None:
+                item["max_output_tokens"] = mf.max_output_tokens
+            if mf.input_modalities is not None:
+                item["input_modalities"] = list(mf.input_modalities)
+            if mf.features is not None:
+                item["features"] = list(mf.features)
+            if mf.reasoning_efforts is not None:
+                item["reasoning_efforts"] = list(mf.reasoning_efforts)
+            if item:
+                models_dict[model_id] = item
+        if models_dict:
+            out["models"] = models_dict
+    if entry.prices:
+        prices_dict: dict[str, list[dict[str, Any]]] = {}
+        for h in entry.prices:
+            row: dict[str, Any] = {"effective_from": h.effective_from.isoformat()}
+            for rate_key in (
+                "input_per_mtok",
+                "output_per_mtok",
+                "cache_read_per_mtok",
+                "cache_write_per_mtok",
+                "per_image",
+                "per_page",
+                "per_minute",
+                "per_mchar",
+            ):
+                val = getattr(h, rate_key)
+                if val is not None:
+                    row[rate_key] = format(val, "f")
+            row["currency"] = h.currency
+            prices_dict.setdefault(h.model, []).append(row)
+        out["prices"] = prices_dict
+    if entry.price_file_tag is not None:
+        out["price_file_tag"] = entry.price_file_tag
+    if entry.thinking_field is not None:
+        out["thinking_field"] = entry.thinking_field
+    if entry.models_dev_tag is not None:
+        out["models_dev_tag"] = entry.models_dev_tag
+    return out
+
+
+def read_file_layers(
+    *, builtin_dir: Path | None = None, override_dir: str | Path | None = None
+) -> tuple[
+    list[tuple[Origin, EntryPatch]],
+    list[tuple[Origin, EntryPatch]],
+    tuple[str, ...],
+]:
+    """Read built-in and operator-directory YAML layers separately."""
+    builtin = builtin_dir if builtin_dir is not None else BUILTIN_DIR
+    builtin_patches: list[tuple[Origin, EntryPatch]] = []
+    override_patches: list[tuple[Origin, EntryPatch]] = []
+    sources: list[str] = []
+
+    if builtin.is_dir():
+        sources.append(str(builtin))
+        builtin_patches = [(Origin(BUILTIN, f), p) for f, p in _read_dir(builtin, BUILTIN)]
+
+    explicit = bool(override_dir)
+    directory = Path(override_dir) if override_dir else DEFAULT_OVERRIDE_DIR
+    if directory.is_dir():
+        sources.append(str(directory))
+        override_patches = [(Origin(OVERRIDE, f), p) for f, p in _read_dir(directory, OVERRIDE)]
+    elif explicit:
+        raise CatalogueError(
+            f"GATEWAY_PROVIDERS_DIR: {directory} is not a directory. "
+            "Mount it, or unset the setting."
+        )
+
+    return builtin_patches, override_patches, tuple(sources)
+
+
+def merge_patches(
+    patches: Iterable[tuple[Origin, EntryPatch]], *, sources: tuple[str, ...] = ()
+) -> Catalogue:
+    """Merge ordered patches and validate every resulting entry."""
+    errors: list[str] = []
+    entries: dict[str, CatalogueEntry] = {}
+    for entry_id, draft in _merge(patches).items():
+        entry = _finish(entry_id, draft, errors)
+        if entry is not None:
+            entries[entry_id] = entry
+    if errors:
+        raise CatalogueError("\n".join(errors), errors=errors)
+    return Catalogue(entries=entries, sources=sources)
+
+
+def validate_console_patch(
+    base_patches: Iterable[tuple[Origin, EntryPatch]], patch: EntryPatch
+) -> CatalogueEntry:
+    """Dry-run merging one console patch over base layers for ``patch.id``.
+
+    Raises ``CatalogueError`` naming every field-level or cross-layer problem
+    (missing name/plugin on a new id, ``model_list`` on Anthropic, etc.).
+    """
+    relevant = [pair for pair in base_patches if pair[1].id == patch.id]
+    relevant.append((Origin(CONSOLE, patch.id), patch))
+    merged = merge_patches(relevant)
+    entry = merged.get(patch.id)
+    assert entry is not None
+    return entry
+
+
 def load_catalogue(
     *, builtin_dir: Path | None = None, override_dir: str | Path | None = None
 ) -> Catalogue:
@@ -731,32 +1007,11 @@ def load_catalogue(
     ``override_dir`` is the *configured* value: empty or ``None`` means "look
     at the default and use it if it is there"; anything else must exist.
     """
-    builtin = builtin_dir if builtin_dir is not None else BUILTIN_DIR
-    patches: list[tuple[Origin, EntryPatch]] = []
-    sources: list[str] = []
-
-    if builtin.is_dir():
-        sources.append(str(builtin))
-        patches += [(Origin(BUILTIN, f), p) for f, p in _read_dir(builtin, BUILTIN)]
-
-    explicit = bool(override_dir)
-    directory = Path(override_dir) if override_dir else DEFAULT_OVERRIDE_DIR
-    if directory.is_dir():
-        sources.append(str(directory))
-        patches += [(Origin(OVERRIDE, f), p) for f, p in _read_dir(directory, OVERRIDE)]
-    elif explicit:
-        raise CatalogueError(
-            f"GATEWAY_PROVIDERS_DIR: {directory} is not a directory. "
-            "Mount it, or unset the setting."
-        )
-
-    errors: list[str] = []
-    entries: dict[str, CatalogueEntry] = {}
-    for entry_id, draft in _merge(patches).items():
-        entry = _finish(entry_id, draft, errors)
-        if entry is not None:
-            entries[entry_id] = entry
-    if errors:
-        raise CatalogueError("\n".join(errors))
-    logger.info("provider catalogue: %d entries from %s", len(entries), ", ".join(sources))
-    return Catalogue(entries=entries, sources=tuple(sources))
+    builtin_patches, override_patches, sources = read_file_layers(
+        builtin_dir=builtin_dir, override_dir=override_dir
+    )
+    catalogue = merge_patches((*builtin_patches, *override_patches), sources=sources)
+    logger.info(
+        "provider catalogue: %d entries from %s", len(catalogue.entries), ", ".join(sources)
+    )
+    return catalogue

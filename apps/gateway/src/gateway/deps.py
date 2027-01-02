@@ -24,6 +24,7 @@ from gateway.capabilities import (
     holds_console,
 )
 from gateway.catalogue import Catalogue
+from gateway.catalogue_state import CatalogueState
 from gateway.config import Settings
 from gateway.db import release_connection
 from gateway.errors import (
@@ -204,6 +205,11 @@ def get_catalogue(request: Request) -> Catalogue:
     """The provider catalogue read at startup (backlog P4)."""
     catalogue: Catalogue = request.app.state.catalogue
     return catalogue
+
+
+def get_catalogue_state(request: Request) -> CatalogueState:
+    state: CatalogueState = request.app.state.catalogue_state
+    return state
 
 
 def get_estimator(request: Request) -> TokenEstimator:
@@ -996,6 +1002,7 @@ RedactorDep = Annotated[Redactor, Depends(get_redactor)]
 ProvidersDep = Annotated[ProviderRegistry, Depends(get_providers)]
 SecretsDep = Annotated[SecretBox, Depends(get_secrets)]
 CatalogueDep = Annotated[Catalogue, Depends(get_catalogue)]
+CatalogueStateDep = Annotated[CatalogueState, Depends(get_catalogue_state)]
 ControlHttpDep = Annotated[Any, Depends(get_control_http)]
 ByokHttpDep = Annotated[Any, Depends(get_byok_http)]
 EstimatorDep = Annotated[TokenEstimator, Depends(get_estimator)]

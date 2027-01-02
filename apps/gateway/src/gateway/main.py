@@ -15,7 +15,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from gateway import metrics, route_policy
 from gateway.accounting import DEFAULT_ESTIMATOR
-from gateway.catalogue import CatalogueError, load_catalogue
+from gateway.catalogue import Catalogue, CatalogueError
+from gateway.catalogue_state import CatalogueState
 from gateway.config import Settings, get_settings, startup_warnings
 from gateway.db import create_engine, create_session_factory
 from gateway.directory.bundled_migration import migrate_bundled_directory
@@ -165,12 +166,21 @@ async def init_app_state(
 
     # The provider catalogue, before anything is opened: a bad file must stop the
     # gateway with a message naming the file and the field, not surface later as
-    # a half-started process. Read once; changes apply on restart.
+    # a half-started process. Console entries are layered on top once the DB
+    # session factory exists and hot-reloaded without restarting.
+    def _swap_catalogue(replacement: Catalogue) -> None:
+        app.state.catalogue = replacement
+
+    catalogue_state = CatalogueState(
+        override_dir=settings.providers_dir,
+        on_change=_swap_catalogue,
+    )
     try:
-        app.state.catalogue = load_catalogue(override_dir=settings.providers_dir)
+        catalogue_state.load_files_initial()
     except CatalogueError as exc:
         logger.critical("provider catalogue is invalid, refusing to start:\n%s", exc)
         raise
+    app.state.catalogue_state = catalogue_state
 
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
@@ -271,6 +281,10 @@ async def init_app_state(
     route_policy.DEFAULTS = route_defaults
     await route_defaults.refresh()
     route_defaults.start()
+    # Provider catalogue layer 3 (console entries) + runtime override file poll.
+    catalogue_state.attach_session_factory(session_factory)
+    await catalogue_state.refresh(force=True)
+    catalogue_state.start()
     # The identity policy (ADR 0048): console-decided, environment-baselined,
     # polled the same way redaction is. Read once before serving, so a worker
     # never answers a login with the environment's policy when the console has
@@ -468,6 +482,7 @@ async def shutdown_app_state(app: FastAPI) -> None:
         for service in (
             getattr(app.state, "metrics_sampler", None),
             getattr(app.state, "oidc_policy", None),
+            getattr(app.state, "catalogue_state", None),
             route_policy.DEFAULTS,
             getattr(app.state, "quota_notifier", None),
             getattr(app.state, "directory_scheduler", None),

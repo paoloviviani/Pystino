@@ -29,6 +29,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from gateway.routers import (
+    admin_catalogue,
     admin_groups,
     admin_identity,
     admin_models,
@@ -44,6 +45,7 @@ __all__ = ["ConflictError", "NotFoundError", "me_router", "router"]
 
 _SECTIONS = (
     admin_providers,
+    admin_catalogue,
     admin_models,
     admin_groups,
     admin_quotas,

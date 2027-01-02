@@ -51,6 +51,8 @@ from gateway.plugins import registry as plugin_registry
 from gateway.schemas import (
     AliasPointer,
     CatalogueEntryResponse,
+    CatalogueModelFactsResponse,
+    CatalogueModelListResponse,
     CatalogueOriginResponse,
     CataloguePriceHintResponse,
     CatalogueRetentionResponse,
@@ -423,7 +425,12 @@ def _require_decision_provider(provider: Provider, model_name: str) -> None:
 # out, only a hint.
 
 
-def _catalogue_entry_response(entry: CatalogueEntry) -> CatalogueEntryResponse:
+def _catalogue_entry_response(
+    entry: CatalogueEntry,
+    *,
+    has_console_override: bool = False,
+    has_base_layer: bool = False,
+) -> CatalogueEntryResponse:
     return CatalogueEntryResponse(
         id=entry.id,
         name=entry.name,
@@ -468,6 +475,37 @@ def _catalogue_entry_response(entry: CatalogueEntry) -> CatalogueEntryResponse:
             CatalogueOriginResponse(field=name, layer=origin.layer, file=origin.file)
             for name, origin in sorted(entry.origins.items())
         ],
+        model_list=(
+            CatalogueModelListResponse(
+                currency=entry.model_list.currency,
+                price_per=entry.model_list.price_per,
+                fields=dict(entry.model_list.fields),
+                inputs=dict(entry.model_list.inputs),
+                features=dict(entry.model_list.features),
+            )
+            if entry.model_list is not None
+            else None
+        ),
+        models={
+            model_id: CatalogueModelFactsResponse(
+                kind=mf.kind,
+                context_window=mf.context_window,
+                max_output_tokens=mf.max_output_tokens,
+                input_modalities=(
+                    list(mf.input_modalities) if mf.input_modalities is not None else None
+                ),
+                features=list(mf.features) if mf.features is not None else None,
+                reasoning_efforts=(
+                    list(mf.reasoning_efforts) if mf.reasoning_efforts is not None else None
+                ),
+            )
+            for model_id, mf in sorted(entry.models.items())
+        },
+        price_file_tag=entry.price_file_tag,
+        models_dev_tag=entry.models_dev_tag,
+        thinking_field=entry.thinking_field,
+        has_console_override=has_console_override,
+        has_base_layer=has_base_layer,
     )
 
 
