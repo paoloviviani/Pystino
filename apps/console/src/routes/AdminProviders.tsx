@@ -757,7 +757,7 @@ export function ProviderDialog({
         to="/admin/providers/catalogue/new"
         className="underline font-medium"
       >
-        Define a custom provider in the catalogue
+        {m["admin_catalogue.action.define_in_catalogue"]()}
       </Link>
       {" · "}
       <Message

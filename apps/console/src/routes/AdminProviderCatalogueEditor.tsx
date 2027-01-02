@@ -453,7 +453,7 @@ export function AdminProviderCatalogueEditor({
 
     const onSuccess = () => {
       toast.add({
-        title: "Catalogue entry saved — active immediately",
+        title: m["admin_catalogue.toast.saved"](),
         type: "ok",
       });
       navigate("/admin/providers/catalogue");
@@ -492,7 +492,7 @@ export function AdminProviderCatalogueEditor({
               variant="secondary"
               onClick={() => navigate("/admin/providers/catalogue")}
             >
-              Cancel
+              {m["admin_catalogue.action.cancel"]()}
             </Button>
             <Button
               variant="secondary"
@@ -502,7 +502,7 @@ export function AdminProviderCatalogueEditor({
               {m["admin_catalogue.action.validate"]()}
             </Button>
             <Button onClick={handleSave} disabled={pending}>
-              Save
+              {m["admin_catalogue.action.save"]()}
             </Button>
           </div>
         }
@@ -578,8 +578,9 @@ export function AdminProviderCatalogueEditor({
         <div className={FORM}>
           {Object.keys(hiddenPatch).length > 0 && (
             <Notice tone="info">
-              Preserving additional fields not shown in this form:{" "}
-              {Object.keys(hiddenPatch).join(", ")}. Switch to YAML to edit them.
+              {m["admin_catalogue.editor.preserving_fields"]({
+                fields: Object.keys(hiddenPatch).join(", "),
+              })}
             </Notice>
           )}
           <Card title={m["admin_catalogue.editor.identity_card"]()}>
@@ -660,7 +661,7 @@ export function AdminProviderCatalogueEditor({
                     setForm({ ...form, thinkingField: e.target.value })
                   }
                 >
-                  <option value="">Unchanged</option>
+                  <option value="">{m["admin_catalogue.option.unchanged"]()}</option>
                   <option value="reasoning_content">reasoning_content</option>
                   <option value="reasoning">reasoning</option>
                   <option value="reasoning_text">reasoning_text</option>
@@ -685,9 +686,9 @@ export function AdminProviderCatalogueEditor({
                     setForm({ ...form, zdr: e.target.value as TriBool })
                   }
                 >
-                  <option value="">Unknown</option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
+                  <option value="">{m["admin_catalogue.option.unknown"]()}</option>
+                  <option value="true">{m["admin_catalogue.option.yes"]()}</option>
+                  <option value="false">{m["admin_catalogue.option.no"]()}</option>
                 </Select>
                 <Select
                   label={m["admin_catalogue.field.trains"]()}
@@ -699,9 +700,9 @@ export function AdminProviderCatalogueEditor({
                     })
                   }
                 >
-                  <option value="">Unknown</option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
+                  <option value="">{m["admin_catalogue.option.unknown"]()}</option>
+                  <option value="true">{m["admin_catalogue.option.yes"]()}</option>
+                  <option value="false">{m["admin_catalogue.option.no"]()}</option>
                 </Select>
               </div>
               <Textarea
@@ -738,10 +739,10 @@ export function AdminProviderCatalogueEditor({
           variant="secondary"
           onClick={() => navigate("/admin/providers/catalogue")}
         >
-          Cancel
+          {m["admin_catalogue.action.cancel"]()}
         </Button>
         <Button onClick={handleSave} disabled={pending}>
-          Save
+          {m["admin_catalogue.action.save"]()}
         </Button>
       </div>
     </div>

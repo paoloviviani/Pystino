@@ -109,7 +109,10 @@ export function AdminProviderCatalogue() {
           toast.add({ title: res.file_reload_error, type: "danger" });
         } else {
           toast.add({
-            title: `${res.entry_count} entries loaded (${res.console_count} custom/overridden)`,
+            title: m["admin_catalogue.toast.reloaded"]({
+              entry_count: String(res.entry_count),
+              console_count: String(res.console_count),
+            }),
             type: "ok",
           });
         }
@@ -142,7 +145,7 @@ export function AdminProviderCatalogue() {
         onSuccess: (res) => {
           const total = res.created.length + res.updated.length;
           toast.add({
-            title: `Imported ${total} entries — active immediately`,
+            title: m["admin_catalogue.toast.imported"]({ count: String(total) }),
             type: "ok",
           });
           setImportOpen(false);
@@ -161,8 +164,8 @@ export function AdminProviderCatalogue() {
       onSuccess: (res) => {
         toast.add({
           title: res.reverted_to_base
-            ? `Reset ${res.deleted_id} to built-in / file definition`
-            : `Deleted ${res.deleted_id}`,
+            ? m["admin_catalogue.toast.reset"]({ id: res.deleted_id })
+            : m["admin_catalogue.toast.deleted"]({ id: res.deleted_id }),
           type: "ok",
         });
         setDeleteTarget(null);
@@ -387,7 +390,9 @@ export function AdminProviderCatalogue() {
           {validationState && (
             <Notice tone={validationState.valid ? "info" : "danger"}>
               {validationState.valid
-                ? `Valid: ${validationState.count} entry/entries ready to import.`
+                ? m["admin_catalogue.import.valid_summary"]({
+                    count: String(validationState.count),
+                  })
                 : validationState.errors.join("\n")}
             </Notice>
           )}
@@ -421,12 +426,14 @@ export function AdminProviderCatalogue() {
         <div className={FORM}>
           <p className={`text-control ${MUTED}`}>
             {deleteTarget?.has_base_layer
-              ? `Remove console overrides for ${deleteTarget.id} and revert to the built-in or file definition? Linked providers keep working.`
-              : `Delete custom catalogue entry ${deleteTarget?.id ?? ""}? Linked providers keep working, but their region and retention metadata will become unknown.`}
+              ? m["admin_catalogue.delete.reset_body"]({ id: deleteTarget.id })
+              : m["admin_catalogue.delete.delete_body"]({
+                  id: deleteTarget?.id ?? "",
+                })}
           </p>
           <div className={ROW_ACTIONS}>
             <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
-              Cancel
+              {m["admin_catalogue.action.cancel"]()}
             </Button>
             <Button
               variant="danger"
