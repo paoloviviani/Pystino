@@ -1237,8 +1237,9 @@ class CatalogueOriginResponse(ResponseModel):
     """Where one catalogue field's current value came from."""
 
     field: str
-    #: ``builtin`` (shipped in the image) or ``override`` (the operator directory).
-    layer: Literal["builtin", "override"]
+    #: ``builtin`` (shipped in the image), ``override`` (the operator directory),
+    #: or ``console`` (managed in the admin console).
+    layer: Literal["builtin", "override", "console"]
     #: The file inside that layer.
     file: str
 
@@ -1279,6 +1280,23 @@ class CataloguePriceHintResponse(ResponseModel):
     per_mchar: Decimal | None = None
 
 
+class CatalogueModelListResponse(ResponseModel):
+    currency: str | None = None
+    price_per: Literal["million_tokens", "token"] | None = None
+    fields: dict[str, str] = Field(default_factory=dict)
+    inputs: dict[str, str] = Field(default_factory=dict)
+    features: dict[str, str] = Field(default_factory=dict)
+
+
+class CatalogueModelFactsResponse(ResponseModel):
+    kind: str | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    input_modalities: list[str] | None = None
+    features: list[str] | None = None
+    reasoning_efforts: list[str] | None = None
+
+
 class CatalogueEntryResponse(ResponseModel):
     """One entry of the provider catalogue, with where each field came from."""
 
@@ -1299,6 +1317,83 @@ class CatalogueEntryResponse(ResponseModel):
     sources: list[CatalogueSourceResponse] = Field(default_factory=list)
     price_hints: list[CataloguePriceHintResponse] = Field(default_factory=list)
     origins: list[CatalogueOriginResponse] = Field(default_factory=list)
+    model_list: CatalogueModelListResponse | None = None
+    models: dict[str, CatalogueModelFactsResponse] = Field(default_factory=dict)
+    price_file_tag: str | None = None
+    models_dev_tag: str | None = None
+    thinking_field: Literal["reasoning_content", "reasoning", "reasoning_text"] | None = None
+    #: True when a console DB row exists for this entry (custom entry or override).
+    has_console_override: bool = False
+    #: True when this id exists in built-in or operator YAML files.
+    has_base_layer: bool = False
+
+
+class LinkedProviderSummary(ResponseModel):
+    id: uuid.UUID
+    name: str
+
+
+class CatalogueEntryDetailResponse(ResponseModel):
+    entry: CatalogueEntryResponse
+    #: Raw DB patch dict (excluding `id`), or null when not overridden in console.
+    console_patch: dict[str, Any] | None = None
+    #: YAML representation of the console patch (or full merged entry if no console row).
+    yaml: str
+    linked_provider_count: int = 0
+    linked_providers: list[LinkedProviderSummary] = Field(default_factory=list)
+
+
+class CatalogueStatusResponse(ResponseModel):
+    sources: list[str] = Field(default_factory=list)
+    entry_count: int = 0
+    console_count: int = 0
+    file_reload_error: str | None = None
+    bad_rows: list[str] = Field(default_factory=list)
+
+
+class CatalogueEntryWriteRequest(BaseModel):
+    """Create or update one console catalogue entry, via structured fields or YAML.
+
+    Give exactly one of ``entry`` (a dict matching ``EntryPatch``) or ``yaml``
+    (a single-entry YAML snippet).
+    """
+
+    entry: dict[str, Any] | None = None
+    yaml: str | None = Field(default=None, max_length=262_144)
+
+
+class CatalogueValidateRequest(BaseModel):
+    """Dry-run validation of a structured entry or YAML document."""
+
+    entry: dict[str, Any] | None = None
+    yaml: str | None = Field(default=None, max_length=262_144)
+
+
+class CatalogueValidateResponse(ResponseModel):
+    valid: bool
+    errors: list[str] = Field(default_factory=list)
+    entries: list[CatalogueEntryResponse] = Field(default_factory=list)
+    normalized_yaml: str | None = None
+    #: Raw validated patch dicts (excluding ``id``) in the same order as ``entries``.
+    patches: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class CatalogueYamlImportRequest(BaseModel):
+    yaml: str = Field(min_length=1, max_length=262_144)
+    overwrite: bool = False
+
+
+class CatalogueImportResponse(ResponseModel):
+    created: list[str] = Field(default_factory=list)
+    updated: list[str] = Field(default_factory=list)
+    entries: list[CatalogueEntryResponse] = Field(default_factory=list)
+
+
+class CatalogueDeleteResponse(ResponseModel):
+    deleted_id: str
+    reverted_to_base: bool
+    entry: CatalogueEntryResponse | None = None
+    affected_providers: int = 0
 
 
 class ProviderResponse(ResponseModel):
@@ -1524,6 +1619,10 @@ class ProviderPluginResponse(ResponseModel):
     billing_modes: list[str]
     #: What a new provider of this type starts on.
     default_billing_mode: str = "own_prices"
+    #: Whether this type accepts a catalogue ``model_list`` mapping.
+    reads_generic_list: bool = False
+    #: Whether this type accepts a catalogue ``thinking_field`` setting.
+    takes_thinking_field: bool = False
     #: The counterparty's public endpoint, when its plugin knows one — the
     #: console pre-fills it, and a create that omits the URL gets it here too.
     #: Null for a type whose endpoints vary.

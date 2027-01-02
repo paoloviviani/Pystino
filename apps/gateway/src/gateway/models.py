@@ -3119,3 +3119,32 @@ class PrivacyClassifier(Base):
     )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class ProviderCatalogueEntry(Base):
+    """An administrator-defined provider catalogue entry or override (layer 3).
+
+    Merged in memory over the built-in YAML catalogue and the optional
+    ``GATEWAY_PROVIDERS_DIR`` override directory by ``CatalogueState``.
+    Changes apply without restarting the gateway and add zero per-request
+    queries on ``/v1/*``.
+
+    Never holds credentials: secret scanning and URL credential checks run
+    before any row is written, matching the YAML file loader.
+    """
+
+    __tablename__ = "provider_catalogue_entries"
+
+    #: Provider catalogue id (``^[a-z0-9][a-z0-9._-]{0,63}$``), matching YAML ``id``.
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    #: Validated ``EntryPatch`` fields (excluding ``id``), preserving explicit
+    #: ``null`` values so an override can clear a lower layer's field.
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)

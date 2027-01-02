@@ -124,6 +124,8 @@ MERGE_RULES: tuple[MergeRule, ...] = (
     MergeRule("redaction_config", "created_by", MergeRuleKind.REASSIGN),
     MergeRule("redaction_policies", "created_by", MergeRuleKind.REASSIGN),
     MergeRule("privacy_pipelines", "created_by", MergeRuleKind.REASSIGN),
+    MergeRule("provider_catalogue_entries", "created_by", MergeRuleKind.REASSIGN),
+    MergeRule("provider_catalogue_entries", "updated_by", MergeRuleKind.REASSIGN),
     MergeRule("directory_sync_runs", "started_by", MergeRuleKind.REASSIGN),
     MergeRule("quota_resets", "created_by", MergeRuleKind.REASSIGN),
     # A per-user reset is dropped, not moved: moving it would hand the surviving

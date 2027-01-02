@@ -30,6 +30,7 @@ from gateway.byok import (
 )
 from gateway.deps import (
     CatalogueDep,
+    CatalogueStateDep,
     ProvidersDep,
     SecretsDep,
     SessionDep,
@@ -85,20 +86,26 @@ me_router = APIRouter(prefix="/api/me", tags=["bring-your-own-key"])
 @router.get("/provider-catalogue", response_model=list[CatalogueEntryResponse])
 @me_router.get("/provider-catalogue", response_model=list[CatalogueEntryResponse])
 async def list_provider_catalogue(
-    scope: CatalogueScopeDep, catalogue: CatalogueDep
+    scope: CatalogueScopeDep, catalogue: CatalogueDep, state: CatalogueStateDep
 ) -> list[CatalogueEntryResponse]:
-    """The provider catalogue as read at startup, each field with its origin.
+    """The provider catalogue merged across built-in, file override, and console layers.
 
-    Read-only by design: the catalogue is files, edited where they live, and
-    applied on restart. Not paginated: a few dozen entries, never a listing that
-    grows with use.
+    Not paginated: a few dozen entries, never a listing that grows with use.
     """
     entries = catalogue.ordered()
     if scope.private:
         # Only the entries a member could actually add: language-model
         # providers. The rest are deployment infrastructure.
         entries = [entry for entry in entries if _byok_plugin_ok(entry.plugin)]
-    return [_catalogue_entry_response(entry) for entry in entries]
+        return [_catalogue_entry_response(entry) for entry in entries]
+    return [
+        _catalogue_entry_response(
+            entry,
+            has_console_override=state.has_console_entry(entry.id),
+            has_base_layer=state.has_base_entry(entry.id),
+        )
+        for entry in entries
+    ]
 
 
 @router.get("/providers", response_model=Page[ProviderResponse])

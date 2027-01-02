@@ -1593,16 +1593,120 @@ export interface paths {
         };
         /**
          * List Provider Catalogue
-         * @description The provider catalogue as read at startup, each field with its origin.
+         * @description The provider catalogue merged across built-in, file override, and console layers.
          *
-         *     Read-only by design: the catalogue is files, edited where they live, and
-         *     applied on restart. Not paginated: a few dozen entries, never a listing that
-         *     grows with use.
+         *     Not paginated: a few dozen entries, never a listing that grows with use.
          */
         get: operations["list_provider_catalogue_api_admin_provider_catalogue_get"];
         put?: never;
+        /**
+         * Create Catalogue Entry
+         * @description Create a brand-new custom provider catalogue entry.
+         */
+        post: operations["create_catalogue_entry_api_admin_provider_catalogue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/provider-catalogue/import-yaml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Catalogue Yaml
+         * @description Import one or more entries from a ``providers.d``-format YAML document atomically.
+         */
+        post: operations["import_catalogue_yaml_api_admin_provider_catalogue_import_yaml_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/provider-catalogue/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reload Catalogue
+         * @description Re-read ``providers.d`` files and DB rows immediately without restarting.
+         */
+        post: operations["reload_catalogue_api_admin_provider_catalogue_reload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/provider-catalogue/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Catalogue Status */
+        get: operations["get_catalogue_status_api_admin_provider_catalogue_status_get"];
+        put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/provider-catalogue/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Catalogue
+         * @description Dry-run validation of a structured entry or YAML document without saving.
+         */
+        post: operations["validate_catalogue_api_admin_provider_catalogue_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/provider-catalogue/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Catalogue Entry */
+        get: operations["get_catalogue_entry_api_admin_provider_catalogue__entry_id__get"];
+        /**
+         * Upsert Catalogue Entry
+         * @description Update a custom entry, or create/update a console override on a built-in/file entry.
+         */
+        put: operations["upsert_catalogue_entry_api_admin_provider_catalogue__entry_id__put"];
+        post?: never;
+        /**
+         * Delete Catalogue Entry
+         * @description Delete a console entry (or reset a built-in/file entry by removing its console override).
+         */
+        delete: operations["delete_catalogue_entry_api_admin_provider_catalogue__entry_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3272,11 +3376,9 @@ export interface paths {
         };
         /**
          * List Provider Catalogue
-         * @description The provider catalogue as read at startup, each field with its origin.
+         * @description The provider catalogue merged across built-in, file override, and console layers.
          *
-         *     Read-only by design: the catalogue is files, edited where they live, and
-         *     applied on restart. Not paginated: a few dozen entries, never a listing that
-         *     grows with use.
+         *     Not paginated: a few dozen entries, never a listing that grows with use.
          */
         get: operations["list_provider_catalogue_api_me_provider_catalogue_get"];
         put?: never;
@@ -5087,6 +5189,19 @@ export interface components {
             /** Local Connectors */
             local_connectors: boolean | null;
         };
+        /** CatalogueDeleteResponse */
+        CatalogueDeleteResponse: {
+            /**
+             * Affected Providers
+             * @default 0
+             */
+            affected_providers: number;
+            /** Deleted Id */
+            deleted_id: string;
+            entry: components["schemas"]["CatalogueEntryResponse"] | null;
+            /** Reverted To Base */
+            reverted_to_base: boolean;
+        };
         /**
          * CatalogueDiscoveryResponse
          * @description What the provider offers, against what we serve.
@@ -5123,6 +5238,23 @@ export interface components {
             /** Upstream Model */
             upstream_model: string;
         };
+        /** CatalogueEntryDetailResponse */
+        CatalogueEntryDetailResponse: {
+            /** Console Patch */
+            console_patch: {
+                [key: string]: unknown;
+            } | null;
+            entry: components["schemas"]["CatalogueEntryResponse"];
+            /**
+             * Linked Provider Count
+             * @default 0
+             */
+            linked_provider_count: number;
+            /** Linked Providers */
+            linked_providers: components["schemas"]["LinkedProviderSummary"][];
+            /** Yaml */
+            yaml: string;
+        };
         /**
          * CatalogueEntryResponse
          * @description One entry of the provider catalogue, with where each field came from.
@@ -5134,8 +5266,25 @@ export interface components {
             base_url_example: string | null;
             /** Description */
             description: string | null;
+            /**
+             * Has Base Layer
+             * @default false
+             */
+            has_base_layer: boolean;
+            /**
+             * Has Console Override
+             * @default false
+             */
+            has_console_override: boolean;
             /** Id */
             id: string;
+            model_list: components["schemas"]["CatalogueModelListResponse"] | null;
+            /** Models */
+            models: {
+                [key: string]: components["schemas"]["CatalogueModelFactsResponse"];
+            };
+            /** Models Dev Tag */
+            models_dev_tag: string | null;
             /** Name */
             name: string;
             /** Notes */
@@ -5149,6 +5298,8 @@ export interface components {
              * @default
              */
             prefix: string;
+            /** Price File Tag */
+            price_file_tag: string | null;
             /** Price Hints */
             price_hints: components["schemas"]["CataloguePriceHintResponse"][];
             /** Region */
@@ -5158,6 +5309,66 @@ export interface components {
             retention: components["schemas"]["CatalogueRetentionResponse"];
             /** Sources */
             sources: components["schemas"]["CatalogueSourceResponse"][];
+            /** Thinking Field */
+            thinking_field: ("reasoning_content" | "reasoning" | "reasoning_text") | null;
+        };
+        /**
+         * CatalogueEntryWriteRequest
+         * @description Create or update one console catalogue entry, via structured fields or YAML.
+         *
+         *     Give exactly one of ``entry`` (a dict matching ``EntryPatch``) or ``yaml``
+         *     (a single-entry YAML snippet).
+         */
+        CatalogueEntryWriteRequest: {
+            /** Entry */
+            entry?: {
+                [key: string]: unknown;
+            } | null;
+            /** Yaml */
+            yaml?: string | null;
+        };
+        /** CatalogueImportResponse */
+        CatalogueImportResponse: {
+            /** Created */
+            created: string[];
+            /** Entries */
+            entries: components["schemas"]["CatalogueEntryResponse"][];
+            /** Updated */
+            updated: string[];
+        };
+        /** CatalogueModelFactsResponse */
+        CatalogueModelFactsResponse: {
+            /** Context Window */
+            context_window: number | null;
+            /** Features */
+            features: string[] | null;
+            /** Input Modalities */
+            input_modalities: string[] | null;
+            /** Kind */
+            kind: string | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Reasoning Efforts */
+            reasoning_efforts: string[] | null;
+        };
+        /** CatalogueModelListResponse */
+        CatalogueModelListResponse: {
+            /** Currency */
+            currency: string | null;
+            /** Features */
+            features: {
+                [key: string]: string;
+            };
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /** Inputs */
+            inputs: {
+                [key: string]: string;
+            };
+            /** Price Per */
+            price_per: ("million_tokens" | "token") | null;
         };
         /**
          * CatalogueOriginResponse
@@ -5172,7 +5383,7 @@ export interface components {
              * Layer
              * @enum {string}
              */
-            layer: "builtin" | "override";
+            layer: "builtin" | "override" | "console";
         };
         /** CataloguePriceHintResponse */
         CataloguePriceHintResponse: {
@@ -5236,6 +5447,62 @@ export interface components {
             retrieved: string;
             /** Url */
             url: string;
+        };
+        /** CatalogueStatusResponse */
+        CatalogueStatusResponse: {
+            /** Bad Rows */
+            bad_rows: string[];
+            /**
+             * Console Count
+             * @default 0
+             */
+            console_count: number;
+            /**
+             * Entry Count
+             * @default 0
+             */
+            entry_count: number;
+            /** File Reload Error */
+            file_reload_error: string | null;
+            /** Sources */
+            sources: string[];
+        };
+        /**
+         * CatalogueValidateRequest
+         * @description Dry-run validation of a structured entry or YAML document.
+         */
+        CatalogueValidateRequest: {
+            /** Entry */
+            entry?: {
+                [key: string]: unknown;
+            } | null;
+            /** Yaml */
+            yaml?: string | null;
+        };
+        /** CatalogueValidateResponse */
+        CatalogueValidateResponse: {
+            /** Entries */
+            entries: components["schemas"]["CatalogueEntryResponse"][];
+            /** Errors */
+            errors: string[];
+            /** Normalized Yaml */
+            normalized_yaml: string | null;
+            /** Patches */
+            patches: {
+                [key: string]: unknown;
+            }[];
+            /** Valid */
+            valid: boolean;
+        };
+        /** CatalogueYamlImportRequest */
+        CatalogueYamlImportRequest: {
+            /**
+             * Overwrite
+             * @default false
+             */
+            overwrite?: boolean;
+            /** Yaml */
+            yaml: string;
         };
         /**
          * ChangePasswordRequest
@@ -6531,6 +6798,16 @@ export interface components {
             limit_value?: number | string | null;
             /** Name */
             name?: string | null;
+        };
+        /** LinkedProviderSummary */
+        LinkedProviderSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * ManualImportPrice
@@ -8365,6 +8642,11 @@ export interface components {
              */
             protocol: "openai" | "anthropic";
             /**
+             * Reads Generic List
+             * @default false
+             */
+            reads_generic_list: boolean;
+            /**
              * Requires Api Key
              * @default true
              */
@@ -8379,6 +8661,11 @@ export interface components {
              * @default false
              */
             supports_decisions: boolean;
+            /**
+             * Takes Thinking Field
+             * @default false
+             */
+            takes_thinking_field: boolean;
         };
         /**
          * ProviderResponse
@@ -12985,6 +13272,242 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogueEntryResponse"][];
+                };
+            };
+        };
+    };
+    create_catalogue_entry_api_admin_provider_catalogue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueEntryWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueEntryDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_catalogue_yaml_api_admin_provider_catalogue_import_yaml_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueYamlImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reload_catalogue_api_admin_provider_catalogue_reload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueStatusResponse"];
+                };
+            };
+        };
+    };
+    get_catalogue_status_api_admin_provider_catalogue_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueStatusResponse"];
+                };
+            };
+        };
+    };
+    validate_catalogue_api_admin_provider_catalogue_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueValidateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_catalogue_entry_api_admin_provider_catalogue__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueEntryDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_catalogue_entry_api_admin_provider_catalogue__entry_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueEntryWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueEntryDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_catalogue_entry_api_admin_provider_catalogue__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

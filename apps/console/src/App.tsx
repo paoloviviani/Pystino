@@ -10,6 +10,8 @@ import { AdminAudit } from "./routes/AdminAudit";
 import { AdminModelDetail } from "./routes/AdminModelDetail";
 import { AdminModels } from "./routes/AdminModels";
 import { AdminRouting } from "./routes/AdminRouting";
+import { AdminProviderCatalogue } from "./routes/AdminProviderCatalogue";
+import { AdminProviderCatalogueEditor } from "./routes/AdminProviderCatalogueEditor";
 import { AdminProviders } from "./routes/AdminProviders";
 import { AdminSearch } from "./routes/AdminSearch";
 import { AdminSpeech } from "./routes/AdminSpeech";
@@ -249,6 +251,30 @@ export function App() {
           element={
             <RequireAdmin me={me_}>
               <AdminProviders />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/providers/catalogue"
+          element={
+            <RequireAdmin me={me_}>
+              <AdminProviderCatalogue />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/providers/catalogue/new"
+          element={
+            <RequireAdmin me={me_}>
+              <AdminProviderCatalogueEditor mode="create" />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/providers/catalogue/edit/:entryId"
+          element={
+            <RequireAdmin me={me_}>
+              <AdminProviderCatalogueEditor mode="edit" />
             </RequireAdmin>
           }
         />

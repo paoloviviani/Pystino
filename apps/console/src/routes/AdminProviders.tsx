@@ -13,7 +13,8 @@ import {
   RowActions,
 } from "@llmp/ui";
 import type { Column } from "@llmp/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import {
   useCreateProvider,
   useDeleteProvider,
@@ -31,6 +32,7 @@ import type {
 } from "../lib/types";
 import { Message } from "../components/Message";
 import { PageHeader } from "../components/PageHeader";
+import { ProvidersTabs } from "../components/ProvidersTabs";
 import { PriceRefreshDialog } from "../components/PriceRefreshDialog";
 import {
   CHIPS,
@@ -65,7 +67,9 @@ export function AdminProviders() {
   const markHealthy = useMarkProviderHealthy();
   const toast = useOptionalToast();
 
-  const [creating, setCreating] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const addCatalogueId = mine ? null : searchParams.get("add");
+  const [creating, setCreating] = useState(Boolean(addCatalogueId));
   const [editing, setEditing] = useState<AdminProvider | null>(null);
   const [refreshing, setRefreshing] = useState<AdminProvider | null>(null);
   const [results, setResults] = useState<Record<string, ProviderTestResult>>(
@@ -394,6 +398,8 @@ export function AdminProviders() {
         }
       />
 
+      {!mine && <ProvidersTabs tab="providers" />}
+
       {remove.error ? (
         <Notice tone="danger" title={m["admin_providers.delete_error.title"]()}>
           {/* i18n: server text — the API's own error message. */}
@@ -458,8 +464,16 @@ export function AdminProviders() {
       <ProviderDialog
         open={creating}
         provider={null}
+        initialCatalogueId={addCatalogueId}
         pluginFilter={isLlmProviderPlugin}
-        onClose={() => setCreating(false)}
+        onClose={() => {
+          setCreating(false);
+          if (addCatalogueId) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("add");
+            setSearchParams(next, { replace: true });
+          }
+        }}
       />
       <ProviderDialog
         open={editing !== null}
@@ -593,6 +607,7 @@ export function ProviderDialog({
   provider,
   onClose,
   pluginFilter,
+  initialCatalogueId,
 }: {
   open: boolean;
   provider: AdminProvider | null;
@@ -600,6 +615,8 @@ export function ProviderDialog({
   /** A screen that owns one kind of provider offers only those types — the
    * search screen is not a place to create an inference provider. */
   pluginFilter?: (plugin: ProviderPlugin) => boolean;
+  /** Preselects a catalogue entry when opening the dialog via `?add=<id>`. */
+  initialCatalogueId?: string | null;
 }) {
   const create = useCreateProvider();
   const update = useUpdateProvider();
@@ -658,7 +675,7 @@ export function ProviderDialog({
     setBillingMode(provider?.billing_mode ?? "own_prices");
     setBillingChosen(false);
     setPrefix(provider?.prefix ?? "");
-    setCatalogueId(provider?.catalogue_id ?? "");
+    setCatalogueId(provider?.catalogue_id ?? initialCatalogueId ?? "");
   }
 
   const chosen = (plugins.data ?? []).find(
@@ -727,7 +744,7 @@ export function ProviderDialog({
   const isFromFiles = (entry: (typeof offered)[number]) =>
     !mine &&
     entry.origins.length > 0 &&
-    entry.origins.every((origin) => origin.layer === "override");
+    entry.origins.every((origin) => origin.layer === "override" || origin.layer === "console");
   const fromFiles = offered.filter(isFromFiles);
   const listed = offered.filter((entry) => !isFromFiles(entry));
   const ownServer = listed.filter(isOwnServer);
@@ -736,6 +753,13 @@ export function ProviderDialog({
   // the list ends up.
   const fileDocs = mine ? null : (
     <span className="block">
+      <Link
+        to="/admin/providers/catalogue/new"
+        className="underline font-medium"
+      >
+        {m["admin_catalogue.action.define_in_catalogue"]()}
+      </Link>
+      {" · "}
       <Message
         message={m["admin_providers.field.file_hint"]}
         markup={{
@@ -837,6 +861,20 @@ export function ProviderDialog({
       setPlugin(next);
     }
   };
+  const [prefilledCatalogueId, setPrefilledCatalogueId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || editing || !initialCatalogueId) {
+      if (prefilledCatalogueId !== null) setPrefilledCatalogueId(null);
+      return;
+    }
+    if (prefilledCatalogueId === initialCatalogueId) return;
+    if (!catalogue.data || !plugins.data) return;
+    const entry = entryById(initialCatalogueId);
+    if (!entry) return;
+    chooseProvider(`c:${entry.id}`);
+    setPrefilledCatalogueId(initialCatalogueId);
+  });
+
   const pending = create.isPending || update.isPending;
   const error = create.error ?? update.error;
 

@@ -1969,6 +1969,41 @@
         "title": "CapabilityFlags",
         "type": "object"
       },
+      "CatalogueDeleteResponse": {
+        "properties": {
+          "affected_providers": {
+            "default": 0,
+            "title": "Affected Providers",
+            "type": "integer"
+          },
+          "deleted_id": {
+            "title": "Deleted Id",
+            "type": "string"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueEntryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reverted_to_base": {
+            "title": "Reverted To Base",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted_id",
+          "reverted_to_base",
+          "entry",
+          "affected_providers"
+        ],
+        "title": "CatalogueDeleteResponse",
+        "type": "object"
+      },
       "CatalogueDiscoveryResponse": {
         "description": "What the provider offers, against what we serve.",
         "properties": {
@@ -2069,6 +2104,50 @@
         "title": "CatalogueDriftRow",
         "type": "object"
       },
+      "CatalogueEntryDetailResponse": {
+        "properties": {
+          "console_patch": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Console Patch"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/CatalogueEntryResponse"
+          },
+          "linked_provider_count": {
+            "default": 0,
+            "title": "Linked Provider Count",
+            "type": "integer"
+          },
+          "linked_providers": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedProviderSummary"
+            },
+            "title": "Linked Providers",
+            "type": "array"
+          },
+          "yaml": {
+            "title": "Yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry",
+          "console_patch",
+          "yaml",
+          "linked_provider_count",
+          "linked_providers"
+        ],
+        "title": "CatalogueEntryDetailResponse",
+        "type": "object"
+      },
       "CatalogueEntryResponse": {
         "description": "One entry of the provider catalogue, with where each field came from.",
         "properties": {
@@ -2105,9 +2184,47 @@
             ],
             "title": "Description"
           },
+          "has_base_layer": {
+            "default": false,
+            "title": "Has Base Layer",
+            "type": "boolean"
+          },
+          "has_console_override": {
+            "default": false,
+            "title": "Has Console Override",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "model_list": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueModelListResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CatalogueModelFactsResponse"
+            },
+            "title": "Models",
+            "type": "object"
+          },
+          "models_dev_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Models Dev Tag"
           },
           "name": {
             "title": "Name",
@@ -2135,6 +2252,17 @@
             "default": "",
             "title": "Prefix",
             "type": "string"
+          },
+          "price_file_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price File Tag"
           },
           "price_hints": {
             "items": {
@@ -2174,6 +2302,22 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "thinking_field": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reasoning_content",
+                  "reasoning",
+                  "reasoning_text"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Field"
           }
         },
         "required": [
@@ -2190,9 +2334,228 @@
           "retention",
           "sources",
           "price_hints",
-          "origins"
+          "origins",
+          "model_list",
+          "models",
+          "price_file_tag",
+          "models_dev_tag",
+          "thinking_field",
+          "has_console_override",
+          "has_base_layer"
         ],
         "title": "CatalogueEntryResponse",
+        "type": "object"
+      },
+      "CatalogueEntryWriteRequest": {
+        "description": "Create or update one console catalogue entry, via structured fields or YAML.\n\nGive exactly one of ``entry`` (a dict matching ``EntryPatch``) or ``yaml``\n(a single-entry YAML snippet).",
+        "properties": {
+          "entry": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          },
+          "yaml": {
+            "anyOf": [
+              {
+                "maxLength": 262144,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yaml"
+          }
+        },
+        "title": "CatalogueEntryWriteRequest",
+        "type": "object"
+      },
+      "CatalogueImportResponse": {
+        "properties": {
+          "created": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Created",
+            "type": "array"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueEntryResponse"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "updated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Updated",
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "updated",
+          "entries"
+        ],
+        "title": "CatalogueImportResponse",
+        "type": "object"
+      },
+      "CatalogueModelFactsResponse": {
+        "properties": {
+          "context_window": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          },
+          "features": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Features"
+          },
+          "input_modalities": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Modalities"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "reasoning_efforts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Efforts"
+          }
+        },
+        "required": [
+          "kind",
+          "context_window",
+          "max_output_tokens",
+          "input_modalities",
+          "features",
+          "reasoning_efforts"
+        ],
+        "title": "CatalogueModelFactsResponse",
+        "type": "object"
+      },
+      "CatalogueModelListResponse": {
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "features": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "object"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "price_per": {
+            "anyOf": [
+              {
+                "enum": [
+                  "million_tokens",
+                  "token"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Per"
+          }
+        },
+        "required": [
+          "currency",
+          "price_per",
+          "fields",
+          "inputs",
+          "features"
+        ],
+        "title": "CatalogueModelListResponse",
         "type": "object"
       },
       "CatalogueOriginResponse": {
@@ -2209,7 +2572,8 @@
           "layer": {
             "enum": [
               "builtin",
-              "override"
+              "override",
+              "console"
             ],
             "title": "Layer",
             "type": "string"
@@ -2479,6 +2843,155 @@
           "covers"
         ],
         "title": "CatalogueSourceResponse",
+        "type": "object"
+      },
+      "CatalogueStatusResponse": {
+        "properties": {
+          "bad_rows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bad Rows",
+            "type": "array"
+          },
+          "console_count": {
+            "default": 0,
+            "title": "Console Count",
+            "type": "integer"
+          },
+          "entry_count": {
+            "default": 0,
+            "title": "Entry Count",
+            "type": "integer"
+          },
+          "file_reload_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Reload Error"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "entry_count",
+          "console_count",
+          "file_reload_error",
+          "bad_rows"
+        ],
+        "title": "CatalogueStatusResponse",
+        "type": "object"
+      },
+      "CatalogueValidateRequest": {
+        "description": "Dry-run validation of a structured entry or YAML document.",
+        "properties": {
+          "entry": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          },
+          "yaml": {
+            "anyOf": [
+              {
+                "maxLength": 262144,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yaml"
+          }
+        },
+        "title": "CatalogueValidateRequest",
+        "type": "object"
+      },
+      "CatalogueValidateResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueEntryResponse"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "normalized_yaml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalized Yaml"
+          },
+          "patches": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Patches",
+            "type": "array"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "errors",
+          "entries",
+          "normalized_yaml",
+          "patches"
+        ],
+        "title": "CatalogueValidateResponse",
+        "type": "object"
+      },
+      "CatalogueYamlImportRequest": {
+        "properties": {
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "yaml": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "title": "Yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "yaml"
+        ],
+        "title": "CatalogueYamlImportRequest",
         "type": "object"
       },
       "ChangePasswordRequest": {
@@ -5782,6 +6295,25 @@
           }
         },
         "title": "LimitRuleUpdateRequest",
+        "type": "object"
+      },
+      "LinkedProviderSummary": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LinkedProviderSummary",
         "type": "object"
       },
       "ManualImportPrice": {
@@ -10994,6 +11526,11 @@
             "title": "Protocol",
             "type": "string"
           },
+          "reads_generic_list": {
+            "default": false,
+            "title": "Reads Generic List",
+            "type": "boolean"
+          },
           "requires_api_key": {
             "default": true,
             "title": "Requires Api Key",
@@ -11008,6 +11545,11 @@
             "default": false,
             "title": "Supports Decisions",
             "type": "boolean"
+          },
+          "takes_thinking_field": {
+            "default": false,
+            "title": "Takes Thinking Field",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11018,6 +11560,8 @@
           "protocol",
           "billing_modes",
           "default_billing_mode",
+          "reads_generic_list",
+          "takes_thinking_field",
           "default_base_url",
           "base_url_options",
           "requires_api_key",
@@ -20334,7 +20878,7 @@
     },
     "/api/admin/provider-catalogue": {
       "get": {
-        "description": "The provider catalogue as read at startup, each field with its origin.\n\nRead-only by design: the catalogue is files, edited where they live, and\napplied on restart. Not paginated: a few dozen entries, never a listing that\ngrows with use.",
+        "description": "The provider catalogue merged across built-in, file override, and console layers.\n\nNot paginated: a few dozen entries, never a listing that grows with use.",
         "operationId": "list_provider_catalogue_api_admin_provider_catalogue_get",
         "responses": {
           "200": {
@@ -20353,6 +20897,307 @@
           }
         },
         "summary": "List Provider Catalogue",
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "description": "Create a brand-new custom provider catalogue entry.",
+        "operationId": "create_catalogue_entry_api_admin_provider_catalogue_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueEntryWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueEntryDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Catalogue Entry",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/admin/provider-catalogue/import-yaml": {
+      "post": {
+        "description": "Import one or more entries from a ``providers.d``-format YAML document atomically.",
+        "operationId": "import_catalogue_yaml_api_admin_provider_catalogue_import_yaml_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueYamlImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Catalogue Yaml",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/admin/provider-catalogue/reload": {
+      "post": {
+        "description": "Re-read ``providers.d`` files and DB rows immediately without restarting.",
+        "operationId": "reload_catalogue_api_admin_provider_catalogue_reload_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reload Catalogue",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/admin/provider-catalogue/status": {
+      "get": {
+        "operationId": "get_catalogue_status_api_admin_provider_catalogue_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Catalogue Status",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/admin/provider-catalogue/validate": {
+      "post": {
+        "description": "Dry-run validation of a structured entry or YAML document without saving.",
+        "operationId": "validate_catalogue_api_admin_provider_catalogue_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueValidateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Catalogue",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/admin/provider-catalogue/{entry_id}": {
+      "delete": {
+        "description": "Delete a console entry (or reset a built-in/file entry by removing its console override).",
+        "operationId": "delete_catalogue_entry_api_admin_provider_catalogue__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Catalogue Entry",
+        "tags": [
+          "administration"
+        ]
+      },
+      "get": {
+        "operationId": "get_catalogue_entry_api_admin_provider_catalogue__entry_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueEntryDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Catalogue Entry",
+        "tags": [
+          "administration"
+        ]
+      },
+      "put": {
+        "description": "Update a custom entry, or create/update a console override on a built-in/file entry.",
+        "operationId": "upsert_catalogue_entry_api_admin_provider_catalogue__entry_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueEntryWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueEntryDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upsert Catalogue Entry",
         "tags": [
           "administration"
         ]
@@ -24622,7 +25467,7 @@
     },
     "/api/me/provider-catalogue": {
       "get": {
-        "description": "The provider catalogue as read at startup, each field with its origin.\n\nRead-only by design: the catalogue is files, edited where they live, and\napplied on restart. Not paginated: a few dozen entries, never a listing that\ngrows with use.",
+        "description": "The provider catalogue merged across built-in, file override, and console layers.\n\nNot paginated: a few dozen entries, never a listing that grows with use.",
         "operationId": "list_provider_catalogue_api_me_provider_catalogue_get",
         "responses": {
           "200": {

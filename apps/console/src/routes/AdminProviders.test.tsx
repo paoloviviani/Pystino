@@ -160,6 +160,13 @@ function entry(overrides: Partial<CatalogueEntry> = {}): CatalogueEntry {
   return {
     base_url_example: null,
     notes: [],
+    has_base_layer: true,
+    has_console_override: false,
+    models: {},
+    model_list: null,
+    price_file_tag: null,
+    models_dev_tag: null,
+    thinking_field: null,
     id: "mistral",
     name: "Mistral AI",
     description: null,

@@ -120,6 +120,8 @@ const PLUGINS: ProviderPlugin[] = [
     is_default: false,
     supports_decisions: false,
     offers_search_models: false,
+    reads_generic_list: false,
+    takes_thinking_field: false,
     requires_api_key: true,
   },
   {
@@ -135,6 +137,8 @@ const PLUGINS: ProviderPlugin[] = [
     is_default: false,
     supports_decisions: false,
     offers_search_models: false,
+    reads_generic_list: false,
+    takes_thinking_field: false,
     requires_api_key: true,
   },
   {
@@ -153,6 +157,8 @@ const PLUGINS: ProviderPlugin[] = [
     is_default: false,
     supports_decisions: false,
     offers_search_models: false,
+    reads_generic_list: false,
+    takes_thinking_field: false,
     requires_api_key: true,
   },
   {
@@ -172,6 +178,8 @@ const PLUGINS: ProviderPlugin[] = [
     is_default: false,
     supports_decisions: false,
     offers_search_models: false,
+    reads_generic_list: false,
+    takes_thinking_field: false,
   },
 ];
 

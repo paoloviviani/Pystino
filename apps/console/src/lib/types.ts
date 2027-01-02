@@ -547,6 +547,13 @@ export type CatalogueOrigin = Schemas["CatalogueOriginResponse"];
  * retention field is *unknown*, never "no".
  */
 export type CatalogueEntry = Schemas["CatalogueEntryResponse"];
+export type CatalogueModelList = Schemas["CatalogueModelListResponse"];
+export type CatalogueModelFacts = Schemas["CatalogueModelFactsResponse"];
+export type CatalogueEntryDetail = Schemas["CatalogueEntryDetailResponse"];
+export type CatalogueStatus = Schemas["CatalogueStatusResponse"];
+export type CatalogueValidateResult = Schemas["CatalogueValidateResponse"];
+export type CatalogueImportResult = Schemas["CatalogueImportResponse"];
+export type CatalogueDeleteResult = Schemas["CatalogueDeleteResponse"];
 
 export type AdminProvider = Narrow<
   Schemas["ProviderResponse"],
